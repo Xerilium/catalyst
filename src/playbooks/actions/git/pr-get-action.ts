@@ -448,12 +448,16 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   // @req FR:playbook-actions-git/github-pr-get.hash-commands
   // @req FR:pull-request-workflow/reconcile.hash-commands
   type Said = { id?: number; in_reply_to_id?: number; user?: { login: string; type: string }; body?: string; html_url: string };
+  type Review = Said & { state: string; submitted_at?: string };
+  // GitHub lists a pending review only to the user who wrote it
+  // @req FR:playbook-actions-git/github-pr-get.pending-review
+  const allReviews = list<Review>(gh, `repos/${repository}/pulls/${pr}/reviews`);
   const said = [
     ...list<Said & { created_at: string }>(gh, `repos/${repository}/issues/${pr}/comments`).map(
       // When it was posted; an edit doesn't make an old command new
       (c) => ({ ...c, at: c.created_at, topLevel: true }),
     ),
-    ...list<Said & { state: string; submitted_at?: string }>(gh, `repos/${repository}/pulls/${pr}/reviews`)
+    ...allReviews
       .filter((r) => r.state !== 'PENDING' && r.submitted_at)
       .map((r) => ({ ...r, at: r.submitted_at as string, topLevel: true })),
     ...list<Said & { created_at: string }>(gh, `repos/${repository}/pulls/${pr}/comments`).map((c) => ({
@@ -612,6 +616,9 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     baseRef: view.baseRefName,
     labels: view.labels.map((l) => l.name),
     assignees: view.assignees.map((a) => a.login),
+    pendingReview: allReviews.some((r) => r.state === 'PENDING'),
+    // @req FR:playbook-actions-git/github-pr-get.assigned-to-others
+    assignedToOthers: view.assignees.length > 0 && !view.assignees.some((a) => isAuthor(a.login) || (!!viewer && a.login.toLowerCase() === viewer.toLowerCase())),
     reviews,
     checks: [...checks.values()],
     threads,

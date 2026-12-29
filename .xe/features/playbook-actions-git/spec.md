@@ -230,6 +230,8 @@ Playbook author needs a pull request's live state from its number alone so that 
     > - @req FR:github-provider/codeowners
     - **FR:github-pr-get.code-owners.read-error** (P1): Action MUST fail when `CODEOWNERS` can't be read for any reason other than not being found
   - **FR:github-pr-get.viewer** (P2): Action MUST report an empty signed-in user, not fail, when the token can't read it
+  - **FR:github-pr-get.pending-review** (P1): Action MUST report whether the signed-in user has a review on the PR that is not published
+  - **FR:github-pr-get.assigned-to-others** (P1): Action MUST report whether the PR has assignees and neither the author nor the signed-in user is one
     - App and `GITHUB_TOKEN` tokens can't read the user
   - **FR:github-pr-get.workflow-token** (P1): Action MUST report a workflow token only when it runs in GitHub Actions and the token has no signed-in user
   - **FR:github-pr-get.labeled-by** (P1): Action MUST report the login of whoever applied each label last, by label name
@@ -571,6 +573,8 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
   - `threadsUnresolved` (int)
   - `threadsAwaitingAuthor` (int) — Per FR:github-pr-get.awaiting-author
   - `viewer` (string) — Signed-in GitHub user login; empty per FR:github-pr-get.viewer
+  - `pendingReview` (boolean) — The signed-in user has a review that is not published
+  - `assignedToOthers` (boolean) — Per FR:github-pr-get.assigned-to-others
   - `authoredByViewer` (bool) — The signed-in user authored the PR, ignoring case
   - `workflowToken` (bool) — Per FR:github-pr-get.workflow-token
   - `labeledBy` (Record<string, string>) — Per FR:github-pr-get.labeled-by; label name to login

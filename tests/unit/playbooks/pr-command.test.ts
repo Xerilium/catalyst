@@ -56,6 +56,8 @@ interface Fake {
   reviews: { login: string; state: string; commit?: string }[];
   checks: string[];
   threads: { resolved: boolean; comments: { login: string; body: string }[] }[];
+  /** The signed-in user has a review that is not published */
+  pendingReview?: boolean;
   /** Top-level comments as [login, body, time] */
   comments: [string, string, string?][];
   /** Inline review comments and thread replies as [login, body, time] */
@@ -252,7 +254,7 @@ const answer = (args: string[], file = "gh"): string => {
       user: { login, type: "User" }, body, html_url: `https://github.com/o/r/pull/5#issuecomment-${i}`, created_at: at,
     }))]);
   }
-  if (/pulls\/\d+\/reviews/.test(a)) { return "[[]]"; }
+  if (/pulls\/\d+\/reviews/.test(a)) { return JSON.stringify([fake.pendingReview ? [{ user: { login: fake.viewer, type: "User" }, state: "PENDING", body: "" }] : []]); }
   if (/issues\/\d+\/events/.test(a)) {
     const removed = [[AUTOPILOT, fake.autopilotRemoved], [ATTENTION, fake.attentionRemoved], ...Object.entries(fake.removed ?? {})]
       .filter(([, at]) => at)
@@ -712,6 +714,29 @@ describe("pr command (reconcile)", () => {
       expect(result.status).toBe("completed");
       expect(result.outputs).toMatchObject({ code, message: expect.any(String) });
       expect(merged()).toHaveLength(code === "PullRequestMerged" ? 1 : 0);
+    });
+
+    // @req FR:pull-request-workflow/autopilot.gates.review-pending
+    // @req FR:pull-request-workflow/autopilot.gates.assignee
+    it.each([
+      ["PullRequestReviewPending", { pendingReview: true }],
+      ["PullRequestAssigned", { assignees: ["rev"] }],
+    ])("returns %s", async (code, over) => {
+      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      github({ ...ready, ...over } as Partial<Fake>);
+      const result = await run(AUTOPILOT_PLAYBOOK);
+      log.mockRestore();
+      expect(result.outputs).toMatchObject({ code, message: expect.any(String) });
+      expect(merged()).toHaveLength(0);
+    });
+
+    // @req FR:pull-request-workflow/autopilot.gates.assignee
+    it("merges a PR assigned to the author among others", async () => {
+      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      github({ ...ready, assignees: ["rev", "Me"] });
+      await run(AUTOPILOT_PLAYBOOK);
+      log.mockRestore();
+      expect(merged()).toHaveLength(1);
     });
 
     // @req FR:pull-request-workflow/autopilot.merge.identity

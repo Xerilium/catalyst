@@ -86,6 +86,7 @@ steps:
       && !get('pr-labels').includes(get('labels').blocked)
       && !get('pr-labels').includes(get('labels').wip)
       && !get('pr').isDraft
+      && !get('pr').pendingReview
       && ['CLEAN', 'HAS_HOOKS', 'UNSTABLE'].includes(get('pr').mergeStateStatus)
       && get('pr').checksPassed
       && !get('pr').changesRequested
@@ -160,6 +161,10 @@ steps:
           - refused: ${{ get('pr').isDraft }}
             code: PullRequestNotPublished
             message: PR is still a draft.
+          # @req FR:pull-request-workflow/autopilot.gates.review-pending
+          - refused: ${{ get('pr').pendingReview }}
+            code: PullRequestReviewPending
+            message: PR has your review that isn't published.
           # @req FR:pull-request-workflow/autopilot.gates.merge-state
           - refused: ${{ !['CLEAN', 'HAS_HOOKS', 'UNSTABLE'].includes(get('pr').mergeStateStatus) }}
             code: PullRequestNotMergeable
@@ -204,6 +209,11 @@ steps:
           - refused: ${{ !get('policy').pass && (get('policy').code !== 'NotVerified' || get('merge-identity')) }}
             code: ${{ get('policy').code || '' }}
             message: ${{ get('policy').message || '' }}
+          # Last: the reconcile assigns reviewers while another gate holds the PR, and the waiver leaves its code owner
+          # @req FR:pull-request-workflow/autopilot.gates.assignee
+          - refused: ${{ get('merge-identity') && get('pr').assignedToOthers && !get('policy').waived }}
+            code: PullRequestAssigned
+            message: "${{ 'PR is assigned to ' + get('pr').assignees.join(', ') + '.' }}"
         steps:
           - if: "${{ get('gate').label ? get('pr-labels').includes(get('labels')[get('gate').label]) : get('gate').refused }}"
             then:
