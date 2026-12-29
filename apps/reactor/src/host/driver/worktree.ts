@@ -48,6 +48,21 @@ export const BRANCH_PREFIX = 'reactor/run-';
 /** The run-local branch of a run. */
 export const branchOf = (runId: string): string => `${BRANCH_PREFIX}${runId.replace(/[^\w.-]/g, '-')}`;
 
+/** The ref that records where a run-local branch started, so a branch with no new commit can go. */
+export const startRef = (branch: string): string => `refs/reactor/start/${branch}`;
+
+/**
+ * Deletes a branch only when every commit on it is reachable from another ref. False when it stays.
+ * @req FR:reactor/sweep-driver/run.worktree.safe.unique
+ */
+export async function dropBranch(git: (cmd: string, args: string[]) => Promise<unknown>, src: string, branch: string): Promise<boolean> {
+  const only = await git('git', ['-C', src, 'rev-list', '--count', `refs/heads/${branch}`, '--not', `--exclude=refs/heads/${branch}`, '--all']).then((x) => String(x ?? '').trim(), () => undefined);
+  if (only !== '0') return false;
+  if (!(await git('git', ['-C', src, 'branch', '-D', branch]).then(() => true, () => false))) return false;
+  await git('git', ['-C', src, 'update-ref', '-d', startRef(branch)]).catch(() => undefined);
+  return true;
+}
+
 /** The source repo of a worktree, from the `gitdir:` line of its `.git` file, or undefined. @req FR:reactor/sweep-driver/run.worktree.os */
 export function sourceOf(gitFile: string, path: Pick<typeof nodePath, 'sep'> = nodePath): string | undefined {
   const m = /^gitdir:\s*(.+?)\s*$/m.exec(gitFile);
@@ -192,6 +207,13 @@ export function createWorktrees({
   };
   const branchesOf = async (src: string): Promise<string[]> => String((await git('git', ['-C', src, 'for-each-ref', '--format=%(refname:short)', `refs/heads/${BRANCH_PREFIX}*`]).catch(() => '')) ?? '').split('\n').map((s) => s.trim()).filter((b) => b.startsWith(BRANCH_PREFIX));
 
+  /** Frees a branch name for a new run: a branch with commits found nowhere else is renamed, never lost. */
+  const free = async (src: string, b: string): Promise<void> => {
+    if (await dropBranch(git, src, b)) return;
+    await git('git', ['-C', src, 'branch', '-m', b, `${b.replace(BRANCH_PREFIX, 'reactor/kept-')}-${now().toString(36)}`]).catch(() => undefined);
+  };
+  const started = (src: string, b: string) => git('git', ['-C', src, 'update-ref', startRef(b), `refs/heads/${b}`]).catch(() => undefined);
+
   return {
     hold(dir) {
       const name = nodePath.basename(dir);
@@ -238,8 +260,9 @@ export function createWorktrees({
           if (exists(dir)) { remove(dir); await git('git', ['-C', src, 'worktree', 'prune']).catch(() => undefined); }
           await git('git', ['-C', src, 'fetch', '--quiet', 'origin']).catch(() => undefined);
           const start = String((await git('git', ['-C', src, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')) ?? '').trim();
-          await git('git', ['-C', src, 'branch', '-D', branch]).catch(() => undefined);
+          await free(src, branch);
           await git('git', ['-C', src, 'worktree', 'add', '-b', branch, dir, ...(/^[\w./-]+$/.test(start) ? [start] : [])]);
+          await started(src, branch);
           remember(src);
           return await kept(dir, runId);
         }
@@ -271,12 +294,14 @@ export function createWorktrees({
             await git('git', ['-C', src, 'worktree', 'remove', '--force', dir]).catch(() => undefined);
             remove(dir);
             await git('git', ['-C', src, 'worktree', 'prune']).catch(() => undefined);
-            await git('git', ['-C', src, 'branch', '-D', branch]).catch(() => undefined);
           }
         }
+        // The fetch below moves the branch by force, so commits of an earlier run are saved first.
+        await free(src, branch);
         // The run-local branch starts at the head of the PR; with no PR head, at the head of the source.
         const fetched = await git('git', ['-C', src, 'fetch', '--quiet', 'origin', `+refs/pull/${n}/head:refs/heads/${branch}`]).then(() => true, () => false);
         await git('git', ['-C', src, 'worktree', 'add', ...(fetched ? [dir, branch] : ['-b', branch, dir])]);
+        await started(src, branch);
         if (fetched) await git('git', ['-C', dir, 'update-ref', `refs/reactor/head-${nodePath.basename(dir)}`, 'HEAD']).catch(() => undefined);
         remember(src);
       } catch { return empty(); }
@@ -288,8 +313,8 @@ export function createWorktrees({
         cleanup: async () => {
           await git('git', ['-C', src, 'worktree', 'remove', '--force', dir]).catch(() => undefined);
           remove(dir);
-          await git('git', ['-C', src, 'branch', '-D', branch]).catch(() => undefined);
           await git('git', ['-C', src, 'worktree', 'prune']).catch(() => undefined);
+          await dropBranch(git, src, branch);
           inUse.delete(mine);
           cached = undefined;
         },
@@ -354,7 +379,7 @@ export function createWorktrees({
       for (const src of known()) {
         await git('git', ['-C', src, 'worktree', 'prune']).catch(() => undefined);
         for (const b of await branchesOf(src)) {
-          if (await git('git', ['-C', src, 'branch', '-D', b]).then(() => true, () => false)) branches++;
+          if (await dropBranch(git, src, b)) branches++;
         }
       }
       cached = undefined;
