@@ -97,6 +97,7 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
   - **FR:merge.ready.retry** (P0): Host MUST try such a PR again when it changes, and else every 30 minutes, until it leaves the board
   - **FR:merge.waits** (P1): A step that does not merge MUST show its reason on the PR as `Merge waits: {reason}` and write it once to History
   - **FR:merge.gates** (P1): Host MUST allow that step only when every gate is green and the PR is not a draft
+    - **FR:merge.gates.none** (P1): A PR with no checks MUST NOT be refused for that: the step runs, and `catalyst pr` decides
   - **FR:merge.hold** (P1): Host MUST check for a hold right before that step: a comment of the owner or the chief of staff that asks to wait, or a hold label
     - **FR:merge.hold.agent** (P0): A comment that Reactor or an agent wrote under the login of the owner MUST NOT hold a merge, and the context comment of Reactor MUST hold none
   - **FR:merge.install** (P2): Host MUST set `NODE_AUTH_TOKEN` from `gh auth token` for that step when the install fails without it

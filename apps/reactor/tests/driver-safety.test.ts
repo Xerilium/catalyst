@@ -102,6 +102,12 @@ describe('prompt and env', () => {
 });
 
 describe('hold check', () => {
+  // @req FR:reactor/sweep-driver/merge.gates.none
+  it('runs the step for a PR with no checks, so catalyst pr decides', async () => {
+    const m = merger(facts({ gates: 'none' }));
+    await m.go();
+    expect(m.calls.length).toBeGreaterThan(0);
+  });
   // @req FR:reactor/sweep-driver/merge.hold
   it('sees a hold label or a holder comment that asks to wait', () => {
     expect(holdOf(facts({ labels: ['Autopilot', 'On Hold'] }), ['owner'])).toBeTruthy();
@@ -157,7 +163,7 @@ describe('merge step', () => {
   });
   // @req FR:reactor/sweep-driver/merge.gates
   it('refuses a draft, a pending or failing gate', async () => {
-    for (const f of [facts({ draft: true }), facts({ gates: 'pending' }), facts({ gates: 'failing' }), facts({ gates: 'none' })]) {
+    for (const f of [facts({ draft: true }), facts({ gates: 'pending' }), facts({ gates: 'failing' })]) {
       const m = merger(f);
       expect((await m.go()).merged).toBe(false);
       expect(m.calls).toEqual([]);

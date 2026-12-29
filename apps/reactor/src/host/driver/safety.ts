@@ -199,7 +199,8 @@ export async function mergeStep(o: { key: string; request?: string }, d: MergeDe
   // The fresh read decides, never the board. @req FR:reactor/sweep-driver/merge.label.fresh
   if (!f.labels.some((l) => l.toLowerCase() === d.autopilotLabel.toLowerCase())) { d.log('merge.skipped', { ...base, reason: 'no Autopilot label' }); return { merged: false, off: true, reason: `The PR does not have the ${d.autopilotLabel} label.` }; }
   if (f.draft) return refuse('The PR is a draft.');
-  if (f.gates !== 'green') return refuse(f.gates === 'none' ? 'The PR has no checks.' : `The checks are ${f.gates}.`);
+  // A PR with no checks has none that fails: `catalyst pr` runs the matching CI locally and decides. @req FR:reactor/sweep-driver/merge.gates.none
+  if (f.gates !== 'green' && f.gates !== 'none') return refuse(`The checks are ${f.gates}.`);
   const hold = holdOf(f, await d.holders());
   if (hold) return refuse(`Hold: ${hold}`);
   const n = o.key.slice(o.key.indexOf('#') + 1);

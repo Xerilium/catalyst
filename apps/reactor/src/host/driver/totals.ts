@@ -17,7 +17,7 @@ export function queueTotals(items: QueueItem[]): QueueTotals {
 export function blockedOf(why: string | undefined): { cause: string; unblock: string } | undefined {
   const text = why ?? '';
   const merge = /^Merge waits: (.*)$/s.exec(text)?.[1];
-  if (merge) return { cause: text, unblock: /no checks/.test(merge) ? 'Add a CI check to the repo, or merge on GitHub' : /^Hold:/.test(merge) ? 'Remove the hold' : /checks are/.test(merge) ? 'Green checks' : 'Reactor tries again in 30 minutes' };
+  if (merge) return { cause: text, unblock: /^Hold:/.test(merge) ? 'Remove the hold' : /checks are/.test(merge) ? 'Green checks' : 'Reactor tries again in 30 minutes' };
   if (/WIP label/.test(text)) return { cause: text, unblock: 'Remove the WIP label' };
   if (/^parked: /.test(text)) return { cause: text.slice(8), unblock: 'A change to the PR starts it again' };
   if (/^gave up after /.test(text)) return { cause: text, unblock: 'Select Retry' };
