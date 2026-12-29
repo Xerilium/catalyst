@@ -37,7 +37,7 @@ AI Agent needs to review a pull request for quality, correctness, and project al
 - **FR:review.input** (P2): Command accepts optional `pr-number`; if omitted, MUST resolve before proceeding
   - **FR:review.input.discovery** (P2): Infer PR from session context — AUQ if multiple PRs were referenced; otherwise query the 4 most recent open PRs not authored by the user and present for selection
 - ~~**FR:review.skip-merge**~~: [deprecated: FR:review.reconcile.plain] Playbook MUST run `npx catalyst pr {pr-number} --skip-merge` to sync labels, never plain `catalyst pr`
-- **FR:review.reconcile.plain** (P1): Playbook MUST reconcile with plain `npx catalyst pr {pr-number}`, never `--skip-merge`
+- **FR:review.reconcile.plain** (P1): Playbook MUST reconcile with plain `npx catalyst pr {pr-number}`
   > - @req FR:autopilot.gates
 - **FR:review.setup** (P2): AI Agent MUST verify the PR exists and is accessible, fetch PR metadata and diff
   - **FR:review.setup.get** (P2): Verify PR exists via `npx catalyst-github pr get`
@@ -112,7 +112,7 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.setup.branch** (P1): MUST verify the checked-out branch matches the PR's head ref; committing on the wrong branch can cause serious problems
   - **FR:update.setup.todo** (P3): MUST create a tracking todo list for all feedback items
 - ~~**FR:update.skip-merge**~~: [deprecated: FR:update.reconcile.plain] Playbook MUST run `npx catalyst pr {pr-number} --skip-merge` to sync labels, never plain `catalyst pr`
-- **FR:update.reconcile.plain** (P1): Playbook MUST reconcile with plain `npx catalyst pr {pr-number}`, never `--skip-merge`
+- **FR:update.reconcile.plain** (P1): Playbook MUST reconcile with plain `npx catalyst pr {pr-number}`
   > - @req FR:autopilot.gates
 - **FR:update.research** (P1): AI Agent MUST fetch all PR threads and identify threads not yet replied to by the AI
   - **FR:update.research.threads** (P1): Fetch threads via `npx catalyst-github pr threads`
@@ -200,7 +200,7 @@ AI Agent needs to iterate review and update cycles without supervision so that a
   - **FR:loop.setup.pending-review** (P2): Command MUST check for an unsubmitted review owned by the executing account before the first round and ask the user how to proceed, per FR:update.research.pending-review
     - **FR:loop.setup.pending-review.clear** (P1): Command MUST offer only submit, discard, or stop for a pending review
 - ~~**FR:loop.skip-merge**~~: [deprecated: FR:loop.reconcile.plain] Playbook MUST run `npx catalyst pr {pr-number} --skip-merge` to sync labels, never plain `catalyst pr`
-- **FR:loop.reconcile.plain** (P1): Playbook MUST reconcile with plain `npx catalyst pr {pr-number}`, never `--skip-merge`
+- **FR:loop.reconcile.plain** (P1): Playbook MUST reconcile with plain `npx catalyst pr {pr-number}`
   > - @req FR:autopilot.gates
 - **FR:loop.mode** (P2): [deferred] Command MUST always run autonomously; when the project config sets a different mode for `pr-loop`, command MUST say the setting is ignored and continue
   > - @req FR:workflow-context/execution-modes.default

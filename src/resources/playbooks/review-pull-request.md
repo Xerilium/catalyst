@@ -1,6 +1,6 @@
 # Playbook: Review Pull Request
 
-Reviews a PR for quality, functional correctness, and alignment with project goals. Posts review comments with actionable suggestions. Does NOT make code changes or commit anything.
+Reviews a PR for quality, functional correctness, and alignment with project goals. Posts review comments with actionable suggestions. Does NOT make code changes or commit anything. The final reconcile merges an Autopilot PR only when every `FR:autopilot.gates` gate passes.
 
 ## Inputs
 
