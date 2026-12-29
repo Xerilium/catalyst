@@ -26,7 +26,7 @@ export function CopyMessage({ text }: { text: string }) {
 import { ToriIcon } from './chatBits';
 import { PresenceDot, type PresenceState } from './presence';
 
-export function Avatar({ from, size = 24, presence }: { from: ChatSender; size?: 24 | 28 | 48; presence?: PresenceState | undefined }) {
+export function Avatar({ from, size = 24, presence }: { from: ChatSender; size?: 24 | 48; presence?: PresenceState | undefined }) {
   return (
     <span className="rx-av" style={{ ['--rx-d' as string]: `${size}px` }} data-agent={from} data-size={size} data-testid="sender-icon" data-sender={from} aria-hidden>
       <span className="rx-avf" data-gen-theme="genesis" data-gen-mode="light"><span className="rx-avm">{from === 'reactor' ? <ToriIcon /> : MARKS[from]}</span></span>

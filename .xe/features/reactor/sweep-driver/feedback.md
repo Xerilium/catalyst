@@ -34,3 +34,8 @@
 ## Attribution
 
 - Sign a merge that ran no AI, so the PR shows that Reactor or Catalyst merged it: not before Reactor is released, when it helps to spread the word; decide then if repos without Catalyst get the sign
+
+## Tori unblocks and reports
+
+- When Reactor stalls on a fault of its own, Tori unblocks the owner with the actions the owner has, never by loosening a guard or changing Reactor code
+- Tori reports the fault to the Reactor team, anonymized; off until the owner opts in, and the owner sees each report before it is sent
