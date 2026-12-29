@@ -449,7 +449,10 @@ describe("Pull Request Workflow", () => {
       expect(content).not.toMatch(/🤖 \[AI\]/);
     });
 
-    /** @req FR:pull-request-workflow/update.context */
+    /**
+     * @req FR:pull-request-workflow/update.context
+     * @req FR:pull-request-workflow/update.context.scope
+     */
     it('should post a context comment on every PR before the no-threads exit', async () => {
       const content = await readFile(playbookPath, 'utf-8');
       expect(content).toMatch(/\*\*PR Context\*\*/);
