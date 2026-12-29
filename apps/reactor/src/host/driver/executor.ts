@@ -476,6 +476,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
     canRun: () => true,
     merge: (w) => attemptMerge(w),
     async run(w, ctx) {
+      const began = Date.now();
       if (w.kind === 'update-status') return status(w, ctx);
       if (w.resolve) w = { ...w, resolvePush: canPush(w) };
       let folder = '';
@@ -495,7 +496,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       const blocker = waits ? undefined : typed;
       if (blocker) { st = 'failed'; retryable = false; noRetry = true; error = `The run could not finish${blocker.steps.length ? `: ${blocker.steps[0]!.replace(/\.$/, '')}.` : '.'}`; }
       if (st === 'done' && report && PERMISSION_COMPLAINT.test(report)) { st = 'failed'; retryable = false; noRetry = true; error = 'The AI session could not finish a step that Reactor does not allow.'; refusedC = [{ tool: 'Bash', target: (PERMISSION_COMPLAINT.exec(report)?.[0] ?? '').slice(0, 160) }]; }
-      const merged = st === 'done' && !waits ? await finish(w) : undefined;
+      const merged = st === 'done' && !waits ? await finish(w, began) : undefined;
       const noMergeWhy = merged?.missing;
       return { status: st, ...(noMergeWhy ? { noMerge: noMergeWhy } : {}), ...(merged?.waits ? { mergeWaits: merged.waits } : {}), ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(refusedC ? { refused: refusedC } : {}), ...(blocker ? { blocker } : {}), ...(waits ? { waits } : {}), ...(conflicts ? { conflicts } : {}), ...(noRetry ? { noRetry } : {}), ...(output ? { output } : {}), ...(detached ? { detached: true } : {}), ...(kept ? { kept: true } : {}) };
     },
@@ -553,14 +554,14 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
   }
 
   /** A sweep of an Autopilot PR may end in the one guarded merge step. @req FR:reactor/sweep-driver/merge */
-  async function finish(w: Work): Promise<{ missing?: string; waits?: string } | undefined> {
+  async function finish(w: Work, since: number): Promise<{ missing?: string; waits?: string } | undefined> {
     if (w.kind !== 'sweep') return;
-    const r = await attemptMerge(w);
+    const r = await attemptMerge(w, since);
     return r && { ...(r.missing ? { missing: r.missing } : {}), ...(!r.merged && !r.off && !r.missing && r.reason ? { waits: r.reason } : {}) };
   }
 
   /** The one guarded merge step of a PR. @req FR:reactor/sweep-driver/merge.ready */
-  async function attemptMerge(w: Work): Promise<(MergeResult & { missing?: string }) | undefined> {
+  async function attemptMerge(w: Work, since?: number): Promise<(MergeResult & { missing?: string }) | undefined> {
     const repo = w.key.slice(0, w.key.indexOf('#'));
     // A repo with no Catalyst of its own gets no merge try for a while. @req FR:reactor/sweep-driver/merge.install.missing
     if ((noMerge.get(repo.toLowerCase()) ?? 0) > Date.now()) return;
@@ -576,7 +577,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       return { run, cmd: ready.cmd, cleanup: () => wt.cleanup() };
     } : undefined;
     let result: MergeResult;
-    try { result = await mergeStep({ key: w.key, request: w.id }, { ...m, env, ...(inRepo ? { inRepo } : {}) }); } catch (e) { log('merge.failed', { key: w.key, request: w.id, error: e instanceof Error ? e.message : String(e) }); result = { merged: false, reason: 'The merge step did not finish.' }; }
+    try { result = await mergeStep({ key: w.key, request: w.id, ...(since ? { since } : {}) }, { ...m, env, ...(inRepo ? { inRepo } : {}) }); } catch (e) { log('merge.failed', { key: w.key, request: w.id, error: e instanceof Error ? e.message : String(e) }); result = { merged: false, reason: 'The merge step did not finish.' }; }
     if (!missing) return result;
     noMerge.set(repo.toLowerCase(), Date.now() + NO_MERGE_MS);
     return { ...result, missing };

@@ -115,6 +115,7 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
 - **FR:update.research** (P1): AI Agent MUST fetch all PR threads and identify threads not yet replied to by the AI
   - **FR:update.research.threads** (P1): Fetch threads via `npx catalyst-github pr threads`
   - **FR:update.research.findings** (P1): MUST treat an unanswered Catalyst review finding (a prefixed comment with a severity label and no later Catalyst response) as needing a response, so pr-review findings reach pr-update
+  - **FR:update.research.comments** (P1): MUST treat a top-level comment or review of a person with no later Catalyst response as needing a response, in the update pass of a sweep too
   - **FR:update.research.metadata** (P2): SHOULD track thread metadata including file/line, discussion topic, previous AI responses, and force-accept tags
   - **FR:update.research.context** (P2): MUST read project conventions (CLAUDE.md, coding guidelines, or equivalent) before analyzing feedback
     > - @req FR:product-context/product.template
@@ -154,6 +155,8 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.execute.hold** (P1): AI Agent MUST add 🧭 to its reply when the author asks to hold the PR or thread for review
     > - @req FR:playbook-actions-git/github-pr-get.awaiting-author.marker
     - **FR:update.execute.hold.open** (P1): AI Agent MUST leave a held thread unresolved
+    - **FR:update.execute.hold.paused** (P1): AI Agent MUST put `#paused` alone on a line of its reply when a top-level comment asks to hold the PR
+      > - @req FR:reconcile.hash-commands.paused
   - **FR:update.execute.templates** (P2): Responses use standard templates: Implemented (`✅`), Needs discussion (`🤔`), Force-accepted (`✅`), Question (`❓`)
 - **FR:update.validate** (P1): AI Agent MUST validate changes after implementation
   - **FR:update.validate.tests** (P1): MUST run relevant tests after implementing changes

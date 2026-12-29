@@ -215,6 +215,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       merge: () => ({
         facts: ghFacts(gh),
         autopilotLabel: autopilotLabelOf(env, appDir),
+        // A sweep reads the comments of its PR. @req FR:reactor/sweep-driver/merge.read
+        readAt: (key) => Math.max(0, ...registry.list().filter((r) => r.kind === 'sweep' && r.status === 'done' && r.key.toLowerCase() === key.toLowerCase()).map((r) => Date.parse(r.startedAt))),
         run: proc,
         log: write,
       }),

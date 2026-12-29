@@ -193,12 +193,46 @@ describe('merge step', () => {
   });
 });
 
+describe('a comment no AI pass read', () => {
+  const step = (f: PrFacts, readAt: number, since?: number) => {
+    const ran: string[] = [];
+    return { ran, result: mergeStep({ key: 'o/r#7', ...(since ? { since } : {}) }, { facts: async () => f, readAt: () => readAt, autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined, env: {}, inRepo: async () => ({ cmd: (a: string[]) => ['npx', a] as [string, string[]], run: async (c) => { ran.push(c); return { code: 0, out: '' }; }, cleanup: async () => undefined }) }) };
+  };
+  // @req FR:reactor/sweep-driver/merge.read
+  it('waits for a comment newer than the last sweep, and merges once a sweep started after it', async () => {
+    const newer = step(facts({ personAt: 200 }), 100);
+    expect(await newer.result).toEqual({ merged: false, unread: 200, reason: 'A comment waits for AI to read it.' });
+    expect(newer.ran).toEqual([]);
+    expect(await step(facts({ personAt: 200 }), 300).result).toEqual({ merged: true });
+    expect(await step(facts({ personAt: 200 }), 0, 300).result).toEqual({ merged: true });
+    expect(await step(facts(), 0).result).toEqual({ merged: true });
+  });
+  // @req FR:reactor/sweep-driver/merge.read.person
+  it('takes the newest comment or review of a person, by no word of it', async () => {
+    const at = (d: number) => `2026-01-0${d}T00:00:00Z`;
+    const lines = (...x: [number, string][]) => x.map(([d, body]) => JSON.stringify({ at: at(d), body })).join('\n');
+    const calls: string[][] = [];
+    const gh = async (_c: string, a: string[]) => {
+      calls.push(a);
+      if (a[1] === 'user') return 'me\n';
+      if (a[0] === 'pr') return JSON.stringify({ labels: [], author: { login: 'me' } });
+      if (a.some((x) => x.endsWith('issues/7/comments'))) return lines([2, 'looks fine'], [5, '⚛️ [Catalyst] Done.'], [6, '<!-- reactor-context -->\nnote']);
+      if (a.some((x) => x.endsWith('pulls/7/reviews'))) return lines([3, '']);
+      return lines([1, 'nit'], [4, '🤖 [AI] reply']);
+    };
+    expect((await ghFacts(gh)('o/r#7')).personAt).toBe(Date.parse(at(3)));
+    const api = calls.filter((a) => a[0] === 'api' && a[1] !== 'user');
+    expect(api).toHaveLength(3);
+    for (const a of api) expect(a.join(' ')).toContain('select(.user.type == "User"');
+  });
+});
+
 describe('PR facts reader', () => {
   // @req FR:reactor/sweep-driver/merge.label.fresh
   // @req FR:reactor/sweep-driver/merge.bar.interim
   it('maps gh output and uses only read commands', async () => {
     const calls: string[][] = [];
-    const view = (o: object) => async (_c: string, a: string[]) => { calls.push(a); return a[0] === 'api' ? 'me\n' : JSON.stringify({ labels: [{ name: 'Autopilot' }], author: { login: 'Me' }, ...o }); };
+    const view = (o: object) => async (_c: string, a: string[]) => { calls.push(a); return a[1] === 'user' ? 'me\n' : a[0] === 'api' ? '' : JSON.stringify({ labels: [{ name: 'Autopilot' }], author: { login: 'Me' }, ...o }); };
     expect(await ghFacts(view({}))('o/r#7')).toEqual({ owned: true, labels: ['Autopilot'], draftReview: false, assignedAway: false });
     expect(calls[0]).toEqual(['pr', 'view', '7', '--repo', 'o/r', '--json', 'labels,author,isCrossRepository,assignees,reviews']);
     // @req FR:reactor/sweep-driver/status.deps.token.owner

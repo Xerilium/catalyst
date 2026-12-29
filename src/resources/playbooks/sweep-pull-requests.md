@@ -74,7 +74,7 @@ In `autonomous` mode, bypass the delegated workflow's consultation and commit ap
 
 #### Update pass
 
-Only for PRs with unresolved threads, failing checks, or conflicts.
+Only for PRs with unresolved threads, unanswered top-level comments, failing checks, or conflicts. A top-level comment or review from a person with no later `⚛️ [Catalyst]` response is unanswered: answer it by the Phase 5 rules of `update-pull-request.md`, and when it asks to hold the PR, put `#paused` alone on a line of the reply.
 
 1. Classify each unresolved thread:
    - Last comment only confirms a fix → resolve

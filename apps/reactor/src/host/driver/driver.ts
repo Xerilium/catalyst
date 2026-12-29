@@ -48,6 +48,7 @@ export { type Clock, realClock, driverFile, type DriverDeps, type Driver };
 import { activityOf } from './activity';
 import { onlyWaits, waitsFor } from './blocker';
 import { activityOf as rowActivity } from './handled';
+import { commandFor } from '@xerilium/catalyst-queue/write';
 import { OWNER_ORIGINS, type EndedBy } from '../dispatch';
 import { UPDATE_REVIEW_RATIO, UPDATE_TIERS, STARVE_MS, STATUS_LIMIT_MS, runKind, TICK_MS, whenOf, isAiRun, KEEP_CLEANED, SAMPLE_MS, SNAPSHOT_MS, SNAPSHOT_ITEMS, HEARTBEAT_MS, KEEP_NOTES, MERGE_MS, CLOUD_BACKEND, SAVE_WAIT_MS, TOP_ON_ASK, INVENTORY_MS, fatalCode, fatalReason, MAX_OFFERS, promptText, BACKOFF_MS, MAX_RESOLVES, breakerNotice, PERSISTENT, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, RESOLVE_REST_MS, INSTALL_FIXABLE, outcomeOf, aiActionsOf, promptChoices, promptId, STOP_REASON, sentence, clip, type Trip, type Cause, type Entry } from './driver-support';
 import { LOOK_RETRY_MS, MERGE_RETRY_MS, RERUN_RETRY_MS, RERUN_WAIT_MS } from '../limits';
@@ -930,6 +931,8 @@ export function createDriver(d: DriverDeps): Driver {
       .then((r) => {
         if (!r || r.off) return;
         if (r.missing) return mergeBlocked(key, r.missing);
+        // The normal sweep reads the comment first; each comment queues one. @req FR:reactor/sweep-driver/merge.read.sweep
+        if (r.unread) reruns.set(k, { id: `rerun:read:${key}:${r.unread}`, key, kind: 'sweep', repoClass: 'catalyst', command: commandFor('sweep', 'catalyst', row.repo, row.number, {}), at: new Date(clock.now()).toISOString() });
         // The board drops a merged PR at its next read; only a PR still here at the next try is said to wait.
         if (r.merged && !merges.get(k)?.ran) { merges.set(k, { ...merges.get(k)!, ran: true }); return; }
         mergeWaiting(key, r.merged ? 'Catalyst ran and left the PR open.' : r.reason ?? 'The merge step did not finish.');

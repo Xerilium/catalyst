@@ -4276,10 +4276,10 @@ describe('a run that only waits for another', () => {
 
 describe('a ready Autopilot PR', () => {
   const rows = (detail: Record<string, unknown> = {}) => ({ at: '2026-12-17T10:00:00Z', rows: [{ repo: 'o/r', number: 8, group: 'pending', detail: { mine: true, applied: ['autopilot'], mergeState: 'CLEAN', ci: 'passing', head: 'h1', talk: 1, ...detail } }] }) as never;
-  const merger = (result: () => { merged: boolean; reason?: string; off?: boolean }) => {
+  const merger = (result: () => { merged: boolean; reason?: string; off?: boolean; unread?: number }) => {
     const calls: string[] = [];
     const fx = fakeExecutor();
-    return { calls, ex: { ...fx.ex, merge: async (w: Work) => { calls.push(w.key); return result(); } } as SweepExecutor };
+    return { calls, started: fx.started, ex: { ...fx.ex, merge: async (w: Work) => { calls.push(w.key); return result(); } } as SweepExecutor };
   };
   const settle = async (r: ReturnType<typeof rig>) => { await r.driver.tick(); await flush(); await r.driver.tick(); await flush(); };
 
@@ -4332,6 +4332,16 @@ describe('a ready Autopilot PR', () => {
     const r = rig({ board: () => rows(detail), executors: [m.ex] });
     await settle(r);
     expect(m.calls).toContain('o/r#8');
+  });
+
+  // @req FR:reactor/sweep-driver/merge.read.sweep
+  it('queues one sweep for a comment no AI read, and says why the merge waits', async () => {
+    const m = merger(() => ({ merged: false, unread: 200, reason: 'A comment waits for AI to read it.' }));
+    const r = rig({ board: () => rows(), executors: [m.ex] });
+    await settle(r);
+    await settle(r);
+    expect(m.started.map((p) => [p.work.key, p.work.kind, p.work.command])).toEqual([['o/r#8', 'sweep', '/catalyst:pr-sweep 8 autonomous']]);
+    expect(r.driver.snapshot().items).toContainEqual(expect.objectContaining({ key: 'o/r#8' }));
   });
 
   // @req FR:reactor/sweep-driver/merge.ready

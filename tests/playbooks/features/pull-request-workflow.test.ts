@@ -1980,6 +1980,16 @@ describe("Pull Request Workflow", () => {
     };
     const R = /Run `npx catalyst pr \{pr-number\} --skip-merge`/;
 
+    /** @req FR:pull-request-workflow/update.research.comments */
+    /** @req FR:pull-request-workflow/update.execute.hold.paused */
+    it.each(["update-pull-request.md", "sweep-pull-requests.md"])(
+      "%s answers a top-level comment and pauses a top-level hold",
+      async (file) => {
+        await has(file, /top-level comment[^\n]*needs a response|top-level comment[^\n]*unanswered/i)();
+        await has(file, /`#paused` alone on a line/)();
+      },
+    );
+
     /** @req FR:pull-request-workflow/review.lifecycle */
     it("review reconciles after posting", has("review-pull-request.md", R));
     /** @req FR:pull-request-workflow/update.lifecycle */

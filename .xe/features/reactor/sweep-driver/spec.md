@@ -99,6 +99,9 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
   - **FR:merge.waits** (P1): A step that does not merge MUST show its reason on the PR as `Merge waits: {reason}` and write it once to History
     - **FR:merge.waits.catalyst** (P0): The reason of a PR that `catalyst pr` refuses MUST be the message that `catalyst pr` printed
   - **FR:merge.bar** (P0): Host MUST add no merge gate of its own: `catalyst pr` decides, except per FR:merge.label.fresh and FR:merge.bar.interim
+  - **FR:merge.read** (P0): Host MUST NOT run the step while a person wrote a comment or a review after the last sweep of the PR started
+    - **FR:merge.read.sweep** (P0): Host MUST queue one sweep of the PR for such a comment, and run the step as usual after it
+    - **FR:merge.read.person** (P1): A comment or review of a bot, of an agent, or of Reactor MUST NOT count, and Host MUST NOT match the words of a comment
     - **FR:merge.bar.interim** (P1): Until the Catalyst release of each repo has FR:pull-request-workflow/autopilot.gates.review-pending and autopilot.gates.assignee, Host MUST refuse a PR with a draft review of the owner or with assignees that leave out the author and the owner
   - ~~**FR:merge.gates**~~: [deprecated: FR:merge.bar] Host MUST allow that step only when every gate is green and the PR is not a draft
     - ~~**FR:merge.gates.none**~~: [deprecated: FR:merge.bar] A PR with no checks MUST NOT be refused for that: the step runs, and `catalyst pr` decides

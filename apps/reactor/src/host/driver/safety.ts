@@ -1,6 +1,7 @@
 /**
  * What a run may and may not do: the tool lists, the prompt, the clean environment, and the one guarded merge step.
  */
+import { DEFAULT_POLICY, isAgentText } from '@xerilium/catalyst-queue/policy';
 import { stepsTask } from './steps';
 import { REACTOR_TRAILER } from '../trailer';
 import type { Work } from './executor';
@@ -142,7 +143,7 @@ function taskBody(w: Work): string {
 }
 
 /** What the guard reads of a PR. */
-export interface PrFacts { /** The PR is in the repo itself and the signed-in owner wrote it: only then does Reactor pass the sign-in to the install. @req FR:reactor/sweep-driver/status.deps.token.owner */ owned?: boolean; labels: string[]; /** The signed-in owner has a review that is not published. @req FR:reactor/sweep-driver/merge.bar.interim */ draftReview?: boolean; /** The PR has assignees, and neither the author nor the owner is one. @req FR:reactor/sweep-driver/merge.bar.interim */ assignedAway?: boolean }
+export interface PrFacts { /** The PR is in the repo itself and the signed-in owner wrote it: only then does Reactor pass the sign-in to the install. @req FR:reactor/sweep-driver/status.deps.token.owner */ owned?: boolean; labels: string[]; /** The signed-in owner has a review that is not published. @req FR:reactor/sweep-driver/merge.bar.interim */ draftReview?: boolean; /** The PR has assignees, and neither the author nor the owner is one. @req FR:reactor/sweep-driver/merge.bar.interim */ assignedAway?: boolean; /** When a person last wrote a comment or a review, in ms. @req FR:reactor/sweep-driver/merge.read */ personAt?: number }
 
 /** The last message of `catalyst pr` that says why it did not merge; nothing after a merge. @req FR:reactor/sweep-driver/merge.waits.catalyst */
 export function refusalOf(out: string): string | undefined {
@@ -153,11 +154,13 @@ export function refusalOf(out: string): string | undefined {
 }
 
 /** What the step did; `off` for a PR that is not on Autopilot. */
-export interface MergeResult { merged: boolean; reason?: string; off?: boolean }
+export interface MergeResult { merged: boolean; reason?: string; off?: boolean; /** The time of a comment that no sweep read yet. */ unread?: number }
 export type Proc = (cmd: string, args: string[], env: NodeJS.ProcessEnv) => Promise<{ code: number; out: string }>;
 export interface MergeDeps {
   facts(key: string): Promise<PrFacts>;
   autopilotLabel: string;
+  /** When the last sweep of the PR started, in ms. @req FR:reactor/sweep-driver/merge.read */
+  readAt?(key: string): number;
   run: Proc;
   log(event: string, fields: Record<string, unknown>): void;
   env: NodeJS.ProcessEnv;
@@ -170,12 +173,13 @@ export interface MergeDeps {
  * @req FR:reactor/sweep-driver/merge
  * @req FR:reactor/sweep-driver/merge.autopilot
  * @req FR:reactor/sweep-driver/merge.bar
+ * @req FR:reactor/sweep-driver/merge.read
  * @req FR:reactor/sweep-driver/merge.install
  * @req FR:reactor/sweep-driver/merge.noshim
  * @req FR:reactor/sweep-driver/merge.audit
  * @req FR:reactor/sweep-driver/status.deps
  */
-export async function mergeStep(o: { key: string; request?: string }, d: MergeDeps): Promise<MergeResult> {
+export async function mergeStep(o: { key: string; request?: string; /** The start of the sweep that runs now, which reads every comment before it. */ since?: number }, d: MergeDeps): Promise<MergeResult> {
   const base = { key: o.key, ...(o.request ? { request: o.request } : {}) };
   const refuse = (reason: string) => { d.log('merge.refused', { ...base, reason }); return { merged: false, reason }; };
   const f = await d.facts(o.key);
@@ -184,6 +188,8 @@ export async function mergeStep(o: { key: string; request?: string }, d: MergeDe
   // A release of Catalyst with these two gates makes them redundant. @req FR:reactor/sweep-driver/merge.bar.interim
   if (f.draftReview) return refuse('You have a draft review on the PR.');
   if (f.assignedAway) return refuse('The PR is assigned to another user.');
+  // AI reads a hold, so a sweep goes first. @req FR:reactor/sweep-driver/merge.read
+  if (f.personAt && f.personAt > Math.max(o.since ?? 0, d.readAt?.(o.key) ?? 0)) return { ...refuse('A comment waits for AI to read it.'), unread: f.personAt };
   const n = o.key.slice(o.key.indexOf('#') + 1);
   d.log('merge.start', base);
   // The step runs in a folder of the repo after its install, so npx never fetches another package. @req FR:reactor/sweep-driver/status.deps
@@ -214,6 +220,7 @@ export async function mergeStep(o: { key: string; request?: string }, d: MergeDe
  * Reads the PR facts with read-only `gh pr view`.
  * @req FR:reactor/sweep-driver/merge.label.fresh
  * @req FR:reactor/sweep-driver/merge.bar.interim
+ * @req FR:reactor/sweep-driver/merge.read.person
  */
 export function ghFacts(gh: (cmd: string, args: string[]) => Promise<string>): (key: string) => Promise<PrFacts> {
   return async (key) => {
@@ -224,7 +231,18 @@ export function ghFacts(gh: (cmd: string, args: string[]) => Promise<string>): (
     const me = raw.author?.login ? (await gh('gh', ['api', 'user', '--jq', '.login']).catch(() => '')).trim() : '';
     const theirs = [raw.author?.login, me].filter(Boolean).map((l) => l!.toLowerCase());
     const assignees = raw.assignees ?? [];
+    const n = key.slice(i + 1);
+    const times: number[] = [];
+    // GitHub marks a bot; an agent and Reactor mark their own text. @req FR:reactor/sweep-driver/merge.read.person
+    for (const path of [`issues/${n}/comments`, `pulls/${n}/reviews`, `pulls/${n}/comments`]) {
+      const out = await gh('gh', ['api', '--paginate', `repos/${key.slice(0, i)}/${path}`, '--jq', '.[] | select(.user.type == "User" and .state != "PENDING") | {at: (.submitted_at // .updated_at), body}']);
+      for (const line of out.split('\n').filter(Boolean)) {
+        const c = JSON.parse(line) as { at?: string; body?: string };
+        if (c.at && !isAgentText(c.body ?? '', DEFAULT_POLICY)) times.push(Date.parse(c.at));
+      }
+    }
     return {
+      ...(times.length ? { personAt: Math.max(...times) } : {}),
       owned: !!me && !raw.isCrossRepository && raw.author?.login?.toLowerCase() === me.toLowerCase(),
       labels: (raw.labels ?? []).map((l) => l.name),
       // GitHub lists a pending review only to the user who wrote it.
