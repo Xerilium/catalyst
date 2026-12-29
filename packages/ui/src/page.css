@@ -660,6 +660,12 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-aseg[data-state=error] { background: color-mix(in srgb, var(--gen-color-status-error-fg) 14%, transparent); }
 .rx-aseg[data-state=error] .rx-asa { color: var(--gen-color-status-error-fg); }
 .rx-aseg .rx-asb { align-self: center; margin: var(--gen-space-xxs); white-space: nowrap; }
+.rx-pie { display: block; flex: none; }
+.rx-pie-t { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.rx-pie-f { fill: currentColor; stroke: none; transition: d var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.rx-pie[data-state=running] { color: var(--gen-color-status-success-fg); }
+.rx-pie[data-state=off] { color: var(--gen-color-text-secondary); }
+.rx-pie[data-state=paused] { color: var(--gen-color-brand-50); }
 .rx-srv { display: grid; grid-template-columns: minmax(0, 1fr) auto 24px 24px; column-gap: var(--gen-space-m); align-items: center; }
 .rx-srvm { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-srvn { white-space: nowrap; font-size: var(--gen-type-caption1-size); }
