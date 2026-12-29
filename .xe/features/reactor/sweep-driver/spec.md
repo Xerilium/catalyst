@@ -83,6 +83,7 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
   - ~~**FR:merge.label.board**~~: [deprecated: FR:merge.label.fresh] Host MUST NOT read a PR when the last board read shows no Autopilot label
   - ~~**FR:merge.label.owner**~~: [deprecated: FR:merge.label.fresh] Host MUST attempt the step for a PR whose Autopilot the owner asked for
   - **FR:merge.label.fresh** (P0): Host MUST decide the Autopilot label from the fresh read of the PR, never from the board, and MUST log a skip, not a refusal, for a PR without it
+  - **FR:merge.asked** (P0): The system prompt of a PR chat MUST tell the agent to run `npx catalyst pr {number}` as typed when the owner asks for it on an Autopilot PR, and to merge no other way
   - **FR:merge.ready** (P0): While Auto-sweep is on and not paused, Host MUST run the step, with no AI, for each PR of the owner that the board shows with Autopilot, a clean merge state, and no blocker or draft, one at a time, with no other run on that PR
   - **FR:merge.ready.retry** (P0): Host MUST try such a PR again when it changes, and else every 30 minutes, until it leaves the board
   - **FR:merge.waits** (P1): A step that does not merge MUST show its reason on the PR as `Merge waits: {reason}` and write it once to History
