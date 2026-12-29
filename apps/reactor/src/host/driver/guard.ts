@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { checkPublish } from './publish';
 
 /**
  * Why a command is refused, or undefined. `script` answers the body of a package script by name.
@@ -158,7 +159,7 @@ export const EDIT_WITH_TOOLS = 'Edit files with the edit tools, not with scripts
 /** A refusal gives the reason and what to do next. @req FR:reactor/sweep-driver/switch.never.hook.alternative */
 
 /** What a run is told before it starts, so it does not try the steps Reactor does itself. @req FR:reactor/sweep-driver/run.refused.soft */
-export const GUARD_NOTE = 'Reactor sets the labels of a PR, the WIP label included, and starts workflows itself. Do not add or remove a label, and do not run or rerun a workflow. These are not blocked work: go on without them and do not ask for them. ' + EDIT_WITH_TOOLS;
+export const GUARD_NOTE = 'Reactor sets the labels of a PR, the WIP label included, and starts workflows itself. Do not add or remove a label, and do not run or rerun a workflow. These are not blocked work: go on without them and do not ask for them. Start each comment, review, and reply you publish on GitHub with "🤖 [AI]". Never mention the owner in one. ' + EDIT_WITH_TOOLS;
 
 /**
  * The hook file: Node reads the tool call on stdin and exits 2 with the reason for a denied step, which Claude Code turns into a refusal.
@@ -200,6 +201,7 @@ export function hookSource(): string {
 const fs = require('fs');
 const path = require('path');
 const checkCommand = ${checkCommand.toString()};
+const checkPublish = ${checkPublish.toString()};
 const checkPath = ${checkPath.toString()};
 const resolveReal = ${resolveReal.toString()};
 // Each refusal is one line of the app log, so a refusal that looks wrong can be traced. A write failure never changes the answer.
@@ -228,7 +230,8 @@ process.stdin.on('end', () => {
   let scripts = {};
   try { scripts = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8')).scripts || {}; } catch { /* no package */ }
   const branch = process.env.REACTOR_DEFAULT_BRANCH;
-  const why = checkCommand(input.tool_input.command, (n) => (typeof scripts[n] === 'string' ? scripts[n] : undefined), 0, /^[\\w./-]+$/.test(branch || '') ? [branch] : undefined);
+  const why = checkCommand(input.tool_input.command, (n) => (typeof scripts[n] === 'string' ? scripts[n] : undefined), 0, /^[\\w./-]+$/.test(branch || '') ? [branch] : undefined)
+    || checkPublish(input.tool_input.command, { owner: process.env.REACTOR_OWNER, ownPr: process.env.REACTOR_OWN_PR === '1', read: (f) => { try { return fs.readFileSync(path.resolve(cwd, f), 'utf8'); } catch { return undefined; } } });
   if (why) { logRefusal('Bash', input.tool_input.command, why, cwd); process.stderr.write('Reactor blocked this step: ' + why + ' Go another way, or leave this step out and say so. Do not retry it.\\n'); process.exit(2); }
   process.exit(0);
 });

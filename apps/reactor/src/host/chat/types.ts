@@ -180,6 +180,9 @@ export interface AgentPort {
 }
 
 export interface ChatDeps {
+  /** The signed-in owner, and whether they wrote a PR, for the publish rules. @req FR:reactor/sweep-driver/switch.publish.owner */
+  owner?: () => string | undefined;
+  ownPr?: (key: string) => boolean;
   /** The agents of the owner; absent, the chat opens none. */
   agents?: AgentPort;
   sdk: AgentSdk;

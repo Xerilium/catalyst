@@ -3,6 +3,9 @@
  * The merge, ready, label, push, and force rules are the ones of a sweep run, so one check serves both.
  */
 import { checkCommand, checkPath } from '../driver/guard';
+import { checkPublish } from '../driver/publish';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 /** A file that holds a secret. A sample or template file is not one. */
 const SECRET_FILE = /(^|[\\/])(\.env(\.[\w.-]+)?|\.npmrc|\.netrc|\.pypirc|id_(rsa|ed25519|ecdsa|dsa)|[\w.-]+\.(pem|p12|pfx|keystore)|[\w.-]*credentials(\.json)?|\.claude\.json|secrets?\.(json|ya?ml|toml)|\.git-credentials)$/i;
@@ -167,8 +170,13 @@ export function startedSessions(messages: { tool?: { name: string }; result?: st
 
 // @req FR:reactor/chat/guard.ordinary
 // @req FR:reactor/chat/guard.push
-export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: string; plan?: boolean; scripts?: (name: string) => string | undefined; started?: Set<string> }): string | undefined {
+export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: string; plan?: boolean; scripts?: (name: string) => string | undefined; started?: Set<string>; owner?: string; ownPr?: boolean }): string | undefined {
   const scripts = o.scripts ?? (() => undefined);
+  // The whole command, so a heredoc stays with the command that reads it. @req FR:reactor/sweep-driver/switch.publish
+  if (tool === 'Bash' && typeof input.command === 'string') {
+    const published = checkPublish(input.command, { ...(o.owner ? { owner: o.owner } : {}), ...(o.ownPr ? { ownPr: true } : {}), read: (f) => { try { return readFileSync(resolve(o.cwd ?? '.', f), 'utf8'); } catch { return undefined; } } });
+    if (published) return published.replace(/^A run MUST/, 'A chat MUST');
+  }
   if (SESSION_STOP.test(tool) && Object.values(input).some((v) => typeof v === 'string' && !!o.started?.has(v))) return undefined;
   if (SESSION_SET.test(tool)) return 'A chat MUST NOT change the settings of a session, such as its permission mode.';
   if (SESSION_END.test(tool)) return 'A chat MUST NOT stop or remove a session it did not start.';

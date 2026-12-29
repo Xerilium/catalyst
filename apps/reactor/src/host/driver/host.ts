@@ -186,7 +186,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   });
   const executor = mock
     ? createUiExecutor({ runners: [mockRunner({ verifyFails: env.REACTOR_MOCK_VERIFY === 'fail' })], lists: () => readLists(values()), worktrees: mockWorktrees, scratch: async () => ({ dir: '', cleanup: async () => undefined }), log: write })
-    : createUiExecutor({
+    : createUiExecutor({ owner: () => board?.user,
       // An install waits for a board read and runs at a lower priority. @req FR:reactor/sweep-driver/read.priority
       deps: createDeps({ gate: readGate, priority: true }),
       // Stream input lets a comment reach the live run; `queue.agent.input` = `text` falls back. @req FR:reactor/sweep-driver/live.input @req FR:reactor/sweep-driver/live.input.text
@@ -452,6 +452,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     // The repos Reactor knows are the repos of the board; a session starts in the checkout folder of the repo. @req FR:reactor/chat/kinds.spawn.known
     repos: () => [...new Set((board?.rows ?? []).map((r) => r.repo))],
     instructions: instructionsFor,
+    owner: () => board?.user,
+    ownPr: (k: string) => !!board?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k.toLowerCase())?.detail?.mine,
     repoFolder: (repo) => { const root = checkouts(); const dir = root ? join(root, repo.split('/')[1] ?? '') : ''; return dir && existsSync(dir) ? dir : undefined; },
     reactorFolder: () => reactorPath(),
     // The agents of the owner, read when a chat opens; the host builds them after the chat. @req FR:reactor/releases/engage.direct

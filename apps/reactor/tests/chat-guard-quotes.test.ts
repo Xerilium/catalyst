@@ -38,7 +38,7 @@ describe('a redirect is a real redirect only', () => {
 describe('a heredoc body is checked unless a known data reader takes it', () => {
   it.each([
     'cat <<EOF\nsome text > /etc/x\nEOF',
-    "gh pr comment 7 --body-file - <<'EOF'\nnotes > b\nEOF",
+    "gh pr comment 7 --body-file - <<'EOF'\n🤖 [AI] notes > b\nEOF",
     'grep -c x <<EOF\na > b\nEOF',
     'jq . <<EOF\n{"a":1}\nEOF',
     'tee notes.txt <<EOF\nline\nEOF',

@@ -233,6 +233,8 @@ export interface UiExecutorDeps {
   agent?: (w: Work) => { model?: string; effort?: string; appendSystem?: string; instructions?: string };
   /** True when Reactor may push a rebased branch: the repo allows a push to the PR's own branch. @req FR:reactor/sweep-driver/prep.push */
   canPush?: (w: Work) => boolean;
+  /** The signed-in owner, whom no run mentions. @req FR:reactor/sweep-driver/switch.publish.owner */
+  owner?: () => string | undefined;
   /** Rebases a PR branch that pins an older Catalyst before any run. Off for a host with no `gh`. @req FR:reactor/sweep-driver/prep */
   prepBranch?: boolean;
   /** Writes a rebase or an install failure to History. @req FR:reactor/sweep-driver/context.history.complete */
@@ -302,7 +304,7 @@ export const WORKTREE_TOOLS: readonly string[] = ['Bash', 'Edit', 'Write', 'Mult
  * @req FR:reactor/sweep-driver/switch.never.tools
  * @req FR:reactor/sweep-driver/live.send
  */
-export function createUiExecutor({ names, runners, lists, runtime, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = stableFolder, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined, agent = () => ({}), canPush = () => false, prepBranch = false, history }: UiExecutorDeps): SweepExecutor {
+export function createUiExecutor({ names, runners, lists, runtime, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = stableFolder, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined, agent = () => ({}), canPush = () => false, prepBranch = false, history, owner }: UiExecutorDeps): SweepExecutor {
   // An install that failed is a History entry; each step with no AI reports. @req FR:reactor/sweep-driver/context.history.complete
   const ensure: typeof deps.ensure = async (...a) => {
     const r = await deps.ensure(...a);
@@ -420,7 +422,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
           const pick = r.name === 'cli' ? agent(w) : {};
           // The prompt is skipped only in a run on a PR the owner wrote in the repo itself; any other PR keeps the allow list, so its own text cannot widen what a run does. @req FR:reactor/sweep-driver/run.bypass.owner
           const ownPr = !exec || !w.key.includes('#') || !wt?.dir || (await isOwned(w, wt.dir, ctx.signal));
-          spec = { ...pick, prompt, cwd: wt?.dir ?? '', ...(ctx.session ? { onSession: ctx.session } : {}), ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: { ...runEnv(env), ...(defaultBranch(w) ? { REACTOR_DEFAULT_BRANCH: defaultBranch(w)! } : {}) }, work: w, ...(hook ? { settings: hook } : {}), ...(own && !only && !r.ownFolder && wt?.dir && ownPr ? { bypass: true } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
+          spec = { ...pick, prompt, cwd: wt?.dir ?? '', ...(ctx.session ? { onSession: ctx.session } : {}), ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: { ...runEnv(env), ...(defaultBranch(w) ? { REACTOR_DEFAULT_BRANCH: defaultBranch(w)! } : {}), ...(owner?.() ? { REACTOR_OWNER: owner()! } : {}), ...(ownPr && w.key.includes('#') ? { REACTOR_OWN_PR: '1' } : {}) }, work: w, ...(hook ? { settings: hook } : {}), ...(own && !only && !r.ownFolder && wt?.dir && ownPr ? { bypass: true } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
           ctx.phase?.('run');
           handle = await r.launch(spec);
         } catch (e) {
