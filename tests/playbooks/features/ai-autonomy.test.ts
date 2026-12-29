@@ -17,6 +17,7 @@ describe("AI Autonomy", () => {
 
   /** @req FR:ai-autonomy/escalate */
   /** @req FR:ai-autonomy/escalate.decision */
+  /** @req FR:ai-autonomy/escalate.decision.design */
   it(
     "should escalate scope and design changes",
     matches(/Changes scope or design, or forces a design fork/),
@@ -57,6 +58,6 @@ describe("AI Autonomy", () => {
   /** @req FR:ai-autonomy/escalate.decision.quality */
   it(
     "should escalate performance, usability, and quality changes",
-    matches(/Affects performance, reliability, usability, or overall quality/),
+    matches(/Affects performance, usability, or overall quality/),
   );
 });

@@ -17,7 +17,7 @@ Escalate the change instead of applying it when it:
 - Changes scope or design, or forces a design fork
 - Goes against the intent or scope of the PR or the repo
 - Affects customers or system reliability
-- Affects performance, reliability, usability, or overall quality
+- Affects performance, usability, or overall quality
 - Changes a user interface, user experience, or external interface (API, CLI, or MCP)
 - Changes security or legal posture
 - Keeps widening a partly done set of changes: escalate once, do not absorb each batch

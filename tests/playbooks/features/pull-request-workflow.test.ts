@@ -32,6 +32,14 @@ describe("Pull Request Workflow", () => {
       );
     });
 
+    /** @req FR:pull-request-workflow/review.classify.escalate.sweep */
+    it("should report an escalation instead of commenting when the sweep runs the review", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /When the sweep runs the review, report the escalation instead and post no PR comment for it/,
+      );
+    });
+
     /** @req FR:pull-request-workflow/review.classify.blocker.reproduce */
     it("should reproduce each blocker before the verdict", async () => {
       const content = await readFile(playbookPath, "utf-8");
