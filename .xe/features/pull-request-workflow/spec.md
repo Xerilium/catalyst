@@ -214,6 +214,8 @@ AI Agent needs to iterate review and update cycles without supervision so that a
   - **FR:loop.round.update** (P1): Command MUST run the update step in the primary agent so round history accumulates for the final summary
   - **FR:loop.round.autonomy** (P1): Command MUST autonomously apply only non-controversial fixes and changes that improve quality or usability
   - **FR:loop.round.flag** (P1): Command MUST leave a comment describing the risk and flag for user review when a recommendation is controversial or its correctness is unclear, rather than applying it
+  - **FR:loop.round.escalate** (P1): Command MUST flag for the end-of-loop consultation, rather than apply, an item that meets an escalation criterion
+    > - @req FR:ai-autonomy/escalate.decision
   - **FR:loop.round.record** (P2): Command MUST record per-round findings by severity, changes applied, and flagged items
 - **FR:loop.exit** (P1): Command MUST stop iterating when any exit condition is met
   - **FR:loop.exit.resolved** (P1): Command MUST stop when a review round finds no blockers and no material should-fix findings

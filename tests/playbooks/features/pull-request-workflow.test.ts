@@ -963,6 +963,14 @@ describe("Pull Request Workflow", () => {
       expect(content).toMatch(/flag/i);
     });
 
+    /** @req FR:pull-request-workflow/loop.round.escalate */
+    it("should flag items that meet an escalation criterion instead of applying them", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /meets an escalation criterion; flag it in the ledger for the end-of-loop AUQ/,
+      );
+    });
+
     // @req FR:pull-request-workflow/loop.round.record — cannot be automated: runtime AI behavior (accumulate per-round findings)
     it.skip("should record per-round findings, changes, and flagged items", () => {});
 
