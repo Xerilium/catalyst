@@ -186,3 +186,5 @@ a.rx-fo-ref:hover { color: var(--gen-color-text-primary); text-decoration: under
 .rx-fo-upd { display: inline-block; margin-inline-start: 8px; padding: 0 8px; border-radius: 10px; font-size: 12px; line-height: 20px; color: var(--gen-color-text-secondary); box-shadow: inset 0 0 0 1px var(--gen-color-surface-stroke); }
 /* @req FR:reactor/focus/queue.one.pre */
 .rx-pf-asks { margin: 0 0 12px; padding: 0 0 0 16px; max-height: 160px; overflow-y: auto; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+/* A summary of two lines; Details holds the whole brief. @req FR:reactor/focus/card.task */
+.rx-fo-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }

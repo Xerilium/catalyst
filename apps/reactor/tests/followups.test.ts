@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createFollowups, followupAction, followupTask, DROP_MS, type FollowupDeps } from '../src/host/followups';
+import { FOLLOWUP_PROMPT } from '@xerilium/catalyst-queue/followups';
 import type { HistoryEntry } from '../src/host/driver/types';
 
 const line = (o: Record<string, unknown>) => `REACTOR-FOLLOWUP: ${JSON.stringify(o)}`;
@@ -87,13 +88,13 @@ describe('collecting suggested tasks', () => {
     expect(r.fu.pending()).toEqual([]);
   });
   /** @req FR:reactor/followups/repo.catalyst @req FR:reactor/followups/repo.catalyst.missing */
-  it('targets the Catalyst repo for catalyst-fix, and holds it as Not allowed with a line when that repo is unknown', async () => {
+  it('targets the Catalyst repo for catalyst-fix, and keeps it off the list of the owner', async () => {
     const a = rig();
     await a.fu.report(PR, line({ ...web, repo: 'whatever/else', kind: 'catalyst-fix', title: 'Fix the guard' }));
-    expect(a.fu.list()[0]).toMatchObject({ repo: 'xerilium/catalyst', state: 'waiting' });
+    expect(a.fu.list()[0]).toMatchObject({ repo: 'xerilium/catalyst', state: 'dismissed' });
     const b = rig({ catalystRepo: () => undefined });
     await b.fu.report(PR, line({ ...web, kind: 'catalyst-fix' }));
-    expect(b.fu.list()[0]).toMatchObject({ state: 'not-allowed', reason: 'Catalyst repo is not set' });
+    expect(b.fu.list()[0]).toMatchObject({ state: 'dismissed' });
   });
   /** @req FR:reactor/followups/report.context */
   it('writes the suggested tasks of a PR to the Suggested tasks section of its context', async () => {
@@ -267,7 +268,7 @@ describe('auto-start', () => {
     const r = rig({ values: safe });
     await r.fu.report(PR, [line(web), line({ ...web, repo: 'acme/api', title: 'Other repo' }), line({ ...web, kind: 'issue', title: 'An issue' }), line({ ...web, kind: 'catalyst-fix', title: 'A fix' }), line({ ...web, repo: 'evil/x', title: 'Evil' })].join('\n'));
     r.fu.tick();
-    expect(r.fu.list().map((f) => [f.title, f.state])).toEqual([['Fix the cache', 'queued'], ['Other repo', 'waiting'], ['An issue', 'waiting'], ['A fix', 'waiting'], ['Evil', 'not-allowed']]);
+    expect(r.fu.list().map((f) => [f.title, f.state])).toEqual([['Fix the cache', 'queued'], ['Other repo', 'waiting'], ['An issue', 'waiting'], ['A fix', 'dismissed'], ['Evil', 'not-allowed']]);
   });
   /** @req FR:reactor/followups/policy.rate */
   it('starts at most one for each source PR and 3 in an hour, and leaves the rest Waiting', async () => {
@@ -429,5 +430,45 @@ describe('work in the scope of the source PR', () => {
     expect(again.list()[0]!.reason).toBeUndefined();
     again.ended(id, { status: 'done' });
     expect(again.list()[0]!.state).toBe('done');
+  });
+});
+
+// @req FR:reactor/followups/list.owner
+describe('a suggested task that is no suggestion', () => {
+  it('lists no fault of Catalyst or Reactor for the owner', async () => {
+    const r = rig();
+    await r.fu.report(PR, [
+      line({ repo: 'xerilium/catalyst', kind: 'catalyst-fix', title: 'Fix the pr script', brief: 'It fails in a stacked PR.' }),
+      line({ repo: 'xerilium/catalyst', kind: 'pr', title: 'Read the labels once', brief: 'Change src/resources/skills/pr-review.' }),
+      line({ ...web, title: 'Delete a stray branch', brief: 'Delete the branch reactor/run-abc123 from the clone.' }),
+    ].join('\n'));
+    expect(r.fu.list().filter((f) => f.state === 'waiting')).toEqual([]);
+    expect(r.history.map((h) => h.what).join(' ')).toMatch(/not yours/);
+  });
+  // @req FR:reactor/followups/report.dedupe.fixed
+  it('drops a task that an open or merged PR already fixes', async () => {
+    const prs = vi.fn(async () => [{ url: 'https://github.com/acme/web/pull/9', title: 'Fix the cache expiry of the API', body: '' }]);
+    const r = rig({ prs });
+    await r.fu.report(PR, line({ ...web, title: 'Fix the API cache expiry' }));
+    expect(r.fu.list()[0]).toMatchObject({ state: 'already-open', url: 'https://github.com/acme/web/pull/9' });
+  });
+  // @req FR:reactor/followups/report.dedupe.fixed
+  it('looks again at a task that waits, and drops it once a PR fixes it', async () => {
+    let fixed = false;
+    const r = rig({ prs: async () => (fixed ? [{ url: 'https://github.com/acme/web/pull/9', title: 'Fix the cache', body: '' }] : []) });
+    await r.fu.report(PR, line({ ...web, title: 'Fix the cache for good' }));
+    expect(r.fu.list()[0]!.state).toBe('waiting');
+    fixed = true;
+    r.t.now += 3_600_001;
+    r.fu.tick();
+    await flush();
+    expect(r.fu.list()[0]!.state).toBe('already-open');
+  });
+  // @req FR:reactor/followups/report.line.source
+  it('asks for source files and never names a file under node_modules', async () => {
+    const r = rig();
+    await r.fu.report(PR, line({ ...web, brief: 'Change node_modules/@acme/kit/src/cache.ts to expire.' }));
+    expect(r.fu.list()[0]!.brief).not.toContain('node_modules');
+    expect(FOLLOWUP_PROMPT).toContain('node_modules');
   });
 });

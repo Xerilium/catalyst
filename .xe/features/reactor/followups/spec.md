@@ -35,6 +35,8 @@ Project Maintainer needs the systemic issues that an AI session finds listed in 
 - **FR:report.dedupe** (P1): Host MUST merge items that name the same repo and the same title, ignoring case and spacing, into one suggested task, and MUST list each PR that found it as a source
   - **FR:report.dedupe.cause** (P2): Host MUST also merge items of one `kind` and `repo` whose briefs name the same cause
   - **FR:report.dedupe.open** (P1): Host MUST mark an item as `Already open` and start nothing when an open PR or issue in the target repo carries its tracking marker (`FR:track.marker`)
+  - **FR:report.dedupe.fixed** (P1): Host MUST drop a task that an open or merged PR of the target repo already fixes, when it is found and each hour while it waits
+- **FR:report.line.source** (P1): A brief MUST name source files, and never a file under `node_modules`
 - **FR:report.context** (P1): Host MUST keep each suggested task in the Suggested tasks section of the PR context of its source PR
   > - @req FR:reactor/sweep-driver/context.comment
 
@@ -42,6 +44,7 @@ Project Maintainer needs the systemic issues that an AI session finds listed in 
 
 Project Maintainer needs to see each suggested task with its repo, kind, and brief, and start it with one click, so that they decide what runs.
 
+- **FR:list.owner** (P0): Host MUST NOT list for the owner a fault of Catalyst or Reactor, or a branch Reactor made, which Reactor cleans itself
 - **FR:list.details** (P1): Page MUST show the suggested tasks of a PR as a `Suggested tasks` field in the details of its row, each with its repo, kind, title, state, and brief
   - **FR:list.details.brief** (P2): Page MUST show the title in one short line and keep the brief closed behind `Details`
   > - @req FR:reactor/board-page/details.content
@@ -88,7 +91,7 @@ Project Maintainer needs a suggested task in a sister repo to run in a local cop
   - **FR:repo.clone.state** (P2): Page MUST show the suggested task as `Queued` with the line `Cloning {repo}` while the clone runs
   - **FR:repo.clone.fail** (P1): When the clone fails, Host MUST mark the suggested task `Failed` with the plain cause, such as `No access to {repo}`, and MUST NOT start a session
 - **FR:repo.catalyst** (P1): Host MUST target the Catalyst repo of the owner for `catalyst-fix`, found by the repo of the Catalyst package that the board reads, and MUST treat it as a repo for which Reactor never starts by policy (`FR:policy.never`)
-  - **FR:repo.catalyst.missing** (P2): When the Catalyst repo is unknown, Host MUST mark the suggested task `Not allowed` with the line `Catalyst repo is not set`
+  - ~~**FR:repo.catalyst.missing**~~: [deprecated: FR:list.owner] When the Catalyst repo is unknown, Host MUST mark the suggested task `Not allowed` with the line `Catalyst repo is not set`
 - **FR:repo.worktree** (P1): Host MUST remove the worktree of a suggested task as it removes any other, and MUST keep it while it has uncommitted changes or commits that are not pushed
   > - @req FR:reactor/sweep-driver/run.worktree.safe
 

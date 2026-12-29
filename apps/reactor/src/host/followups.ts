@@ -10,7 +10,7 @@
  */
 import { readJsonFile } from './atomic';
 import { existsSync, readFileSync } from 'node:fs';
-import { AUTO_PER_HOUR, FOLLOWUP_KINDS, autoSafe, followupId, followupMarker, followupsAuto, parseFollowupLines, repoAllowed, repoOf, sameCause, type Followup, type FollowupKind } from '@xerilium/catalyst-queue/followups';
+import { AUTO_PER_HOUR, FOLLOWUP_KINDS, autoSafe, followupId, followupMarker, followupsAuto, parseFollowupLines, repoAllowed, repoOf, sameCause, notTheOwners, sameWork, sourcePaths, type Followup, type FollowupKind } from '@xerilium/catalyst-queue/followups';
 import { prLabel } from '@xerilium/catalyst-queue/settings';
 import { writeAtomic } from './actions';
 import { REACTOR_PREFIX } from './driver/context';
@@ -38,6 +38,8 @@ export interface FollowupDeps {
   autoOn: () => boolean;
   /** The link of an open PR or issue of the repo that carries the tracking marker of the id. @req FR:reactor/followups/report.dedupe.open */
   openMatch?: (repo: string, id: string) => Promise<string | undefined>;
+  /** The open and merged PRs of a repo, to drop a task one of them already fixes. @req FR:reactor/followups/report.dedupe.fixed */
+  prs?: (repo: string) => Promise<{ url: string; title: string; body?: string }[]>;
   /** True when the PR is merged or closed. @req FR:reactor/followups/track.drop */
   sourceClosed?: (pr: string) => boolean;
   /** The paths a PR changes, when they can be read. @req FR:reactor/followups/report.scope */
@@ -191,6 +193,23 @@ export function createFollowups(d: FollowupDeps): Followups {
     return !!files && paths.every((p) => files.some((x) => x === p || x.endsWith(`/${p}`)));
   };
 
+  /** The open or merged PR that already does the work of a task; never a PR that found it. @req FR:reactor/followups/report.dedupe.fixed */
+  const fixedBy = async (f: Pick<Followup, 'repo' | 'title' | 'brief' | 'sources'>): Promise<string | undefined> => {
+    const list = await d.prs?.(f.repo).catch(() => undefined);
+    const own = new Set(f.sources.map((s) => prUrl(s.pr).toLowerCase()));
+    return list?.find((x) => !own.has(x.url.toLowerCase()) && (sameWork(x.title, f.title) || (!!f.brief && !!x.body && sameCause(x.body, f.brief))))?.url;
+  };
+  /** A task of Catalyst, of Reactor, or of a branch of Reactor leaves the list, with one History line. @req FR:reactor/followups/list.owner */
+  const notYours = (f: Followup): boolean => {
+    const why = notTheOwners(f, f.sources[0] ? repoOf(f.sources[0].pr) : undefined, catalyst());
+    if (!why || f.sources.some((s) => s.origin === 'owner')) return false;
+    f.state = 'dismissed'; f.reason = why;
+    note(f, `Kept a suggested task off your list, because it is not yours: ${f.title}`, 'done');
+    return true;
+  };
+  /** When each waiting task was last looked at. */
+  const looked = new Map<string, number>();
+
   const ingest = async (pr: string, text: string | undefined, o: { followup?: string }): Promise<void> => {
     const parent = o.followup ? find(o.followup) : undefined;
     // The URL of what a suggested task session created. @req FR:reactor/followups/start.link
@@ -202,7 +221,8 @@ export function createFollowups(d: FollowupDeps): Followups {
     for (const l of lines) {
       const repo = l.kind === 'catalyst-fix' && catalyst() ? catalyst()! : l.repo;
       const id = followupId(repo, l.kind, l.title);
-      const have = match({ id, repo, kind: l.kind, brief: l.brief });
+      const brief = sourcePaths(l.brief);
+      const have = match({ id, repo, kind: l.kind, brief });
       if (have) {
         // A rerun or a second report adds its PR as a source and starts nothing. @req FR:reactor/followups/track.rerun
         if (!have.sources.some((s) => lc(s.pr) === lc(source))) {
@@ -212,13 +232,13 @@ export function createFollowups(d: FollowupDeps): Followups {
         }
         continue;
       }
-      const f: Followup = { id, repo, kind: l.kind, title: l.title, brief: l.brief, sources: [{ pr: source, origin: 'report' }], state: 'waiting', at: new Date(now()).toISOString(), ...(parent ? { nospawn: true } : {}) };
-      // @req FR:reactor/followups/repo.catalyst.missing
-      if (l.kind === 'catalyst-fix' && !catalyst()) { f.state = 'not-allowed'; f.reason = 'Catalyst repo is not set'; }
-      else if (!repoAllowed(repo, ctxOf(f))) { f.state = 'not-allowed'; f.reason = 'That repo is not one Reactor works in'; }
+      const f: Followup = { id, repo, kind: l.kind, title: l.title, brief, sources: [{ pr: source, origin: 'report' }], state: 'waiting', at: new Date(now()).toISOString(), ...(parent ? { nospawn: true } : {}) };
+      if (notYours(f)) { items.push(f); continue; }
+      if (!repoAllowed(repo, ctxOf(f))) { f.state = 'not-allowed'; f.reason = 'That repo is not one Reactor works in'; }
       else if (l.kind === 'pr' && await inScope(repo, source, l.brief)) { f.state = 'not-allowed'; f.reason = `It changes only files of ${label(source)}, so it is fixed on that PR, not in a second one`; }
       else {
-        const url = await d.openMatch?.(repo, id).catch(() => undefined);
+        looked.set(id, now());
+        const url = (await d.openMatch?.(repo, id).catch(() => undefined)) ?? (await fixedBy(f));
         if (url) { f.state = 'already-open'; f.reason = url; f.url = url; }
       }
       f.noticed = f.state === 'waiting';
@@ -251,6 +271,14 @@ export function createFollowups(d: FollowupDeps): Followups {
             if (now() - since >= DROP_MS) { items = items.filter((x) => x !== f); closedAt.delete(f.id); changed = true; }
           } else closedAt.delete(f.id);
         }
+      }
+      // A task that waits is looked at again each hour, and one of the older rules leaves. @req FR:reactor/followups/report.dedupe.fixed @req FR:reactor/followups/list.owner
+      for (const f of items) {
+        if (f.state !== 'waiting') continue;
+        if (notYours(f)) { changed = true; continue; }
+        if (!d.prs || now() - (looked.get(f.id) ?? 0) < HOUR_MS) continue;
+        looked.set(f.id, now());
+        void fixedBy(f).then((url) => { if (url && f.state === 'waiting') { f.state = 'already-open'; f.reason = url; f.url = url; touch(f.sources.map((s) => s.pr)); } });
       }
       // The copy of the repo: a missing one is cloned first. @req FR:reactor/followups/repo.clone
       for (const f of items) {

@@ -29,6 +29,8 @@ import { Disclosure } from '../disclosure';
 import { FactsStrip } from './FactsStrip';
 import { dueChip, finishOf, shipInfo, type Seg } from './ship';
 import { DecisionCard, decisionOf } from './DecisionCard';
+import { TaskCard } from './TaskCard';
+import { isFollowupRow } from '../FollowupsGroup';
 import { plain, plainItem } from './plain';
 import { SignpostIcon } from './SignpostIcon';
 import { activeDelta, backText, nextMonday, spentText, summaryCase } from './summary';
@@ -710,7 +712,12 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       {/* @req FR:reactor/focus/states.empty */}
       {!ship && empty && done.length === 0 && <div className="rx-fo-empty" data-testid="focus-empty"><h3>{S.focusClear2}</h3><Button appearance="primary" onClick={() => onExit()}>{S.focusBack}</Button></div>}
       {(!ship && finished && !(empty && done.length === 0)) && report}
-      {row && (
+      {row && isFollowupRow(row) && (
+        <article className="rx-fo-card" aria-label={plain(row.followup.title)} data-testid="focus-card" data-pr={key}>
+          <TaskCard row={row} open={open} onDone={(a) => hold(row, 'done', 'Answered', a)} {...(q ? { item: q } : {})} extra={<>{backBtn()}{skipBtn}</>} />
+        </article>
+      )}
+      {row && !isFollowupRow(row) && (
         <article className="rx-fo-card" aria-label={plain(cardTitle(row))} data-testid="focus-card" data-pr={key}>
   {/* About the card before, so it sits above this one. @req FR:reactor/focus/queue.live.gone.advance.note */}
           {stepNote && stepNote.at === key && <p className="rx-fo-note" data-testid="focus-note">{stepNote.text}</p>}

@@ -132,8 +132,31 @@ export function autoSafe(f: Pick<Followup, 'repo' | 'kind' | 'state' | 'nospawn'
   return f.state === 'waiting' && !f.nospawn && f.kind === 'pr' && !!source && lc(f.repo) === lc(source) && lc(f.repo) !== lc(catalyst);
 }
 
+/** A brief names source files: an installed copy under node_modules is named by its package and path. @req FR:reactor/followups/report.line.source */
+export const sourcePaths = (s: string): string => s.replace(/(?:\.\/)?node_modules\/((?:@[\w.-]+\/)?[\w.-]+)\//g, 'the source of $1: ');
+
+/**
+ * Why a task is no suggestion for the owner: a fault of Catalyst or Reactor, or a branch of Reactor that Reactor cleans itself.
+ * @req FR:reactor/followups/list.owner
+ */
+export function notTheOwners(f: Pick<Followup, 'repo' | 'kind' | 'title' | 'brief'>, source: string | undefined, catalyst: string | undefined): string | undefined {
+  const text = `${f.title} ${f.brief}`;
+  if (/\breactor\/(run|kept)-/i.test(text)) return 'Reactor made that branch and cleans it up itself';
+  if (f.kind === 'catalyst-fix' || (!!catalyst && lc(f.repo) === lc(catalyst) && !!source && lc(source) !== lc(catalyst)) || /REACTOR-[A-Z]+|\bReactor (failed|refused|blocked|could not|cannot|did not|stopped)/.test(text)) return 'A fault of Catalyst or Reactor is not yours to handle';
+  return undefined;
+}
+
+/** True when two titles share most of their words. @req FR:reactor/followups/report.dedupe.fixed */
+export function sameWork(a: string, b: string): boolean {
+  const x = words(a), y = words(b);
+  if (x.size < 2 || y.size < 2) return false;
+  let both = 0;
+  for (const w of x) if (y.has(w)) both++;
+  return both / Math.min(x.size, y.size) >= 0.75 && both >= 2;
+}
+
 /** The most follow-ups Reactor starts by itself in one hour. @req FR:reactor/followups/policy.rate */
 export const AUTO_PER_HOUR = 3;
 
 /** The instruction every review, update, and resolve prompt carries. @req FR:reactor/followups/report.line @req FR:reactor/followups/report.line.brief */
-export const FOLLOWUP_PROMPT = 'When you find separate work that belongs in its own PR or issue, do not leave it in a PR comment. End your report with one line for each item: `REACTOR-FOLLOWUP: {"repo":"owner/repo","kind":"pr|issue|catalyst-fix","title":"<short title>","brief":"<what a fresh session needs to act on it, with no other context>"}`. Use kind catalyst-fix only for a fault in Catalyst itself. Reactor lists these for the owner; never start the work yourself.';
+export const FOLLOWUP_PROMPT = 'When you find separate work that belongs in its own PR or issue, do not leave it in a PR comment. End your report with one line for each item: `REACTOR-FOLLOWUP: {"repo":"owner/repo","kind":"pr|issue|catalyst-fix","title":"<short title>","brief":"<what a fresh session needs to act on it, with no other context>"}`. Use kind catalyst-fix only for a fault in Catalyst itself. Name source files in the brief, never files under node_modules. Reactor lists these for the owner; never start the work yourself.';

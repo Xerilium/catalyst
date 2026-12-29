@@ -376,6 +376,7 @@ export const EN = {
   preWithCount: '{{text}} ({{n}})',
   preStart: 'Start focus ({{n}})',
   preAsks: 'What Focus will ask',
+  taskLabel: 'Suggested task',
   preTask: 'Start this task?',
   preCancel: 'Cancel',
   focusShowAllWhy: 'Nothing else to show: Every card fits',

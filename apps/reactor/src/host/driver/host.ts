@@ -492,6 +492,11 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     sourceClosed: (pr) => !!board && board.rows.length > 0 && !board.rows.some((r) => `${r.repo}#${r.number}`.toLowerCase() === pr.toLowerCase()),
     ...(mock ? {} : {
       // A marker in an open PR or issue means the work exists. @req FR:reactor/followups/report.dedupe.open
+      // The newest PRs of the repo, open and merged. @req FR:reactor/followups/report.dedupe.fixed
+      prs: async (repo: string) => {
+        const r = await proc('gh', ['pr', 'list', '--repo', repo, '--state', 'all', '--limit', '60', '--json', 'url,title,body,state'], process.env).catch(() => undefined);
+        return r?.code === 0 ? (JSON.parse(r.out || '[]') as { url: string; title: string; body?: string; state?: string }[]).filter((x) => x.state !== 'CLOSED') : [];
+      },
       openMatch: async (repo: string, id: string) => {
         for (const what of ['prs', 'issues']) {
           const r = await proc('gh', ['search', what, `reactor-followup:${id}`, '--repo', repo, '--state', 'open', '--json', 'url', '--limit', '1'], process.env).catch(() => undefined);

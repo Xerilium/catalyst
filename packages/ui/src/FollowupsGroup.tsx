@@ -22,8 +22,9 @@ export const isFollowupRow = (r: QueueRow): r is FollowupRow => 'followup' in r 
 export function followupRows(items: Followup[] | undefined, rows: QueueRow[]): FollowupRow[] {
   const collection = new Map(rows.map((r) => [r.repo, r.collection] as const));
   return (items ?? []).filter((f) => f.state === 'waiting').map((f) => {
-    const repo = f.sources[0]?.pr.split('#')[0] ?? f.repo;
-    return { repo, number: 0, group: 'decision', title: f.title, url: '', collection: collection.get(repo) ?? collection.get(f.repo) ?? '', detail: { subject: f.title, question: followupSet(f) }, followup: f } as unknown as FollowupRow;
+    // The task belongs to the repo it changes, not the one that noticed it. @req FR:reactor/focus/card.task
+    const repo = f.repo;
+    return { repo, number: 0, group: 'decision', title: f.title, url: `https://github.com/${repo}`, collection: collection.get(repo) ?? '', detail: { subject: f.title, question: followupSet(f) }, followup: f } as unknown as FollowupRow;
   });
 }
 
