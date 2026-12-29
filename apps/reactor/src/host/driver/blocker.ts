@@ -37,7 +37,10 @@ export function parseBlocker(text: string | undefined, marker: string): Blocker 
   try {
     const v = JSON.parse(last.slice(marker.length)) as { type?: unknown; steps?: unknown; link?: unknown };
     const type = v.type === 'needs-local' || v.type === 'needs-owner' ? v.type : 'unknown';
-    const steps = Array.isArray(v.steps) ? v.steps.filter((s): s is string => typeof s === 'string').map(clean).filter(Boolean).slice(0, STEPS) : [];
+    const all = Array.isArray(v.steps) ? v.steps.filter((s): s is string => typeof s === 'string').map(clean).filter(Boolean).slice(0, STEPS) : [];
+    // Reactor removes its WIP label itself, so no PR waits for it. @req FR:reactor/sweep-driver/run.wait.wip
+    const steps = all.filter((s) => !/\bWIP\b/.test(s));
+    if (all.length && !steps.length) return undefined;
     // A wait is no blocker, whatever type the run gave it. @req FR:reactor/sweep-driver/run.wait
     if (v.type === 'waiting' || (type !== 'needs-local' && onlyWaits(steps))) return { type: 'waiting', steps };
     const link = typeof v.link === 'string' && /^https:\/\/[^\s"'<>()]{1,300}$/.test(v.link) ? v.link : undefined;

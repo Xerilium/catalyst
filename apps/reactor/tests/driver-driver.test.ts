@@ -4301,6 +4301,30 @@ describe('a ready Autopilot PR', () => {
   };
   const settle = async (r: ReturnType<typeof rig>) => { await r.driver.tick(); await flush(); await r.driver.tick(); await flush(); };
 
+  // @req FR:reactor/sweep-driver/run.threads
+  it('queues one more pass for each head while threads stay open after a run', async () => {
+    const m = merger(() => ({ merged: false }));
+    const r = rig({ board: () => rows({ blockers: { threads: { count: 2 } } }), executors: [m.ex] });
+    queue(r, 'o/r#8', 'sweep');
+    const pass = async (n: number) => { await settle(r); expect(m.started).toHaveLength(n); m.started[n - 1]!.finish({ status: 'done', report: 'No unresolved threads.' }); await flush(); };
+    await pass(1);
+    await pass(2);
+    await settle(r);
+    expect(m.started).toHaveLength(2);
+  });
+  // @req FR:reactor/sweep-driver/merge.ready.after
+  it('tries the merge again as soon as a run on the PR ends', async () => {
+    const m = merger(() => ({ merged: false, reason: 'The checks are pending.' }));
+    const r = rig({ board: () => rows(), executors: [m.ex] });
+    await settle(r);
+    queue(r, 'o/r#8', 'sweep');
+    await settle(r);
+    m.started[0]!.finish({ status: 'done' });
+    await flush();
+    await settle(r);
+    expect(m.calls).toHaveLength(2);
+  });
+
   // @req FR:reactor/sweep-driver/merge.ready
   // @req FR:reactor/sweep-driver/merge.waits
   // @req FR:reactor/sweep-driver/merge.ready.retry

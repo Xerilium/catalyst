@@ -823,6 +823,25 @@ export function createDriver(d: DriverDeps): Driver {
    * @req FR:reactor/actions/loop.autopilot
    * @req FR:reactor/actions/loop.autopilot.once
    */
+  /**
+   * The board says what a run left open, never its report: a PR of the owner with open threads gets one more pass for each head.
+   * The merge is tried again as soon as the WIP label is off.
+   * @req FR:reactor/sweep-driver/run.threads
+   * @req FR:reactor/sweep-driver/merge.ready.after
+   */
+  const openThreads = async (w: Work, status: string): Promise<void> => {
+    if (w.kind === 'update-status') return;
+    const k = w.key.toLowerCase();
+    merges.delete(k);
+    if (status !== 'done' || w.kind !== 'sweep') return;
+    await d.loop?.reread(w.key).catch(() => undefined);
+    const row = d.board?.()?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k);
+    const head = row?.detail?.head ?? '';
+    if (!row || row.detail?.author || !row.detail?.blockers?.threads?.count || installFixes.get(`threads:${k}`) === head) return;
+    installFixes.set(`threads:${k}`, head);
+    save();
+    reruns.set(k, { id: `rerun:threads:${w.key}:${head}`, key: w.key, kind: 'sweep', repoClass: w.repoClass, command: commandFor('sweep', w.repoClass, row.repo, row.number, {}), at: new Date(clock.now()).toISOString() });
+  };
   const loopEnded = async (w: Work, why: Entry['why'], status: string, report: string | undefined, error: string | undefined): Promise<void> => {
     if (w.kind !== 'loop' || why === 'shutdown') return;
     try {
@@ -1143,6 +1162,7 @@ export function createDriver(d: DriverDeps): Driver {
       if (out.noMerge) mergeBlocked(w.key, out.noMerge);
       if (out.mergeWaits) mergeWaiting(w.key, out.mergeWaits);
       if (!out.detached) await loopEnded(w, e.why, status, out.report, error);
+      if (!out.detached) await openThreads(w, status);
     } finally { stopTimer(); }
     // A run let go at quit keeps working: the registry keeps it active, and the next host adopts it. @req FR:reactor/sweep-driver/run.survive
     if (detached && e.why === 'shutdown') { log('driver.detached', { key: w.key, request: w.id, run: e.runId }); return; }
@@ -1191,6 +1211,7 @@ export function createDriver(d: DriverDeps): Driver {
       if (outcome) d.registry.update(r.id, { outcome: outcome.slice(0, 200) });
       if (status === 'done') after(w, { status: 'done', ...(res.report ? { report: res.report } : {}), ...(res.sessionId ? { sessionId: res.sessionId } : {}) });
       await loopEnded(w, e.why, status, res.report, error);
+      await openThreads(w, status);
       // The label an earlier host added for this run goes when the run ends. @req FR:reactor/sweep-driver/wip.survive
       return wipOff(r.id).then(() => { end(w, e, status, error, res.exitCode, !!refused, refused ? { refused: true } : {}); if (refused && status === 'failed') void doctorRefused(w, r.id, refused as never, error); });
     }).catch((x: unknown) => { d.registry.finish(r.id, 'failed'); log('driver.failure', { key: r.key, run: r.id, error: x instanceof Error ? x.message : String(x) }); }).finally(() => { inflight.delete(keyOf(r.key, r.kind)); entries.delete(r.id); emit(); if (!stopped) void api.tick(); });

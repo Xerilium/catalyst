@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ctaAction, createDecisions } from '../src/host/decisions';
 import { BLOCKER_MARKER, BLOCKER_NOTE, cloudBlockerNote, parseBlocker } from '../src/host/driver/blocker';
+import { GUARD_NOTE } from '../src/host/driver/guard';
 
 const line = (o: unknown) => `${BLOCKER_MARKER} ${JSON.stringify(o)}`;
 
@@ -65,4 +66,15 @@ describe('a wait for another', () => {
   });
   // @req FR:reactor/sweep-driver/run.wait
   it('is told to each run', () => { expect(BLOCKER_NOTE).toContain('"waiting"'); });
+});
+
+// @req FR:reactor/sweep-driver/run.wait.wip
+describe('a wait for the WIP label', () => {
+  it('holds no PR: Reactor removes the label itself', () => {
+    expect(parseBlocker(`Done.\n${BLOCKER_MARKER} {"type":"waiting","steps":["Wait for the WIP label to be removed"]}`, BLOCKER_MARKER)).toBeUndefined();
+    expect(parseBlocker(`Done.\n${BLOCKER_MARKER} {"type":"waiting","steps":["Wait for the WIP label","Wait for CI"]}`, BLOCKER_MARKER)).toEqual({ type: 'waiting', steps: ['Wait for CI'] });
+  });
+  it('is told to no run: A run does not run `catalyst pr`', () => {
+    expect(GUARD_NOTE).toContain('Do not run `catalyst pr`: Reactor merges after it removes the WIP label.');
+  });
 });
