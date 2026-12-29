@@ -26,8 +26,8 @@
 .rx-av .rx-avf { box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: inherit; width: 100%; height: 100%; min-width: 0; }
 /* The glyph box is a set part of the circle at every size, so the padding is even on all four sides; no use of the avatar sets its own. */
 .rx-avm { display: flex; align-items: center; justify-content: center; width: calc(var(--rx-d) * 0.66); height: calc(var(--rx-d) * 0.66); }
-/* The mark of Catalyst and of Reactor fills its box, so the box is half the circle. @req FR:reactor/chat/read.look.avatar.mark */
-.rx-av[data-agent='reactor'] .rx-avm, .rx-av[data-agent='catalyst'] .rx-avm, .rx-av[data-agent='claude'] .rx-avm { width: calc(var(--rx-d) * 0.5); height: calc(var(--rx-d) * 0.5); }
+/* The mark of Catalyst and of Reactor fills its box, so the box is 70% of the circle. @req FR:reactor/chat/read.look.avatar.mark.size */
+.rx-av[data-agent='reactor'] .rx-avm, .rx-av[data-agent='catalyst'] .rx-avm, .rx-av[data-agent='claude'] .rx-avm { width: calc(var(--rx-d) * 0.7); height: calc(var(--rx-d) * 0.7); }
 .rx-avm svg { display: block; width: 100%; height: auto; max-height: 100%; }
 .rx-av[data-agent='reactor'], .rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'], .rx-av[data-agent='agent'] { color: var(--gen-color-text-on-brand); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gen-color-text-on-brand) 14%, transparent); }
 /* The circle is the cyan-to-violet gradient of the mark, from the dark steps of the light ramp (the avatar pins that ramp), so a white glyph reads in both themes. It sits on the Fluent avatar, whose neutral grey would cover anything behind it. */
