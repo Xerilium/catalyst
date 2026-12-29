@@ -79,6 +79,9 @@ Developer needs a single command to initialize Catalyst in their project so that
     > - @req FR:playbook-actions-data/json-write.write
   - **FR:init.loop.default** (P2): Command MUST default the answer to no
   - **FR:init.loop.skip** (P2): Command MUST NOT ask when that setting is already set, the required approvals can't be read, or the platform parameter is set
+- **FR:init.schedule** (P2): Command MUST offer to install the Arc OS entry for scheduled playbooks when the project has a schedules folder
+  - **FR:init.schedule.approve** (P2): Command MUST install the entry only after the user approves
+  - **FR:init.schedule.skip** (P2): Command MUST install nothing and continue when the project has no schedules folder or the user declines
 - **FR:init.handoff** (P2): Command MUST output a closing message instructing the user to run `/catalyst:init` to set up product context
   > - @req FR:init-workflow/workflow.@ai-skill
   - **FR:init.handoff.once** (P2): Command MUST omit the `/catalyst:init` instruction when `.xe/product.md` already exists

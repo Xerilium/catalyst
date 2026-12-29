@@ -1,0 +1,38 @@
+# @req FR:cli-init/init.schedule
+# @req FR:cli-init/init.schedule.skip
+id: setup-schedule-trigger
+description: Offer to install the Arc OS entry that starts scheduled playbooks, when the project has a schedules folder.
+owner: Engineer
+
+steps:
+  - name: schedules
+    file-exists: .xe/schedules
+
+  - if: ${{ get('schedules') }}
+    then:
+      # @req FR:cli-init/init.schedule.approve
+      - name: approve
+        checkpoint:
+          header: "Scheduled playbooks"
+          message: "Install the OS entry that starts this project's scheduled playbooks?"
+          context: |
+            Every five minutes, the entry wakes Arc. Arc exits at once when no
+            playbook must run. It never calls an AI model by itself.
+          options:
+            - key: yes
+              label: "&Yes, install it"
+              description: Adds one launchd, systemd, or Task Scheduler entry for this user
+            - key: no
+              label: "&No, not now"
+              description: Skips the install; run catalyst init again later
+          default: "no"
+      - if: ${{ get('approve').selected === 'yes' }}
+        then:
+          - try:
+              - bash: npx arc schedule install --yes
+            catch:
+              - code: "*"
+                steps:
+                  - display: "\n⚠️  Scheduled playbooks: the install failed ({{$error.message}}). Run `npx arc schedule install` to retry."
+        else:
+          - display: "\nScheduled playbooks: not installed. Run `npx arc schedule install` to start them."
