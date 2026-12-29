@@ -1646,7 +1646,7 @@ describe("pr command: finops-hubs parity", () => {
     // @req FR:pull-request-workflow/loop.skip-merge
     // @req FR:pull-request-workflow/sweep.lifecycle.skip-merge
     // @req FR:pull-request-workflow/sweep.lifecycle.skip-merge.warn
-    it.each(["review-pull-request.md", "update-pull-request.md", "loop-pull-request.md", "sweep-pull-requests.md"])(
+    it.each(["review-pull-request.md", "update-pull-request.md", "sweep-pull-requests.md"])(
       "%s never runs catalyst pr without --skip-merge",
       (name) => {
         const calls = pb(name).match(/npx catalyst pr[^\n`]*/g) ?? [];
@@ -1656,6 +1656,14 @@ describe("pr command: finops-hubs parity", () => {
         expect(pb(name)).toMatch(/merges Autopilot PRs/);
       },
     );
+    // @req FR:pull-request-workflow/loop.skip-merge
+    // @req FR:pull-request-workflow/loop.label.reconcile
+    it("loop-pull-request.md runs --skip-merge before the label is removed and plain catalyst pr after", () => {
+      const text = pb("loop-pull-request.md");
+      const calls = text.match(/npx catalyst pr[^\n`]*/g) ?? [];
+      expect(calls.filter((c) => c.includes("--skip-merge")).length).toBe(1);
+      expect(text).toMatch(/remove the label, then run plain `npx catalyst pr \{pr-number\}`[^\n]*final sync/);
+    });
   });
 
   describe("merge", () => {
