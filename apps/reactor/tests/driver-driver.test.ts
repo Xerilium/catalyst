@@ -2280,7 +2280,7 @@ describe('flyout lists and the sweep now', () => {
     driver.pause();
     expect(driver.view().flyout!.sweep.state).toBe('paused');
   });
-  // @req FR:reactor/sweep-driver/queue.rebuild
+  // @req FR:reactor/sweep-driver/sweep.now
   it('rebuilds the queue: it resets the marks and the cooldowns, reads the board once, and writes one History entry', async () => {
     let reset = 0, reads = 0;
     const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => undefined, reset: () => { reset++; } };
@@ -2291,7 +2291,7 @@ describe('flyout lists and the sweep now', () => {
     expect(driver.view().notes!.filter((n) => n.action === 'rebuild-queue')).toHaveLength(1);
   });
   // @req FR:reactor/sweep-driver/sweep.now
-  it('reads every repo and looks now, and does nothing while the sweep is off or paused', async () => {
+  it('reads every repo and looks now, and only reads and clears while the sweep is off or paused', async () => {
     const r = rig();
     const calls: string[] = [];
     const on = { 'queue.agent.auto': 'true' };
@@ -2303,7 +2303,21 @@ describe('flyout lists and the sweep now', () => {
     expect(calls).toEqual(['read', 'look']);
     expect(driver.view().flyout!.sweepRun.running).toBe(false);
     driver.pause();
-    expect(await driver.sweepNow()).toBe(false);
+    calls.length = 0;
+    expect(await driver.sweepNow()).toBe(true);
+    await flush();
+    expect(calls).toEqual(['read']);
+    expect(driver.view().flyout!.sweepRun.running).toBe(false);
+  });
+  // @req FR:reactor/sweep-driver/sweep.now
+  it('clears the retry-later waits before it reads, on Run now', async () => {
+    const calls: string[] = [];
+    const r = rig();
+    const driver = build(r, { readBoard: async () => { calls.push('read'); }, auto: { pending: () => [], started: () => undefined, ended: () => undefined, handled: () => 0, parked: () => [], explain: () => undefined, reset: (_k?: string, o?: { keepHandled?: boolean }) => { calls.push(o?.keepHandled ? 'clear' : 'clear-all'); }, runNow: async () => { calls.push('look'); return []; } } }, { 'queue.agent.auto': 'true' });
+    await driver.sweepNow();
+    await flush();
+    expect(calls).toEqual(['clear', 'read', 'look']);
+    expect(driver.view().notes!.filter((n) => n.action === 'run-now')).toHaveLength(1);
   });
   // @req FR:reactor/tori/run.sweep
   it('tells its watcher after each sweep pass, and after none while the sweep is off or paused', async () => {

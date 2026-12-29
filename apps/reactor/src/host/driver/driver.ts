@@ -892,6 +892,16 @@ export function createDriver(d: DriverDeps): Driver {
     const x = r.detail;
     return !!x?.mine && (!!x.autopilot || !!x.applied?.includes('autopilot')) && !x.draft && !x.draftReview && !x.assignee && !['BLOCKED', 'BEHIND', 'DIRTY', 'DRAFT'].includes(x.mergeState ?? '') && !x.blockers?.threads && !x.blockers?.changes && !x.blockers?.conflict;
   };
+  /** Drops every retry-later wait. The marks of what a run handled stay: clearing them would turn every quiet PR into work. @req FR:reactor/sweep-driver/sweep.now @req FR:reactor/sweep-driver/queue.one */
+  const clearWaits = () => {
+    d.auto?.reset?.(undefined, { keepHandled: true });
+    cancelledAt.clear();
+    failedAt.clear();
+    gaveUp.clear();
+    repeats.clear();
+    save();
+    for (const r of resolves.values()) delete r.notBefore;
+  };
   /** The PR says why it did not merge, once in the History for each reason. @req FR:reactor/sweep-driver/merge.waits */
   const mergeWaiting = (key: string, why: string) => {
     const k = key.toLowerCase();
@@ -2153,14 +2163,7 @@ export function createDriver(d: DriverDeps): Driver {
       api.poke();
     },
     async rebuildQueue() {
-      // The marks of what a run handled stay: clearing them would turn every quiet PR into work. @req FR:reactor/sweep-driver/queue.one
-      d.auto?.reset?.(undefined, { keepHandled: true });
-      cancelledAt.clear();
-      failedAt.clear();
-      gaveUp.clear();
-      repeats.clear();
-      save();
-      for (const r of resolves.values()) delete r.notBefore;
+      clearWaits();
       await d.readBoard?.().catch(() => undefined);
       record({ key: 'queue', kind: 'action', action: 'rebuild-queue', what: 'Rebuild queue', outcome: 'done' });
       emit();
@@ -2180,7 +2183,11 @@ export function createDriver(d: DriverDeps): Driver {
     startAnyway() { override = { left: pending().length, at: clock.now() }; api.poke(); },
     onPass(fn) { passFn = fn; },
     async sweepNow() {
-      if (!enabled() || paused || draining) return false;
+      if (draining) return false;
+      clearWaits();
+      record({ key: 'queue', kind: 'action', action: 'run-now', what: 'Run now', outcome: 'done' });
+      // Off or paused: the read and the cleared waits only, and nothing starts. @req FR:reactor/sweep-driver/sweep.now
+      if (!enabled() || paused) { await d.readBoard?.().catch(() => undefined); emit(); return true; }
       // The sweep shows as running from the click, and the answer does not wait for it. @req FR:reactor/sweep-driver/sweep.state
       const id = ++sweepId;
       sweeping = true;

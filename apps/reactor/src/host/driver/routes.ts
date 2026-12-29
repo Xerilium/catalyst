@@ -130,7 +130,6 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         json(res, 200, driver.view());
         return true;
       }
-      // The fallback of the flyout menu: an owner click only. @req FR:reactor/sweep-driver/queue.rebuild
       // @req FR:reactor/sweep-driver/decision.retry
       // @req FR:reactor/sweep-driver/decision.cloud
       if (path === '/api/driver/blocked/retry') {
@@ -148,12 +147,6 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         json(res, 202, driver.view());
         return true;
       }
-      if (path === '/api/driver/rebuild-queue') {
-        if (method !== 'POST') { no(res); return true; }
-        await driver.rebuildQueue();
-        json(res, 200, driver.view());
-        return true;
-      }
       // Settings > Storage: Clean up now. An owner click only. @req FR:reactor/sweep-driver/run.worktree.clean
       if (path === '/api/driver/clean-worktrees') {
         if (method !== 'POST') { no(res); return true; }
@@ -162,7 +155,7 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
       }
       if (path === '/api/driver/sweep-now') {
         if (method !== 'POST') { no(res); return true; }
-        if (!await driver.sweepNow()) { json(res, 409, { message: 'Auto-sweep is off or paused.' }); return true; }
+        if (!await driver.sweepNow()) { json(res, 409, { message: 'Reactor waits to quit.' }); return true; }
         json(res, 200, driver.view());
         return true;
       }
