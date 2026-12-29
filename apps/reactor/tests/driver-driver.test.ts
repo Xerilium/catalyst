@@ -214,13 +214,14 @@ describe('the queue totals and the rebuild', () => {
     const r = rig({ auto: auto as never, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) });
     const v = r.driver.view();
     const t = v.queue!.totals;
-    expect(t).toEqual({ inProgress: 0, pending: 4, total: 4 });
+    expect(t).toEqual({ inProgress: 0, pending: 3, total: 3 });
     expect(v.flyout!.nav).toEqual({ active: t.inProgress, queued: t.pending });
     // The header of Queued for AI counts the rows the overlay puts there; a PR that waits stays in its own group.
     const list = withReactorWork({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 } as never, r.driver.work());
     const inQueue = list.rows.filter((x) => x.group === 'pending');
     expect(inQueue.length).toBe(t.pending);
-    expect(list.rows.filter((x) => x.group === 'pending')).toHaveLength(4);
+    // @req FR:reactor/sweep-driver/queue.agree
+    expect(list.rows.find((x) => x.number === 1)!.group).toBe('waiting-review');
   });
 });
 
@@ -244,12 +245,13 @@ describe('an open Autopilot PR has exactly one state', () => {
     const item = (n: number) => v.queue!.items.find((i) => i.key === `o/r#${n}`)!;
     expect(item(36)).toMatchObject({ state: 'waiting', sub: 'update', why: 'next sweep in 35 min' });
     expect(item(39)).toMatchObject({ sub: 'update', merge: true });
-    expect(item(37)).toMatchObject({ sub: 'checking', gate: 'a running check' });
+    expect(item(37)).toMatchObject({ held: true, place: { group: 'waiting-review', gate: 'a running check' } });
+    expect(item(37).sub).toBeUndefined();
     expect(item(38)).toMatchObject({ place: { group: 'waiting-review' } });
     for (const n of [36, 37, 38, 39]) expect(item(n).sub || item(n).place, `o/r#${n}`).toBeTruthy();
-    expect(v.queue!.totals).toEqual({ inProgress: 0, pending: 3, total: 3 });
+    expect(v.queue!.totals).toEqual({ inProgress: 0, pending: 2, total: 2 });
     const list = withReactorWork({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 } as never, r.driver.work());
-    expect(list.rows.map((x) => [x.number, x.group])).toEqual([[36, 'pending'], [37, 'pending'], [38, 'waiting-review'], [39, 'pending']]);
+    expect(list.rows.map((x) => [x.number, x.group])).toEqual([[36, 'pending'], [37, 'waiting-review'], [38, 'waiting-review'], [39, 'pending']]);
     expect(list.rows.find((x) => x.number === 37)!.detail!.gate).toBe('a running check');
   });
 });
@@ -265,7 +267,8 @@ describe('the queue snapshot: author replies', () => {
     const work = r.driver.work();
     expect(work.find((x) => x.key === 'o/r#1')).toMatchObject({ sub: 'review' });
     // Code builds no question: a parked item or an unanswered reply is no work and no escalation.
-    expect(work.find((x) => x.key === 'o/r#2')).toBeUndefined();
+    expect(work.find((x) => x.key === 'o/r#2')).toMatchObject({ place: { group: 'decision' } });
+    expect(work.find((x) => x.key === 'o/r#2')!.sub).toBeUndefined();
     expect(work.find((x) => x.key === 'o/r#3')).toBeUndefined();
     expect(r.driver.view().queue!.totals).toMatchObject({ pending: 1 });
   });
@@ -287,7 +290,7 @@ describe('the queue snapshot', () => {
     await r.driver.tick();
     await flush();
     const q = r.driver.view().queue!;
-    expect(q.counts).toMatchObject({ running: 1, runningAi: 1, queuedRequests: 1, groups: { sweep: 1, 'my-wip': 2, unreviewed: 1 } });
+    expect(q.counts).toMatchObject({ running: 1, runningAi: 1, queuedRequests: 1, groups: { decision: 1, 'my-wip': 2, unreviewed: 1 } });
     expect(q.items.find((i) => i.state === 'running')).toMatchObject({ key: 'o/r#1', kind: 'sweep' });
     expect(q.items.find((i) => i.kind === 'review' && i.key === 'o/r#1')).toMatchObject({ state: 'waiting', why: 'a run on the PR' });
     expect(q.items.find((i) => i.key === 'o/r#7')).toMatchObject({ source: 'board', why: 'parked until the PR changes' });
@@ -304,7 +307,7 @@ describe('the queue snapshot', () => {
     // The nav, the flyout, and Monitoring read one total. @req FR:reactor/sweep-driver/queue.totals
     expect(q.totals).toEqual({ inProgress: 1, pending: 1, total: 2 });
     expect(r.driver.view().flyout!.nav).toEqual({ active: q.totals.inProgress, queued: q.totals.pending });
-    expect(r.driver.work().map((w) => [w.key, w.sub]).sort()).toEqual([['o/r#1', 'review'], ['o/r#1', 'running']]);
+    expect(r.driver.work().filter((w) => w.sub).map((w) => [w.key, w.sub]).sort()).toEqual([['o/r#1', 'review'], ['o/r#1', 'running']]);
     // Each PR of Sweep in progress says what holds it there: a WIP label, an agent session, or a run of Reactor.
     expect(q.sweepActive).toEqual([{ key: 'o/r#8', reactorRun: false, wipAt: '2026-12-17T09:00:00Z' }, { key: 'o/r#9', reactorRun: false, agent: 'https://claude.ai/code/x' }]);
     // One snapshot goes to the log each minute, and one on demand.
@@ -4415,6 +4418,41 @@ describe('a failed check on an Autopilot PR', () => {
   });
 });
 
+describe('a refused merge', () => {
+  const board = () => ({ at: '2026-12-17T10:00:00Z', rows: [{ repo: 'o/r', number: 8, group: 'pending', title: 'T', url: 'u', detail: { mine: true, autopilot: true, applied: ['autopilot'], mergeState: 'CLEAN', ci: 'passing', head: 'h1', talk: 1 } }] }) as never;
+  const run = async (reason: string) => {
+    const fx = fakeExecutor();
+    let tries = 0;
+    const ex = { ...fx.ex, merge: async () => { tries++; return { merged: false, reason }; } } as SweepExecutor;
+    const r = rig({ executors: [ex], board });
+    r.driver.start();
+    for (let i = 0; i < 3; i++) { await r.driver.tick(); await flush(); }
+    return { r, fx, tries: () => tries };
+  };
+  // @req FR:reactor/sweep-driver/merge.waits.loop
+  it('runs the pr-loop once for the head, then tries the merge again', async () => {
+    const x = await run('PR needs a clean pr-loop: no "pr-loop passed" comment for h1.');
+    expect(x.fx.started.map((p) => p.work)).toMatchObject([{ kind: 'loop', key: 'o/r#8', command: expect.stringContaining('pr-loop') }]);
+    x.fx.started[0]!.finish({ status: 'done' });
+    await flush();
+    for (let i = 0; i < 3; i++) { await x.r.driver.tick(); await flush(); }
+    expect(x.tries()).toBe(2);
+    expect(x.fx.started).toHaveLength(1);
+  });
+  // @req FR:reactor/sweep-driver/queue.held @req FR:reactor/sweep-driver/queue.agree
+  it.each([
+    ['a code owner', "PR needs a code owner's approval.", 'waiting-review'],
+    ['an unknown cause', 'The merge step did not finish.', 'decision'],
+  ])('queues no item for %s, and the totals and the PR list agree', async (_n, reason, group) => {
+    const x = await run(reason);
+    const q = x.r.driver.view().queue!;
+    expect(q.totals!.total).toBe(0);
+    const list = withReactorWork({ v: 1, ...(board() as object) } as never, x.r.driver.work() as never);
+    expect(list.rows.filter((row) => row.group === 'pending')).toHaveLength(q.totals!.total);
+    expect(list.rows[0]).toMatchObject({ group, detail: { held: `Merge waits: ${reason}` } });
+  });
+});
+
 describe('work that is stuck', () => {
   const EDIT = 'Catalyst could not edit the PR: GitHub did not find a label, person, or milestone it set. Check the labels of the repo.';
   const PIN = 'A package version was not found in the registry.';
@@ -4434,15 +4472,16 @@ describe('work that is stuck', () => {
     expect(r.driver.view().notes ?? []).not.toEqual(expect.arrayContaining([expect.objectContaining({ outcome: 'failed' })]));
   });
 
-  // @req FR:reactor/sweep-driver/queue.totals.blocked
-  it('counts a parked item as blocked, not queued, and says what unblocks it', async () => {
+  // @req FR:reactor/sweep-driver/queue.held.owner
+  it('gives a parked PR to the owner, and queues nothing for it', async () => {
     const r = rig({ auto, board: () => row({ author: 'other' }) });
     r.driver.start();
     await fail(r, PIN);
     await fail(r, PIN);
     const q = r.driver.view().queue!;
     expect(q.totals!.pending).toBe(0);
-    expect(q.items.filter((i) => i.key === 'o/r#2')).toEqual([expect.objectContaining({ blocked: { cause: PIN, unblock: 'A change to the PR starts it again' } })]);
+    expect(q.items.filter((i) => i.key === 'o/r#2')).toEqual([expect.objectContaining({ held: true, place: { group: 'decision', cause: `parked: ${PIN}` } })]);
+    expect(q.items.some((i) => i.sub)).toBe(false);
   });
 
   // @req FR:reactor/sweep-driver/park.install

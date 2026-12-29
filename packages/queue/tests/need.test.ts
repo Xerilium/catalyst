@@ -44,7 +44,7 @@ describe('an open Autopilot PR is never idle', () => {
     // The shape of allyte-api#36: 40 open threads that only the owner wrote.
     expect(g(36).group).toBe('pending');
     expect(g(36).detail?.blockers?.threads?.count).toBe(40);
-    expect(g(37)).toMatchObject({ group: 'pending', detail: { gate: 'a running check' } });
+    expect(g(37)).toMatchObject({ group: 'waiting-review', detail: { gate: 'a running check' } });
     expect(g(38).group).toBe('pending');
   });
   it('never lists the Autopilot group, and reads it only from an older list', () => {

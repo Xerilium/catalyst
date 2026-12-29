@@ -296,9 +296,9 @@ function autopilotPlace(pr: QueueFacts, ctx: RuleCtx, st: ReturnType<typeof stat
   return { p: placeOf({ work: work || stuck, ...(gate ? { gate } : {}) }), gate };
 }
 function autopilotGroup(pr: QueueFacts, ctx: RuleCtx, st: ReturnType<typeof stateOf>): GroupId {
-  const { p, gate } = autopilotPlace(pr, ctx, st);
-  // A running check is Queued for AI > Refreshing PR status with the gate on the row; only a named reviewer is a wait on others. @req FR:reactor/queue/groups.sweep
-  return p.place === 'waiting' && gate === 'reviewer' ? 'waiting-review' : 'pending';
+  const { p } = autopilotPlace(pr, ctx, st);
+  // A PR that waits on a gate has no run to act on it, so it is not in Queued for AI. @req FR:reactor/queue/groups.sweep
+  return p.place === 'waiting' ? 'waiting-review' : 'pending';
 }
 
 const GROUP_ACTION: Record<GroupId, Action> = {
@@ -501,7 +501,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       waitingReview: autopilotRow && st.owner === 'reviewer' ? st.login : undefined,
       ...(pr.mergeState ? { mergeState: pr.mergeState } : {}),
       checksStuck: autopilotRow && st.owner === 'runner' ? true : undefined,
-      ...(autopilotRow ? { autopilot: true as const, ...(group === 'pending' && (() => { const a = autopilotPlace(pr, ctx, st); return a.p.place === 'waiting' && a.gate === 'check'; })() ? { gate: 'a running check' } : group === 'waiting-review' && st.login ? { gate: `a required reviewer (${st.login})` } : {}) } : {}),
+      ...(autopilotRow ? { autopilot: true as const, ...(group === 'waiting-review' && (() => { const a = autopilotPlace(pr, ctx, st); return a.p.place === 'waiting' && a.gate === 'check'; })() ? { gate: 'a running check' } : group === 'waiting-review' && st.login ? { gate: `a required reviewer (${st.login})` } : {}) } : {}),
       importance: importanceOf(pr),
       mine: owned(pr, ctx) ? true : undefined,
       assignee: handedTo(pr, ctx) || (pr.assignees.length && !pr.assignees.some((a) => same(a, ctx.user)) ? pr.assignees[0] : undefined), assignedToMe: pr.assignees.some((a) => same(a, ctx.user)) || undefined, handedOff: handedTo(pr, ctx) !== undefined || undefined, adopted: !same(pr.author, ctx.user) && owned(pr, ctx) ? 'bot' as const : undefined,

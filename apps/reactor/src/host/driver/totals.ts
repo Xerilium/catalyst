@@ -6,22 +6,33 @@
 import type { QueueItem, QueueTotals } from './types';
 
 export function queueTotals(items: QueueItem[]): QueueTotals {
-  const held = items.filter((i) => i.sub && !i.blocked);
+  const held = items.filter((i) => i.sub);
   const inProgress = held.filter((i) => i.state === 'running').length;
   // A PR that waits for CI, a review, or a merge is no item, so nothing here is watched. @req FR:reactor/sweep-driver/queue.totals.idle
   const pending = held.filter((i) => i.state !== 'running').length;
   return { inProgress, pending, total: inProgress + pending };
 }
 
-/** The cause and the way out of an item that no run can move now, by why it waits. @req FR:reactor/sweep-driver/queue.totals.blocked */
-export function blockedOf(why: string | undefined): { cause: string; unblock: string } | undefined {
+/** The words of a draft review of the owner, the same on every surface. @req FR:reactor/sweep-driver/queue.held.owner */
+export const DRAFT_HELD = 'You have a draft review';
+
+/**
+ * Where a PR that no run will act on belongs, by why it waits; undefined when a run will act on it.
+ * With no place, the PR list already shows the state.
+ * @req FR:reactor/sweep-driver/queue.held
+ * @req FR:reactor/sweep-driver/queue.held.owner
+ */
+export function heldOf(why: string | undefined): { place?: QueueItem['place'] } | undefined {
   const text = why ?? '';
+  const waits = (gate: string) => ({ place: { group: 'waiting-review' as const, gate } });
+  const owner = (cause: string) => ({ place: { group: 'decision' as const, cause } });
+  if (/draft review|review that isn't published/.test(text)) return { place: { group: 'draft-review', gate: DRAFT_HELD } };
+  if (/WIP label|still being worked on|with another person/.test(text)) return {};
+  if (/^parked[: ]|^gave up after |could not fix the conflict|waiting for your answer/.test(text)) return owner(text);
+  if (/^Waiting on CI: /.test(text)) return waits(text);
   const merge = /^Merge waits: (.*)$/s.exec(text)?.[1];
-  if (merge) return { cause: text, unblock: /waits for AI/.test(merge) ? 'A sweep reads it' : 'Reactor tries again in 30 minutes' };
-  if (/WIP label/.test(text)) return { cause: text, unblock: 'Remove the WIP label' };
-  if (/^parked: /.test(text)) return { cause: text.slice(8), unblock: 'A change to the PR starts it again' };
-  if (/^gave up after /.test(text)) return { cause: text, unblock: 'Select Retry' };
-  if (/draft review/.test(text)) return { cause: text, unblock: 'Publish or delete your draft review' };
-  if (/^Waiting on CI: /.test(text)) return { cause: text, unblock: 'CI finishes' };
-  return undefined;
+  if (merge === undefined) return undefined;
+  // A run is queued for these, or will be. @req FR:reactor/sweep-driver/merge.waits.loop @req FR:reactor/sweep-driver/merge.read.sweep
+  if (/pr-loop|PR loop|waits for AI/.test(merge)) return {};
+  return /code owner|more approvals|assigned to|failed or running check|waiting on its author|requested changes|review thread|merge state|is paused|is blocked|manual verification/.test(merge) ? waits(text) : owner(text);
 }

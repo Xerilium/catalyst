@@ -557,7 +557,7 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
                   {cloud.length > 0 && <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />}
                   {/* Servers sit below the sessions, above the queue. @req FR:reactor/sweep-driver/gauge.popover.order */}
                   <Servers list={servers} ctx={new Map((view.servers ?? []).filter((x) => x.key).map((x) => [x.key!.toLowerCase(), x] as const))} driver={driver} onOpen={openServer} onMonitoring={() => toMonitoring('activity')} />
-                  <FlySection title={S.capQueue} figure={queueTotals(view, active.length).queued} className="rx-sesq">{blockedCount(view) > 0 && <p className="rx-note">{t('capBlocked', { n: blockedCount(view) })}</p>}{nextThree(view).length > 0 && <ol className="rx-nextq">{nextThree(view).map((i) => <li key={i.key}><span className="rx-m">{i.rank}</span> {prRef(i.repo, i.pr)}</li>)}</ol>}</FlySection>
+                  <FlySection title={S.capQueue} figure={queueTotals(view, active.length).queued} className="rx-sesq">{nextThree(view).length > 0 && <ol className="rx-nextq">{nextThree(view).map((i) => <li key={i.key}><span className="rx-m">{i.rank}</span> {prRef(i.repo, i.pr)}</li>)}</ol>}</FlySection>
                   <div className="rx-kpib" onClick={() => toMonitoring()}>
                     <div className="rx-kpig">
                       <Kpi kind="sessions" meter={sessionsKpi} />
@@ -580,13 +580,10 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
  * The next three waiting items by their place in the processing order, for the Queue line of the flyout.
  * @req FR:reactor/sweep-driver/gauge.popover.queue
  */
-/** @req FR:reactor/sweep-driver/queue.totals.blocked */
-const blockedCount = (view: DriverView): number => (view.queue?.items ?? []).filter((i) => i.blocked).length;
-
 function nextThree(view: DriverView): { key: string; rank: number; repo: string; pr: string }[] {
   const out: { key: string; rank: number; repo: string; pr: string }[] = [];
   for (const i of view.queue?.items ?? []) {
-    if (i.state !== 'waiting' || i.blocked || i.rank === undefined) continue;
+    if (i.state !== 'waiting' || i.rank === undefined) continue;
     const [repo = '', pr = ''] = i.key.split('#');
     out.push({ key: i.key, rank: i.rank, repo: repoName(repo), pr });
   }

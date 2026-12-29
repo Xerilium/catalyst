@@ -943,6 +943,13 @@ export function createDriver(d: DriverDeps): Driver {
         if (r.missing) return mergeBlocked(key, r.missing);
         // The normal sweep reads the comment first; each comment queues one. @req FR:reactor/sweep-driver/merge.read.sweep
         if (r.unread) reruns.set(k, { id: `rerun:read:${key}:${r.unread}`, key, kind: 'sweep', repoClass: 'catalyst', command: commandFor('sweep', 'catalyst', row.repo, row.number, {}), at: new Date(clock.now()).toISOString() });
+        // A missing pr-loop is work AI can do, once for each head. @req FR:reactor/sweep-driver/merge.waits.loop
+        const head = row.detail?.head ?? '';
+        if (!r.merged && /pr-loop|PR loop/.test(r.reason ?? '') && installFixes.get(`loop:${k}`) !== head) {
+          installFixes.set(`loop:${k}`, head);
+          save();
+          reruns.set(k, { id: `rerun:loop:${key}:${head}`, key, kind: 'loop', repoClass: 'catalyst', command: commandFor('loop', 'catalyst', row.repo, row.number, d.values()), at: new Date(clock.now()).toISOString() });
+        }
         // The board drops a merged PR at its next read; only a PR still here at the next try is said to wait.
         if (r.merged && !merges.get(k)?.ran) { merges.set(k, { ...merges.get(k)!, ran: true }); return; }
         mergeWaiting(key, r.merged ? 'Catalyst ran and left the PR open.' : r.reason ?? 'The merge step did not finish.');
@@ -1200,6 +1207,8 @@ export function createDriver(d: DriverDeps): Driver {
     else if (w.id.startsWith('rerun:')) reruns.delete(w.key.toLowerCase());
     else if (w.id.startsWith('steps:') || w.id.startsWith('followup:')) { /* no request: the steps state or the suggested task store holds it */ }
     else if (!w.id.startsWith('comment:') && !d.dispatcher.claim(w.id)) return;
+    // The merge is tried again after the run that clears its refusal. @req FR:reactor/sweep-driver/merge.waits.loop
+    if (/^rerun:(loop|read):/.test(w.id)) merges.delete(w.key.toLowerCase());
     trail(w.id, 'started');
     const title = d.titleOf?.(w.key);
     const run = d.registry.start({ key: w.key, kind: rk, backend: ex.name, request: w.id, attempt: (tries.get(w.id) ?? 0) + 1, ...(title ? { title } : {}) });

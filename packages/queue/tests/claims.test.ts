@@ -31,9 +31,9 @@ describe('a group says only what the facts say', () => {
     const r = groupOf(pr({ ...own, checks: [{ name: 'ci', state: 'pending', startedAt: '2026-11-12T09:00:00Z' }] } as never));
     expect(r.group).toBe('pending');
   });
-  it('puts an Autopilot PR whose check just started in Queued for AI, with the gate on the row', () => {
+  it('puts an Autopilot PR whose check just started in Waiting on others, with the gate on the row', () => {
     const r = groupOf(pr({ ...own, checks: [{ name: 'ci', state: 'pending', startedAt: '2026-11-12T11:50:00Z' }] } as never));
-    expect(r).toMatchObject({ group: 'pending', detail: { gate: 'a running check' } });
+    expect(r).toMatchObject({ group: 'waiting-review', detail: { gate: 'a running check' } });
   });
   it('puts a PR that another person is assigned in Pending changes, never Approved, and never in a group of its own', () => {
     const r = groupOf(pr({ ...own, assignees: ['other'] } as never));
@@ -71,7 +71,7 @@ describe('the merge state of GitHub', () => {
   it('queues DIRTY and BEHIND for the agent, and keeps a required running check as a named wait', () => {
     for (const mergeState of ['DIRTY', 'BEHIND']) expect(groupOf(pr({ author: 'owner', labels: ready, reviews: approved, mergeState } as never)).group).toBe('pending');
     const r = groupOf(pr({ author: 'owner', labels: ready, mergeState: 'BLOCKED', checks: [{ name: 'ci', state: 'pending', startedAt: '2026-11-12T11:55:00Z' }] } as never));
-    expect(r).toMatchObject({ group: 'pending', detail: { gate: 'a running check' } });
+    expect(r).toMatchObject({ group: 'waiting-review', detail: { gate: 'a running check' } });
   });
 });
 

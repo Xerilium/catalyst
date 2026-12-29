@@ -166,6 +166,7 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {group === 'pinned' && d.pinnedHidden && <span className="rx-pinhid" title={S[`pinHidden_${d.pinnedHidden}` as 'pinHidden_hidden']}>{S[`pinHidden_${d.pinnedHidden}` as 'pinHidden_hidden']}</span>}
       {/* @req FR:reactor/board-page/open.groups.waiting.review */}
       {group === 'waiting-review' && d.waitingReview && <span className="rx-qwhy" title={d.waitingReview}>{d.waitingReview}</span>}
+      {d.held && !d.draftReview && <span className="rx-qwhy" title={d.held}>{d.held}</span>}
       {d.draftReview && <span className="rx-qwhy" title={S.draftReview}>{S.draftReview}</span>}
       {park}
       {d.stalled && <span className="rx-stall" role="img" aria-label={stalledText(d.stalled)} title={stalledText(d.stalled)} tabIndex={0}><ClockAlarm16Regular /></span>}

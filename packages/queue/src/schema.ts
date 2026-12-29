@@ -349,6 +349,8 @@ export interface RowDetail {
   autopilot?: boolean;
   /** The named gate outside Reactor that the PR waits on. @req FR:reactor/queue/groups.sweep */
   gate?: string;
+  /** Why no run will act on the PR, shown on the row. @req FR:reactor/sweep-driver/queue.held */
+  held?: string;
   /** The owner has a draft (pending) review on the PR. @req FR:reactor/queue/rows.fields.draftreview */
   draftReview?: boolean;
   /** The author answered a thread the owner started, and nobody answered back. @req FR:reactor/queue/groups.changes.replied */

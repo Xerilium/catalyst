@@ -11,7 +11,7 @@ import { BY_TEXT } from './activity';
 import type { Work } from './executor';
 import type { Clock, DriverDeps } from './driver';
 import type { QueueItem, QueueSnapshot } from './types';
-import { queueTotals, blockedOf } from './totals';
+import { queueTotals, heldOf, DRAFT_HELD } from './totals';
 import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
 import { cpus, totalmem } from 'node:os';
 import { autoMs } from './scheduler';
@@ -150,12 +150,6 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       if (!why || items.some((i) => i.key.toLowerCase() === `${r.repo}#${r.number}`.toLowerCase())) continue;
       items.push({ key: `${r.repo}#${r.number}`, kind: 'sweep', source: 'board', state: 'waiting', why, sub: 'update' });
     }
-    // A ready PR that did not merge says why. @req FR:reactor/sweep-driver/merge.waits
-    for (const r of rows) {
-      const why = merges.get(`${r.repo}#${r.number}`.toLowerCase())?.why;
-      if (!why || items.some((i) => i.key.toLowerCase() === `${r.repo}#${r.number}`.toLowerCase())) continue;
-      items.push({ key: `${r.repo}#${r.number}`, kind: 'sweep', source: 'board', state: 'waiting', why: `Merge waits: ${why}`, sub: 'update', merge: true });
-    }
     // A PR whose run only waits for another says what it waits for, with the others that wait. @req FR:reactor/sweep-driver/run.wait
     for (const r of rows) {
       const g = gates.get(`${r.repo}#${r.number}`.toLowerCase());
@@ -199,14 +193,32 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       const key = `${r.repo}#${r.number}`;
       if (items.some((i) => i.key.toLowerCase() === key.toLowerCase())) continue;
       if (p.place === 'queued' || p.place === 'merge') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: p.place === 'merge' ? `ready to merge: ${p.why ?? 'the next sweep merges it'}` : p.why ?? 'next sweep', sub: 'update', ...(p.place === 'merge' ? { merge: true } : {}), ...tagOf(key, true) });
-      // A reviewer is Waiting on others; any other gate is Refreshing PR status, with the gate on the row. @req FR:reactor/queue/groups.sweep
-      else if (p.place === 'waiting' && p.gate?.startsWith('a required reviewer')) items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: `waits on ${p.gate}`, place: { group: 'waiting-review', gate: p.gate } });
-      else if (p.place === 'waiting') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: `waits on ${p.gate}`, sub: 'checking', gate: p.gate!, ...tagOf(key, true) });
+      // A gate is no work: the owner's draft review and a parked run are the owner's, any other waits on others. @req FR:reactor/queue/groups.sweep @req FR:reactor/sweep-driver/queue.held
+      else if (p.place === 'waiting') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: `waits on ${p.gate}`, held: true, place: /draft review/.test(p.gate!) ? { group: 'draft-review', gate: DRAFT_HELD } : /parked/.test(p.gate!) ? { group: 'decision', cause: `parked: ${p.gate}` } : { group: 'waiting-review', gate: p.gate! } });
       else items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: p.cause, place: { group: 'decision', cause: p.cause! } });
+    }
+    // A merge that was refused, with no run to clear it, is no work; its reason goes on the row. @req FR:reactor/sweep-driver/merge.waits @req FR:reactor/sweep-driver/queue.held
+    for (const r of rows) {
+      const key = `${r.repo}#${r.number}`;
+      const why = merges.get(key.toLowerCase())?.why;
+      if (!why || busy(key)) continue;
+      const mine = (i: QueueItem) => i.key.toLowerCase() === key.toLowerCase();
+      // A run that waits to start on the PR is the work.
+      if (items.some((i) => mine(i) && i.sub && i.source !== 'board')) continue;
+      for (let n = items.length - 1; n >= 0; n--) if (mine(items[n]!) && items[n]!.source === 'board') items.splice(n, 1);
+      items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: `Merge waits: ${why}`, sub: 'update', merge: true });
+    }
+    // No run acts on these: they leave Queued for AI for their state in the PR list. @req FR:reactor/sweep-driver/queue.held
+    for (const i of items) {
+      const h = i.state === 'waiting' ? heldOf(i.why) : undefined;
+      if (!h) continue;
+      delete i.sub; delete i.rank; delete i.merge;
+      i.held = true;
+      if (h.place) i.place = h.place;
     }
     // The rows that go to Queued for AI count there, as the overlay places them. @req FR:reactor/queue/groups.sweep
     for (const i of items) {
-      const to = i.sub ? (blockedOf(i.why) ? undefined : 'pending') : i.place?.group;
+      const to = i.sub ? 'pending' : i.place?.group;
       if (!to || (i.state !== 'waiting' && i.state !== 'running')) continue;
       const row = rows.find((x) => `${x.repo}#${x.number}`.toLowerCase() === i.key.toLowerCase());
       const g0 = row?.group;
@@ -217,11 +229,9 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       const key = `${r.repo}#${r.number}`;
       return { key, reactorRun: active.some((x) => x.key.toLowerCase() === key.toLowerCase()), ...(r.detail?.agent ? { agent: r.detail.agent } : {}), ...(r.detail?.wipAt ? { wipAt: r.detail.wipAt } : {}) };
     });
-    // What no run can move now is blocked, not queued. @req FR:reactor/sweep-driver/queue.totals.blocked
-    for (const i of items) if (i.state === 'waiting') { const b = blockedOf(i.why); if (b) i.blocked = b; }
     const runs = [...inflight.values()];
     const subs = { running: 0, checking: 0, review: 0, update: 0, merge: 0, wip: 0 };
-    for (const i of items) if (i.sub && !i.blocked) subs[i.sub]++;
+    for (const i of items) if (i.sub) subs[i.sub]++;
     const limiter = limiterOf(global, repeats);
     return {
       at: new Date(clock.now()).toISOString(),

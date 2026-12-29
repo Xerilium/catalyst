@@ -447,7 +447,7 @@ describe('the Auto-sweep worklist and setting changes', () => {
     const { main } = await open(drive(view({ autoWaiting: 4 })), 'activity');
     const q = await section(main, 'Queued for AI');
     expect(q.querySelector('.rx-lab')?.textContent).toContain('Auto-sweep: 4 PRs queued');
-    expect(q.querySelector('.rx-lab')?.textContent).toMatch(/Auto-sweep: 4 PRs queued · 4 queued · 0 blocked/);
+    expect(q.querySelector('.rx-lab')?.textContent).toMatch(/Auto-sweep: 4 PRs queued · 4 queued/);
     expect(within(q).getByText('None')).toBeTruthy();
     cleanup();
     const none = await open(drive(view({ autoWaiting: 0 })), 'activity');

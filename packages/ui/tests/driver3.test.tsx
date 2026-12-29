@@ -704,10 +704,10 @@ describe('the queue of the host', () => {
     const q = await within(await mon()).findByRole('region', { name: 'Queued for AI' });
     expect(await within(q).findByText('waits for a free session')).toBeTruthy();
     expect(within(q).getAllByRole('columnheader').map((h) => h.textContent)).toContain('Why queued');
-    // The summary sums the list: the queued rows and the Auto-sweep line, then the blocked rows. @req FR:reactor/sweep-driver/monitor.queued.canonical
-    expect(q.textContent).toContain('1 queued · 1 blocked');
-    expect(within(q).getByText('Blocked')).toBeTruthy();
-    expect(within(q).getByText('rate limited')).toBeTruthy();
+    // The summary sums the list: the queued rows and the Auto-sweep line. A parked PR shows in the PR list only. @req FR:reactor/sweep-driver/monitor.queued.only @req FR:reactor/sweep-driver/queue.agree
+    expect(q.textContent).toContain('1 queued');
+    expect(within(q).queryByText(/blocked/i)).toBeNull();
+    expect(within(q).queryByText('rate limited')).toBeNull();
     expect(q.textContent).not.toContain('running');
     expect(q.textContent).toContain('Why waiting'.replace('waiting', 'queued'));
   });
@@ -878,7 +878,7 @@ describe('the Queue line and one set of totals', () => {
     const d = drive(view({ queue: totals, flyout: { nav: { active: 3, queued: 27 } } } as never));
     await page({ ...d, host: { ...d.host, driverUsage: vi.fn(async () => ({ ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } })) } as never });
     const q = await within(await screen.findByRole('main', { name: 'Monitoring' })).findByRole('region', { name: 'Queued for AI' });
-    expect(q.textContent).toContain('0 queued · 0 blocked');
+    expect(q.textContent).toContain('0 queued');
   });
   /** @req FR:reactor/sweep-driver/servers.context
    *  @req FR:reactor/sweep-driver/servers.stop */
