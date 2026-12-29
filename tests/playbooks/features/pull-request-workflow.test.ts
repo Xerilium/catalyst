@@ -444,6 +444,62 @@ describe("Pull Request Workflow", () => {
       expect(content).toMatch(/pr-number.*optional/i);
     });
 
+    /** @req FR:pull-request-workflow/update.input.driver */
+    it('should document optional driver input with CATALYST_DRIVER fallback', async () => {
+      const content = await readFile(playbookPath, 'utf-8');
+      expect(content).toMatch(/\*\*driver\*\* \(optional\)/);
+      expect(content).toMatch(/CATALYST_DRIVER/);
+    });
+
+    /** @req FR:pull-request-workflow/update.prefix */
+    it('should prefix comments with Catalyst and optional driver only', async () => {
+      const content = await readFile(playbookPath, 'utf-8');
+      expect(content).toMatch(/`⚛️ \[Catalyst\]`/);
+      expect(content).toMatch(/`⚛️ \[Catalyst\]\[\{driver\}\]`/);
+      expect(content).not.toMatch(/\[Catalyst\]\[\{ai-platform\}\]/);
+      expect(content).not.toMatch(/🤖 \[AI\]/);
+    });
+
+    /**
+     * @req FR:pull-request-workflow/update.context
+     * @req FR:pull-request-workflow/update.context.scope
+     */
+    it('should post a context comment on every PR before the no-threads exit', async () => {
+      const content = await readFile(playbookPath, 'utf-8');
+      expect(content).toMatch(/\*\*PR Context\*\*/);
+      expect(content.indexOf('Ensure PR context comment')).toBeGreaterThan(-1);
+      expect(content.indexOf('Ensure PR context comment')).toBeLessThan(content.indexOf('Check for unaddressed feedback'));
+      expect(content).toMatch(/every PR/i);
+    });
+
+    /** @req FR:pull-request-workflow/update.context */
+    it('should keep the yaml playbook driver input, safe prefix, and context step', async () => {
+      const yaml = await readFile(playbookPath.replace(/\.md$/, '.yaml'), 'utf-8');
+      expect(yaml).toMatch(/string: driver/);
+      expect(yaml).toContain('{{driver ? "[" + driver + "]" : ""}}');
+      expect(yaml).not.toContain('driver &&');
+      expect(yaml).toMatch(/\*\*PR Context\*\*/);
+    });
+
+    /** @req FR:pull-request-workflow/update.input.driver */
+    it('should map the skill ai-platform to the plugin placeholder', async () => {
+      const skill = await readFile(join(__dirname, '../../../src/resources/ai-plugin/skills/pr-update.md'), 'utf-8');
+      expect(skill).toContain('"$$AI_PLATFORM$$"');
+    });
+
+    /** @req FR:pull-request-workflow/update.context.content */
+    it('should define context comment content', async () => {
+      const content = await readFile(playbookPath, 'utf-8');
+      expect(content).toMatch(/open decisions|blockers/i);
+      expect(content).toMatch(/last action/i);
+    });
+
+    /** @req FR:pull-request-workflow/update.context.upsert */
+    it('should update the existing context comment in place', async () => {
+      const content = await readFile(playbookPath, 'utf-8');
+      expect(content).toMatch(/-X PATCH/);
+    });
+
     /** @req FR:pull-request-workflow/update.input.discovery */
     it("should have a Phase 0 for PR number discovery", async () => {
       const content = await readFile(playbookPath, "utf-8");
