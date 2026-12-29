@@ -2189,7 +2189,8 @@ export function createDriver(d: DriverDeps): Driver {
     startAnyway() { override = { left: pending().length, at: clock.now() }; api.poke(); },
     onPass(fn) { passFn = fn; },
     async sweepNow() {
-      if (!enabled() || paused || draining) return false;
+      // With Auto-sweep off this is Run once. @req FR:reactor/sweep-driver/sweep.now
+      if (paused || draining) return false;
       // The sweep shows as running from the click, and the answer does not wait for it. @req FR:reactor/sweep-driver/sweep.state
       const id = ++sweepId;
       sweeping = true;

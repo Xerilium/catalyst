@@ -109,7 +109,11 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
   - ~~**FR:merge.hold**~~: [deprecated: FR:merge.bar] Host MUST check for a hold right before that step: a comment of the owner or the chief of staff that asks to wait, or a hold label
     - ~~**FR:merge.hold.agent**~~: [deprecated: FR:merge.bar] A comment that Reactor or an agent wrote under the login of the owner MUST NOT hold a merge, and the context comment of Reactor MUST hold none
   - **FR:merge.install** (P2): Host MUST set `NODE_AUTH_TOKEN` from `gh auth token` for that step when the install fails without it
-  - **FR:merge.install.missing** (P1): When the step cannot run because the repo has no Catalyst of its own, Host MUST say so once for the repo, with the fix, and MUST NOT try an install for a merge in that repo again for 24 hours
+  - ~~**FR:merge.install.missing**~~: [deprecated: FR:merge.bundled] When the step cannot run because the repo has no Catalyst of its own, Host MUST say so once for the repo, with the fix
+  - **FR:merge.bundled** (P0): A repo has its own Catalyst only when its `package.json` declares `@xerilium/catalyst` and the installed one has the `pr` command; else Host MUST run `pr` of the Catalyst that ships with Reactor
+    - **FR:merge.bundled.clean** (P0): That step MUST run in a Reactor worktree, so the checkout of the owner stays unchanged
+    - **FR:merge.bundled.stale** (P0): Host MUST NOT run a shipped Catalyst whose built merge playbooks differ from its source, and MUST say how to build it
+    - **FR:merge.bundled.none** (P1): With no shipped Catalyst, Host MUST say once for the repo why it cannot merge, with the fix, and MUST NOT try a merge in that repo again for 24 hours
   - **FR:merge.audit** (P2): Host MUST log each merge step with the request id
   - **FR:merge.allow** (P1): Host MUST read the allow and deny lists of a run from `queue.agent.allow` and `queue.agent.deny`, with `npx catalyst pr` in the default allow list
   - **FR:merge.noshim** (P1): Host MUST NOT block `gh` inside `npx catalyst pr` or the reconcile playbook
@@ -262,7 +266,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:flyout.quick** (P2): Host MUST answer `quick` in the flyout data: `running` and `queued` counts of the work with no AI; a check is no session (`FR:governor.sessions.ai`)
   - **FR:flyout.nav** (P2): Host MUST answer `nav` in the flyout data: `active` and `queued` counts over all actions and sessions
   - **FR:flyout.sweep** (P2): Host MUST answer `sweep` in the flyout data: its `state` (`disabled`, `running`, `paused`), the `intervalMs` of the looks, and the time `nextAt` of the next one
-  - **FR:sweep.now** (P2): Host MUST run a sweep of every repo at once on `POST /api/driver/sweep-now`: it reads every repo, then runs the check and the worklist as a normal look does; it MUST do nothing while Auto-sweep is off or paused
+  - **FR:sweep.now** (P2): Host MUST run a sweep of every repo at once on `POST /api/driver/sweep-now`: it reads every repo, then runs the check and the worklist as a normal look does. While Auto-sweep is off it MUST run that one sweep (`Run once`); while paused it MUST do nothing
     - **FR:sweep.state** (P1): Host MUST answer `flyout.sweepRun` from the moment of the click: `running`, the PRs `checked` of `total`, the PRs found `changed`, and the `checksDone`; the answer to `POST /api/driver/sweep-now` MUST NOT wait for the sweep
       - **FR:sweep.state.last** (P1): Host MUST keep the result of the last sweep in `sweepRun.last`: when it ended (`at`), `startedAt`, PRs `changed`, actions `queued`, `checksDone`, and `errors`
       - **FR:sweep.state.history** (P1): Host MUST write one History entry when a sweep starts and one when it ends, with its counts and its errors

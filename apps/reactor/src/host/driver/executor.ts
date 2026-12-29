@@ -13,7 +13,7 @@ import { BLOCKER_MARKER, parseBlocker } from './blocker';
 import type { Worktree, Worktrees } from './worktree';
 import { prLabel } from '@xerilium/catalyst-queue/settings';
 import { causeOf, crashed, detailLine, redact } from './errors';
-import { createDeps } from './deps';
+import { createDeps, declaresCatalyst, ownCatalyst } from './deps';
 import { prepareBranch, verifyResolved, type Verified } from './prep';
 import { oldPinLine } from './safety';
 /** The first Catalyst release that reads a large PR. @req FR:reactor/sweep-driver/status.enobufs */
@@ -223,6 +223,9 @@ export interface UiExecutorDeps {
   exec?: (cmd: string, args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; signal: AbortSignal }) => Promise<{ code: number; out: string }>;
   /** The install of the repo before `catalyst` runs in a folder. @req FR:reactor/sweep-driver/status.deps */
   deps?: ReturnType<typeof createDeps>;
+  /** The Catalyst that ships with Reactor, for a repo with none of its own. @req FR:reactor/sweep-driver/merge.bundled */
+  bundled?: () => { bin: string } | { error: string } | undefined;
+  declares?: (dir: string) => boolean;
   /** True when Claude Code keeps the saved file of a session in the project folder of the working folder. @req FR:reactor/sweep-driver/context.resume.check */
   sessionKnown?: (id: string, cwd: string) => boolean;
   /** The folder of the output files of the runs; leave out for runs that end with this process. @req FR:reactor/sweep-driver/run.survive */
@@ -304,7 +307,7 @@ export const WORKTREE_TOOLS: readonly string[] = ['Bash', 'Edit', 'Write', 'Mult
  * @req FR:reactor/sweep-driver/switch.never.tools
  * @req FR:reactor/sweep-driver/live.send
  */
-export function createUiExecutor({ names, runners, lists, runtime, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = stableFolder, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined, agent = () => ({}), canPush = () => false, prepBranch = false, history, owner }: UiExecutorDeps): SweepExecutor {
+export function createUiExecutor({ names, runners, lists, runtime, settings = () => undefined, worktrees, env = process.env, merge, bundled = () => undefined, declares = declaresCatalyst, log = () => undefined, folderId = stableFolder, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined, agent = () => ({}), canPush = () => false, prepBranch = false, history, owner }: UiExecutorDeps): SweepExecutor {
   // An install that failed is a History entry; each step with no AI reports. @req FR:reactor/sweep-driver/context.history.complete
   const ensure: typeof deps.ensure = async (...a) => {
     const r = await deps.ensure(...a);
@@ -572,7 +575,16 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
     const inRepo = exec ? async () => {
       const wt = await worktrees.prepare(w, folderId(w));
       const run = (cmd: string, args: string[], e: NodeJS.ProcessEnv) => exec(cmd, args, { cwd: wt.dir, env: e, signal: new AbortController().signal });
+      // A repo with no Catalyst of its own gets the one of Reactor, in this worktree, with no install. @req FR:reactor/sweep-driver/merge.bundled @req FR:reactor/sweep-driver/merge.bundled.clean
+      const shipped = bundled();
+      const withShipped = async () => {
+        if (!shipped) return undefined;
+        if ('error' in shipped) { await wt.cleanup().catch(() => undefined); return { error: shipped.error }; }
+        return { run, cmd: (args: string[]): [string, string[]] => ['node', [shipped.bin, ...args]], cleanup: () => wt.cleanup() };
+      };
+      if (shipped && !declares(wt.dir) && !ownCatalyst(wt.dir)) return (await withShipped())!;
       const ready = await ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: new AbortController().signal }), runEnv(env), undefined, 'pr', () => isOwned(w, wt.dir, new AbortController().signal));
+      if (!ready.ok && (ready.catalyst === 'missing' || ready.catalyst === 'old')) { const other = await withShipped(); if (other) return other; }
       if (!ready.ok) { await wt.cleanup().catch(() => undefined); if (/is not installed in/.test(ready.error)) missing = ready.error; return { error: ready.error }; }
       return { run, cmd: ready.cmd, cleanup: () => wt.cleanup() };
     } : undefined;

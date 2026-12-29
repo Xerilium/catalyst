@@ -2,6 +2,8 @@
 
 ## Suggested tasks
 
+- Ship the Catalyst CLI in the packaged app: copy `@xerilium/catalyst` with its runtime dependencies beside the app, outside the archive, and run it with a Node that ships too
+  - **Why**: `FR:merge.bundled` finds it only when Reactor runs from its repo. The package holds no `node_modules`, and the step starts `node` from the PATH.
 - A Catalyst-side PR context standard: the `<!-- reactor-context -->` comment, with its sections, written by `/catalyst:pr-sweep` and the other PR commands
   - **Why**: Then a session with no Reactor reads and writes the same context.
 - A cloud executor that fills the plan quota: start cloud runs while the 5-hour quota has room, and hold them when it is near its end

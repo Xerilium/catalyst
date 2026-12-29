@@ -65,6 +65,35 @@ export function ownCatalyst(dir: string): { version: string; bin: string } | und
     return p.name === '@xerilium/catalyst' && typeof p.version === 'string' && typeof bin === 'string' ? { version: p.version, bin } : undefined;
   } catch { return undefined; }
 }
+/** Whether `package.json` of the folder declares Catalyst; a leftover bin in `node_modules` declares nothing. @req FR:reactor/sweep-driver/merge.bundled */
+export function declaresCatalyst(dir: string): boolean {
+  try {
+    const p = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as Record<string, Record<string, unknown> | undefined>;
+    return ['dependencies', 'devDependencies', 'optionalDependencies'].some((k) => !!p[k]?.['@xerilium/catalyst']);
+  } catch { return false; }
+}
+const textOf = (f: string): string | undefined => { try { return readFileSync(f, 'utf8'); } catch { return undefined; } };
+/**
+ * The Catalyst that ships with Reactor: the dependency of the app, else the repo the app runs from. Undefined when none ships.
+ * A build with old merge playbooks would merge with old gates, so it is refused.
+ * @req FR:reactor/sweep-driver/merge.bundled
+ * @req FR:reactor/sweep-driver/merge.bundled.stale
+ * @req FR:reactor/sweep-driver/merge.bundled.none
+ */
+export function bundledCatalyst(appDir: string): { bin: string } | { error: string } | undefined {
+  const above = [join(appDir, 'node_modules', '@xerilium', 'catalyst')];
+  for (let d = appDir; ; d = dirname(d)) { above.push(d); if (dirname(d) === d) break; }
+  for (const dir of above) {
+    const own = ownCatalyst(dir);
+    if (!own) continue;
+    const built = (f: string) => join(dir, 'dist', f);
+    const installed = existsSync(join(dir, 'cli', 'index.js'));
+    const stale = !installed && (!existsSync(built('cli/index.js')) || ['autopilot-pull-request.yaml', 'merge-pull-request.yaml'].some((f) => textOf(join(dir, 'src', 'resources', 'playbooks', f)) !== textOf(built(join('playbooks', f)))));
+    return stale ? { error: 'The Catalyst of Reactor is not built. Run npm run build in its folder.' } : { bin: join(dir, own.bin) };
+  }
+  return undefined;
+}
+
 /**
  * Whether the `catalyst` bin of a folder is the @xerilium/catalyst package, by where it resolves, never by the version it prints.
  * A Windows shim cannot resolve, so its text is read.

@@ -2308,6 +2308,16 @@ describe('flyout lists and the sweep now', () => {
     driver.pause();
     expect(await driver.sweepNow()).toBe(false);
   });
+  // @req FR:reactor/sweep-driver/sweep.now
+  it('runs one sweep on Run once while Auto-sweep is off', async () => {
+    const calls: string[] = [];
+    const r = rig();
+    const driver = build(r, { readBoard: async () => { calls.push('read'); }, auto: { pending: () => [], started: () => undefined, ended: () => undefined, handled: () => 0, runNow: async () => { calls.push('look'); return []; } } }, { 'queue.agent.auto': 'false' });
+    expect(await driver.sweepNow()).toBe(true);
+    await flush();
+    expect(calls).toEqual(['read', 'look']);
+    expect(driver.view().flyout!.sweepRun.running).toBe(false);
+  });
   // @req FR:reactor/tori/run.sweep
   it('tells its watcher after each sweep pass, and after none while the sweep is off or paused', async () => {
     const r = rig();

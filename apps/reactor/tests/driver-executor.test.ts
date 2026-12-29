@@ -1,11 +1,12 @@
 import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, win32 } from 'node:path';
+import { dirname, join, win32 } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createDispatcher } from '../src/host/dispatch';
 import { agentChoice } from '@xerilium/catalyst-queue/settings';
-import { createDeps } from '../src/host/driver/deps';
+import { bundledCatalyst, createDeps, declaresCatalyst } from '../src/host/driver/deps';
+import { execFileSync } from 'node:child_process';
 import { agentKindOf, createUiExecutor, launchLine, projectName, savedSession, stableFolder, type Work } from '../src/host/driver/executor';
 import { LaunchError, cliRunner, killTree, sdkRunner, type LaunchSpec, type RunHandle, type RunResult, type Runner } from '../src/host/driver/runner';
 import { createWorktrees, folderOf, SHALLOW_AT, sourceOf, STATS_MS, tilde, worktreeCapGB } from '../src/host/driver/worktree';
@@ -115,6 +116,65 @@ describe('ui executor', () => {
     expect(await x.run(work(), ctx().c)).toMatchObject({ status: 'done', noMerge: 'Catalyst is not installed in o/r.' });
     expect(await x.run(work(), ctx().c)).not.toHaveProperty('noMerge');
     expect(installs).toBe(1);
+  });
+  // @req FR:reactor/sweep-driver/merge.bundled
+  it.each([
+    ['declares no Catalyst, with a leftover bin in node_modules', false, undefined, 'node /reactor/catalyst.js pr 5'],
+    ['declares a Catalyst with no pr command', true, 'old' as const, 'node /reactor/catalyst.js pr 5'],
+    ['declares a Catalyst that is not installed', true, 'missing' as const, 'node /reactor/catalyst.js pr 5'],
+    ['has its own Catalyst', true, undefined, 'npx --no catalyst pr 5'],
+  ])('merges a repo that %s with the right Catalyst', async (_n, declares, broken, ran) => {
+    const calls: string[] = [];
+    let installs = 0;
+    const merge = () => ({ facts: async () => ({ labels: ['Autopilot'] }), autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });
+    const ensure = async (...a: unknown[]) => { if (a[5] !== 'pr') return { ok: true as const, cmd: (args: string[]) => ['npx', args] as [string, string[]] }; installs++; return broken ? { ok: false as const, error: 'Catalyst is not installed in o/r.', output: '', catalyst: broken } : { ok: true as const, cmd: (args: string[]) => ['npx', ['--no', 'catalyst', ...args]] as [string, string[]] }; };
+    const x = exec([fakeRunner('cli', { result: { ok: true } }).r], { merge, declares: () => declares, bundled: () => ({ bin: '/reactor/catalyst.js' }), exec: async (c: string, a: string[]) => { if (c !== 'gh') calls.push([c, ...a].join(' ')); return { code: 0, out: '' }; }, deps: { ensure } as never });
+    expect(await x.run(work(), ctx().c)).not.toHaveProperty('noMerge');
+    expect(calls).toEqual([ran]);
+    // A repo that declares none needs no install.
+    expect(installs).toBe(declares ? 1 : 0);
+  });
+  // @req FR:reactor/sweep-driver/merge.bundled.clean
+  it('leaves the git status of the checkout as it was when the step writes its run files', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'reactor-own-'));
+    const repo = join(home, 'repo');
+    const tree = join(home, 'tree');
+    const git = (...a: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]).toString();
+    mkdirSync(repo);
+    git('init', '-q');
+    writeFileSync(join(repo, 'a.txt'), 'a');
+    git('add', 'a.txt');
+    git('commit', '-qm', 'a');
+    writeFileSync(join(repo, 'mine.txt'), 'uncommitted');
+    const before = git('status', '--porcelain', '--untracked-files=all');
+    const worktrees = { prepare: async () => { git('worktree', 'add', '-q', '--detach', tree); return { dir: tree, cleanup: async () => { git('worktree', 'remove', '--force', tree); } }; } };
+    const merge = () => ({ facts: async () => ({ labels: ['Autopilot'] }), autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });
+    let wrote = '';
+    const x = exec([fakeRunner('cli', { result: { ok: true }, ownFolder: true }).r], { merge, worktrees, declares: () => false, bundled: () => ({ bin: '/reactor/catalyst.js' }), exec: async (c: string, _a: string[], o: { cwd: string }) => { if (c === 'node') { wrote = join(o.cwd, '.xe', 'runs'); mkdirSync(wrote, { recursive: true }); writeFileSync(join(wrote, 'run.json'), '{}'); } return { code: 0, out: '' }; } });
+    await x.run(work(), ctx().c);
+    expect(wrote).toContain(tree);
+    expect(git('status', '--porcelain', '--untracked-files=all')).toBe(before);
+    expect(git('worktree', 'list').trim().split('\n')).toHaveLength(1);
+  });
+  // @req FR:reactor/sweep-driver/merge.bundled.stale @req FR:reactor/sweep-driver/merge.bundled.none
+  it('finds the shipped Catalyst above the app folder, and refuses a stale build', () => {
+    const root = mkdtempSync(join(tmpdir(), 'reactor-cli-'));
+    const app = join(root, 'apps', 'reactor');
+    const put = (f: string, text: string) => { mkdirSync(dirname(join(root, f)), { recursive: true }); writeFileSync(join(root, f), text); };
+    mkdirSync(app, { recursive: true });
+    expect(bundledCatalyst(app)).toBeUndefined();
+    put('package.json', JSON.stringify({ name: '@xerilium/catalyst', version: '1.0.0', bin: { catalyst: './launchers/catalyst.js' } }));
+    put('launchers/catalyst.js', '');
+    expect(bundledCatalyst(app)).toMatchObject({ error: expect.stringContaining('npm run build') });
+    put('src/resources/playbooks/autopilot-pull-request.yaml', 'new gates');
+    put('dist/cli/index.js', '');
+    put('dist/playbooks/autopilot-pull-request.yaml', 'old gates');
+    expect(bundledCatalyst(app)).toMatchObject({ error: expect.stringContaining('npm run build') });
+    put('dist/playbooks/autopilot-pull-request.yaml', 'new gates');
+    expect(bundledCatalyst(app)).toEqual({ bin: join(root, 'launchers', 'catalyst.js') });
+    expect(declaresCatalyst(app)).toBe(false);
+    put('apps/reactor/package.json', JSON.stringify({ devDependencies: { '@xerilium/catalyst': '1' } }));
+    expect(declaresCatalyst(app)).toBe(true);
   });
   // @req FR:reactor/sweep-driver/merge
   it('ends a done sweep with the guarded merge step, and no other kind', async () => {
