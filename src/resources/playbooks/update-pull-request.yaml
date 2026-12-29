@@ -30,7 +30,7 @@ inputs:
     description: AI platform name to use in commit trailers
   - string: driver
     required: false
-    description: Name of the app driving the run; appended to the comment prefix when set (falls back to env CATALYST_DRIVER)
+    description: Name of the app driving the run; appended to the comment prefix when set. Callers pass env CATALYST_DRIVER as this input.
 
 outputs:
   threadsAddressed: number
@@ -105,7 +105,7 @@ steps:
       - github-pr-reply: "{{pr-number}}"
         commentId: "{{plan.commentId}}"
         body: |
-          ⚛️ [Catalyst]{{driver && "[" + driver + "]"}}
+          ⚛️ [Catalyst]{{driver ? "[" + driver + "]" : ""}}
           {{plan.response}}
 
   # Commit changes after each attempt (if any were made)
@@ -122,10 +122,21 @@ steps:
   - name: summary-comment
     github-pr-comment: "{{pr-number}}"
     body: |
-      ⚛️ [Catalyst]{{driver && "[" + driver + "]"}}
+      ⚛️ [Catalyst]{{driver ? "[" + driver + "]" : ""}}
       📋 **Feedback Processing Complete**
 
       {{feedback-analysis.value.summary}}
+
+  # Always leave one PR context comment, even when no threads need replies
+  - name: pr-context
+    github-pr-comment: "{{pr-number}}"
+    body: |
+      ⚛️ [Catalyst]{{driver ? "[" + driver + "]" : ""}}
+      **PR Context**
+
+      - **Purpose:** {{pr-info.title}}
+      - **State:** {{final-threads.remainingCount}} threads remaining
+      - **Last action:** Processed {{final-threads.totalCount}} threads
 
   - return:
       code: PullRequestUpdateComplete

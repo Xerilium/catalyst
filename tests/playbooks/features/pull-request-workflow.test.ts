@@ -453,8 +453,24 @@ describe("Pull Request Workflow", () => {
     it('should post a context comment on every PR before the no-threads exit', async () => {
       const content = await readFile(playbookPath, 'utf-8');
       expect(content).toMatch(/\*\*PR Context\*\*/);
-      expect(content.indexOf('PR Context')).toBeLessThan(content.indexOf('Check for unaddressed feedback'));
+      expect(content.indexOf('Ensure PR context comment')).toBeGreaterThan(-1);
+      expect(content.indexOf('Ensure PR context comment')).toBeLessThan(content.indexOf('Check for unaddressed feedback'));
       expect(content).toMatch(/every PR/i);
+    });
+
+    /** @req FR:pull-request-workflow/update.context */
+    it('should keep the yaml playbook driver input, safe prefix, and context step', async () => {
+      const yaml = await readFile(playbookPath.replace(/\.md$/, '.yaml'), 'utf-8');
+      expect(yaml).toMatch(/string: driver/);
+      expect(yaml).toContain('{{driver ? "[" + driver + "]" : ""}}');
+      expect(yaml).not.toContain('driver &&');
+      expect(yaml).toMatch(/\*\*PR Context\*\*/);
+    });
+
+    /** @req FR:pull-request-workflow/update.input.driver */
+    it('should map the skill ai-platform to the plugin placeholder', async () => {
+      const skill = await readFile(join(__dirname, '../../../src/resources/ai-plugin/skills/pr-update.md'), 'utf-8');
+      expect(skill).toContain('"$$AI_PLATFORM$$"');
     });
 
     /** @req FR:pull-request-workflow/update.context.content */
