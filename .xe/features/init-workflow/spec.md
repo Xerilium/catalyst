@@ -38,7 +38,7 @@ Orchestrate reliable, token-efficient project initialization from initial intake
   - Team roles (string?) — Product Manager, Architect, Engineer, and other roles with handles
   - Product strategy priorities (string?) — ranked phased focus areas (POC, mainstream, innovation, platform, enterprise, scale)
   - Customer journey (string?) — product-level journeys the product enables
-  - Competitive context (string?) — known competitors, differentiation, table-stakes features
+  - Competitive context (string?) — known competitors, differentiation, table-stakes features, and sweep mode (seed | full sweep | skip)
 - **FR:workflow.scope** (P1): Workflow MUST gather and confirm initialization context in a `Scope` phase
   - **FR:workflow.scope.detect** (P2): Workflow MUST detect existing `.xe/product.md`
     > - @req FR:context-storage/storage.project
@@ -72,6 +72,9 @@ Orchestrate reliable, token-efficient project initialization from initial intake
   > - @req FR:engineering-context/dev.template
   - **FR:workflow.implement.strip** (P1): Workflow MUST strip template instruction blocks
   - **FR:workflow.implement.placeholders** (P1): Workflow MUST replace placeholders
+  - **FR:workflow.implement.competitive** (P1): Workflow MUST render competitive analysis in seed mode — only user-named competitors, unresearched fields as `not yet researched`, sweep marker `not yet run`, owner decisions as unconfirmed — unless the user explicitly opted into a sourced research sweep. AI MUST NOT populate competitor claims from model knowledge in any mode
+    > - @req FR:product-context/competitive.sourced
+    > - @req FR:product-context/competitive.decisions
 - **FR:workflow.review** (P2): Workflow MUST run a `Review` phase that delegates to the shared workflow-audit, workflow-review, workflow-closure, and workflow-celebrate actions
   > - @req FR:workflow-context/audit
   > - @req FR:workflow-context/review

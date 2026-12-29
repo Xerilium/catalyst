@@ -51,6 +51,19 @@ describe('init-interview.md action validation', () => {
     });
   });
 
+  // @req FR:init-workflow/workflow.implement.competitive
+  describe('Competitive sweep mode', () => {
+    it('should offer seed, full sweep, and skip modes', () => {
+      expect(content).toMatch(/\*\*seed\*\*/i);
+      expect(content).toMatch(/\*\*full sweep\*\*/i);
+      expect(content).toMatch(/\*\*skip\*\*/i);
+    });
+
+    it('should forbid proposing competitor facts from model knowledge', () => {
+      expect(content).toMatch(/NEVER propose competitors, strengths, weaknesses, sentiment, pricing, or scale from model knowledge/);
+    });
+  });
+
   // @req FR:init-workflow/workflow.scope.interview.size
   // @req FR:init-workflow/workflow.scope.interview.size.follow-up-cap
   // @req FR:init-workflow/workflow.scope.interview.size.more
@@ -122,6 +135,35 @@ describe('init-render.md action validation', () => {
 
     it('should direct AI to replace placeholders', () => {
       expect(content).toMatch(/placeholder|\{[a-z-]+\}/i);
+    });
+  });
+
+  // @req FR:init-workflow/workflow.implement.competitive
+  // @req FR:product-context/competitive.sourced
+  describe('Competitive analysis grounding', () => {
+    it('should forbid writing competitor claims from model knowledge', () => {
+      expect(content).toMatch(/NEVER write a competitor claim from model knowledge/);
+    });
+
+    it('should default to seed mode with an explicit sweep opt-in', () => {
+      expect(content).toMatch(/\*\*Seed mode\*\*/);
+      expect(content).toMatch(/\*\*Sweep mode\*\*/);
+      expect(content).toMatch(/default/i);
+    });
+
+    it('should resolve unknown fields to not yet researched rather than a guess', () => {
+      expect(content).toMatch(/not yet researched/);
+      expect(content).toMatch(/not yet run/);
+      expect(content).toMatch(/never to a guess/i);
+    });
+
+    it('should keep owner decisions unconfirmed until the owner confirms', () => {
+      expect(content).toMatch(/unconfirmed AI proposal/);
+    });
+
+    it('should preserve the template Evidence rules section verbatim', () => {
+      expect(content).toMatch(/Evidence rules/);
+      expect(content).toMatch(/verbatim/i);
     });
   });
 

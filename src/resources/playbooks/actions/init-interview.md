@@ -44,7 +44,9 @@ Input fields to cover:
 5. **Team roles** — Product Manager, Architect, Engineer, and other roles with handles
 6. **Product strategy priorities** — ranked phased focus areas (POC, Mainstream, Innovation, Platform, Enterprise, Scale)
 7. **Customer journey** — product-level journeys the product enables (optional; confirm skip when domain doesn't warrant)
-8. **Competitive context** — known competitors, differentiation, table-stakes features (optional; confirm skip when domain doesn't warrant)
+8. **Competitive context** — known competitors, differentiation, table-stakes features, and sweep mode (optional; confirm skip when domain doesn't warrant)
+   - Offer three modes: **seed** (record only what the user knows; RECOMMEND), **full sweep** (gather primary sources now — slower), **skip**
+   - NEVER propose competitors, strengths, weaknesses, sentiment, pricing, or scale from model knowledge in any mode; unresearched fields stay `not yet researched`
 
 ## Exit Criteria
 

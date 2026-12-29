@@ -48,7 +48,7 @@ Product Manager needs a concise template for documenting product vision, capabil
 
 ### FR:competitive: Competitive-Analysis.md Template
 
-Product Manager needs a competitive analysis template that forces honest assessment of whether to build this and what makes it revolutionary so that we only build world-changing products.
+Product Manager needs a competitive analysis template that forces honest, sourced assessment of whether to build this and what makes it revolutionary so that we only build world-changing products and never act on invented competitor facts.
 
 - **FR:competitive.template** (P1): Template MUST exist at `src/resources/templates/specs/competitive-analysis.md` and follow template standard defined in `src/resources/standards/catalyst-templates.md`
   > - @req FR:context-storage/standards.catalyst-templates
@@ -60,6 +60,10 @@ Product Manager needs a competitive analysis template that forces honest assessm
 - **FR:competitive.tablestakes** (P2): Template MUST include Table-Stakes Features section
 - **FR:competitive.differentiation** (P1): Template MUST include Revolutionary Differentiation section (10x better innovations)
 - **FR:competitive.positioning** (P2): Template MUST include Recommended Positioning section (target segment, positioning, key message)
+- **FR:competitive.sourced** (P1): Template MUST require a primary source and capture date on every competitor claim and MUST render unsourced sentiment, pricing, and scale as `not yet researched`
+- **FR:competitive.freshness** (P2): Template MUST carry a dated full-sweep marker with a staleness window and a `Reviewed` date per competitor entry
+- **FR:competitive.decisions** (P1): Template MUST separate durable vendor research from the file's own interpretation and MUST mark owner-decision sections (go/no-go, target segment, positioning, key message) with a confirmation status that defaults to unconfirmed
+- **FR:competitive.rules** (P1): Template MUST carry an evidence-rules section as body content that survives instruction stripping, so re-sweeps stay bound by the same contract
 - **FR:competitive.optimized** (P2): Template MUST be token-optimized with concise instructions
 - **FR:competitive.location** (P2): Rendered competitive analysis files MUST be stored at `.xe/competitive-analysis.md` when present
   > - @req FR:context-storage/storage.project

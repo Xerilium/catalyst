@@ -124,6 +124,87 @@ describe('competitive-analysis.md template validation', () => {
     });
   });
 
+  // @req FR:product-context/competitive.sourced
+  describe('FR:competitive.sourced: Sourcing requirements', () => {
+    it('should require a Sources line on every competitor entry', () => {
+      expect(content).toMatch(/\*\*Sources:\*\*/);
+    });
+
+    it('should define `not yet researched` as the unsourced default', () => {
+      expect(content).toMatch(/not yet researched/);
+    });
+
+    it('should forbid inventing sentiment, pricing, or scale', () => {
+      expect(content).toMatch(/Never invent Customer Sentiment, pricing, or scale/i);
+    });
+
+    it('should require primary sources gathered before writing', () => {
+      expect(content).toMatch(/Research before writing/i);
+      expect(content).toMatch(/Model recall is not a source/i);
+    });
+  });
+
+  // @req FR:product-context/competitive.freshness
+  describe('FR:competitive.freshness: Staleness tracking', () => {
+    it('should carry a dated full-sweep marker with a staleness window', () => {
+      expect(content).toMatch(/\*\*Last full sweep: \{sweep-date\}\.\*\*/);
+      expect(content).toMatch(/\{staleness-window\}/);
+    });
+
+    it('should carry a per-entry Reviewed date', () => {
+      expect(content).toMatch(/_Reviewed: \{review-date\}/);
+    });
+
+    it('should require inline dates on figures and releases', () => {
+      expect(content).toMatch(/Date every figure, ranking, and named release inline/i);
+    });
+
+    it('should instruct re-sweeping when past the staleness window', () => {
+      expect(content).toMatch(/Re-sweep on cadence/i);
+    });
+  });
+
+  // @req FR:product-context/competitive.decisions
+  describe('FR:competitive.decisions: Research/interpretation separation and owner gating', () => {
+    it('should state that vendor entries hold no conclusions', () => {
+      expect(content).toMatch(/durable research/i);
+      expect(content).toMatch(/Conclusions live in the document that drew them/i);
+    });
+
+    it('should mark each owner-decision section with a status', () => {
+      const ownerSections = ['## Should We Build This?', '## Revolutionary Differentiation', '## Recommended Positioning'];
+      ownerSections.forEach(heading => {
+        const section = content.split(heading)[1]?.split(/\n## /)[0] || '';
+        expect(section).toMatch(/Status: \{decision-status\}/);
+      });
+    });
+
+    it('should default owner decisions to unconfirmed', () => {
+      expect(content).toMatch(/Status: unconfirmed AI proposal/);
+      expect(content).toMatch(/Status: owner-confirmed YYYY-MM-DD/);
+    });
+  });
+
+  // @req FR:product-context/competitive.rules
+  describe('FR:competitive.rules: Durable evidence rules', () => {
+    it('should include an Evidence rules section', () => {
+      expect(content).toMatch(/^## Evidence rules/m);
+    });
+
+    it('should keep evidence rules as body content, not an instruction block', () => {
+      const section = content.split('## Evidence rules')[1] || '';
+      expect(section.length).toBeGreaterThan(0);
+      expect(section).not.toMatch(/> \[INSTRUCTIONS\]/);
+    });
+
+    it('should survive instruction stripping', () => {
+      const stripped = content.replace(/^> .*$/gm, '');
+      expect(stripped).toMatch(/^## Evidence rules/m);
+      expect(stripped).toMatch(/Never invent Customer Sentiment/);
+      expect(stripped).toMatch(/\*\*Last full sweep: \{sweep-date\}\.\*\*/);
+    });
+  });
+
   // @req FR:product-context/competitive.optimized
   describe('FR:competitive.optimized: Token optimization', () => {
     it('should have concise instructions', () => {
