@@ -174,6 +174,9 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.body-review.accuracy** (P2): Review the current PR body against the actual state of the branch and address any inaccuracies
   - **FR:update.body-review.succinct** (P2): Prefer succinct, high-level PR bodies — remove detail that isn't needed; avoid adding context beyond what is necessary to understand the change
   - **FR:update.body-review.no-update** (P3): If the PR body is already accurate, MUST skip the update without prompting the user
+- **FR:update.rollout** (P1): Playbook MUST run `/catalyst:rollout {rollout-id}` once every comment is addressed
+  - Applies to a `checkpoint-review` or `spec-review` pull request with an incomplete committed rollout
+  - **FR:update.rollout.rerun** (P2): Playbook MAY re-run the previous phase or make small updates before it moves to the next phase
 - **FR:update.lifecycle** (P1): AI Agent MUST reconcile the PR's labels and assignees after its last push or reply
   > - @req FR:reconcile
 
