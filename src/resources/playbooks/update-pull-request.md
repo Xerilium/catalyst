@@ -25,7 +25,13 @@ Analyzes PR feedback, implements agreed changes, and posts responses. Discussion
 ## Inputs
 
 - **pr-number** (optional) — GitHub PR number to update. If omitted, resolved via Phase 0.
+- **execution-mode** (optional) — `autonomous` or `interactive`. Unset: project config, else `interactive`.
+- **answers** (optional) — answers to an earlier escalation, as a `json reactor-answers` block
 - **ai-platform** (optional) — AI platform name for comment prefixes. Defaults to "AI".
+
+## Execution mode
+
+Under `autonomous`, Execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-autonomous.md and follow it for the whole run. When the `CATALYST_DRIVER` env var is set, Execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-driver.md and follow it for the whole run. Apply only non-controversial or quality-improving changes, commit and push without the approval gate, and escalate each controversial or unclear item through the escalation block. Replies that need no approval post as usual. Everything below that consults the user (AUQ, "stop and ask", "ask if you should continue") takes the safe default instead.
 
 ## Process
 

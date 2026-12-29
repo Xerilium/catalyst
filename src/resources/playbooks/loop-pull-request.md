@@ -8,7 +8,13 @@ Runs autonomous review→update rounds against a PR until no significant finding
 
 - **pr-number** (optional) — GitHub PR number to loop. If omitted, resolved via Phase 0.
 - **max-rounds** (optional) — Maximum review→update iterations. Defaults to 3.
+- **execution-mode** (optional) — `autonomous` or unset. The loop always runs autonomously; `autonomous` also never asks and ends its report with the escalation block.
+- **answers** (optional) — answers to an earlier escalation, as a `json reactor-answers` block
 - **ai-platform** (optional) — AI platform name for comment prefixes. Defaults to "AI".
+
+## Execution mode
+
+Under `autonomous`, Execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-autonomous.md and follow it for the whole run: escalate each flagged item through the escalation block instead of the end-of-loop AUQ. When the `CATALYST_DRIVER` env var is set, Execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-driver.md and follow it for the whole run.
 
 ## Process
 

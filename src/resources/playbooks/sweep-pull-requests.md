@@ -2,13 +2,14 @@
 
 Works every open PR that involves the user, routed by the user's role in each, then reports only what needs the user. Authored PRs go through the update workflow; PRs awaiting the user's review go through the review workflow.
 
-**CRITICAL**: Autonomous by default. Applies only non-controversial fixes, never approves, and keeps going until nothing dispatchable remains.
+**CRITICAL**: Applies only non-controversial fixes, never approves, and keeps going until nothing dispatchable remains. Under `autonomous` it also runs unattended: it never asks, and ends its report with the escalation block.
 
 ## Inputs
 
 - **pr-numbers** (optional) — Limit the sweep to these PRs.
 - **scope** (optional) — `update` or `review`, matching the update and review commands. Defaults to both.
-- **execution-mode** (optional) — `autonomous` (default) or `interactive`. `interactive` keeps the delegated workflows' own consultation, like the review and update commands.
+- **execution-mode** (optional) — `autonomous` or `interactive`. `autonomous` runs unattended. `interactive` keeps the delegated workflows' own consultation, like the review and update commands. Unset: project config, else attended (escalations asked through AUQ when someone can answer).
+- **answers** (optional) — answers to an earlier escalation, as a `json reactor-answers` block
 - **ai-platform** (optional) — AI platform name for comment prefixes. Defaults to "AI".
 
 ## Labels
@@ -70,7 +71,7 @@ Work every PR the same way, Autopilot or Blocked or not. Each PR takes exactly o
 - **User authored it** → Execute @node_modules/@xerilium/catalyst/playbooks/update-pull-request.md (update pass)
 - **User reviews it** → Execute @node_modules/@xerilium/catalyst/playbooks/review-pull-request.md (review pass)
 
-In `autonomous` mode, bypass the delegated workflow's consultation and commit approvals.
+In every mode except `interactive`, bypass the delegated workflow's consultation and commit approvals. Under `autonomous`, first Execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-autonomous.md and follow it for the whole run. When the `CATALYST_DRIVER` env var is set, Execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-driver.md and follow it for the whole run. It overrides Phase 2 and Reconcile.
 
 #### Update pass
 
@@ -133,7 +134,7 @@ Publish the report first, then keep going: re-survey (add this run's own list ba
 
 - **Checks running on a PR you pushed to:** set a background timer for the repo's usual check time (median duration of its last 10 successful runs from `gh run list`) and re-check when it fires; never block waiting. Still pending after two waits → report it as testing.
 - **Stop when:** nothing dispatchable remains for the user, a decision blocks progress, a full pass makes no progress, or 10 iterations pass. Never end with a PR still assigned to the user for something you could do yourself.
-- **Escalations:** once all other work is done, ask the user about every escalation in one AUQ pass (@node_modules/@xerilium/catalyst/playbooks/actions/auq.md), in every execution mode. Apply the answers. When no one can answer (an unattended run), leave them in the report only.
+- **Escalations:** once all other work is done, ask the user about every escalation in one AUQ pass (@node_modules/@xerilium/catalyst/playbooks/actions/auq.md), unless `execution-mode` is `autonomous`. Apply the answers. When no one can answer, leave them in the report only. Under `autonomous`, never ask: end the report with the escalation block.
 - **Permissions:** every command this sweep needs is in the skill's allowed tools. A denial is a sweep failure: finish everything else, then report the exact denied command and the allowed-tools entry that would permit it. Never work around it. Retry a failed bulk `gh` call once as individual per-PR calls.
 
 #### Report format
@@ -166,5 +167,5 @@ Statuses: `🧭 Decide` (your call), `👀 Review` (your approval), `⏳ Author`
 - [ ] Never approved or merged a PR, merged the base branch in, or stashed outside this run's own worktree
 - [ ] Every WIP label this run added was removed when its PR was done
 - [ ] Every PR in scope was reconciled before it was worked and again before the report
-- [ ] Escalations asked through AUQ when someone could answer
+- [ ] Escalations asked through AUQ when someone could answer, or the report ended with the escalation block under `autonomous`
 - [ ] Report published, then the sweep kept going until nothing dispatchable remained
