@@ -120,6 +120,8 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
     > - @req FR:product-context/product.template
     > - @req FR:engineering-context/eng.template
   - **FR:update.research.annotations** (P2): MUST fetch check-run annotations for the PR's head commit and track them as feedback items alongside threads — these are inline CI findings (e.g. lint/test errors) that GitHub displays on specific diff lines but that do not appear via thread or comment queries
+  - **FR:update.research.comments** (P1): AI Agent MUST track each open human comment as a feedback item alongside threads
+    > - @req FR:playbook-actions-git/github-pr-get.open-comments
   - **FR:update.research.pending-review** (P2): AI Agent MUST detect an unsubmitted review owned by the executing account and ask the user to submit or discard it, continue with unthreaded responses, or cancel
   - **FR:update.research.exit** (P3): If no threads need responses and no annotations are outstanding, MUST report and exit without changes
 - **FR:update.classify** (P1): AI Agent MUST classify each thread into feedback tiers
@@ -154,6 +156,9 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.execute.hold** (P1): AI Agent MUST add 🧭 to its reply when the author asks to hold the PR or thread for review
     > - @req FR:playbook-actions-git/github-pr-get.awaiting-author.marker
     - **FR:update.execute.hold.open** (P1): AI Agent MUST leave a held thread unresolved
+  - **FR:update.execute.hide** (P1): AI Agent MUST hide an open comment as Resolved once it is fully addressed
+    - Fully addressed: every ask is done, pushed, and answered
+    - **FR:update.execute.hide.hold** (P1): AI Agent MUST NOT hide a comment that holds the PR or still waits on an answer
   - **FR:update.execute.templates** (P2): Responses use standard templates: Implemented (`✅`), Needs discussion (`🤔`), Force-accepted (`✅`), Question (`❓`)
 - **FR:update.validate** (P1): AI Agent MUST validate changes after implementation
   - **FR:update.validate.tests** (P1): MUST run relevant tests after implementing changes
@@ -639,6 +644,8 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     > - @req FR:playbook-actions-git/github-pr-get.loop-review
     > - @req FR:playbook-actions-git/github-pr-get.loop-review.pass
   - **FR:autopilot.gates.threads** (P1): Playbook MUST refuse a PR with an unresolved review thread
+  - **FR:autopilot.gates.comments** (P1): Playbook MUST refuse a PR with an open human comment, and name each one
+    > - @req FR:playbook-actions-git/github-pr-get.open-comments
   - **FR:autopilot.gates.needs-attention** (P1): Playbook MUST refuse a PR with the Needs Attention label
     > - @req FR:repo-labels/catalog.needs-attention
     > - @req FR:reconcile.sync.needs-attention.info

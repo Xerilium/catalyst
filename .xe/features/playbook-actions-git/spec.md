@@ -223,6 +223,15 @@ Playbook author needs a pull request's live state from its number alone so that 
     - **FR:github-pr-get.awaiting-author.self** (P1): Action MUST count a thread with only the author's comments as waiting on the author
     - **FR:github-pr-get.awaiting-author.marker** (P1): Action MUST count a thread whose last comment carries 🧭 as waiting on the author
     - **FR:github-pr-get.awaiting-author.partial** (P1): Action MUST count a thread as having only the author's comments only when it read every comment in the thread
+  - **FR:github-pr-get.open-comments** (P1): Action MUST report the URL of each open human comment
+    - A comment is a top-level comment or a submitted review body
+    - A comment stays open until it is hidden as Resolved
+    - **FR:github-pr-get.open-comments.agent** (P1): Action MUST NOT count an agent comment
+      - An agent comment's first visible text is `🤖 [AI]` or `⚛️ [Catalyst]`
+    - **FR:github-pr-get.open-comments.bot** (P1): Action MUST NOT count a bot's comment
+    - **FR:github-pr-get.open-comments.empty** (P1): Action MUST NOT count a comment with no visible text
+    - **FR:github-pr-get.open-comments.autopilot** (P1): Action MUST NOT count a comment that holds only `#autopilot`
+      - The comment asks for the merge, so it can't hold it
   - **FR:github-pr-get.pending-code-owners** (P1): Action MUST report as pending every code owner, other than the author, whose latest review doesn't approve
   - **FR:github-pr-get.owned-by-others** (P1): Action MUST report whether a changed file has an owner other than the PR author, ignoring case
     - A team or email owner is never the author
@@ -308,6 +317,8 @@ Playbook author needs to merge a pull request from its number alone, under the s
   - **FR:github-pr-merge.gates.changes-requested** (P1): Action MUST refuse a PR when a reviewer's latest review requests changes
     > - @req FR:github-pr-get.changes-requested
   - **FR:github-pr-merge.gates.threads** (P1): Action MUST refuse a PR with an unresolved review thread
+  - **FR:github-pr-merge.gates.comments** (P1): Action MUST refuse a PR with an open human comment
+    > - @req FR:github-pr-get.open-comments
   - **FR:github-pr-merge.gates.merge-state** (P1): Action MUST refuse a PR unless GitHub reports its merge state as `CLEAN`, `HAS_HOOKS`, or `UNSTABLE`
     - A PR that conflicts with its base is `DIRTY`
 - **FR:github-pr-merge.head-sha** (P1): Action MUST merge only the head commit it read, failing the merge if a push lands in between

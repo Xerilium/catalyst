@@ -22,6 +22,7 @@ const baseView = {
   statusCheckRollup: [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }],
 };
 const noThreads = JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } });
+const none = (field: string) => JSON.stringify({ data: { repository: { pullRequest: { [field]: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } });
 
 interface Fake {
   /** Answers for `pr view`, one per call; the last repeats */
@@ -60,6 +61,8 @@ const github = (fake: Fake = {}) => {
       const views = fake.views ?? [baseView];
       return JSON.stringify(views[Math.min(viewCalls++, views.length - 1)]);
     }
+    if (a.includes('query PRComments')) { return none('comments'); }
+    if (a.includes('query PRReviews')) { return none('reviews'); }
     if (a.includes('graphql')) { return noThreads; }
     if (a.includes('/files')) { return JSON.stringify([[{ filename: 'a.ts' }]]); }
     if (a.includes('contents/.xe/config/catalyst.json')) {

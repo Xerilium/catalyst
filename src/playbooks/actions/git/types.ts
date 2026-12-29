@@ -396,6 +396,8 @@ export interface PRSnapshot {
   checksPassed: boolean;
   /** Unresolved review threads */
   threadsUnresolved: number;
+  /** URLs of human top-level comments and review bodies not yet hidden as Resolved */
+  openComments: string[];
   /** Unresolved threads waiting on the author: the last comment isn't the author's, every comment is, or the last carries 🧭 */
   threadsAwaitingAuthor: number;
   /** Signed-in GitHub user login */

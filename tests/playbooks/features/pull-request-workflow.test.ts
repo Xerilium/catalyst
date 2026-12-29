@@ -731,6 +731,29 @@ describe("Pull Request Workflow", () => {
       expect(errors).toMatch(/unsubmitted review/i);
     });
 
+    /** @req FR:pull-request-workflow/update.research.comments */
+    it("should treat open comments as feedback items", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/open comment/i);
+      expect(content).toMatch(/isMinimized/);
+      expect(content).toMatch(/minimizedReason/);
+    });
+
+    /** @req FR:pull-request-workflow/update.execute.hide */
+    it("should hide a fully addressed comment as Resolved before it reconciles", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/minimizeComment\(input: \{subjectId: \$id, classifier: RESOLVED\}\)/);
+      expect(content).toMatch(/every ask is done, pushed, and answered/i);
+      expect(content.indexOf("### Phase 7a")).toBeGreaterThan(content.indexOf("### Phase 7:"));
+      expect(content.indexOf("### Phase 7a")).toBeLessThan(content.indexOf("### Phase 9"));
+    });
+
+    /** @req FR:pull-request-workflow/update.execute.hide.hold */
+    it("should leave a hold or a pending question visible", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/NEVER hide a comment that holds the PR or still waits on an answer/);
+    });
+
     /** @req FR:pull-request-workflow/update.validate */
     it("should have a Validate phase", async () => {
       const content = await readFile(playbookPath, "utf-8");

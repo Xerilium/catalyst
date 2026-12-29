@@ -85,6 +85,29 @@ If `pr-number` known, go to Phase 1
 
    From thread data, identify threads that need a response. Two kinds count: (1) the latest reply is from a user; (2) a Catalyst review finding (a `⚛️ [Catalyst]` comment with a 🚫/⚠️/💡 label) that no Catalyst response (`✅ Implemented`, `🤔 Needs discussion`, `❓ Question`, `✅ Force-accepted`) has answered. Track: thread preview, `#force-accept` tags, file/line context, comment `databaseId` values.
 
+   **Fetch open comments.** Top-level comments and review bodies have no resolve state. One is open until it is hidden as Resolved:
+
+   ```bash
+   gh api graphql -F owner='{repo-owner}' -F repo='{repo-name}' -F pr={pr-number} -f query='
+   query($owner: String!, $repo: String!, $pr: Int!) {
+     repository(owner: $owner, name: $repo) {
+       pullRequest(number: $pr) {
+         comments(last: 100) { nodes { id url body createdAt isMinimized minimizedReason author { __typename login } } }
+         reviews(last: 100) { nodes { id url body state isMinimized minimizedReason author { __typename login } } }
+       }
+     }
+   }'
+   ```
+
+   A comment is **open** when all of these hold:
+
+   - Not `isMinimized` with a `minimizedReason` of `resolved`
+   - Not from a bot, and not a pending review
+   - Has visible text once `<!-- -->` comments are removed
+   - That text doesn't start with `🤖 [AI]` or `⚛️ [Catalyst]`, and isn't only `#autopilot`
+
+   Track each open comment's `id`, `url`, and body, and carry it into Phase 3–5 as a feedback item. An earlier round may already have answered it; then it needs only Phase 7a.
+
 3. **Fetch check-run annotations** for the PR's head commit — inline CI findings (e.g. lint/test errors) that GitHub attaches to specific diff lines and surfaces only in the Checks view, not in `gh pr view`/`gh pr diff` or the review-comment API:
 
    ```bash
@@ -102,7 +125,7 @@ If `pr-number` known, go to Phase 1
 
 4. **Check for a pending review** — `reviews.totalCount > 0` means the executing account has an unsubmitted review (GitHub shows pending reviews only to their author), which blocks threaded replies. Execute @node_modules/@xerilium/catalyst/playbooks/actions/auq.md to ask the user to choose: "I'll submit or discard it" (Recommended; re-check once they confirm), "Continue with unthreaded replies" (use the fallback in Error Handling), or "Cancel".
 
-5. **Check for unaddressed feedback** — if there are no unresponded threads and no outstanding annotations, run the Phase 8 title check, summarize PR state, and stop.
+5. **Check for unaddressed feedback** — if there are no unresponded threads, unanswered open comments, or outstanding annotations, run Phase 7a, then the Phase 8 title check, summarize PR state, and stop.
 
 6. **Read project context** — `CLAUDE.md` and referenced guidelines, `.xe/features/` specs and `.xe/rollouts/` rollout plans if applicable, linked issues if referenced.
 
@@ -197,6 +220,32 @@ Only if implementation changes were made:
    {Brief summary of key changes}
    ```
 
+### Phase 7a: Hide Addressed Comments
+
+Run after the last push and reply, even when nothing changed. An open comment blocks the merge.
+
+Hide a comment only when it is fully addressed: every ask is done, pushed, and answered.
+
+**NEVER hide a comment that holds the PR or still waits on an answer**, such as:
+
+- "Please wait", "don't merge yet", or any request to look again before the merge
+- A comment with an ask you pushed back on or asked a question about
+- A comment with an ask that is only partly done, or not yet pushed
+- A comment you aren't sure about
+
+Leave those visible; only the commenter or the PR author decides they are done.
+
+```bash
+gh api graphql -F id='{comment-node-id}' -f query='
+mutation($id: ID!) {
+  minimizeComment(input: {subjectId: $id, classifier: RESOLVED}) {
+    minimizedComment { isMinimized minimizedReason }
+  }
+}'
+```
+
+List the comments left open, with their URLs, in the final report.
+
 ### Phase 7b: Finish the Rollout
 
 PR came from `checkpoint-review` or `spec-review`, and its committed rollout in `.xe/rollouts/` is not complete? After every comment is addressed, run `/catalyst:rollout {rollout-id}` to finish it. Re-run the previous phase or make small updates first when the comments need it, then move to the next phase.
@@ -232,6 +281,7 @@ After the last push or reply: Run `npx catalyst pr {pr-number} --skip-merge` to 
 | `gh pr edit {pr} --body "{body}"`                              | Update PR body                                              |
 | `gh pr checkout {pr}`                                          | Check out PR branch                                         |
 | `gh api graphql -f query='...'`                                | Fetch review threads and pending-review count               |
+| `gh api graphql -f query='mutation ... minimizeComment'`       | Hide an addressed comment as Resolved                       |
 | `gh api repos/{owner}/{repo}/commits/{sha}/check-runs`         | List check runs for the PR's head commit                    |
 | `gh api repos/{owner}/{repo}/check-runs/{id}/annotations`      | Fetch inline CI annotations for a check run                 |
 | `gh api repos/{owner}/{repo}/pulls/{pr}/comments/{id}/replies` | Reply to review comment (use original `databaseId`)         |
@@ -251,6 +301,7 @@ After the last push or reply: Run `npx catalyst pr {pr-number} --skip-merge` to 
 - [ ] All threads have responses with `⚛️ [Catalyst]` prefix — in-thread, or in one consolidated comment when a pending review blocks replies; check-run annotations are fixed and confirmed in the summary comment
 - [ ] User approved implementation plan before file changes
 - [ ] Agreed changes are implemented
+- [ ] Fully addressed open comments are hidden as Resolved; holds and pending questions stay visible
 - [ ] Tests pass with no errors
 - [ ] User approved changes before commit
 - [ ] Only explicitly changed files staged and committed

@@ -56,6 +56,8 @@ interface Fake {
   reviews: { login: string; state: string; commit?: string }[];
   checks: string[];
   threads: { resolved: boolean; comments: { login: string; body: string }[] }[];
+  /** Top-level comments not hidden as Resolved, as [login, body] */
+  open?: [string, string][];
   /** Top-level comments as [login, body, time] */
   comments: [string, string, string?][];
   /** Inline review comments and thread replies as [login, body, time] */
@@ -223,6 +225,11 @@ const answer = (args: string[], file = "gh"): string => {
   if (a.startsWith("pr merge")) {
     if (fake.mergeError) { throw new Error(`Command failed: gh pr merge\n${fake.mergeError}`); }
     return "";
+  }
+  const talk = a.includes("query PRComments") ? "comments" : a.includes("query PRReviews") ? "reviews" : undefined;
+  if (talk) {
+    const nodes = talk === "comments" ? (fake.open ?? []).map(([login, body], i) => ({ url: `https://github.com/o/r/pull/5#issuecomment-${i}`, body, isMinimized: false, author: { __typename: "User", login } })) : [];
+    return JSON.stringify({ data: { repository: { pullRequest: { [talk]: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } } });
   }
   if (a.includes("reviewThreads")) {
     if (fake.threadsFail) { throw new Error("Command failed: gh api graphql"); }
@@ -492,6 +499,7 @@ describe("pr command (reconcile)", () => {
     // @req FR:pull-request-workflow/autopilot.gates.wip
     // @req FR:pull-request-workflow/autopilot.gates.needs-live-test
     // @req FR:pull-request-workflow/autopilot.gates.approval
+    // @req FR:pull-request-workflow/autopilot.gates.comments
     it.each([
       ["without the Autopilot label", { labels: [FINALIZED] }],
       ["that is a draft", { isDraft: true }],
@@ -615,6 +623,7 @@ describe("pr command (reconcile)", () => {
     // @req FR:pull-request-workflow/autopilot.gates.blocked
     // @req FR:pull-request-workflow/autopilot.merge.identity
     it.each([
+      ["has an open human comment", { open: [["rev", "please wait"]] }],
       ["has an unresolved thread", { threads: [unresolved("rev", "me")] }],
       ["has a failing check", { checks: ["FAILURE"] }],
       ["is behind its base", { mergeStateStatus: "BEHIND" }],
@@ -652,6 +661,7 @@ describe("pr command (reconcile)", () => {
       ["PR has requested changes.", { reviews: [approval, { login: "rev", state: "CHANGES_REQUESTED" }] }],
       ["PR needs a code owner's approval.", { codeowners: "* @someone" }],
       ["PR has 2 unresolved review threads.", { threads: [unresolved("rev", "me"), unresolved("rev", "me")] }],
+      ["PR has 1 open comment. Hide it as Resolved once addressed: https://github.com/o/r/pull/5#issuecomment-0", { open: [["rev", "please wait"]] }],
       ["PR is waiting on its author (me).", { labels: [AUTOPILOT, ATTENTION] }],
     ])("says %s", async (message, over) => {
       const log = jest.spyOn(console, "log").mockImplementation(() => {});

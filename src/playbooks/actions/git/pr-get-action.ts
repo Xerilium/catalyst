@@ -24,6 +24,39 @@ const THREADS = `query($owner: String!, $name: String!, $pr: Int!, $endCursor: S
   }
 }`;
 
+const COMMENTS = `query PRComments($owner: String!, $name: String!, $pr: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $pr) {
+      comments(first: 100, after: $endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { url body isMinimized minimizedReason author { __typename } }
+      }
+    }
+  }
+}`;
+
+const REVIEWS = `query PRReviews($owner: String!, $name: String!, $pr: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $pr) {
+      reviews(first: 100, after: $endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { url body state isMinimized minimizedReason author { __typename } }
+      }
+    }
+  }
+}`;
+
+/** A top-level comment or review, as the open-comment queries return it */
+interface TalkNode {
+  url: string;
+  body: string;
+  state?: string;
+  isMinimized: boolean;
+  minimizedReason: string | null;
+  /** Null when the account is deleted */
+  author: { __typename: string } | null;
+}
+
 /** The parts of `gh pr view --json` this action reads */
 interface PRView {
   number: number;
@@ -245,6 +278,30 @@ export function codeOwnersFor(
 const HASHTAG_LINE = /^ {0,3}#[\w-]+(?:[ \t]+#[\w-]+)*[ \t]*$/gm;
 const AI_PREFIX = /^\s*(🤖 \[AI\]|⚛️ \[Catalyst\])/u;
 
+/** A comment body without the HTML comments GitHub doesn't show, such as an agent's hidden marker */
+const visibleText = (body: string): string => body.replace(/<!--[\s\S]*?-->/g, '').trim();
+
+/**
+ * Whether a top-level comment or review is a person's and still waits to be
+ * hidden as Resolved. A deleted account counts as a person, so its hold stands
+ */
+// @req FR:playbook-actions-git/github-pr-get.open-comments
+// @req FR:playbook-actions-git/github-pr-get.open-comments.agent
+// @req FR:playbook-actions-git/github-pr-get.open-comments.bot
+// @req FR:playbook-actions-git/github-pr-get.open-comments.empty
+// @req FR:playbook-actions-git/github-pr-get.open-comments.autopilot
+function isOpenComment(c: TalkNode): boolean {
+  const text = visibleText(c.body ?? '');
+  return (
+    c.state !== 'PENDING' &&
+    !(c.isMinimized && c.minimizedReason?.toLowerCase() === 'resolved') &&
+    c.author?.__typename !== 'Bot' &&
+    text !== '' &&
+    !AI_PREFIX.test(text) &&
+    !/^#autopilot$/i.test(text)
+  );
+}
+
 /** Hash commands that count only in a top-level comment or review body, never inline */
 const TOP_LEVEL_ONLY = new Set(['autopilot']);
 
@@ -258,7 +315,7 @@ const TOP_LEVEL_ONLY = new Set(['autopilot']);
 // @req FR:pull-request-workflow/reconcile.hash-commands.quote
 // @req FR:pull-request-workflow/reconcile.hash-commands.code
 export function hashCommands(body: string): string[] {
-  if (AI_PREFIX.test(body) || /^\s*>/m.test(body)) {
+  if (AI_PREFIX.test(visibleText(body)) || /^\s*>/m.test(body)) {
     return [];
   }
   const prose = body
@@ -319,6 +376,23 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     }
     cursor = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
   } while (cursor);
+
+  // Top-level comments and review bodies have no resolve state; hiding one as Resolved closes it
+  const talk = (field: 'comments' | 'reviews', query: string): TalkNode[] => {
+    const nodes: TalkNode[] = [];
+    let after: string | null = null;
+    do {
+      const args = ['api', 'graphql', '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `pr=${pr}`, '-f', `query=${query}`];
+      if (after) {
+        args.push('-f', `endCursor=${after}`);
+      }
+      const page: { pageInfo: ThreadPage['pageInfo']; nodes: TalkNode[] } = JSON.parse(gh(args)).data.repository.pullRequest[field];
+      nodes.push(...page.nodes);
+      after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+    } while (after);
+    return nodes;
+  };
+  const openComments = [...talk('comments', COMMENTS), ...talk('reviews', REVIEWS)].filter(isOpenComment).map((c) => c.url);
 
   // Whether the base branch is gone; any failure but a 404 can't tell, so it counts as there
   let baseMissing = false;
@@ -648,6 +722,7 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     // @req FR:playbook-actions-git/github-pr-get.checks-passed
     checksPassed: !awaitingChecks && checkStates.every((s) => s === 'pass' || s === 'skip'),
     threadsUnresolved: unresolved.length,
+    openComments,
     // @req FR:playbook-actions-git/github-pr-get.awaiting-author
     // @req FR:playbook-actions-git/github-pr-get.awaiting-author.self
     // @req FR:playbook-actions-git/github-pr-get.awaiting-author.marker
