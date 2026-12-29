@@ -34,7 +34,7 @@ export function StatesPage() {
       </Row>
       <Row name="Status icon">{(['info', 'warning', 'critical', 'success'] as const).map((t) => <Cell key={t} state={t}><StatusIcon tone={t} /></Cell>)}</Row>
       <Row name="Presence">{(['available', 'busy', 'away', 'offline', 'waiting'] as const).map((p) => <Cell key={p} state={p}><PresenceDot state={p as never} /></Cell>)}</Row>
-      <Row name="Avatar">{([24, 28, 48] as const).map((n) => <Cell key={n} state={`${n}px`}><Avatar from="reactor" size={n} presence="available" /></Cell>)}</Row>
+      <Row name="Avatar">{([24, 48] as const).map((n) => <Cell key={n} state={`${n}px`}><Avatar from="reactor" size={n} presence="available" /></Cell>)}</Row>
       <Row name="Input"><Cell state="empty"><Input placeholder="Placeholder" aria-label="Empty" /></Cell><Cell state="filled"><Input defaultValue="Value" aria-label="Filled" /></Cell><Cell state="disabled"><Input disabled defaultValue="Value" aria-label="Disabled" /></Cell><Cell state="error"><Input aria-invalid defaultValue="Bad" aria-label="Error" /></Cell></Row>
       <Row name="Textarea"><Cell state="empty"><Textarea placeholder="Placeholder" aria-label="Empty text" /></Cell></Row>
       <Row name="Select"><Cell state="normal"><Select aria-label="Normal"><option>One</option><option>Two</option></Select></Cell><Cell state="disabled"><Select disabled aria-label="Disabled select"><option>One</option></Select></Cell></Row>
