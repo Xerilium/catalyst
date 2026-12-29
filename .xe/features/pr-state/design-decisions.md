@@ -60,9 +60,9 @@
 
 **Rejected**: Reusing the rollout structure (wrong lifecycle and writers); copying Active State into the comment (two owners); making a rollout section the source (needs a checkout).
 
-## `docs/pr-state.md` is the format reference
+## The format reference lives in the feature folder
 
-**Decision**: Keep the format reference in `docs/`, the end-user docs folder (`.xe/architecture.md`).
+**Decision**: Keep the format reference at `.xe/features/pr-state/format.md`, next to the spec. The `docs/` folder is not used for it.
 
 **Date**: 2026-12-17
 

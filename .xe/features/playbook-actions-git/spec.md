@@ -523,7 +523,7 @@ Agent needs to record what it decided, found, and left open on a PR so that the 
   - **FR:github-pr-state-set.concurrency.verify** (P1): Action MUST read the comment after it edits and retry when its revision is not there
   - **FR:github-pr-state-set.concurrency.retry** (P2): Action MUST stop with an error after 3 failed attempts
 - **FR:github-pr-state-set.redact** (P1): Action MUST replace secrets in every string with `[REDACTED]` before it writes
-  - **FR:github-pr-state-set.redact.shapes** (P1): Action MUST detect the secret shapes listed in `docs/pr-state.md`
+  - **FR:github-pr-state-set.redact.shapes** (P1): Action MUST detect the secret shapes listed in `.xe/features/pr-state/format.md`
     - Shapes: GitHub tokens, AWS access keys, bearer tokens, JWTs, private key blocks, `password`/`secret`/`token`/`key` assignments
   - **FR:github-pr-state-set.redact.count** (P3): Action MUST return the number of values it redacted
 - **FR:github-pr-state-set.size** (P1): Action MUST keep the comment body at or below 60,000 characters

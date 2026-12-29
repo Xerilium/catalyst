@@ -21,7 +21,7 @@ Give each pull request one shared record of its working state: decisions, open t
 
 Tool author needs a documented, versioned comment format so that a program in any language can find, read, and write a PR's state without Catalyst.
 
-- **FR:format.@doc** (P2): Interface: `docs/pr-state.md`
+- **FR:format.@doc** (P2): Interface: `.xe/features/pr-state/format.md`
 - **FR:format.@markdown** (P1): Interface: a PR conversation comment whose body starts with `<!-- catalyst:pr-state v={version} -->`
 - **FR:format.schema** (P1): State (@req FR:playbook-actions-git/$pr-state)
 - **FR:format.view** (P2): Writers MUST put a human-readable view of each section below the marker
@@ -44,25 +44,16 @@ Tool author needs one command that reads and writes PR state from any language, 
   > - @req FR:playbook-actions-git/github-pr-state-get.output
 - **FR:cli.write** (P2): Command MUST merge the patch and write when it gets a patch
   > - @req FR:playbook-actions-git/github-pr-state-set.output
-- **FR:cli.close** (P2): Command MUST close the state when its patch sets status `closed`
 
-### FR:process: Process coverage
+### FR:process: Shared record in every repository
 
-Team needs one state comment for every repository, with or without Catalyst, so that tools see the same record.
+Team member needs the same state comment on every PR, with or without Catalyst, so that every tool sees the same record.
 
 - **FR:process.plain** (P2): In a repository without Catalyst, the state comment MUST be the only record of the working state of a PR
 - **FR:process.rollout** (P2): In a Catalyst repository, the state comment MUST link to the rollout file in the `rollout` field
   - Rationale: One owner per fact. The rollout holds the run state while work is active; the comment holds what other people and tools need to see after.
   > - @req FR:playbook-actions-git/$pr-state
   - **FR:process.rollout.nocopy** (P2): The state comment MUST NOT copy the rollout content
-
-### Non-functional Requirements
-
-Size and secret handling belong to the actions: see `NFR:playbook-actions-git/pr-state.size` and `NFR:playbook-actions-git/pr-state.secrets`.
-
-## Data Model
-
-The data model (`PrState`, `StateItem`, `Report`, `Session`, `StatePatch`) lives in `playbook-actions-git`, which owns the actions that read and write it.
 
 ## Architecture Constraints
 

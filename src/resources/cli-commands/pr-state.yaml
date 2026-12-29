@@ -5,7 +5,7 @@ description: |
   reads; otherwise it merges the patch and writes. A patch of
   {"status":"closed"} closes the state. Uses only the
   GitHub API, so it works without a checkout when --repository is set.
-  Format: docs/pr-state.md.
+  Format: .xe/features/pr-state/format.md.
 owner: Engineer
 
 inputs:
@@ -13,7 +13,7 @@ inputs:
     description: GitHub PR number
     required: true
   - string: patch
-    description: JSON object to merge into the state (see docs/pr-state.md)
+    description: JSON object to merge into the state (see .xe/features/pr-state/format.md)
     required: false
   - string: repository
     description: Repository in owner/repo format; Default the current repository

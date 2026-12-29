@@ -6,7 +6,7 @@
 
 import { CatalystError } from '../core/errors';
 
-/** Format version this library writes and the newest it reads; the contract is docs/pr-state.md */
+/** Format version this library writes and the newest it reads; the contract is .xe/features/pr-state/format.md */
 // @req FR:pr-state/format.@markdown
 // @req FR:pr-state/format.@doc
 export const FORMAT_VERSION = 1;
@@ -218,7 +218,7 @@ function renderView(state: PrState): string {
 }
 
 function invalid(message: string): CatalystError {
-  return new CatalystError(message, 'PRStatePatchInvalid', 'Fix the patch to match the PR state format in docs/pr-state.md');
+  return new CatalystError(message, 'PRStatePatchInvalid', 'Fix the patch to match the PR state format in .xe/features/pr-state/format.md');
 }
 
 function checkItems(key: string, items: unknown): StateItem[] {

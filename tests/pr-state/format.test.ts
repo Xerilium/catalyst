@@ -19,7 +19,7 @@ import type { PrState } from '@/pr-state/format';
 import * as fs from 'fs';
 import * as path from 'path';
 
-const DOC = fs.readFileSync(path.join(__dirname, '../../docs/pr-state.md'), 'utf8');
+const DOC = fs.readFileSync(path.join(__dirname, '../../.xe/features/pr-state/format.md'), 'utf8');
 const state = (over: Partial<PrState> = {}): PrState => ({ ...emptyState(), ...over });
 
 describe('format', () => {
