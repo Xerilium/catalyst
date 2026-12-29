@@ -3,6 +3,8 @@
  */
 import type { Action, CiState, FlagKind, PrCheck, PrComment, QueueFacts, PrReport, PrState, PrThread } from './schema';
 import { entryMatches, type PrPolicy } from './policy';
+import { isAgentText } from './policy';
+export { isAgentText };
 
 export const PR_GROUPS = ['processing', 'waiting', 'pending', 'paused'] as const;
 export type PrGroup = (typeof PR_GROUPS)[number];
@@ -51,11 +53,6 @@ const isBot = (login: string) => /\[bot\]$/i.test(login);
 const unquoted = (body: string) => body.split('\n').filter((l) => !/^\s*>/.test(l)).join('\n');
 const firstLine = (s: string, n = 120) => { const l = (s.split('\n').find((x) => x.trim()) ?? '').trim().replace(/\s+/g, ' '); return l.length > n ? `${l.slice(0, n - 1).trimEnd()}…` : l; };
 
-/**
- * True when an agent wrote the text: it starts with a policy agent prefix.
- * @req FR:reactor/queue/mine.reviewed
- */
-export const isAgentText = (body: string, p: PrPolicy) => p.agentPrefixes.some((x) => body.trimStart().startsWith(x));
 /** The owner's words, not an agent speaking under the owner's login. */
 export const isHuman = (author: string, body: string, user: string, p: PrPolicy) => same(author, user) && !isAgentText(body, p);
 

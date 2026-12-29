@@ -1,6 +1,7 @@
 /**
  * What a run may and may not do: the tool lists, the prompt, the clean environment, and the one guarded merge step.
  */
+import { DEFAULT_POLICY, isAgentText } from '@xerilium/catalyst-queue/policy';
 import { stepsTask } from './steps';
 import { REACTOR_TRAILER } from '../trailer';
 import type { Work } from './executor';
@@ -147,14 +148,17 @@ const HOLD_TEXT = /\b(hold|wait|don'?t merge|do not merge|not yet|stop)\b/i;
 const GO_TEXT = /\b(go ahead|proceed|resume|unhold|ok to merge|good to go|release)\b/i;
 
 /**
- * A reason to wait, or undefined. A hold is a hold label, or the last comment of a holder that asks to wait.
+ * A reason to wait, or undefined. A hold is a hold label, or the last typed comment of a holder that asks to wait. The first holder is the owner.
  * @req FR:reactor/sweep-driver/merge.hold
+ * @req FR:reactor/sweep-driver/merge.hold.agent
  */
 export function holdOf(f: PrFacts, holders: string[]): string | undefined {
   const label = f.labels.find((l) => HOLD_LABEL.test(l.trim()));
   if (label) return `The PR has the label ${label}.`;
-  for (const h of holders) {
-    const last = [...f.comments].reverse().find((c) => c.author.toLowerCase() === h.toLowerCase());
+  for (const [i, h] of holders.entries()) {
+    // Reactor and the agents post under the login of the owner; their words are no hold. Another holder keeps its marked comments, but never the context comment.
+    const typed = (body: string) => !isAgentText(body, { agentPrefixes: i === 0 ? DEFAULT_POLICY.agentPrefixes : [] });
+    const last = [...f.comments].reverse().find((c) => c.author.toLowerCase() === h.toLowerCase() && typed(c.body));
     if (last && HOLD_TEXT.test(last.body) && !GO_TEXT.test(last.body)) return `${last.author} asked to wait.`;
   }
   return undefined;

@@ -177,3 +177,13 @@ export function policyFromConfig(): PrPolicy {
     tagsFile: str('queue.tags-file', d.tagsFile),
   };
 }
+
+/**
+ * True when an agent wrote the text: it starts with a policy agent prefix, after any hidden marker, or it is the context comment of Reactor.
+ * @req FR:reactor/queue/mine.reviewed
+ */
+export function isAgentText(body: string, p: Pick<PrPolicy, 'agentPrefixes'>): boolean {
+  if (/^\s*<!--\s*reactor-context\b/.test(body)) return true;
+  const text = body.replace(/^\s*(?:<!--[\s\S]*?-->\s*)*/, '');
+  return p.agentPrefixes.some((x) => text.startsWith(x));
+}

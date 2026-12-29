@@ -242,7 +242,8 @@ export function createDeps({ own = ownCatalyst, exists = existsSync, platform = 
         }
         return { ok: true, cmd: (args) => ['node', [bin, ...args]] };
       };
-      if (self) { const hit = done.get(dir); if (hit) return hit; const [ic, ia] = installOf(dir, exists); const p = withRegistry(dir, env, exec, read, trusted, (ienv) => exec(ic, ia, { cwd: dir, env: ienv, ...(signal ? { signal } : {}) })).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) })).then((r): Promise<DepsResult> | DepsResult => r.code === 0 ? built(self) : { ok: false, error: causeOf(r.out, repo) ?? `Could not install the dependencies of ${repo}.`, output: r.out }); done.set(dir, p); trim(done, MAX_DIRS); void p.then((r) => { if (!r.ok) done.delete(dir); }); return p; }
+      // A folder made again at the same path has no build, so an earlier answer counts only with the build on disk. @req FR:reactor/sweep-driver/status.deps.self.fresh
+      if (self) { const hit = exists(join(dir, 'dist')) ? done.get(dir) : undefined; if (hit) return hit; const [ic, ia] = installOf(dir, exists); const p = withRegistry(dir, env, exec, read, trusted, (ienv) => exec(ic, ia, { cwd: dir, env: ienv, ...(signal ? { signal } : {}) })).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) })).then((r): Promise<DepsResult> | DepsResult => r.code === 0 ? built(self) : { ok: false, error: causeOf(r.out, repo) ?? `Could not install the dependencies of ${repo}.`, output: r.out }); done.set(dir, p); trim(done, MAX_DIRS); void p.then((r) => { if (!r.ok) done.delete(dir); }); return p; }
       if (exists(join(dir, 'node_modules', '@xerilium', 'catalyst', 'package.json'))) return ready();
       const hit = done.get(dir);
       if (hit) return hit;

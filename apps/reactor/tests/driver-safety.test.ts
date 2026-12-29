@@ -109,6 +109,13 @@ describe('hold check', () => {
     expect(holdOf(facts({ comments: [{ author: 'someone', body: 'hold on' }] }), ['owner'])).toBeUndefined();
     expect(holdOf(facts({ comments: [{ author: 'owner', body: 'wait' }, { author: 'owner', body: 'ok, go ahead' }] }), ['owner'])).toBeUndefined();
     expect(holdOf(facts(), ['owner'])).toBeUndefined();
+    // What Reactor or an agent wrote under the login of the owner is no hold; a typed hold before it still is. @req FR:reactor/sweep-driver/merge.hold.agent
+    const ctx = '<!-- reactor-context -->\n⚛️ [Catalyst][Reactor] Waits for CI. Do not merge yet.';
+    for (const body of [ctx, '<!-- reactor-context -->\nwait', '🤖 [AI] Hold on, not yet.', '⚛️ [Catalyst][Reactor] stop']) expect(holdOf(facts({ comments: [{ author: 'owner', body }] }), ['owner']), body).toBeUndefined();
+    expect(holdOf(facts({ comments: [{ author: 'owner', body: 'Please wait.' }, { author: 'owner', body: ctx }] }), ['owner'])).toBeTruthy();
+    // The chief of staff may be an agent with its own login, so its marked hold counts.
+    expect(holdOf(facts({ comments: [{ author: 'chief', body: '🤖 [AI] Hold this one.' }] }), ['owner', 'chief'])).toBeTruthy();
+    expect(holdOf(facts({ comments: [{ author: 'chief', body: ctx }] }), ['owner', 'chief'])).toBeUndefined();
   });
 });
 

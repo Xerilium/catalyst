@@ -154,6 +154,22 @@ describe('the Catalyst repo itself', () => {
   });
 });
 
+describe('a Catalyst worktree made again at the same path', () => {
+  // @req FR:reactor/sweep-driver/status.deps.self.fresh
+  it('is built again when its build is gone', async () => {
+    let dist = false;
+    const calls: string[] = [];
+    const deps = createDeps({ own: () => ({ version: '0.4.2', bin: './launchers/catalyst.js' }), exists: (p) => (p.endsWith('dist') ? dist : p.endsWith('launchers/catalyst.js')), platform: 'darwin', stamp: () => 's' });
+    const exec: DepsExec = async (c, a) => { calls.push(a.at(-1)!); if (a.at(-1) === 'build') dist = true; return { code: 0, out: c === 'node' ? '0.4.2' : '' }; };
+    await deps.ensure('/c', 'o/c', exec, {});
+    await deps.ensure('/c', 'o/c', exec, {});
+    expect(calls.filter((x) => x === 'build')).toHaveLength(1);
+    dist = false;
+    await deps.ensure('/c', 'o/c', exec, {});
+    expect(calls.filter((x) => x === 'build')).toHaveLength(2);
+  });
+});
+
 describe('registry token of an install', () => {
   const exec = (calls: string[]) => async (c: string, a: string[]) => { calls.push([c, ...a].join(' ')); return { code: 0, out: 'tok123\n' }; };
   const rcVar = (f: string) => (f.endsWith('.npmrc') ? '@o:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n' : undefined);
