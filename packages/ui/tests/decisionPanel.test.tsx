@@ -1,5 +1,5 @@
 import { S } from '../src/strings';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { QuestionSet } from '@xerilium/catalyst-queue/question';
@@ -39,6 +39,8 @@ describe('decision panel', () => {
   it('cuts a long context after 12 lines and shows the rest on Show more', async () => {
     const { user } = setup();
     expect(screen.queryByText('point 20')).toBeNull();
+    // One short line shows; the rest is folded. @req FR:reactor/decisions/card.shape
+    await user.click(screen.getByRole('button', { name: 'More context' }));
     await user.click(screen.getByRole('button', { name: 'Show more' }));
     expect(screen.getByText('point 20')).toBeInTheDocument();
   });
@@ -113,10 +115,7 @@ describe('decision panel', () => {
     const { user } = setup(s);
     expect(screen.getByText('Question 1 of 2')).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: /Collapse/ }));
-    await user.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByText('Question 2 of 2')).toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: 'Yes' }));
-    expect(screen.getByRole('button', { name: 'Submit answer' })).toBeEnabled();
     // The answered question folds into a summary with its answer.
     expect(within(screen.getByRole('list', { name: 'Answered questions' })).getByText('Collapse', { exact: false })).toBeInTheDocument();
   });
@@ -182,7 +181,7 @@ describe('shared answer state and keys', () => {
   it('takes no [ or ] to move between the questions of a set', async () => {
     const user = userEvent.setup();
     render(<DecisionsProvider post={vi.fn(async () => ({}))}><DecisionPanel set={two()} open={open} prKey="o/r#1" /></DecisionsProvider>);
-    await user.click(screen.getByRole('radio', { name: /Collapse/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Collapse/ }));
     await user.keyboard(']');
     expect(screen.getByText('Question 1 of 2')).toBeInTheDocument();
   });

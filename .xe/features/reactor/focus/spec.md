@@ -94,6 +94,8 @@ Project Maintainer needs the queue to hold the PRs whose next move is theirs, in
   - **FR:queue.set.never** (P0): Page MUST NOT queue a PR from Queued for AI, Paused, Snoozed, My WIP, or Waiting on others
   - **FR:queue.set.stalled** (P1): Page MUST queue a stalled PR as the step `Assign to AI`
   - **FR:queue.set.group** (P1): Page MUST read the group of a pinned PR from `detail.pinnedFrom`
+- **FR:queue.one** (P0): The Focus button, each group count, the dialog count, and the cards served MUST come from one list, and one start MUST serve every card of it. A question that waits MUST be in that list, whatever else runs on the PR; a question with fewer than two options MUST NOT
+  - **FR:queue.one.pre** (P1): The dialog MUST list what Focus will ask, one line each, items that are not PRs too
 - **FR:queue.scope** (P1): Page MUST apply the collection, repo, milestone, and search selection of the board to the queue
   > - @req FR:reactor/board-page/filter.combine
   - **FR:queue.scope.lens** (P1): Page MUST ignore the Needs me lens

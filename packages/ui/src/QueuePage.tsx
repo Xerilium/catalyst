@@ -41,6 +41,7 @@ import { isNeedsMe } from '@xerilium/catalyst-queue/schema';
 import { FocusView } from './focus/FocusView';
 import type { FocusChrome } from './focus/chrome';
 import { PreFocus } from './focus/PreFocus';
+import { servedRows } from './focus/preset';
 import { hasChoice, preBoxes, type PreInput } from './focus/preset';
 import { focusQueue, resumeFocus, waitsOnOwner } from '@xerilium/catalyst-queue/focus';
 import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, isWipGroup, isWipStale, type Open, type SavedFor, type SelectProps } from './rows';
@@ -598,7 +599,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   };
   /** The one milestone the board shows as a release. @req FR:reactor/releases/view.@page */
   const oneRelease = (ps.milestones ?? []).filter((m) => m !== LATEST).length === 1 && (ps.milestones ?? []).length === 1 ? ps.milestones![0]! : undefined;
-  const focusCount = useMemo(() => focusQueue(focusRows(undefined), { now: now() }).length, [boardRows, ps.repos, ps.milestones, search]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The rows Focus serves for a start: the one list of every count. @req FR:reactor/focus/queue.one */
+  const served = (rows: QueueRow[], f: NonNullable<typeof focus> | undefined) => servedRows(rows, now(), { mode: ps.focus?.mode, boxMinutes: ps.focus?.boxMinutes }, resumeFocus(ps.focus, f, now()));
+  const focusCount = countOf(served(focusRows(undefined), undefined));
   /** The Focus button counts the current filter; the menu also offers every repo. @req FR:reactor/focus/enter.button.menu */
   const [chrome, setChrome] = useState<FocusChrome | undefined>();
   const filterOn = (ps.repos ?? []).length > 0 || (ps.milestones ?? []).length > 0 || !!search.trim();
@@ -609,7 +612,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   })();
   /** What the owner can include before Focus starts. @req FR:reactor/focus/pre */
   const preInput = useMemo<PreInput>(() => {
-    const view = listRows(boardRows, sel);
+    // The boxes that start on hold exactly the rows the button counts. @req FR:reactor/focus/queue.one
+    const view = focusRows(undefined);
     const pinned = boardRows.filter((r) => r.group === 'pinned' || r.detail?.pinned);
     const pool = sel.pinned ? view : visible(boardRows, { ...sel, milestones: [], needs: false }).filter((r) => r.group !== 'pinned' && !r.detail?.pinned);
     return { view, pool, board: boardRows.filter((r) => r.group !== 'pinned' && !r.detail?.pinned && r.group !== 'snoozed'), pinned, viewIsPinned: !!sel.pinned };
@@ -629,7 +633,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // @req FR:reactor/focus/enter.button.scope
   // @req FR:reactor/focus/pre.milestone.none
   const askFocus = () => { if (pre) return; if (!oneRelease && hasChoice(preBoxList)) setPre(true); else startFocus(); };
-  const cardsOf = useCallback((rows: QueueRow[]) => { const keys = new Set(focusQueue(rows, { now: now() }).map((c) => c.key.toLowerCase())); return rows.filter((r) => keys.has(keyOf(r).toLowerCase())); }, [now]);
+  const cardsOf = useCallback((rows: QueueRow[]) => served(rows, { keys: rows.map(keyOf), all: true }), [now, ps.focus]); // eslint-disable-line react-hooks/exhaustive-deps
   // Focus leaves Settings and Monitoring, so its command bar and Leave focus always show.
   const startFocus = (f: NonNullable<typeof focus> = {}) => { setScope(undefined); setPre(false); if (settingsOpen) closeSettings(); if (monitoringOpen) closeMonitoring(); setFocus(f); };
   /** Leaves Focus and keeps the walkthrough for a return, with the focus on the row of the last card. @req FR:reactor/focus/enter.exit */
@@ -1174,7 +1178,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // @req FR:reactor/focus/enter.group.count
   // @req FR:reactor/focus/enter.group.click
   // @req FR:reactor/focus/enter.group.text
-  const focusN = (rows: QueueRow[]) => countOf(rows.filter(waitsOnOwner));
+  const focusN = (rows: QueueRow[], f: NonNullable<typeof focus>) => served(rows, f).length;
   const queuedGroup = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => QUEUED_SUBS.filter((s) => g.rows.some((r) => (r.detail?.queued?.sub ?? 'update') === s)).length < 2 ? (
     // One kind alone shows flat, with no sub-group header. @req FR:reactor/board-page/open.groups.sub.rule
     <GroupSection key={g.id} id={g.id} sub={sub} title={title} count={countOf(g.rows)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
@@ -1198,7 +1202,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // Needs decision splits by kind when two or more kinds have rows, else it stays flat. @req FR:reactor/board-page/open.groups.decision.subs
   const decisionGroup = (g: { id: GroupId; rows: QueueRow[] }, title: string | undefined, sub: boolean | undefined, subs: { id: string; rows: QueueRow[] }[]) => (
     <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={countOf(g.rows)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
-      onFocus={() => startFocus({ group: g.id })} focusN={focusN(g.rows)}
+      onFocus={() => startFocus({ group: g.id })} focusN={focusN(g.rows, { group: g.id })}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {subs.map((s) => {
         const id = `decision-${s.id}` as GroupId;
@@ -1208,7 +1212,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     </GroupSection>
   );
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => g.id === 'pending' ? queuedGroup(g, title, sub) : g.id === 'decision' && subgroups(g.rows, DECISION_SUBS, decisionKind) ? decisionGroup(g, title, sub, subgroups(g.rows, DECISION_SUBS, decisionKind)!) : (
-    <GroupSection key={g.id} id={g.id} onFocus={isNeedsMe(g.id) ? () => startFocus({ group: g.id }) : undefined} focusN={focusN(g.rows)} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={countOf(g.rows)} note={staleNote(g)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} onFocus={isNeedsMe(g.id) ? () => startFocus({ group: g.id }) : undefined} focusN={focusN(g.rows, { group: g.id })} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={countOf(g.rows)} note={staleNote(g)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {rowsOf(g.id, g.rows)}
     </GroupSection>
@@ -1231,7 +1235,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
             {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
             {layout === 'flat' ? groups.map((g) => group(g, flatTitle(g.id))) : layers(groups).map((l) => (l.parent
               ? (
-                <GroupSection key={l.id} id={l.id} parent needs={l.needs} count={l.count} onFocus={l.needs ? () => startFocus({ parent: l.id }) : undefined} focusN={focusN(l.groups.flatMap((k) => k.rows))} isOpen={isOpen(ps.open ?? {}, l.id, layout)} onToggle={() => navPatch({ open: { ...ps.open, [l.id]: !isOpen(ps.open ?? {}, l.id, layout) } })}>
+                <GroupSection key={l.id} id={l.id} parent needs={l.needs} count={l.count} onFocus={l.needs ? () => startFocus({ parent: l.id }) : undefined} focusN={focusN(l.groups.flatMap((k) => k.rows), { parent: l.id })} isOpen={isOpen(ps.open ?? {}, l.id, layout)} onToggle={() => navPatch({ open: { ...ps.open, [l.id]: !isOpen(ps.open ?? {}, l.id, layout) } })}>
                   {l.groups.map((g) => group(g, undefined, true))}
                 </GroupSection>
               ) : group(l)))}

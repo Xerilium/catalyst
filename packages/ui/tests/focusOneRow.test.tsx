@@ -12,7 +12,6 @@ const go = async (row: ReturnType<typeof mk>) => {
 const facts = { size: { files: 6, added: 17, deleted: 15 }, xeLines: 20, ci: 'failing', draft: true };
 const decide = (x: Record<string, unknown>) => mk(3, 'decision', { tag: 'Decide', ...facts, ...x } as never, { action: 'decide', minutes: 4 } as never);
 const CARDS = {
-  'a typed reply': decide({ ask: 'What should happen?' }),
   'choices': decide({ decision: { questions: [{ question: 'Which way?', options: [{ label: 'One' }, { label: 'Two' }, { label: 'Look at the PR', action: 'open' }] }] } }),
   'a question set': decide({ question: { version: 1, id: 's1', summary: 's', state: 'open', questions: [{ id: 'q1', header: 'H', question: 'Which way?', options: [{ label: 'One' }, { label: 'Two' }] }] } }),
   'a plain action': mk(1, 'approval', facts as never, { action: 'approve', minutes: 1 }),

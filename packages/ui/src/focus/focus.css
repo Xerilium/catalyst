@@ -35,7 +35,7 @@
 .rx-fo-moreb { margin-block-start: 24px; }
 /* The question is the one surface of the card. @req FR:reactor/focus/layout.question */
 .rx-fo-q { display: flex; flex-direction: column; min-width: 0; padding: 0; }
-.rx-fo-q h3, .rx-fo-q .rx-iv-q h3, .rx-fo-h3 { margin: 0 0 8px; font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; color: var(--gen-color-text-primary); }
+.rx-fo-q h3, .rx-fo-q .rx-iv-q h3, .rx-fo-h3 { margin: 0 0 8px; font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; color: var(--gen-color-text-primary); }
 .rx-fo-brief { margin: 0 0 16px; font-size: 15px; line-height: 24px; color: var(--gen-color-text-primary); overflow-wrap: anywhere; }
 .rx-fo-concerns { margin: 0 0 8px; padding: 0 0 0 16px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 20px; color: var(--gen-color-text-secondary); overflow-wrap: anywhere; }
 .rx-fo-cmore { margin: 0 0 8px; font-size: 13px; line-height: 20px; color: var(--gen-color-text-secondary); }
@@ -184,3 +184,5 @@ a.rx-fo-ref:hover { color: var(--gen-color-text-primary); text-decoration: under
 
 .rx-fo-note { margin: 0 0 8px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); }
 .rx-fo-upd { display: inline-block; margin-inline-start: 8px; padding: 0 8px; border-radius: 10px; font-size: 12px; line-height: 20px; color: var(--gen-color-text-secondary); box-shadow: inset 0 0 0 1px var(--gen-color-surface-stroke); }
+/* @req FR:reactor/focus/queue.one.pre */
+.rx-pf-asks { margin: 0 0 12px; padding: 0 0 0 16px; max-height: 160px; overflow-y: auto; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }

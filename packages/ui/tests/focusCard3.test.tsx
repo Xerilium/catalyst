@@ -99,7 +99,6 @@ describe('the action row of a question', () => {
     expect(card().querySelectorAll('[data-testid="focus-skip"]')).toHaveLength(1);
     expect(card().querySelector('.rx-fo-acts')).toBeNull();
     await user.click(within(sec).getByRole('radio', { name: /One/ }));
-    await user.click(within(row).getByRole('button', { name: 'Next' }));
     // The answered question folds into a summary that goes back to it.
     expect(within(sec).getByRole('button', { name: /Which way\?.*One/ })).toBeInTheDocument();
   });

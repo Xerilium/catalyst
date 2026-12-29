@@ -36,12 +36,10 @@ describe('the Focus card of a decision', () => {
     expect(await screen.findByTestId('focus-held-undo')).toBeInTheDocument();
   });
   // @req FR:reactor/focus/card.decision.answers
-  it('shows a text box for a reply when the decision has no options', async () => {
-    const user = await go([decide(1, { decision: { title: 'Which base?', questions: [{ question: 'Which base should Autopilot rebase onto?', context: 'Two branches.', options: [], allowText: true }] } })]);
-    const box = screen.getByRole('textbox', { name: /Your reply/ });
-    await user.type(box, 'Use main');
-    await user.click(screen.getByRole('button', { name: 'Send reply' }));
-    expect(await screen.findByTestId('focus-held-undo')).toBeInTheDocument();
+  // @req FR:reactor/decisions/card.shape
+  it('shows no question card for a decision with no options', async () => {
+    await go([decide(1, { decision: { title: 'Which base?', questions: [{ question: 'Which base should Autopilot rebase onto?', context: 'Two branches.', options: [], allowText: true }] } })]);
+    expect(screen.queryByTestId('focus-dq')).toBeNull();
   });
   // @req FR:reactor/focus/card.decision.answers
   // @req FR:reactor/focus/card.decision.complete
@@ -56,14 +54,8 @@ describe('the Focus card of a decision', () => {
     expect(within(card).getAllByRole('heading', { level: 3 })).toHaveLength(1);
     expect(within(card).getByText('Question 1 of 3')).toBeInTheDocument();
     await user.click(within(card).getByRole('radio', { name: 'Main' }));
-    await user.click(within(card).getByRole('button', { name: 'Next' }));
     await user.click(within(card).getByRole('radio', { name: 'Keep' }));
-    await user.click(within(card).getByRole('button', { name: 'Next' }));
-    const send = within(card).getByRole('button', { name: /^Send answers/ });
-    expect(send).toBeDisabled();
     await user.click(within(card).getByRole('radio', { name: 'Chore' }));
-    expect(send).toBeEnabled();
-    await user.click(send);
     expect(await screen.findByTestId('focus-held-undo')).toBeInTheDocument();
   });
   // @req FR:reactor/focus/review.facts

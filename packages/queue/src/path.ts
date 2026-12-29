@@ -18,8 +18,9 @@ const groupOf = (r: QueueRow): GroupId | undefined => (r.detail?.pinned ? r.deta
 export const realQuestion = (r: QueueRow): boolean => {
   const d = r.detail;
   const qs: { question?: string; options?: unknown[] }[] = [...(d?.question?.questions ?? []), ...(d?.decision?.questions ?? [])];
-  if (!qs.length && d?.ask?.trim()) return true;
-  return qs.length > 0 && qs.every((q) => !!q.question?.trim());
+  // A fix that Reactor offers is one button. @req FR:reactor/focus/review.fix
+  if (!qs.length && d?.cta) return true;
+  return qs.length > 0 && qs.every((q) => !!q.question?.trim() && (q.options?.length ?? 0) >= 2);
 };
 
 /** The verdict of the AI review, once the review is ready. */
@@ -49,6 +50,8 @@ export function classify(r: QueueRow): PathClass {
   const g = groupOf(r);
   if ('followup' in r && (r as { followup?: unknown }).followup) return { state: 'step', step: 'followup' };
   if (d?.stalled) return { state: 'step', step: 'stalled' };
+  // A question that waits for an answer is a step, whatever else runs on the PR. @req FR:reactor/focus/queue.one
+  if (g === 'decision' && (d?.question?.state === 'open' || d?.question?.state === 'stale') && realQuestion(r)) return { state: 'step', step: 'decision' };
   if (d?.queued || d?.tori || g === 'pending' || d?.preparing) return { state: 'ai' };
   // A PR that Autopilot holds is no step for the owner, whichever surface set it. @req FR:reactor/focus/queue.live.gone
   // A question of an Autopilot PR still waits on the owner: Autopilot cannot go on without the answer. @req FR:reactor/focus/path.step.asks

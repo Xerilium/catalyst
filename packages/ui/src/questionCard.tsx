@@ -96,6 +96,7 @@ export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, 
   const last = step === questions.length - 1;
   const q = questions[step]!;
   const a = parts[step]!;
+  const ELSE = '\u0000else';
   const real = q.options.filter((o) => o.action !== 'open');
   const opens = q.options.filter((o) => o.action === 'open');
   const elseHere = !!elseOn[step] && !q.textWithOption;
@@ -107,11 +108,22 @@ export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, 
     setElseOn((e) => set(e, step, on));
     update(step, q.multi ? (on ? {} : { other: '' }) : { options: [], other: on ? a.other : '' });
   };
+  // A real click on an option answers: the next question shows, or the answers go. A key only selects. @req FR:reactor/decisions/card.click @req FR:reactor/decisions/use.keys.safe
+  const click = (v: string, detail: number) => {
+    if (v === ELSE || q.multi || q.textWithOption || busy || !detail) return;
+    const next = set(parts, step, { ...a, options: [v], other: '' });
+    const texts = questions.map((_, i) => (i === step ? v : answer(i)));
+    const open = texts.findIndex((x) => !x);
+    setElseOn((e) => set(e, step, false));
+    if (!value) setOwn(next);
+    onChange?.(next);
+    if (open >= 0) setStep(open);
+    else onSend(texts, questions.map((_, i) => ({ ...next[i]!, other: i === step ? '' : typedOf(i) })));
+  };
   const rowLabel = (o: { label: string; description?: string; recommended?: boolean }) => (
     <span className="rx-qlabel"><span className="rx-qname">{o.label}{o.recommended && <span className="rx-qrec"> {S.dqRecommended}</span>}</span>{o.description && <span className="rx-qdesc">{o.description}</span>}</span>
   );
   const name = many ? q.question : S.focusActions;
-  const ELSE = '\u0000else';
   const rows = [...real.map((o) => ({ value: o.label, node: rowLabel(o) })), ...(q.allowText && real.length && !q.textWithOption ? [{ value: ELSE, node: rowLabel({ label: otherLabel }) }] : [])];
   const checked = (v: string) => (v === ELSE ? elseHere : a.options.includes(v));
   const typedBox = q.allowText && (elseHere || !real.length || q.textWithOption) && (
@@ -150,7 +162,7 @@ export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, 
       {q.context && <div className="rx-qctx" {...(step === 0 && testIds?.context ? { 'data-testid': testIds.context } : {})}>{q.context}</div>}
       {rows.length > 0 && (q.multi
         ? <div role="group" aria-label={name} className="rx-qopts">{rows.map((r) => <Checkbox key={r.value} label={r.node} checked={checked(r.value)} onChange={(_, d) => (r.value === ELSE ? pickElse(!!d.checked) : choose(d.checked ? [...a.options, r.value] : a.options.filter((x) => x !== r.value)))} />)}</div>
-        : <RadioGroup aria-label={name} className="rx-qopts" value={a.options[0] ?? (elseHere ? ELSE : '')} onChange={(_, d) => (d.value === ELSE ? pickElse(true) : choose([d.value]))}>{rows.map((r) => <Radio key={r.value} value={r.value} label={r.node} />)}</RadioGroup>)}
+        : <RadioGroup aria-label={name} className="rx-qopts" value={a.options[0] ?? (elseHere ? ELSE : '')} onChange={(_, d) => (d.value === ELSE ? pickElse(true) : choose([d.value]))}>{rows.map((r) => <Radio key={r.value} value={r.value} label={r.node} onClick={(e) => click(r.value, e.detail)} />)}</RadioGroup>)}
       {typedBox}
       {q.allowNote && (noting[step] || a.note
         ? <Textarea className="rx-qelse" data-note aria-label={S.dqNote} placeholder={S.dqNote} value={a.note} onChange={(_, d) => update(step, { note: d.value })} resize="vertical" />

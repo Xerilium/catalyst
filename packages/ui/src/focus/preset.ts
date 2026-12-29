@@ -1,4 +1,5 @@
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
+import { focusQueue, type FocusMode } from '@xerilium/catalyst-queue/focus';
 import { compareAliasMilestone, repoName } from '../board';
 
 /**
@@ -27,6 +28,11 @@ export interface PreBox {
 }
 
 const keyOf = (r: QueueRow) => `${r.repo}#${r.number}`;
+
+/** The rows that Focus serves, in its order: the button, the dialog, and the cards read this one list. @req FR:reactor/focus/queue.one */
+export function servedRows(rows: QueueRow[], now: number, choice: { mode?: FocusMode | undefined; boxMinutes?: number | undefined } = {}, saved?: { done?: string[]; snoozed?: string[] }): QueueRow[] {
+  return focusQueue(rows, { now, ...(choice.mode ? { mode: choice.mode } : {}), ...(choice.boxMinutes !== undefined ? { boxMinutes: choice.boxMinutes } : {}), done: saved?.done ?? [], snoozed: saved?.snoozed ?? [] }).map((c) => c.row);
+}
 const msOf = (r: QueueRow) => r.detail?.milestone?.name;
 
 /**
@@ -64,7 +70,8 @@ export function preBoxes(i: PreInput): PreBox[] {
   }
   // Pinned first, then the milestones, no milestone, other aliases, and all repos. @req FR:reactor/focus/pre.order
   const out: PreBox[] = [];
-  if (!i.viewIsPinned && i.pinned.length > 0) out.push({ id: 'pinned', kind: 'pinned', rows: i.pinned, on: false });
+  const pinned = i.pinned.filter((r) => !inView.has(keyOf(r)));
+  if (!i.viewIsPinned && pinned.length > 0) out.push({ id: 'pinned', kind: 'pinned', rows: pinned, on: false });
   out.push(...[...pairs.values()].sort((x, y) => compareAliasMilestone({ alias: x.alias ?? '', milestone: x.milestone ?? '' }, { alias: y.alias ?? '', milestone: y.milestone ?? '' })));
   if (pairs.size > 0 && none.length > 0) out.push({ id: 'none', kind: 'none', rows: none, on: noneOn });
   else if (pairs.size === 0) out.push({ id: 'all', kind: 'none', rows: none, on: true });

@@ -26,6 +26,17 @@ const toAnswers = (set: QuestionSet, parts: CardAnswer[], trim = false): Answer[
   const [other, note] = [fix(parts[i]?.other), fix(parts[i]?.note)] as [string, string];
   return { question: q.id, options: parts[i]?.options ?? [], ...(other.trim() ? { other } : {}), ...(note.trim() ? { note } : {}) };
 });
+/** One short line of context, with the rest folded. @req FR:reactor/decisions/card.shape */
+function Brief({ text, open }: { text: string; open: Open }) {
+  const [line = '', ...rest] = text.trim().split(/\n+|(?<=[.!?])\s+(?=[A-Z])/);
+  const more = text.trim().slice(line.length).trim();
+  return (
+    <>
+      <Context text={line} open={open} />
+      {rest.length > 0 && <Disclosure label={S.ivMore}><Context text={more} open={open} /></Disclosure>}
+    </>
+  );
+}
 const host = (url: string) => { try { return new URL(url).host; } catch { return url; } };
 
 export function DecisionSet({ set, prKey, open, onDone, extra, onRestate, preselect = true, sendText, otherLabel, notice, onEscape, onKey, stale = set.state === 'stale' }: {
@@ -71,7 +82,7 @@ export function DecisionSet({ set, prKey, open, onDone, extra, onRestate, presel
           ...(q.header ? { header: q.header } : {}),
           context: q.context || q.links?.length ? (
             <>
-              {q.context && <Context text={q.context} open={open} />}
+              {q.context && <Brief text={q.context} open={open} />}
               {q.links?.length ? <p className="rx-dq-links">{q.links.map((l) => <span key={l.url}><Link href={l.url} {...linkOpen(l.url, open)}>{l.label}</Link> <span className="rx-dq-host">({host(l.url)})</span> </span>)}</p> : null}
             </>
           ) : undefined,

@@ -16,19 +16,12 @@ import { plain } from './plain';
 import { QuestionCard } from '../questionCard';
 
 export interface DecisionQuestion { question: string; context: string; options: { label: string; action?: string }[]; allowText: boolean; multi?: boolean }
-/**
- * The questions of a decision: the structured ones of the host, else the ask with its cause.
- * A decision with no options takes a typed reply.
- */
+/** The questions of a decision that the owner can answer in one click: each has two options or more. @req FR:reactor/decisions/card.shape */
 export function decisionOf(row: QueueRow): DecisionQuestion[] | undefined {
   const d = row.detail;
   if (!d || row.action !== 'decide') return undefined;
-  const fromHost = (d.decision?.questions ?? []).filter((q) => q.question?.trim());
-  if (fromHost.length) return fromHost.map((q) => ({ question: q.question.trim(), context: (q.context ?? '').trim(), options: (q.options ?? []).filter((o) => o.label?.trim()), allowText: q.allowText === true || !(q.options ?? []).length, multi: (q as { multiSelect?: boolean }).multiSelect === true }));
-  if (d.cta) return undefined;
-  const question = (d.ask ?? '').trim();
-  if (!question) return undefined;
-  return [{ question, context: [d.problem, d.proposal].map((x) => (x ?? '').trim()).filter(Boolean).join('\n\n'), options: [], allowText: true }];
+  const ready = (d.decision?.questions ?? []).map((q) => ({ question: (q.question ?? '').trim(), context: (q.context ?? '').trim(), options: (q.options ?? []).filter((o) => o.label?.trim()), allowText: true, multi: (q as { multiSelect?: boolean }).multiSelect === true })).filter((q) => q.question && q.options.length >= 2);
+  return ready.length ? ready : undefined;
 }
 
 export function DecisionCard({ questions, row, now, open, onAnswer, onOpenPr, extra }: { questions: DecisionQuestion[]; row: QueueRow; now: number; open: Open; onAnswer: (answer: string) => void; /** An option whose action is `open` goes to the PR and answers nothing. */ onOpenPr: () => void; /** The secondary buttons: Open the PR, Skip, and the menu. */ extra: ReactNode }) {

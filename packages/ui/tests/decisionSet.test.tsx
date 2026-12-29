@@ -33,7 +33,6 @@ describe("a question set in the shared card", () => {
   it("goes Next, folds an answered question to a summary that opens it again, and holds Send on the last", async () => {
     const { user } = setup(one);
     await user.click(screen.getByRole("radio", { name: /Alpha/ }));
-    await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText("Question 2 of 2")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Question One\?.*Alpha/ }));
     expect(screen.getByRole("radio", { name: /Alpha/ })).toBeChecked();
@@ -42,7 +41,6 @@ describe("a question set in the shared card", () => {
     const { user, post, onDone } = setup(one);
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("radio", { name: /Alpha/ }));
-    await user.click(screen.getByRole("button", { name: /Send answers/ }));
     const answers = post.mock.calls.filter((c) => String(c[0]).endsWith("/answer"));
     expect(answers).toHaveLength(1);
     expect(answers[0]![0]).toBe("/api/decisions/s1/answer");
