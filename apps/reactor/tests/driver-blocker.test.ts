@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { ctaAction, createDecisions } from '../src/host/decisions';
 import { BLOCKER_MARKER, BLOCKER_NOTE, cloudBlockerNote, parseBlocker } from '../src/host/driver/blocker';
 import { GUARD_NOTE } from '../src/host/driver/guard';
 
@@ -27,23 +26,6 @@ describe('the blocker a run reports', () => {
     expect(parseBlocker(line({ type: 'needs-owner', steps: ['x'], link: 'javascript:alert(1)' }), BLOCKER_MARKER)).toEqual({ type: 'needs-owner', steps: ['x'] });
     expect(BLOCKER_NOTE).toContain(BLOCKER_MARKER);
     expect(cloudBlockerNote('r1')).toContain('reactor-blocker:r1');
-  });
-});
-
-describe('the card of a blocked run', () => {
-  const card = (blocker: { type: 'needs-local' | 'needs-owner' | 'unknown'; steps: string[] }, session?: string) => {
-    const d = createDecisions();
-    d.raise({ key: 'o/r#7', kind: 'run-blocked', tag: 'Run blocked', ask: 'a', problem: 'p', proposal: 'q', blocker, ...(session ? { session } : {}) });
-    return [...d.reports().values()][0]!;
-  };
-  // @req FR:reactor/sweep-driver/decision.cloud
-  it('has one action for each kind, and no question', () => {
-    expect(card({ type: 'needs-local', steps: [] })).toMatchObject({ cta: 'Run on this Mac', ctaAction: { kind: 'run-local' } });
-    expect(card({ type: 'needs-owner', steps: ['x'] })).toMatchObject({ cta: 'Retry', ctaAction: { kind: 'retry', route: { method: 'POST', path: '/api/driver/blocked/retry', body: { key: 'o/r#7' } } } });
-    expect(card({ type: 'unknown', steps: [] }, 'https://claude.ai/code/s1')).toMatchObject({ cta: 'Open session', ctaAction: { kind: 'open-session', url: 'https://claude.ai/code/s1' } });
-    expect(card({ type: 'unknown', steps: [] })).toMatchObject({ cta: 'Open PR', ctaAction: { kind: 'open-pr', link: 'pr' } });
-    expect(card({ type: 'needs-owner', steps: ['x'] })).not.toHaveProperty('question');
-    expect(ctaAction('run-blocked', 'o/r#7', { blocker: { type: 'needs-owner', steps: ['x'] } })!.label).toBe('Retry');
   });
 });
 

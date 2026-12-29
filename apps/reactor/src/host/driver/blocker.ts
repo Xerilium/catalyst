@@ -3,7 +3,7 @@
  * @req FR:reactor/sweep-driver/run.blocker
  */
 import { redact } from './errors';
-import { isRerunAsk } from '@xerilium/catalyst-queue/question';
+import { QUESTION_FORMAT, isRerunAsk } from '@xerilium/catalyst-queue/question';
 
 export type BlockerType = 'needs-local' | 'needs-owner' | 'waiting' | 'unknown';
 export interface Blocker { type: BlockerType; /** The steps of the owner, in plain words. */ steps: string[]; link?: string }
@@ -16,8 +16,8 @@ export const blockerLine = (runId: string): string => `reactor-blocker:${runId}`
 const SHAPE = '{"type":"needs-local"|"needs-owner"|"waiting"|"unknown","steps":["one plain step"],"link":"https://..."}';
 export const BLOCKER_TYPES_NOTE = 'needs-local: A tool, private network, local file, or sign-in that is on the computer of the owner would fix it. needs-owner: A person must act, such as register an app, sign in, approve, or decide; give each step. "waiting": CI, a reviewer, another PR, or an agent acts next and you have nothing left to do; name in each step what it waits for. That is not a problem of the owner. unknown: Neither. The link is optional.';
 /** What a run is told, so it says why it ended blocked. */
-export const BLOCKER_NOTE = `If you cannot finish because something is missing, end your final report with one line: ${BLOCKER_MARKER} ${SHAPE}. ${BLOCKER_TYPES_NOTE} Write no such line when you finish.`;
-export const cloudBlockerNote = (runId: string): string => `When you set that line to blocked, also put this line just above it: ${blockerLine(runId)} ${SHAPE}. ${BLOCKER_TYPES_NOTE}`;
+export const BLOCKER_NOTE = `If you cannot finish because something is missing, end your final report with one line: ${BLOCKER_MARKER} ${SHAPE}. ${BLOCKER_TYPES_NOTE} Write no such line when you finish. For needs-owner, also ask: ${QUESTION_FORMAT}`;
+export const cloudBlockerNote = (runId: string): string => `When you set that line to blocked, also put this line just above it: ${blockerLine(runId)} ${SHAPE}. ${BLOCKER_TYPES_NOTE} ${QUESTION_FORMAT} Put the question under Last report.`;
 
 const STEPS = 6;
 const WAIT = /^(wait|waiting|await|awaiting)\b/i;

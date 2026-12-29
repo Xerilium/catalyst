@@ -50,8 +50,8 @@ export interface Work {
   fixCatalyst?: boolean;
   /** A run that derives the test steps of a live test from the linked issue and the diff. @req FR:reactor/sweep-driver/live.steps.derive */
   steps?: boolean;
-  /** The owner's Assist on a decision that needs no AI: the host settles it. @req FR:reactor/sweep-driver/live.steps.none */
-  ack?: boolean;
+  /** A run Reactor queued itself, with no request: it restates a held question, or does queued work. @req FR:reactor/decisions/card.restate */
+  queued?: 'ask' | 'work';
   /** A run that resolves the conflicts of a rebase of the PR branch: the files that conflict. @req FR:reactor/sweep-driver/prep.resolve */
   resolve?: string[];
   /** The number of the resolve session of the PR: the third runs at the highest effort. @req FR:reactor/sweep-driver/prep.resolve.limit */
@@ -425,7 +425,8 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
             if (ctx.signal.aborted) return { status: 'cancelled' };
             // A repo with no installed Catalyst runs its session all the same: Reactor has its own. @req FR:reactor/sweep-driver/status.deps.own
             const shipped = bundled();
-            const covered = !ready.ok && ready.catalyst === 'missing' && !!shipped && 'bin' in shipped;
+            // @req FR:reactor/decisions/card.retired.own
+            const covered = !ready.ok && !!ready.catalyst && !!shipped && 'bin' in shipped;
             if (!ready.ok && ready.catalyst === 'missing' && !covered) return { status: 'failed', error: `${ready.error} ${shipped && 'error' in shipped ? shipped.error : NO_OWN}`, retryable: false };
             if (!ready.ok && !covered && ready.catalyst) return { status: 'failed', error: ready.error, retryable: false, noCatalyst: { kind: ready.catalyst, ...(ready.details ? { details: ready.details } : {}) } };
             if (!ready.ok && !covered) return { status: 'failed', error: ready.error, retryable: false, ...(ready.output ? { output: redact(ready.output) } : {}) };

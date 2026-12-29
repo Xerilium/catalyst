@@ -59,7 +59,7 @@ export function proposalOf(kind: string, key: string, payload: Record<string, un
 export function proposalDecision(p: Proposal, question: string, id: string): Omit<Decision, 'at' | 'answered'> {
   const set: QuestionSet = {
     version: 1, id: `tori-${id}`, summary: question, state: 'open', source: 'tori', tori: { kind: p.kind, key: p.key, text: p.text, ...(p.payload ? { payload: p.payload } : {}) }, action: 'chat', asked: new Date().toISOString(),
-    questions: [{ id: 'q0', header: cutWord(`Tori proposes: ${p.kind}`, LIMITS.header), question, options: [{ label: CONFIRM, recommended: true }, { label: SKIP }] }],
+    questions: [{ id: 'q0', header: cutWord(`Tori proposes: ${p.kind}`, LIMITS.header), question, options: [{ label: CONFIRM, recommended: true, description: 'Tori proposes it, and nothing runs before you confirm.' }, { label: SKIP, consequence: 'Nothing runs.' }] }],
   } as QuestionSet;
   return { key: p.key, kind: 'ai-question', ask: question, tag: 'Confirm', set, problem: `Tori proposes this. It runs only when you confirm: ${question}`, proposal: 'Confirm runs it once. Skip drops it.', actions: ['Confirm', 'Skip'] } as Omit<Decision, 'at' | 'answered'>;
 }

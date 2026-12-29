@@ -135,6 +135,14 @@ describe('ui executor', () => {
     // A repo that declares none needs no install.
     expect(installs).toBe(declares ? 1 : 0);
   });
+  // @req FR:reactor/decisions/card.retired.own
+  it.each(['old', 'wrong', 'build', 'missing'] as const)('runs in a repo whose Catalyst is %s, with the Catalyst of Reactor', async (broken) => {
+    const c = fakeRunner('cli', { result: { ok: true } });
+    const ensure = async () => ({ ok: false as const, error: 'Broken.', catalyst: broken });
+    const x = exec([c.r], { exec: async () => ({ code: 0, out: '' }), bundled: () => ({ bin: '/reactor/catalyst.js' }), deps: { ensure } as never });
+    expect(await x.run(work(), ctx().c)).not.toHaveProperty('noCatalyst');
+    expect(c.specs).toHaveLength(1);
+  });
   // @req FR:reactor/sweep-driver/merge.bundled.clean
   it('leaves the git status of the checkout as it was when the step writes its run files', async () => {
     const home = mkdtempSync(join(tmpdir(), 'reactor-own-'));

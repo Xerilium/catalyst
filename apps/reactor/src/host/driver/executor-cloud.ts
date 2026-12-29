@@ -560,7 +560,8 @@ export function createCloudExecutor({
     const typed = st?.status === 'blocked' ? parseBlocker(body, blockerLine(lineId.slice(runLine('').length))) : undefined;
     const reason = st?.status === 'blocked' ? st.reason.replace(/\.$/, '') : '';
     if (st?.status === 'blocked' && (typed?.type === 'waiting' || (!typed && onlyWaits([reason])))) return { status: 'done', report: reportOf(findResult([body], lineId) ?? body, lineId), waits: typed ? typed.steps : [reason] };
-    if (st?.status === 'blocked') return failed(`The cloud session is blocked: ${st.reason.replace(/\.$/, '')}.`, { noRetry: true, offerLocal: true, blocker: typed ?? UNKNOWN_BLOCKER });
+    // The report goes along: a question in it becomes the card. @req FR:reactor/decisions/card.run
+    if (st?.status === 'blocked') return { ...failed(`The cloud session is blocked: ${st.reason.replace(/\.$/, '')}.`, { noRetry: true, offerLocal: true, blocker: typed ?? UNKNOWN_BLOCKER }), report: reportOf(findResult([body], lineId) ?? body, lineId) };
     const report = reportOf(findResult([body], lineId) ?? body, lineId);
     const noCatalyst = catalystFix(repo, report);
     return noCatalyst ? failed(noCatalyst, { noRetry: true }) : { status: 'done', report };

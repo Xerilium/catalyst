@@ -290,7 +290,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     log: (e, f) => write(e, f),
     history: (e) => driver.record(e),
     steps: liveSteps,
-    noLiveTest: (key, reason) => { const label = prLabel(key, values()['queue.names']); decisionStore(env).raise({ key, kind: 'no-live-test', tag: 'No live test', ask: `No live test needed for ${label}`, problem: `The change of ${label} shows no new UI behavior: ${reason}`, proposal: 'Approve it with no live test. Run Assist on this PR to confirm that no live test is needed.' }); },
+    // No live test is no decision: Reactor accepts it. @req FR:reactor/decisions/card.retired.live
+    noLiveTest: (key, reason) => liveSteps.put(key, { none: reason, accepted: true }),
     changed: () => { void store.relist().catch(() => undefined); },
   });
   liveSteps.subscribe(() => { void live.tick().catch(() => undefined); driver.poke(); });

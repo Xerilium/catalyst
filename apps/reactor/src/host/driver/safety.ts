@@ -83,12 +83,13 @@ export function runEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
  */
 import { verdictInstruction } from '../verdicts';
 import { loopInstruction } from './loop';
+import { QUESTION_FORMAT } from '@xerilium/catalyst-queue/question';
 export function buildPrompt(w: Work): string {
   return [
     taskOf(w),
     ...(w.comment ? ['', `The owner left this comment on ${w.key}. Treat it as context for your work:`, w.comment] : []),
     ...(w.kind === 'review' && !w.steps ? ['', verdictInstruction()] : []),
-    ...(w.kind === 'loop' && w.answer ? ['', `The owner answered your earlier question: "${w.answer}". Apply that answer and go on with the loop.`] : []),
+    ...(w.answer && !w.resolve ? ['', `The owner answered your earlier question: "${w.answer}". Apply that answer${w.kind === 'loop' ? ' and go on with the loop' : ''}.`] : []),
     ...(w.kind === 'loop' ? ['', loopInstruction()] : []),
   ].join('\n');
 }
@@ -112,6 +113,20 @@ export const brokenInstallTask = (cause: string): string => `The dependencies of
 export const buildFixTask = (cause: string): string => `The build of Catalyst in this repo fails: ${cause} Find the cause, fix it in this working folder, and run the build again until it passes.`;
 /** The task of the run that posts the real result of a comment that holds only a file name. @req FR:reactor/sweep-driver/decision.fix */
 export const STRAY_TASK = 'A cloud session left a comment on this PR that holds only a file path and no result, such as @/tmp/report.md. Read the PR and redo that work, then post the result as text in a new comment. Do not edit the old comment.';
+
+/**
+ * The task of the run that puts a held question in the form of a card.
+ * @req FR:reactor/decisions/card.restate
+ * @req FR:reactor/decisions/card.fresh
+ */
+export const restateTask = (text: string): string => [
+  'Reactor holds a question for the owner of this PR back, because the owner cannot answer it in one click. Change no file, and do not commit, push, or comment.',
+  'Read the PR, its latest comments, and its commits.',
+  'If a later comment or commit already answered the question, or you can settle it without the owner, say that in one line and ask nothing. Blame no one.',
+  QUESTION_FORMAT,
+  'The question as it was:',
+  text,
+].join('\n');
 
 /**
  * The task of the run that resolves the conflicts of a rebase onto the default branch.

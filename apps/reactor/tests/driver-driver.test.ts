@@ -1459,7 +1459,7 @@ describe('PR context and status in the driver', () => {
     expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r#918', kind: 'error', text: 'FinOps hubs 918: Catalyst is not ready.', details: expect.objectContaining({ explain: 'The branch of FinOps hubs 918 uses Catalyst 0.3.3, which has no pr command. Reactor did not update its status.' }) }]);
   });
   // @req FR:reactor/sweep-driver/status.enobufs
-  it('raises an upgrade decision that names the needed release when the status update overflows the output buffer', async () => {
+  it('says which release is needed in a notice, with no card, when the status update overflows the output buffer', async () => {
     const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
     const r = rig({ decisions, values: { 'queue.names': 'o/r=FinOps hubs' } });
     r.driver.start();
@@ -1469,12 +1469,12 @@ describe('PR context and status in the driver', () => {
     r.fx.started[0]!.finish({ status: 'failed', error: 'x', retryable: false, noCatalyst: { kind: 'old', need: '0.4.2', details: 'spawnSync gh ENOBUFS' } });
     await r.driver.idle();
     await flush();
-    expect(decisions.list()[0]).toMatchObject({ kind: 'old-catalyst', problem: 'FinOps hubs needs Catalyst 0.4.2 or later to read FinOps hubs 1240. Reactor did not update its status.' });
+    expect(decisions.list()).toEqual([]);
+    expect(r.driver.view().notices!.filter((n) => n.id.startsWith('catalyst:'))).toMatchObject([{ details: expect.objectContaining({ explain: 'FinOps hubs needs Catalyst 0.4.2 or later to read FinOps hubs 1240. Reactor did not update its status.' }) }]);
   });
-  // @req FR:reactor/sweep-driver/decision
-  // @req FR:reactor/sweep-driver/decision.replace
-  it('raises a decision, not a notice, for the wrong package; the owner Assist runs the replacement, and it clears on success or comes back on failure', async () => {
-    const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
+  // @req FR:reactor/decisions/card.retired
+  it('makes no card for the wrong package: a notice says it', async () => {
+    const decisions = createDecisions();
     const r = rig({ decisions, values: { 'queue.names': 'o/r=Premiere' } });
     r.driver.start();
     queue(r, 'o/r#1', 'review');
@@ -1483,31 +1483,8 @@ describe('PR context and status in the driver', () => {
     r.fx.started[0]!.finish({ status: 'failed', error: 'The catalyst command in o/r comes from another package. Reactor did not run.', retryable: false, noCatalyst: { kind: 'wrong', details: 'printed 1.3.0' } });
     await r.driver.idle();
     await flush();
-    // No dialog question, no notice; one row Needs decision with the ask.
-    expect((r.driver.view().notices ?? []).filter((n) => n.id.startsWith('catalyst:'))).toEqual([]);
-    expect([...decisions.reports().values()]).toMatchObject([{ group: 'decision', tag: 'Fix Catalyst', pinned: true }]);
-    expect([...decisions.reports().keys()]).toEqual(['https://github.com/o/r/pull/1']);
-    // The evidence is in the decision, so the owner can judge. @req FR:reactor/sweep-driver/status.deps.identity
-    expect(decisions.open('o/r#1')?.problem).toContain('printed 1.3.0');
-    // The owner's Assist on the PR is the ack: the run replaces the package and skips the Catalyst check.
-    queue(r, 'o/r#1', 'assist');
-    await r.driver.tick();
-    await flush();
-    const w = r.fx.started[1]!.work;
-    expect(w.fixCatalyst).toBe(true);
     expect(decisions.reports().size).toBe(0);
-    r.fx.started[1]!.finish({ status: 'failed', error: 'x', retryable: false });
-    await r.driver.idle();
-    await flush();
-    expect(decisions.reports().size).toBe(1);
-    expect(decisions.open('o/r#1')).toBeDefined();
-    r.clock.fire(BACKOFF_MS);
-    await r.driver.tick();
-    await flush();
-    r.fx.started[2]!.finish({ status: 'done', report: 'Replaced.' });
-    await r.driver.idle();
-    await flush();
-    expect(decisions.list()).toEqual([]);
+    expect((r.driver.view().notices ?? []).filter((n) => n.id.startsWith('catalyst:'))).toHaveLength(1);
   });
   // @req FR:reactor/sweep-driver/run.now.preempt
   it('stops a status update that runs on the PR so the action the owner asked for starts at once, and never stops another AI run', async () => {
@@ -1642,24 +1619,7 @@ describe('PR context and status in the driver', () => {
     await flush();
     expect(steps.get('o/r#8')).toMatchObject({ error: 'The AI session gave no steps.' });
   });
-  // @req FR:reactor/sweep-driver/live.steps.none
-  it('settles a No live test needed decision on the owner Assist with no AI session', async () => {
-    const { createSteps } = await import('../src/host/driver/steps');
-    const steps = createSteps();
-    steps.put('o/r#9', { none: 'Only tests changed.' });
-    const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
-    decisions.raise({ key: 'o/r#9', kind: 'no-live-test', tag: 'No live test', ask: 'No live test needed for o/r 9', problem: 'x', proposal: 'y' });
-    const r = rig({ decisions });
-    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({}), clock: r.clock, file: join(r.dir, 'd5.json'), steps, decisions });
-    driver.start();
-    queue(r, 'o/r#9', 'assist');
-    await driver.tick();
-    await flush();
-    expect(r.fx.started).toHaveLength(0);
-    expect(decisions.list()).toEqual([]);
-    expect(steps.get('o/r#9')).toMatchObject({ none: 'Only tests changed.', accepted: true });
-    expect(r.dispatcher.list().find((q) => q.key === 'o/r#9')!.status).toBe('done');
-  });
+
   // @req FR:reactor/sweep-driver/status.history
 
   // @req FR:reactor/sweep-driver/notice.network
@@ -2462,11 +2422,11 @@ describe('escalation by decision', () => {
     await flush();
     await r.driver.tick();
     await flush();
-    r.fx.started[1]!.finish({ status: 'failed', error: 'stopped', report: 'Stopped.\nREACTOR-QUESTION: a.ts; keep the new API; keep the old API; I recommend the new API because callers moved. Which one?' });
+    r.fx.started[1]!.finish({ status: 'failed', error: 'stopped', report: `Stopped.\nREACTOR-QUESTION: Which API?\n\`\`\`json reactor-question\n{"version":1,"questions":[{"id":"q1","header":"API","question":"Do you keep the new API or the old API in a.ts?","options":[{"label":"keep the new API","recommended":true,"description":"Callers moved."},{"label":"keep the old API"}]}]}\n\`\`\`` });
     await r.driver.idle();
     await flush();
     expect(decisions.list()).toMatchObject([{ key: 'o/r#1', kind: 'ai-question', files: ['a.ts'], tag: 'Decide' }]);
-    expect(decisions.list()[0]!.ask).toContain('keep the new API');
+    expect(decisions.list()[0]!.ask).toBe('Which API?');
     expect((r.driver.view().notices ?? []).filter((n) => n.id !== "decisions")).toEqual([]);
     // The row is a decision of the board, with its kind as a flag. @req FR:reactor/sweep-driver/decision.rebase
     expect([...decisions.reports().values()][0]).toMatchObject({ group: 'decision', decisionKind: 'ai-question' });
@@ -2534,7 +2494,7 @@ describe('escalation by decision', () => {
   // @req FR:reactor/decisions/draft.save
   it('keeps the draft and posts nothing when the post fails', async () => {
     const decisions = createDecisions({});
-    decisions.raise({ key: 'o/r#1', kind: 'ai-question', tag: 'Decide', ask: 'Q', problem: 'p', proposal: '', set: { version: 1, id: 'q1', summary: 'Q', state: 'open', questions: [{ id: 'a', header: 'H', question: 'Q?', options: [{ label: 'X' }, { label: 'Y' }] }] } });
+    decisions.raise({ key: 'o/r#1', kind: 'ai-question', tag: 'Decide', ask: 'Q', problem: 'p', proposal: '', set: { version: 1, id: 'q1', summary: 'Q', state: 'open', questions: [{ id: 'a', header: 'H', question: 'Q?', options: [{ label: 'X', recommended: true, description: 'Why.' }, { label: 'Y' }] }] } });
     const r = rig({ decisions, postComment: async () => { throw new Error('gh down'); } });
     expect(decisions.draft!('q1', [{ question: 'a', options: ['X'] }])).toBe(true);
     expect(await r.driver.questionAnswer('q1', [{ question: 'a', options: ['X'] }])).toMatchObject({ status: 502 });
@@ -2654,7 +2614,7 @@ describe('every notice that asked the owner to act is a decision', () => {
     return r;
   };
   // @req FR:reactor/sweep-driver/decision.build
-  it('tries a failing Catalyst build once more, and only then raises a decision with the cause', async () => {
+  it('tries a failing Catalyst build once more, and only then says so, with no card', async () => {
     const decisions = createDecisions();
     const r = await go(decisions);
     r.fx.started[0]!.finish({ ...cat('error TS2322: bad type'), error: 'Catalyst could not build itself in o/r. Reactor did not run.' });
@@ -2665,50 +2625,103 @@ describe('every notice that asked the owner to act is a decision', () => {
     expect(r.fx.started[1]!.work.id).toMatch(/^rerun:/);
     r.fx.started[1]!.finish({ ...cat('error TS2322: bad type'), error: 'Catalyst could not build itself in o/r. Reactor did not run.' });
     await flush();
-    expect((r.driver.view().notices ?? []).filter((n) => n.id !== "decisions")).toEqual([]);
-    expect(decisions.list()).toMatchObject([{ key: 'o/r#1', kind: 'catalyst-build', tag: 'Catalyst build' }]);
-    expect(decisions.list()[0]!.task).toContain('TS2322');
-  });
-  // @req FR:reactor/sweep-driver/decision.fix
-  it('raises a decision for an old Catalyst, and the owner Assist runs an AI session that upgrades it', async () => {
-    const decisions = createDecisions();
-    const r = await go(decisions);
-    r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst 0.3.3 in o/r has no pr command.', retryable: false, noCatalyst: { kind: 'old' } });
-    await flush();
-    expect((r.driver.view().notices ?? []).filter((n) => n.id !== "decisions")).toEqual([]);
-    expect(decisions.list()).toMatchObject([{ kind: 'old-catalyst', tag: 'Upgrade Catalyst' }]);
-    queue(r, 'o/r#1', 'assist');
-    await r.driver.tick();
-    await flush();
-    expect(r.fx.started[1]!.work).toMatchObject({ fixCatalyst: true, decision: true, task: expect.stringContaining('Upgrade @xerilium/catalyst') });
-    r.fx.started[1]!.finish({ status: 'done' });
-    await flush();
     expect(decisions.list()).toEqual([]);
+    expect((r.driver.view().notices ?? []).filter((n) => n.id.startsWith('catalyst:'))).toHaveLength(1);
   });
   // @req FR:reactor/sweep-driver/decision.cloud
   // @req FR:reactor/sweep-driver/run.blocker
-  it('lists the steps of the owner for a run that waits for a person, and Retry runs the same action again', async () => {
+  it('restates a run that waits for a person in one run, and shows the card it gives, never the steps', async () => {
     const decisions = createDecisions();
     const r = rig({ decisions, values: { 'queue.names': 'o/r=FH' } });
     r.driver.start();
     queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
     await flush();
-    r.fx.started[0]!.finish({ status: 'failed', error: 'The run could not finish.', noRetry: true, blocker: { type: 'needs-owner', steps: ['Register the app'], link: 'https://example.test/apps' } });
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The run could not finish.', noRetry: true, blocker: { type: 'needs-owner', steps: ['Pick A, B, or C'] } });
     await flush();
     await flush();
-    expect(decisions.list()).toMatchObject([{ kind: 'run-blocked', ask: 'Finish your steps for FH 1', problem: 'FH 1 waits for you. 1. Register the app. Link: https://example.test/apps' }]);
-    expect(JSON.stringify(decisions.list())).not.toMatch(/Assist|this Mac/);
-    expect(r.driver.retryBlocked('o/r#1')).toBe(true);
-    expect(decisions.list()).toEqual([]);
+    expect(decisions.reports().size).toBe(0);
+    expect(JSON.stringify([decisions.list(), r.driver.view().notices])).not.toContain('Finish your steps');
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started[1]!.work).toMatchObject({ key: 'o/r#1', queued: 'ask', fixCatalyst: true, task: expect.stringContaining('Pick A, B, or C') });
+    const block = { version: 1, questions: [{ id: 'q1', header: 'Path', question: 'Which path do you want?', options: [{ label: 'A', recommended: true, description: 'It is the smallest.' }, { label: 'B' }, { label: 'C' }] }] };
+    r.fx.started[1]!.finish({ status: 'done', report: `REACTOR-QUESTION: Pick a path\n\`\`\`json reactor-question\n${JSON.stringify(block)}\n\`\`\`` });
+    await r.driver.idle();
+    await flush();
+    expect(decisions.open('o/r#1')!.set!.questions[0]!.options).toHaveLength(3);
+    expect(decisions.pendingWork()).toEqual([]);
     await r.driver.tick();
     await flush();
     expect(r.fx.started).toHaveLength(2);
-    expect(r.fx.started[1]!.work).toMatchObject({ key: 'o/r#1', kind: 'sweep' });
-    expect(r.driver.retryBlocked('o/r#9')).toBe(false);
+  });
+  // @req FR:reactor/decisions/card.restate
+  it('asks once more only: a restate run with no card leaves one notice and no card', async () => {
+    const decisions = createDecisions();
+    decisions.raise({ key: 'o/r#1', kind: 'ai-question', tag: 'Decide', ask: 'What now?', problem: 'Pick a path.', proposal: '' });
+    const r = rig({ decisions });
+    r.driver.start();
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'done', report: 'REACTOR-QUESTION: Pick a path' });
+    await r.driver.idle();
+    await flush();
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(1);
+    expect(decisions.reports().size).toBe(0);
+    expect(r.driver.view().notes).toEqual(expect.arrayContaining([expect.objectContaining({ text: expect.stringContaining('into a choice') })]));
+  });
+  // @req FR:reactor/decisions/card.click
+  it('runs on this Mac on the first option of its own card, and posts no comment', async () => {
+    const decisions = createDecisions();
+    const posted: string[] = [];
+    const r = rig({ decisions, postComment: async (k, t) => { posted.push(k + t); } });
+    r.driver.start();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The simulator is needed.', noRetry: true, blocker: { type: 'needs-local', steps: ['x'] } });
+    await flush();
+    await flush();
+    const set = decisions.open('o/r#1')!.set!;
+    const q = set.questions[0]!;
+    expect(await r.driver.questionAnswer(set.id, [{ question: q.id, options: [q.options[0]!.label] }])).toMatchObject({ status: 200, posted: false });
+    expect(posted).toEqual([]);
+    expect(decisions.list()).toEqual([]);
+    expect(r.dispatcher.list().filter((x) => x.status === 'queued')).toMatchObject([{ kind: 'sweep', runIn: 'local' }]);
+  });
+  // @req FR:reactor/decisions/card.fresh
+  it('holds a card back and restates it once the PR has a newer commit', async () => {
+    const decisions = createDecisions({ now: () => new Date('2026-12-01T00:00:00Z') });
+    decisions.raise({ key: 'o/r#1', kind: 'ai-question', tag: 'Decide', ask: 'Which side?', problem: 'p', proposal: '', set: { version: 1, id: 'q1', summary: 'Which side?', state: 'open', questions: [{ id: 'a', header: 'H', question: 'Which side?', options: [{ label: 'X', recommended: true, description: 'Why.' }, { label: 'Y' }] }] } });
+    const r = rig({ decisions, board: () => ({ v: 1, at: '2026-12-26T10:00:00Z', user: 'u', rows: [{ url: 'https://github.com/o/r/pull/1', repo: 'o/r', number: 1, title: 'T', action: 'review', reason: '', minutes: 1, collection: 'C', group: 'decision', detail: { subject: 'T', mine: true, headAt: '2026-12-20T00:00:00Z' } }], stalled: 0, hidden: 0 }) as never });
+    r.driver.start();
+    await r.driver.tick();
+    await flush();
+    expect(decisions.list()).toEqual([]);
+    expect(decisions.pendingWork()).toMatchObject([{ restate: { text: expect.stringContaining('Which side?') } }]);
+  });
+  // @req FR:reactor/decisions/card.run
+  it.each(['review', 'sweep', 'assist'] as const)('makes a card of the question a %s run ends with, and the answer resumes that action', async (kind) => {
+    const decisions = createDecisions();
+    const posted: string[] = [];
+    const r = rig({ decisions, postComment: async (k, t) => { posted.push(k + t); } });
+    r.driver.start();
+    queue(r, 'o/r#1', kind);
+    await r.driver.tick();
+    await flush();
+    const block = { version: 1, questions: [{ id: 'q1', header: 'API', question: 'Drop the old API?', options: [{ label: 'Drop', recommended: true, description: 'No caller is left.' }, { label: 'Keep' }] }] };
+    r.fx.started[0]!.finish({ status: 'done', report: `Done.\nREACTOR-QUESTION: Drop it?\n\`\`\`json reactor-question\n${JSON.stringify(block)}\n\`\`\`` });
+    await r.driver.idle();
+    await flush();
+    const set = decisions.open('o/r#1')!.set!;
+    expect(await r.driver.questionAnswer(set.id, [{ question: 'q1', options: ['Drop'] }])).toMatchObject({ status: 200, posted: true });
+    expect(r.dispatcher.list().filter((x) => x.status === 'queued')).toMatchObject([{ kind, answer: expect.stringContaining('Drop') }]);
+    expect(decisions.list()).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/decision.cloud
-  it('raises a decision when a cloud run stops, and Assist runs the same action on this Mac', async () => {
+  it('restates a cloud run that stopped with no result, and shows no card', async () => {
     const decisions = createDecisions();
     const r = rig({ decisions });
     const ex = { ...r.fx.ex, name: 'cloud', place: 'cloud' as const, admit: () => undefined };
@@ -2718,23 +2731,22 @@ describe('every notice that asked the owner to act is a decision', () => {
     await driver.tick();
     await flush();
     r.fx.started[0]!.finish({ status: 'failed', error: 'The cloud session is blocked.', offerLocal: true, noRetry: true });
-    await driver.idle();
     await flush();
     expect(driver.view().notices?.some((n) => n.id.startsWith('local:'))).toBeFalsy();
-    expect(decisions.list()).toMatchObject([{ kind: 'run-blocked', work: { kind: 'sweep' } }]);
-    expect(decisions.list()[0]!.problem).toContain('Premiere 1');
+    expect(decisions.list()).toEqual([]);
+    expect(decisions.pendingWork()).toMatchObject([{ kind: 'ai-question', work: { kind: 'sweep' }, restate: { text: expect.stringContaining('Premiere 1') } }]);
   });
   // @req FR:reactor/sweep-driver/decision.stray
-  it('raises a decision for a comment that holds only a file name, drops it when the PR no longer has one, and never writes a notice', () => {
+  it('queues AI work for a comment that holds only a file name, drops it when the PR no longer has one, and shows no card', () => {
     const decisions = createDecisions();
     const r = rig({ decisions, values: { 'queue.names': 'o/b=Board' } });
     r.driver.strays([{ key: 'o/b#28', url: 'https://claude.ai/code/s1' }]);
     r.driver.strays([{ key: 'o/b#28', url: 'https://claude.ai/code/s1' }]);
     expect((r.driver.view().notices ?? []).filter((n) => n.id !== "decisions")).toEqual([]);
-    expect(decisions.list()).toMatchObject([{ key: 'o/b#28', kind: 'stray-comment', tag: 'Missing result' }]);
-    expect(decisions.list()[0]!.problem).toContain('Board 28');
+    expect(decisions.reports().size).toBe(0);
+    expect(decisions.pendingWork()).toMatchObject([{ key: 'o/b#28', kind: 'stray-comment', task: expect.stringContaining('file path') }]);
     r.driver.strays([]);
-    expect(decisions.list()).toEqual([]);
+    expect(decisions.pendingWork()).toEqual([]);
   });
 });
 
@@ -3733,7 +3745,7 @@ describe('one notice for the decisions', () => {
   it('shows one info notice that counts the open decisions, opens Focus, updates in place, and leaves with the last decision', async () => {
     const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
     const r = rig({ decisions });
-    const raise = (n: number) => decisions.raise({ key: `o/r#${n}`, kind: 'no-change', tag: 'Open the PR', ask: `What should happen with PR ${n}, since 2 open threads hold it?`, problem: 'Autopilot ran and changed nothing: 2 open threads hold it.', proposal: 'x', actions: ['Open the PR', 'Run Assist on it'] });
+    const raise = (n: number) => decisions.raise({ key: `o/r#${n}`, kind: 'ai-question', tag: 'Decide', ask: 'Which side?', problem: 'p', proposal: '', set: { version: 1, id: `q${n}`, summary: 'Which side?', state: 'open', questions: [{ id: 'a', header: 'H', question: 'Which side?', options: [{ label: 'X', recommended: true, description: 'Why.' }, { label: 'Y' }] }] } });
     const note = () => r.driver.view().notices?.filter((n) => n.id === 'decisions') ?? [];
     expect(note()).toEqual([]);
     raise(1);
@@ -3953,7 +3965,7 @@ describe('a Loop chained to Autopilot', () => {
     r.dispatcher.dispatch({ key: 'o/r#1', kind: 'loop', repoClass: 'catalyst', origin: 'owner', command: '/catalyst:pr-loop 1', then: 'autopilot' });
     await run(r, { status: 'done', report: 'REACTOR-QUESTION: Which of the two fixes do you want?\nREACTOR-LOOP: escalated' });
     expect(calls).toEqual([]);
-    expect(decisions.open('o/r#1')).toMatchObject({ kind: 'ai-question' });
+    expect(decisions.pendingWork()).toMatchObject([{ kind: 'ai-question' }]);
   });
   it('leaves a plain Loop alone: no chain, no Autopilot', async () => {
     const calls: string[] = [];
@@ -3976,7 +3988,7 @@ describe('the answer and the time limit of a Loop', () => {
     const r = rig({ decisions, postComment: async (k, t) => { posted.push(k + t); }, loop: { reread: async () => undefined, autopilot: async (k) => { calls.push(k); }, clear: () => undefined }, board });
     START(r);
     r.driver.start(); await r.driver.tick(); await flush();
-    r.fx.started[0]!.finish({ status: 'done', report: 'REACTOR-QUESTION: Keep the old name?\n```json reactor-question\n{"version":1,"questions":[{"id":"q1","question":"Keep the old name?","header":"Name","options":[{"label":"Keep"},{"label":"Rename"}]}]}\n```\nREACTOR-LOOP: escalated' });
+    r.fx.started[0]!.finish({ status: 'done', report: 'REACTOR-QUESTION: Keep the old name?\n```json reactor-question\n{"version":1,"questions":[{"id":"q1","question":"Keep the old name?","header":"Name","options":[{"label":"Keep","recommended":true,"description":"Callers use it."},{"label":"Rename"}]}]}\n```\nREACTOR-LOOP: escalated' });
     await flush();
     const d = decisions.open('o/r#1')!;
     expect(d.kind).toBe('ai-question');
@@ -4148,15 +4160,14 @@ describe('a pinned version the registry does not have', () => {
     const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, decisions, status, log: () => undefined });
     return { r, driver, decisions };
   };
-  const fail = async (x: ReturnType<typeof make>, error: string) => { x.driver.start(); await x.driver.tick(); await flush(); x.r.fx.started[0]!.finish({ status: 'failed', error, retryable: false }); await x.driver.idle(); await flush(); };
+  const fail = async (x: ReturnType<typeof make>, error: string) => { x.driver.start(); await x.driver.tick(); await flush(); x.r.fx.started[0]!.finish({ status: 'failed', error, retryable: false }); await flush(); await flush(); };
   // @req FR:reactor/sweep-driver/decision.pin
-  it('raises an update row, never a credential row, and Assist runs it with no install first', async () => {
+  it('queues the update as AI work with no card and no install first', async () => {
     const x = make();
     await fail(x, pinned);
-    expect(x.decisions.list()).toMatchObject([{ kind: 'stale-pin', tag: 'Update the PR', problem: pinned, task: expect.stringContaining('Merge the default branch') }]);
-    x.r.dispatcher.dispatch({ key: 'o/r#2', kind: 'assist', repoClass: 'catalyst' });
+    expect(x.decisions.reports().size).toBe(0);
     await x.driver.tick(); await flush();
-    expect(x.r.fx.started.at(-1)!.work).toMatchObject({ fixCatalyst: true, decision: true });
+    expect(x.r.fx.started.at(-1)!.work).toMatchObject({ queued: 'work', fixCatalyst: true, task: expect.stringContaining('Merge the default branch') });
   });
   // @req FR:reactor/sweep-driver/decision.retry
   it('runs the status update again on Retry, once, and takes the row off', async () => {
@@ -4215,7 +4226,7 @@ describe('a queued action of the owner while slots are free', () => {
   it('starts, or shows the real reason it waits', async () => {
     const cases: [string, Parameters<typeof rig>[0]][] = [
       ['away', { board: away }],
-      ['open question', { decisions: { list: () => [{ kind: 'ai-question', key: 'o/r#1' }], open: () => undefined, clear: () => undefined, raise: () => undefined } as never }],
+      ['open question', { decisions: { list: () => [{ kind: 'ai-question', key: 'o/r#1' }], pendingWork: () => [], open: () => undefined, clear: () => undefined, raise: () => undefined } as never }],
       ['cloud not set up', { executors: [{ ...fakeExecutor().ex, setup: () => ({ repo: 'o/r', missing: ['repo'] }) } as never] }],
     ];
     for (const [name, opts] of cases) {

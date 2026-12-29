@@ -1,99 +1,41 @@
 /**
- * Decisions Reactor raises on a PR: a Needs decision row that the owner answers with the normal action, never a question in a dialog.
- * The first kind is a repo whose `catalyst` command is not the Catalyst package: the owner's Assist ack runs an AI session that replaces it.
- * @req FR:reactor/sweep-driver/decision
+ * Decisions Reactor raises on a PR. A decision shows only as a card: a choice or an approval of the owner, in one form.
+ * A question of another shape is held back for one run that restates it, and work AI can do is queued, never shown.
+ * @req FR:reactor/decisions/card
  */
 import { readJsonFile } from './atomic';
-import { readFileSync } from 'node:fs';
 import type { PrReport } from '@xerilium/catalyst-queue/schema';
-import { actionSet, questionFromProse, type Answer, type QuestionSet } from '@xerilium/catalyst-queue/question';
-import type { CtaAction } from '@xerilium/catalyst-queue/schema';
+import { askCard, setId, type Answer, type QuestionSet } from '@xerilium/catalyst-queue/question';
 import type { Blocker } from './driver/blocker';
 import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
 
-export const DECISION_KINDS = ['wrong-catalyst', 'ai-question', 'credential', 'catalyst-build', 'old-catalyst', 'stray-comment', 'run-blocked', 'no-live-test', 'no-change', 'stale-pin'] as const;
-/** The kinds a button alone fixes: no question and no reply. @req FR:reactor/decisions/structured.actions.button */
-const BUTTON_ONLY: ReadonlySet<string> = new Set(['credential', 'stale-pin', 'run-blocked']);
+/** The kinds that may show a card. @req FR:reactor/decisions/card.only */
+const CARD_KINDS = ['ai-question', 'credential', 'run-blocked'] as const;
+/** The kinds that are work for AI: kept hidden with their task, never shown. @req FR:reactor/decisions/card.retired.work */
+const WORK_KINDS = ['stale-pin', 'stray-comment'] as const;
+export const DECISION_KINDS = [...CARD_KINDS, ...WORK_KINDS] as const;
 export type DecisionKind = (typeof DECISION_KINDS)[number];
+const isWork = (kind: string) => (WORK_KINDS as readonly string[]).includes(kind);
 
-/** The button of each fix that Reactor offers: these are actions, not questions. @req FR:reactor/sweep-driver/decision.cta */
-const CTA: Partial<Record<DecisionKind, string>> = { credential: 'Retry', 'stale-pin': 'Update the PR', 'old-catalyst': 'Update Catalyst', 'catalyst-build': 'Fix the build', 'wrong-catalyst': 'Fix the command', 'stray-comment': 'Post the result', 'no-live-test': 'Skip the live test' };
-
-/** What each button does: the route the page calls, with the PR in the path. @req FR:reactor/sweep-driver/decision.cta.action */
-export function ctaAction(kind: DecisionKind, key: string, more: { blocker?: Blocker; session?: string } = {}): CtaAction | undefined {
-  const i = key.indexOf('#');
-  const repo = key.slice(0, i);
-  const path = `/api/actions/${repo}/${key.slice(i + 1)}`;
-  // One action for each blocker, and never an offer to run elsewhere unless the run needs this Mac. @req FR:reactor/sweep-driver/decision.cloud
-  if (kind === 'run-blocked') {
-    if (more.blocker?.type === 'needs-local') return { kind: 'run-local', label: 'Run on this Mac', route: { method: 'PUT', path, body: { kind: 'assist' } } };
-    if (more.blocker?.type === 'needs-owner') return { kind: 'retry', label: 'Retry', route: { method: 'POST', path: '/api/driver/blocked/retry', body: { key } } };
-    return more.session ? { kind: 'open-session', label: 'Open session', url: more.session } : { kind: 'open-pr', label: 'Open PR', link: 'pr' };
-  }
-  const label = CTA[kind];
-  if (!label) return undefined;
-  // @req FR:reactor/sweep-driver/decision.retry
-  if (kind === 'credential') return { kind: 'retry', label, route: { method: 'POST', path: '/api/driver/status/retry', body: { key } } };
-  if (kind === 'old-catalyst') return { kind: 'update-catalyst', label, route: { method: 'POST', path: '/api/catalyst/upgrade', body: { repo } } };
-  return { kind: 'fix-with-ai', label, route: { method: 'PUT', path, body: { kind: 'assist' } } };
-}
-
-/** A text that says nothing: a bare token, or the state of the PR where a button belongs. */
-const BARE = /^(escalate|escalated|ok|okay|nothing changed|decision|attention|yes|no|n\/a|none|blocked|waiting)\.?$/i;
-const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
-/** A button starts with a verb and is no state. */
-const isAction = (s: string) => /^[A-Z][a-z]+\b/.test(s.trim()) && !BARE.test(s.trim());
-/** The PR in the words of its ask, or its key. */
-const subjectOf = (d: { key: string; ask: string }) => /^Decide what (.+) needs$/.exec(d.ask.trim())?.[1] ?? d.key;
-
-/**
- * The quality of a decision: a concrete question, a cause with evidence, and at least two buttons that start with a verb. Answers what fails, in words.
- * @req FR:reactor/decisions/quality
- */
-export function decisionGate(d: { key: string; ask: string; problem: string; tag?: string; actions?: string[] }): string[] {
-  const fails: string[] = [];
-  if (!/\?\s*$/.test(d.ask.trim()) || BARE.test(d.ask.trim().replace(/\?$/, '')) || words(d.ask) < 4) fails.push('no concrete question');
-  if (words(d.problem) < 6 || BARE.test(d.problem.trim())) fails.push('no cause with evidence');
-  if ((d.actions ?? []).filter(isAction).length < 2) fails.push('fewer than two actions that start with a verb');
-  if (d.tag && BARE.test(d.tag.trim())) fails.push('the button text is a state');
-  return fails;
-}
-
-/** The plain actions of a kind, built from facts only. */
-const PLAIN_ACTIONS: Record<string, string[]> = { 'no-change': ['Open the PR', 'Run Assist on it'], 'ai-question': ['Answer the question', 'Open the PR'], credential: ['Sign in again', 'Open the PR'], 'old-catalyst': ['Update Catalyst', 'Open the PR'], 'wrong-catalyst': ['Fix the command', 'Open the PR'] };
-
-/**
- * Repairs a decision that fails the gate from its own facts: a question, the two plain actions, and a button text that is an action. It keeps the answer state.
- * @req FR:reactor/decisions/quality.repair
- */
-export function mend<T extends { key: string; kind: string; ask: string; problem: string; tag?: string; actions?: string[]; proposal?: string }>(d: T): T {
-  const fails = decisionGate(d);
-  if (!fails.length || BUTTON_ONLY.has(d.kind)) return d;
-  const subject = subjectOf(d);
-  let ask = d.ask.trim();
-  if (fails.includes('no concrete question')) {
-    const cause = d.problem.replace(/^Autopilot ran and changed nothing:\s*/i, '').replace(/\.$/, '');
-    ask = d.kind === 'no-change' ? `What should happen with ${subject}, since ${cause || 'nothing changed'}?` : words(ask) >= 3 && !BARE.test(ask) ? `${ask.replace(/[.:]$/, '')}?` : `What should happen with ${subject}?`;
-  }
-  const actions = (d.actions ?? []).filter(isAction).length >= 2 ? d.actions! : [...(d.actions ?? []).filter(isAction), ...(PLAIN_ACTIONS[d.kind] ?? ['Open the PR', 'Run Assist on it']).filter((a) => !(d.actions ?? []).includes(a))].slice(0, 4);
-  const tag = d.tag && !BARE.test(d.tag.trim()) ? d.tag : actions[0]!;
-  return { ...d, ask, actions, tag };
+/** The card of an approval Reactor asks itself: the recommended option with its reason, and the way out. @req FR:reactor/decisions/card.shape */
+export function ownSet(key: string, question: string, context: string, [label, why]: [string, string], leave: string): QuestionSet {
+  return { version: 1, id: setId(key, undefined, question), summary: question, state: 'open', questions: [{ id: 'q1', header: 'Approve', question, context, options: [{ label, recommended: true, description: why }, { label: leave, consequence: 'Reactor stops asking until the PR changes.' }], allowOther: true }] };
 }
 
 export interface Decision {
   key: string;
   kind: DecisionKind;
-  /** The task of the AI session that the owner's Assist runs, for a kind that fixes by AI. @req FR:reactor/sweep-driver/decision.fix */
+  /** The task of the AI run, for work that is queued. @req FR:reactor/decisions/card.retired.work */
   task?: string;
   /** What stops a `run-blocked` row, and the session of the run. @req FR:reactor/sweep-driver/run.blocker */
   blocker?: Blocker;
   session?: string;
-  /** The action that stopped, for `run-blocked`, so it can run again. @req FR:reactor/sweep-driver/decision.cloud */
+  /** The action that stopped or asked, so the answer resumes it. @req FR:reactor/decisions/submit.resume */
   work?: { kind: 'review' | 'sweep' | 'assist' | 'comment'; repoClass: 'catalyst' | 'other'; command?: string };
   /** The Loop that asked this question: the answer starts a fresh loop with the same command and chain. @req FR:reactor/actions/loop.resume */
   loop?: { command?: string; repoClass: 'catalyst' | 'other'; then?: 'autopilot' };
-  /** The files that conflict, for a rebase conflict an earlier build raised as a decision, which the host turns into a resolve session. @req FR:reactor/sweep-driver/decision.rebase */
+  /** The files that conflict, when a resolve session asked. @req FR:reactor/sweep-driver/decision.rebase */
   files?: string[];
   at: string;
   /** The ask on the row, and what the agent proposes. */
@@ -102,30 +44,20 @@ export interface Decision {
   proposal: string;
   /** The ask tag, one to three words. */
   tag: string;
-  /** The buttons that answer it, each starting with a verb. @req FR:reactor/decisions/quality */
+  /** The buttons that answer it, each starting with a verb. */
   actions?: string[];
-  /** The owner acked it: a run that replaces the package works on it now. */
+  /** The owner answered it, or its work is done. */
   answered?: boolean;
-  /** The structured question of the AI, with its state and draft. @req FR:reactor/decisions/format.raise */
+  /** The structured question, with its state and draft. @req FR:reactor/decisions/format.raise */
   set?: QuestionSet;
+  /** A question that waits for one run to give it the card shape. @req FR:reactor/decisions/card.restate */
+  restate?: { text: string };
 }
 
-/**
- * Every decision gets a structured set: a question of the AI from its text, any other from its own action as an option with its consequence.
- * @req FR:reactor/decisions/structured
- * @req FR:reactor/decisions/structured.actions
- */
-export const withSet = <T extends { key: string; kind: string; problem: string; ask: string; proposal?: string; tag?: string; set?: QuestionSet }>(d: T): T => {
-  if (d.set || BUTTON_ONLY.has(d.kind)) return d;
-  if (d.kind === 'ai-question') { const s = questionFromProse(d.key, d.problem || d.ask); return s ? { ...d, set: s } : d; }
-  // @req FR:reactor/decisions/structured.actions.assist
-  return { ...d, set: actionSet(d.key, { action: 'assist', ask: d.ask, ...(d.problem ? { context: d.problem } : {}), doLabel: d.tag || d.ask, doConsequence: d.proposal || d.ask }) };
-};
-
 export interface Decisions {
-  /** Raises or updates the decision of a PR; the same key never makes a second one. */
-  raise(d: Omit<Decision, 'at' | 'answered'>): void;
-  /** The decision of a PR that waits for the owner, or undefined. */
+  /** Raises or updates the decision of a PR; the same key never makes a second one. A question of another shape is held for a restate run. */
+  raise(d: Omit<Decision, 'at' | 'answered' | 'restate'>): void;
+  /** The card of a PR that waits for the owner, or undefined. */
   open(key: string): Decision | undefined;
   /** The owner acked it: the row leaves Needs decision while the run works. */
   answer(key: string): void;
@@ -137,16 +69,48 @@ export interface Decisions {
   close(id: string, state: 'answered' | 'dismissed', commentUrl?: string): boolean;
   /** The run failed: the decision waits for the owner again. */
   reopen(key: string): void;
-  /** The run replaced the package: the decision is gone. */
   clear(key: string): void;
+  /** The cards, answered ones too. */
   list(): Decision[];
+  /** What waits for a run of the AI: questions to restate and queued work. @req FR:reactor/decisions/card.restate @req FR:reactor/decisions/card.retired.work */
+  pendingWork(): Decision[];
+  /** The run for a pending item ended: a question leaves, and work stays as done so it is not queued again. */
+  done(key: string): void;
+  /** Drops the work of a kind whose PR no longer needs it, done work too. @req FR:reactor/decisions/card.retired.work */
+  clearWork(kind: DecisionKind, keep: ReadonlySet<string>): void;
+  /** The PR changed under a card: it leaves until a run restates it. @req FR:reactor/decisions/card.fresh */
+  restate(key: string): void;
   /** The rebase-conflict decisions an earlier build saved, taken out of the store once: the host queues a resolve session for each. @req FR:reactor/sweep-driver/decision.rebase */
   takeLegacy(): Decision[];
-  /** The decisions that wait, as reports the board reads. */
+  /** The cards that wait, as reports the board reads. */
   reports(): Map<string, PrReport>;
 }
 
 const lc = (k: string) => k.toLowerCase();
+/** The words a restate run starts from. */
+const textOf = (d: Pick<Decision, 'ask' | 'problem' | 'blocker' | 'set'>): string => [d.set ? d.set.questions.map((q) => `${q.question} ${q.options.map((o) => o.label).join('; ')}`).join(' ') : d.ask, d.problem, ...(d.blocker?.steps ?? [])].filter(Boolean).join('\n');
+
+/**
+ * The stored form of a decision: a card, work, or a question to restate. A question of a chat or of Tori waits on its own click, so it stays as it is.
+ * @req FR:reactor/decisions/card.shape
+ */
+function shaped(d: Decision): Decision {
+  if (isWork(d.kind)) return d;
+  const { restate: _r, ...rest } = d;
+  if (d.set?.source) return rest;
+  const set = askCard(d.set);
+  if (set) return { ...rest, set };
+  const { set: _s, ...bare } = rest;
+  return { ...bare, restate: { text: textOf(d) } };
+}
+
+/** An approval that an earlier build saved with no card gets one; every other old shape is restated. */
+function upgrade(d: Decision): Decision {
+  if (askCard(d.set)) return d;
+  if (d.kind === 'credential') return { ...d, set: ownSet(d.key, 'Did you give Reactor access to the package registry?', d.problem, ['Retry now', d.ask], 'Leave this PR') };
+  if (d.kind === 'run-blocked' && d.blocker?.type === 'needs-local') return { ...d, set: ownSet(d.key, d.ask.endsWith('?') ? d.ask : `${d.ask}?`, d.problem, ['Run on this Mac', 'The run needs something that is only on this Mac.'], 'Leave it') };
+  return d;
+}
 
 /** The store of one file; none keeps the decisions in memory. */
 export function createDecisions({ file, now = () => new Date() }: { file?: string; now?: () => Date } = {}): Decisions {
@@ -160,33 +124,42 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
         if ((d.kind as string) === 'rebase-conflict') legacy.push(d);
         // A row of the older rule, which took a 404 for a denial, leaves. @req FR:reactor/sweep-driver/decision.credential
         else if (d.kind === 'credential' && d.problem?.includes('Reactor signs in with the token of gh')) continue;
-        else if (d.kind !== 'no-change' && (DECISION_KINDS as readonly string[]).includes(d.kind)) { const m = mend(d); items.set(lc(d.key), withSet(m !== d ? { ...m, set: undefined } : m)); }
+        // A kind that is no decision any more leaves. @req FR:reactor/decisions/card.retired
+        else if ((DECISION_KINDS as readonly string[]).includes(d.kind) && !(d.kind === 'stale-pin' && !d.task)) items.set(lc(d.key), d.restate || d.answered ? d : shaped(upgrade(d)));
       }
     } catch { /* no file yet */ }
   }
   const save = () => { if (file) { try { writeAtomic(file, { v: 1, decisions: [...items.values()] }); } catch { /* the next change saves again */ } } };
+  const hidden = (d: Decision) => !!d.restate || isWork(d.kind);
+  const card = (key: string) => { const d = items.get(lc(key)); return d && !hidden(d) ? d : undefined; };
+  const bySet = (id: string) => [...items.values()].find((d) => !hidden(d) && d.set?.id === id);
+  const put = (d: Decision) => { items.set(lc(d.key), d); save(); };
   return {
     raise(d) {
       const had = items.get(lc(d.key));
-      // A decision that fails the gate is repaired from its facts before it shows. @req FR:reactor/decisions/quality.repair
-      d = withSet(mend(d));
-      // The same set keeps its draft and state; a new set replaces the older one. @req FR:reactor/decisions/many.one
-      const keep = had?.set && d.set && had.set.id === d.set.id ? { set: had.set } : {};
-      items.set(lc(d.key), { ...d, ...keep, at: had?.at ?? now().toISOString(), ...(had?.answered && (!d.set || keep.set) ? { answered: true } : {}) });
-      save();
+      // Work that ran is not queued again for the same cause.
+      if (isWork(d.kind) && had?.kind === d.kind) return;
+      const next = shaped({ ...d, at: now().toISOString() });
+      // The same set keeps its draft, state, and time; a new set replaces the older one. @req FR:reactor/decisions/many.one
+      const same = had?.set && next.set && had.set.id === next.set.id;
+      put({ ...next, ...(same ? { set: had!.set!, at: had!.at, ...(had!.answered ? { answered: true } : {}) } : {}) });
     },
-    byId(id) { for (const d of items.values()) if (d.set?.id === id) return { key: d.key, set: d.set }; return undefined; },
-    draft(id, answers) { for (const d of items.values()) if (d.set?.id === id) { items.set(lc(d.key), { ...d, set: { ...d.set, draft: answers } }); save(); return true; } return false; },
-    close(id, state, commentUrl) { for (const d of items.values()) if (d.set?.id === id) { items.set(lc(d.key), { ...d, answered: true, set: { ...d.set, state, answeredAt: now().toISOString(), ...(commentUrl ? { commentUrl } : {}), draft: undefined } }); save(); return true; } return false; },
-    open: (key) => { const d = items.get(lc(key)); return d && !d.answered ? d : undefined; },
-    answer(key) { const d = items.get(lc(key)); if (d) { items.set(lc(key), { ...d, answered: true }); save(); } },
-    reopen(key) { const d = items.get(lc(key)); if (d) { const { answered: _a, ...rest } = d; items.set(lc(key), rest); save(); } },
+    byId(id) { const d = bySet(id); return d ? { key: d.key, set: d.set! } : undefined; },
+    draft(id, answers) { const d = bySet(id); if (d) put({ ...d, set: { ...d.set!, draft: answers } }); return !!d; },
+    close(id, state, commentUrl) { const d = bySet(id); if (d) put({ ...d, answered: true, set: { ...d.set!, state, answeredAt: now().toISOString(), ...(commentUrl ? { commentUrl } : {}), draft: undefined } }); return !!d; },
+    open: (key) => { const d = card(key); return d && !d.answered ? d : undefined; },
+    answer(key) { const d = card(key); if (d) put({ ...d, answered: true }); },
+    reopen(key) { const d = card(key); if (d) { const { answered: _a, ...rest } = d; put(rest); } },
     clear(key) { if (items.delete(lc(key))) save(); },
-    list: () => [...items.values()],
+    list: () => [...items.values()].filter((d) => !hidden(d)),
+    pendingWork: () => [...items.values()].filter((d) => hidden(d) && !d.answered),
+    done(key) { const d = items.get(lc(key)); if (!d) return; if (isWork(d.kind)) put({ ...d, answered: true }); else if (d.restate) { items.delete(lc(key)); save(); } },
+    clearWork(kind, keep) { let gone = false; for (const [k, d] of items) if (d.kind === kind && !keep.has(k)) gone = items.delete(k); if (gone) save(); },
+    restate(key) { const d = card(key); if (d) { const { set: _s, answered: _a, ...rest } = d; put({ ...rest, restate: { text: textOf(d) } }); } },
     takeLegacy() { const out = legacy.splice(0); if (out.length) save(); return out; },
     reports() {
       const out = new Map<string, PrReport>();
-      for (const d of items.values()) if (!d.answered) out.set(`https://github.com/${lc(d.key.slice(0, d.key.indexOf('#')))}/pull/${d.key.slice(d.key.indexOf('#') + 1)}`, { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', decisionKind: d.kind, ask: d.ask, problem: d.problem, ...(BUTTON_ONLY.has(d.kind) ? { why: d.problem } : {}), proposal: d.proposal, tag: d.tag, ...(d.kind === 'ai-question' ? (d.set ? { question: d.set } : {}) : { cta: ctaAction(d.kind, d.key, d)?.label ?? CTA[d.kind] ?? d.tag, ...(ctaAction(d.kind, d.key, d) ? { ctaAction: ctaAction(d.kind, d.key, d)! } : {}) }), pinned: true });
+      for (const d of items.values()) if (!d.answered && !hidden(d)) out.set(`https://github.com/${lc(d.key.slice(0, d.key.indexOf('#')))}/pull/${d.key.slice(d.key.indexOf('#') + 1)}`, { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', decisionKind: d.kind, ask: d.ask, problem: d.problem, proposal: d.proposal, tag: d.tag, ...(d.set ? { question: d.set } : {}), pinned: true });
       return out;
     },
   };
@@ -199,20 +172,4 @@ export function decisionStore(env: NodeJS.ProcessEnv = process.env): Decisions {
   let s = shared.get(file);
   if (!s) { s = createDecisions({ file }); shared.set(file, s); }
   return s;
-}
-
-/**
- * Counts the decisions by kind and by what fails the gate, for the audit.
- * @req FR:reactor/decisions/quality.audit
- */
-export function auditDecisions(list: Pick<Decision, 'key' | 'kind' | 'ask' | 'problem' | 'tag' | 'actions'>[]): { total: number; byKind: Record<string, { total: number; failing: number }>; failing: { key: string; kind: string; fails: string[] }[] } {
-  const byKind: Record<string, { total: number; failing: number }> = {};
-  const failing: { key: string; kind: string; fails: string[] }[] = [];
-  for (const d of list) {
-    const k = (byKind[d.kind] ??= { total: 0, failing: 0 });
-    k.total++;
-    const fails = decisionGate(d);
-    if (fails.length) { k.failing++; failing.push({ key: d.key, kind: d.kind, fails }); }
-  }
-  return { total: list.length, byKind, failing };
 }

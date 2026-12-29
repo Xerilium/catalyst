@@ -22,15 +22,15 @@ import { NoticeLog, OUTCOME } from './resolved';
 import { groupOfNotice, type NoticeGroup } from './notice-group';
 import { noticeRuleProblem, prNotice, noEcho } from './notice-text';
 import { errorLine, BOT_AUTHOR, EDIT_CAUSE } from './errors';
-import type { Decisions } from '../decisions';
+import { ownSet, type Decisions } from '../decisions';
 import { parseSteps } from './steps';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
-import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK, stalePinTask, brokenInstallTask } from './safety';
+import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK, stalePinTask, brokenInstallTask, restateTask } from './safety';
 import { filesText } from './prep';
 import { approvedClean, type DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { chatAnswers } from '../chat/ask-decision';
 import { loopEnd } from './loop';
-import { answerComment, answerProblem, questionSetOf, questionText } from '@xerilium/catalyst-queue/question';
+import { answerComment, answerProblem, askCard, questionSetOf, questionText } from '@xerilium/catalyst-queue/question';
 import { AUTO_ACTION } from './scheduler';
 import { QUICK_DEFAULT, drainMin as drainOf, paceOf, phaseSummary, quickPlan as quickPlanOf, type QuickPlan } from './pace';
 import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
@@ -462,14 +462,17 @@ export function createDriver(d: DriverDeps): Driver {
       if (repeats.get(park)?.parked && !repeats.get(park)!.wip) { repeats.delete(park); save(); }
     }
   };
+  /** One run for each PR whose question waits for the card shape, and for each queued work. @req FR:reactor/decisions/card.restate @req FR:reactor/decisions/card.retired.work */
+  const queuedWork = (): Work[] => (d.decisions?.pendingWork() ?? []).map((x) => ({ id: `${x.restate ? 'ask' : 'work'}:${x.key}`, key: x.key, kind: 'assist' as const, repoClass: x.work?.repoClass ?? 'other', queued: x.restate ? 'ask' as const : 'work' as const, task: x.restate ? restateTask(x.restate.text) : x.task!, fixCatalyst: true, at: x.at }));
   /** The pending work: status updates first, then the rest oldest first, of any kind. @req FR:reactor/sweep-driver/run.order.tier */
   const pending = (): Work[] => timedOp('driver.pending', () => pendingNow());
   const pendingNow = (): Work[] => {
     const requests = d.dispatcher.list();
     honorAsks(requests);
-    tidy([...requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id), ...autoItems().map((w) => w.id), ...(d.steps?.wanting() ?? []).map((k) => `steps:${k}`)]);
+    tidy([...requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id), ...autoItems().map((w) => w.id), ...(d.steps?.wanting() ?? []).map((k) => `steps:${k}`), ...queuedWork().map((w) => w.id)]);
     // A request may name its own place. @req FR:reactor/sweep-driver/cloud.local
     const out: Work[] = requests.filter((r) => r.status === 'queued' && !draftHeld(r)).map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...(r.lean ? { lean: true } : {}), ...(r.asked ? { asked: r.asked } : {}), ...(r.then && !r.chained ? { then: r.then } : {}), ...(r.answer ? { answer: r.answer } : {}), ...decisionWork(r.key, r.kind), at: r.at }));
+    out.push(...queuedWork());
     const comments = d.comments.list();
     // A comment a rerun carries is never offered twice. @req FR:reactor/sweep-driver/prep.resolve.rerun
     const carried = new Set([...reruns.values()].map((w) => baseId(w.id)));
@@ -492,7 +495,7 @@ export function createDriver(d: DriverDeps): Driver {
     for (const w of reruns.values()) if ((!paused || w.id.startsWith('status:')) && !ready.some((x) => x.id === w.id)) ready.push(w);
     if (!paused) for (const r of resolves.values()) if (!r.notBefore || clock.now() >= r.notBefore) ready.push({ id: `resolve:${r.key}`, key: r.key, kind: 'assist', repoClass: r.repoClass, resolve: r.files, at: r.at, level: (resolveRuns.get(r.key.toLowerCase()) ?? 0) + 1, ...(r.answer ? { answer: r.answer } : {}), ...(r.orig ? { folderKind: r.orig.kind } : {}) });
     // The owner's comment on a PR with an open question of the AI is the answer: the AI goes on with it. @req FR:reactor/sweep-driver/decision.rebase.ask
-    for (const w of out) if (w.kind === 'comment' && d.decisions?.open(w.key)?.kind === 'ai-question') { w.resolve = d.decisions.open(w.key)!.files ?? []; w.decision = true; w.answer = w.comment; }
+    for (const w of out) if (w.kind === 'comment' && d.decisions?.open(w.key)?.kind === 'ai-question') { const files = d.decisions.open(w.key)!.files; if (files) w.resolve = files; w.decision = true; w.answer = w.comment; }
     // While a resolve run waits or runs for a PR, or its rebase decision is open, no other work of the PR is offered. @req FR:reactor/sweep-driver/prep.resolve.first
     const held = heldKeys();
     // Work cancelled with nothing run waits before it starts again. @req FR:reactor/sweep-driver/run.retry.cancel
@@ -501,7 +504,7 @@ export function createDriver(d: DriverDeps): Driver {
       // Automatic work never starts on a PR with another person. @req FR:reactor/sweep-driver/release
       if (away.has(w.key.toLowerCase()) && (isAuto(w.id) || w.id.startsWith('status:') || autoAsk.has(w.id))) return false;
       if (repeatHeld(w)) return false;
-      if (!/^(resolve|rerun):/.test(w.id) && !w.decision && held.has(w.key.toLowerCase())) return false;
+      if (!/^(resolve|rerun):/.test(w.id) && !w.decision && w.queued !== 'ask' && held.has(w.key.toLowerCase())) return false;
       const c = cancelledAt.get(w.id);
       if (c && clock.now() < c.until) { if (!c.logged) { c.logged = true; log('driver.loop', { key: w.key, request: w.id, times: c.n, waitMs: c.until - clock.now() }); } return false; }
       return true;
@@ -606,7 +609,7 @@ export function createDriver(d: DriverDeps): Driver {
    * @req FR:reactor/sweep-driver/prep.resolve.held
    */
   const heldKeys = (): Set<string> => {
-    const decided = new Set((d.decisions?.list() ?? []).filter((x) => x.kind === 'ai-question').map((x) => x.key.toLowerCase()));
+    const decided = new Set([...(d.decisions?.list() ?? []), ...(d.decisions?.pendingWork() ?? [])].filter((x) => x.kind === 'ai-question').map((x) => x.key.toLowerCase()));
     for (const [k, until] of [...gaveUp]) { if (clock.now() >= until) { gaveUp.delete(k); resolveRuns.delete(k); } else decided.add(k); }
     for (const k of [...resolveOrigin.keys()]) if (!resolves.has(k) && !decided.has(k) && ![...inflight.values()].some((e) => e.key.toLowerCase() === k)) resolveOrigin.delete(k);
     return new Set([...resolves.keys(), ...resolveOrigin.keys(), ...decided]);
@@ -619,11 +622,7 @@ export function createDriver(d: DriverDeps): Driver {
     const dec = kind === 'assist' ? d.decisions?.open(key) : undefined;
     if (!dec) return {};
     switch (dec.kind) {
-      case 'wrong-catalyst': return { fixCatalyst: true, decision: true };
-      case 'no-live-test': return { ack: true };
-      case 'old-catalyst': case 'catalyst-build': case 'stale-pin': return { fixCatalyst: true, decision: true, ...(dec.task ? { task: dec.task } : {}) };
-      case 'ai-question': return dec.loop ? {} : { resolve: dec.files ?? [], decision: true };
-      case 'stray-comment': return { decision: true, ...(dec.task ? { task: dec.task } : {}) };
+      case 'ai-question': return dec.loop || !dec.files ? {} : { resolve: dec.files, decision: true };
       case 'run-blocked': return { decision: true, runIn: 'local', ...(dec.work ? { kind: dec.work.kind, repoClass: dec.work.repoClass, ...(dec.work.command ? { command: dec.work.command } : {}) } : {}) };
       default: return {};
     }
@@ -693,6 +692,16 @@ export function createDriver(d: DriverDeps): Driver {
       log(status === 'done' ? 'driver.stop' : 'driver.failure', { key: w.key, request: w.id, run: e.runId, status, ...(clip(error) ? { error: clip(error) } : {}) });
       return;
     }
+    // A queued run has no request: it tries again up to the limit, then leaves with one notice. @req FR:reactor/decisions/card.restate
+    if (w.queued) {
+      const failed = status === 'failed' || status === 'timeout';
+      const n = failed ? (tries.get(w.id) ?? 0) + 1 : 0;
+      if (failed && n < limit() && !noRetry) { tries.set(w.id, n); failedAt.set(w.id, clock.now()); }
+      else { tries.delete(w.id); failedAt.delete(w.id); if (failed) { d.decisions?.done(w.key); noQuestion(w.key, clip(error)); } }
+      d.registry.finish(e.runId, status, { ...(clip(error) ? { error: clip(error)! } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
+      log(status === 'done' ? 'driver.stop' : 'driver.failure', { key: w.key, request: w.id, run: e.runId, status, ...(clip(error) ? { error: clip(error) } : {}) });
+      return;
+    }
     repeatSeen(w, e.runId, status, error, e.why);
     // A status update has no request, no retry, and no part in the breaker. @req FR:reactor/sweep-driver/status.cooldown
     if (w.id.startsWith('status:')) {
@@ -757,23 +766,53 @@ export function createDriver(d: DriverDeps): Driver {
     for (const id of offers.keys()) { if (offers.size <= MAX_OFFERS) break; offers.delete(id); runNotices.delete(`local:${id}`); }
     // One notice for a PR: a newer offer replaces the older one. @req FR:reactor/sweep-driver/notice.once
     for (const [id, o] of offers) if (id !== runId && o.key.toLowerCase() === w.key.toLowerCase()) { offers.delete(id); runNotices.delete(`local:${id}`); }
-    // A run that ended blocked is a Needs decision row whose action fits what stops it. @req FR:reactor/sweep-driver/decision.cloud
+    // A blocked run is a card only when it asks for a choice or an approval. @req FR:reactor/decisions/card.only @req FR:reactor/decisions/card.restate
     if (d.decisions && w.kind !== 'update-status') {
       const label = prLabel(w.key, d.values()['queue.names']);
       const why = clip(error)?.replace(/^The cloud session is blocked: /, '').replace(/\.$/, '');
       const session = d.registry.get(runId)?.url;
-      const words = blocker.type === 'needs-owner'
-        ? { ask: `Finish your steps for ${label}`, problem: `${label} waits for you. ${blocker.steps.map((x, i) => `${i + 1}. ${x.replace(/\.$/, '')}.`).join(' ')}${blocker.link ? ` Link: ${blocker.link}` : ''}`, proposal: 'Do the steps, then select Retry.' }
-        : blocker.type === 'needs-local'
-          ? { ask: `Run ${label} on this Mac`, problem: `The run of ${label} needs something that is on this Mac${why ? `: ${why}.` : '.'}`, proposal: 'Run on this Mac runs the same action here.' }
-          : { ask: `Look at the run of ${label}`, problem: `The run of ${label} stopped${why ? `: ${why}.` : ' with no result.'} Reactor does not know what it needs.`, proposal: session ? 'Open the session to see what it needs.' : 'Open the PR to see what it needs.' };
-      d.decisions.raise({ key: w.key, kind: 'run-blocked', tag: 'Run blocked', ...words, blocker, ...(session ? { session } : {}), work: { kind: w.kind as 'review' | 'sweep' | 'assist' | 'comment', repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}) } });
+      const work = { kind: w.kind as 'review' | 'sweep' | 'assist' | 'comment', repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}) };
+      const base = { key: w.key, tag: 'Decide', proposal: '', blocker, work, ...(session ? { session } : {}) };
+      if (blocker.type === 'needs-local') {
+        const ask = `Run ${label} on this Mac?`;
+        d.decisions.raise({ ...base, kind: 'run-blocked', ask, problem: why ? `${why}.` : 'The run needs something that is on this Mac.', set: ownSet(w.key, ask, why ? `${why}.` : 'The run needs something that is on this Mac.', ['Run on this Mac', 'The run needs something that is only on this Mac.'], 'Leave it') });
+      } else if (!d.decisions.open(w.key) && !d.decisions.pendingWork().some((x) => x.key.toLowerCase() === w.key.toLowerCase())) {
+        // No card from the report: one run restates what blocks it. @req FR:reactor/decisions/card.restate
+        d.decisions.raise({ ...base, kind: 'ai-question', ask: `What should happen with ${label}?`, problem: [why ? `The run stopped: ${why}.` : 'The run stopped with no result.', ...blocker.steps, blocker.link ?? ''].filter(Boolean).join('\n') });
+      }
       runNotices.delete(`local:${runId}`);
       emit();
       return;
     }
     // Short text; the cause and the fix go in the details. @req FR:reactor/board-page/notify.pr.short
     runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'error', text: prNotice(prLabel(w.key, d.values()['queue.names']), 'Cloud run stopped.'), details: { explain: `The cloud run of ${prLabel(w.key, d.values()['queue.names'])} stopped${clip(error) ? `: ${clip(error)!.replace(/\.$/, '')}.` : ' with no result.'} Run it on this Mac, or open the session to take over.`, ...(clip(error) ? { cause: clip(error)! } : {}), runLog: true }, fix: 'Run it locally, or open the session to take over.', action: { label: 'Run locally', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
+    emit();
+  };
+
+  /** One notice and one History entry when no run could give a question the card shape. @req FR:reactor/decisions/card.restate */
+  const noQuestion = (key: string, cause?: string) => {
+    record({ key, kind: 'check', action: 'answer', what: 'A question for you could not be put as a choice', outcome: 'failed', ...(cause ? { cause } : {}) });
+    addNote({ key, kind: 'status', level: 'warning', text: `Reactor could not turn the question on ${prLabel(key, d.values()['queue.names'])} into a choice. Open the PR.` });
+  };
+  /** A question in the report of any run is a card, or a restate run when it has another shape. @req FR:reactor/decisions/card.run */
+  const raiseAsked = (w: Work, report: string | undefined) => {
+    if (!d.decisions || w.steps || w.queued || w.resolve || w.followup || w.kind === 'loop' || w.kind === 'update-status') return;
+    const qs = questionSetOf(w.key, report, w.id);
+    if (!qs) return;
+    const rest = questionText(report)!.rest;
+    d.decisions.raise({ key: w.key, kind: 'ai-question', tag: 'Decide', set: qs.set, ask: clip(qs.set.summary)!, problem: rest, proposal: '', work: { kind: w.kind as 'review' | 'sweep' | 'assist' | 'comment', repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}) } });
+    emit();
+  };
+  /** The end of a restate run: a card, or nothing when the question is settled. @req FR:reactor/decisions/card.restate */
+  const restated = (w: Work, report: string | undefined) => {
+    const had = d.decisions?.pendingWork().find((x) => x.key.toLowerCase() === w.key.toLowerCase() && x.restate);
+    if (!d.decisions || !had) return;
+    const qs = questionSetOf(w.key, report, w.id);
+    const set = askCard(qs?.set);
+    d.decisions.done(w.key);
+    if (set) { const { restate: _r, at: _a, set: _s, answered: _n, ...rest } = had; d.decisions.raise({ ...rest, kind: 'ai-question', set, ask: clip(set.summary)!, problem: set.questions[0]!.context ?? set.summary, proposal: '' }); }
+    else if (qs) noQuestion(w.key);
+    else record({ key: w.key, kind: 'check', action: 'answer', what: 'The question is settled, so no answer is needed', outcome: 'done' });
     emit();
   };
 
@@ -794,6 +833,8 @@ export function createDriver(d: DriverDeps): Driver {
     }
     // The suggested task lines of the report, of a suggested task session too. @req FR:reactor/followups/report.parse @req FR:reactor/followups/start.session.nospawn
     if (d.followups && out.report) void d.followups.report(w.key, out.report, w.followup ? { followup: w.followup } : {}).catch((x: unknown) => log('driver.followups', { key: w.key, error: x instanceof Error ? x.message : String(x) }));
+    if (w.queued === 'ask') { restated(w, out.report); return; }
+    if (w.queued === 'work') d.decisions?.done(w.key);
     if (w.kind === 'update-status') {
       netAt = undefined;
       runNotices.delete(`status:${w.key}`);
@@ -999,8 +1040,9 @@ export function createDriver(d: DriverDeps): Driver {
     if (d.decisions && (pin || denied)) {
       const label = prLabel(w.key, d.values()['queue.names']);
       // @req FR:reactor/sweep-driver/decision.pin
-      if (pin) d.decisions.raise({ key: w.key, kind: 'stale-pin', tag: 'Update the PR', ask: 'Update the PR, so it pins a version the registry has', problem: error!, proposal: 'Update the PR merges the default branch and takes the version it pins.', task: stalePinTask(pin[1]!, pin[2]!) });
-      else d.decisions.raise({ key: w.key, kind: 'credential', tag: 'Registry access', ask: mine ? 'Run gh auth refresh -s read:packages, then select Retry' : `Add a token for ${denied![1]} to ~/.npmrc, then select Retry`, problem: `${denied![1]} denied your sign-in access to ${denied![2] ?? `a package ${label} needs`}.${mine ? '' : ' Reactor does not use your gh sign-in for a PR by someone else.'}`, proposal: mine ? 'Run the command in a terminal and approve it on GitHub.' : 'The token needs the read:packages scope.' });
+      // A stale pin is work for AI, queued with no card. @req FR:reactor/decisions/card.retired.work
+      if (pin) d.decisions.raise({ key: w.key, kind: 'stale-pin', tag: 'Update the PR', ask: 'Update the PR, so it pins a version the registry has', problem: error!, proposal: '', task: stalePinTask(pin[1]!, pin[2]!) });
+      else d.decisions.raise({ key: w.key, kind: 'credential', tag: 'Registry access', set: ownSet(w.key, mine ? 'Did you run gh auth refresh -s read:packages?' : `Did you add a token for ${denied![1]} to ~/.npmrc?`, `${denied![1]} denied your sign-in access to ${denied![2] ?? `a package ${label} needs`}.`, ['Retry now', mine ? 'Reactor cannot sign in for you, so run the command first.' : 'Reactor cannot make a token for you, so add it first.'], 'Leave this PR'), ask: mine ? 'Run gh auth refresh -s read:packages, then select Retry' : `Add a token for ${denied![1]} to ~/.npmrc, then select Retry`, problem: `${denied![1]} denied your sign-in access to ${denied![2] ?? `a package ${label} needs`}.${mine ? '' : ' Reactor does not use your gh sign-in for a PR by someone else.'}`, proposal: mine ? 'Run the command in a terminal and approve it on GitHub.' : 'The token needs the read:packages scope.' });
       record({ key: w.key, kind: 'check', action: 'update-status', what: 'Status update', outcome: 'failed', ...(error ? { cause: error } : {}) });
       runNotices.delete(`status:${w.key}`);
       return;
@@ -1034,21 +1076,7 @@ export function createDriver(d: DriverDeps): Driver {
       emit();
       return;
     }
-    // Each of these is a Needs decision row, never a notice; the owner's Assist is the ack that runs the fix by AI. @req FR:reactor/sweep-driver/decision @req FR:reactor/sweep-driver/decision.fix
-    if (d.decisions && (n.kind === 'wrong' || n.kind === 'missing' || n.kind === 'old' || n.kind === 'build')) {
-      buildTried.delete(repo.toLowerCase());
-      const cause = n.details ? ` ${n.details}` : '';
-      const row = n.kind === 'build'
-        ? { kind: 'catalyst-build' as const, tag: 'Catalyst build', ask: `Fix the Catalyst build in ${name}`, proposal: 'Reactor runs an AI session that fixes the build when you run Assist on this PR.', task: buildFixTask(`${text}${cause}`) }
-        : n.kind === 'old'
-          ? { kind: 'old-catalyst' as const, tag: 'Upgrade Catalyst', ask: `Upgrade Catalyst for ${branchOld ? prLabel(w.key, d.values()['queue.names']) : name}`, proposal: 'Reactor runs an AI session that upgrades Catalyst when you run Assist on this PR.', task: UPGRADE_CATALYST_TASK }
-          : { kind: 'wrong-catalyst' as const, tag: 'Fix Catalyst', ask: n.kind === 'missing' ? `Add Catalyst to ${name}` : 'Replace the wrong Catalyst package', proposal: n.kind === 'missing' ? 'Reactor adds @xerilium/catalyst when you run Assist on this PR.' : 'Replace it with @xerilium/catalyst. Reactor does this when you run Assist on this PR.' };
-      d.decisions.raise({ key: w.key, problem: n.kind === 'wrong' && n.details ? `${text} ${n.details}` : text, ...row });
-      if (!notes.some((x) => x.key === w.key && x.text === text)) addNote({ key: w.key, kind: 'status', level: 'warning', text: `${text} Needs your decision on the PR.`, ...(n.details ? { items: [n.details] } : {}) });
-      runNotices.delete(id);
-      emit();
-      return;
-    }
+    buildTried.delete(repo.toLowerCase());
     failedWork.set(id, w);
     runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text: prNotice(branchOld ? prLabel(w.key, d.values()['queue.names']) : name, 'Catalyst is not ready.'), details: { explain: text, ...(n.details ? { cause: n.details } : {}), runLog: true }, action: retryAction(id) });
     if (!notes.some((x) => x.key === w.key && x.text === text)) addNote({ key: w.key, kind: 'status', level: 'error', text, ...(n.details ? { items: [n.details] } : {}) });
@@ -1161,6 +1189,7 @@ export function createDriver(d: DriverDeps): Driver {
       if (status === 'done' && !w.resolve) resolveRuns.delete(w.key.toLowerCase());
       if (out.sessionId) d.registry.update(e.runId, { sessionId: out.sessionId });
       if (status === 'done') after(w, out);
+      if (!out.detached && (status === 'done' || out.blocker)) raiseAsked(w, out.report);
       if (out.noMerge) mergeBlocked(w.key, out.noMerge);
       if (out.mergeWaits) mergeWaiting(w.key, out.mergeWaits);
       if (!out.detached) await loopEnded(w, e.why, status, out.report, error);
@@ -1212,6 +1241,7 @@ export function createDriver(d: DriverDeps): Driver {
       const outcome = res.report?.split('\n').map((x) => x.replace(/^[#>*\s-]+/, '').trim()).find(Boolean);
       if (outcome) d.registry.update(r.id, { outcome: outcome.slice(0, 200) });
       if (status === 'done') after(w, { status: 'done', ...(res.report ? { report: res.report } : {}), ...(res.sessionId ? { sessionId: res.sessionId } : {}) });
+      if (status === 'done') raiseAsked(w, res.report);
       await loopEnded(w, e.why, status, res.report, error);
       await openThreads(w, status);
       // The label an earlier host added for this run goes when the run ends. @req FR:reactor/sweep-driver/wip.survive
@@ -1225,7 +1255,7 @@ export function createDriver(d: DriverDeps): Driver {
     else if (isAuto(w.id)) { d.auto?.started(w.key); updatesSinceReview = w.kind === 'review' ? 0 : updatesSinceReview + 1; }
     else if (w.id.startsWith('resolve:')) { resolveRuns.set(w.key.toLowerCase(), (resolveRuns.get(w.key.toLowerCase()) ?? 0) + 1); const r = resolves.get(w.key.toLowerCase()); if (r?.orig) resolveOrigin.set(w.key.toLowerCase(), r.orig); resolves.delete(w.key.toLowerCase()); }
     else if (w.id.startsWith('rerun:')) reruns.delete(w.key.toLowerCase());
-    else if (w.id.startsWith('steps:') || w.id.startsWith('followup:')) { /* no request: the steps state or the suggested task store holds it */ }
+    else if (w.queued || w.id.startsWith('steps:') || w.id.startsWith('followup:')) { /* no request: the steps state or the suggested task store holds it */ }
     else if (!w.id.startsWith('comment:') && !d.dispatcher.claim(w.id)) return;
     // The merge is tried again after the run that clears its refusal. @req FR:reactor/sweep-driver/merge.waits.loop
     if (/^rerun:(loop|read):/.test(w.id)) merges.delete(w.key.toLowerCase());
@@ -1526,6 +1556,13 @@ export function createDriver(d: DriverDeps): Driver {
     for (const x of d.decisions?.list() ?? []) if (x.kind === 'run-blocked' && x.blocker && (x.blocker.type === 'waiting' || (x.blocker.type === 'needs-owner' && onlyWaits(x.blocker.steps)))) { waitOn(x.key, x.blocker.steps); d.decisions!.clear(x.key); save(); }
     const b = d.board?.();
     if (!b) return;
+    // A commit or a comment after a question may have answered it: a run looks before the card shows again. @req FR:reactor/decisions/card.fresh
+    for (const x of d.decisions?.list() ?? []) {
+      if (x.kind !== 'ai-question' || x.answered || x.set?.source) continue;
+      const row = b.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === x.key.toLowerCase());
+      const latest = Math.max(Date.parse(row?.detail?.headAt ?? '') || 0, Date.parse(row?.detail?.saidAt ?? '') || 0);
+      if (latest > Date.parse(x.at)) d.decisions!.restate(x.key);
+    }
     for (const r of b.rows) {
       const k = `${r.repo}#${r.number}`.toLowerCase();
       const g = gates.get(k);
@@ -1538,21 +1575,8 @@ export function createDriver(d: DriverDeps): Driver {
   let filledAt = -Infinity;
   let passFn: (() => void | Promise<void>) | undefined;
   const passed = () => { try { void Promise.resolve(passFn?.()).catch(() => undefined); } catch { /* a watcher never stops the sweep */ } };
-  /**
-   * A PR that waits for the owner is never a decision of its own: sweep work is queued, and a blocker the owner side clears shows on its row.
-   * An old `no-change` decision clears here, so it never outlives its cause.
-   * @req FR:reactor/sweep-driver/auto.idle.never
-   */
-  const idleDecisions = (): void => {
-    if (!d.decisions) return;
-    for (const r of d.board?.()?.rows ?? []) {
-      const key = `${r.repo}#${r.number}`;
-      if (d.decisions.open(key)?.kind === 'no-change') d.decisions.clear(key);
-    }
-  };
   const look = async () => {
     await watchBots();
-    idleDecisions();
     settleWaits();
     // A PR the sweep acts on starts when a place is free, not at the next timed look: the worklist fills from the board each minute, unless work that can start waits: a parked or held item is no such work. @req FR:reactor/sweep-driver/auto.idle.never
     if (d.auto?.fill && enabled() && !draining && !holding() && clock.now() - filledAt >= 60_000 && inflight.size < (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) && !pending().length) { filledAt = clock.now(); await d.auto.fill().catch(() => undefined); passed(); }
@@ -1616,12 +1640,6 @@ export function createDriver(d: DriverDeps): Driver {
       backlogNow = all.length;
       const w = all.find((x) => !held.has(x.id) && !busy(x.key));
       if (!w) { if (!all.length && !inflight.size && !merging) { refreshed = false; front = new Set(); } waiting(() => waitClasses(all, held, why), () => all.length); return; }
-      // The owner accepted that no live test is needed: no AI, the host settles it. @req FR:reactor/sweep-driver/live.steps.none
-      if (w.ack) {
-        if (d.dispatcher.claim(w.id)) { const r = d.steps?.get(w.key); if (r) d.steps!.put(w.key, { ...r, accepted: true }); d.decisions?.clear(w.key); d.dispatcher.finish(w.id, 'done'); record({ key: w.key, kind: 'action', action: 'live', what: 'No live test needed', outcome: 'done' }); emit(); }
-        all = pending();
-        continue;
-      }
       const ex = d.executors.find((x) => x.canRun(w));
       if (!ex) { log('driver.skip', { key: w.key, request: w.id, reason: 'no executor' }); return; }
       // Actions with no AI wait for a free place of three, and for room in the GitHub quota. @req FR:reactor/sweep-driver/quick.cap
@@ -1940,13 +1958,13 @@ export function createDriver(d: DriverDeps): Driver {
     record,
     strays(list) {
       const on = new Set(list.map((x) => `stray:${x.key.toLowerCase()}`));
-      // A comment with only a file name is a Needs decision row; Assist has an AI session post the real result. @req FR:reactor/sweep-driver/decision.stray
+      // A comment with only a file name is work for AI, never a card. @req FR:reactor/decisions/card.retired.work
       if (d.decisions) {
-        for (const x of d.decisions.list()) if (x.kind === 'stray-comment' && !on.has(`stray:${x.key.toLowerCase()}`)) d.decisions.clear(x.key);
+        d.decisions.clearWork('stray-comment', new Set(list.map((x) => x.key.toLowerCase())));
         for (const x of list) {
-          if (d.decisions.list().some((o) => o.key.toLowerCase() === x.key.toLowerCase())) continue;
+          if ([...d.decisions.list(), ...d.decisions.pendingWork()].some((o) => o.key.toLowerCase() === x.key.toLowerCase())) continue;
           const label = prLabel(x.key, d.values()['queue.names']);
-          d.decisions.raise({ key: x.key, kind: 'stray-comment', tag: 'Missing result', ask: `Post the result of the cloud session on ${label}`, problem: `A cloud session left a comment on ${label} that holds only a file name and no result.${x.url ? ` Session: ${x.url}` : ''}`, proposal: 'Reactor runs an AI session that redoes the work and posts the result when you run Assist on this PR.', task: STRAY_TASK });
+          d.decisions.raise({ key: x.key, kind: 'stray-comment', tag: 'Missing result', ask: `Post the result of the cloud session on ${label}`, problem: `A cloud session left a comment on ${label} that holds only a file name and no result.${x.url ? ` Session: ${x.url}` : ''}`, proposal: '', task: STRAY_TASK });
           details.set(`stray:${x.key.toLowerCase()}`, { key: x.key, output: 'The comment text is a path such as @/tmp/report.md. The session posted the path and not the file. Reactor does not edit the comment.' });
         }
         for (const id of [...runNotices.keys()]) if (id.startsWith('stray:')) runNotices.delete(id);
@@ -2055,6 +2073,24 @@ export function createDriver(d: DriverDeps): Driver {
         emit();
         return { status: 200, posted: false };
       }
+      // An approval Reactor asked itself is settled here, with no comment. @req FR:reactor/decisions/card.click
+      const own = d.decisions!.list().find((x) => x.set?.id === id);
+      if (own && (own.kind === 'credential' || own.kind === 'run-blocked')) {
+        const picked = answers.flatMap((a) => a.options);
+        const [yes, no] = f.set.questions[0]!.options;
+        const said = picked.includes(yes!.label) ? 'yes' : picked.includes(no!.label) ? 'no' : undefined;
+        if (said) {
+          if (said === 'yes') {
+            d.decisions!.clear!(f.key);
+            if (own.kind === 'credential') api.retryStatus(f.key);
+            else d.dispatcher.dispatch?.({ key: f.key, kind: own.work && own.work.kind !== 'comment' ? own.work.kind : 'assist', repoClass: own.work?.repoClass ?? 'other', ...(own.work?.command ? { command: own.work.command } : {}), runIn: 'local', origin: 'owner' });
+          } else d.decisions!.close!(id, 'dismissed');
+          record({ key: f.key, kind: 'action', action: 'answer', what: `Answered: ${picked.join(', ')}`, outcome: 'done' });
+          emit();
+          api.poke();
+          return { status: 200, posted: false };
+        }
+      }
       if (!d.postComment) return { status: 503, message: 'Reactor cannot post to GitHub now.' };
       // @req FR:reactor/decisions/submit.comment.fail
       try { await d.postComment(f.key, answerComment(REACTOR_PREFIX, f.set, answers, !!opts?.stale)); }
@@ -2067,7 +2103,9 @@ export function createDriver(d: DriverDeps): Driver {
       const text = f.set.questions.map((q) => { const a = answers.find((x) => x.question === q.id); return `${q.question} ${[...(a?.options ?? []), a?.other?.trim(), a?.note?.trim() ? `(${a.note.trim()})` : ''].filter(Boolean).join('; ')}`; }).join(' ');
       // The answer of a Loop starts a fresh Loop with the answer and the same chain: the owner does not click Loop again. @req FR:reactor/actions/loop.resume
       if (dec?.loop && d.dispatcher.dispatch) { d.dispatcher.dispatch({ key: f.key, kind: 'loop', origin: 'owner', repoClass: dec.loop.repoClass, ...(dec.loop.command ? { command: dec.loop.command } : {}), ...(dec.loop.then ? { then: dec.loop.then } : {}), answer: text }); d.decisions!.clear!(f.key); }
-      else resolves.set(f.key.toLowerCase(), { key: f.key, files: dec?.files ?? [], repoClass: 'other', at: new Date(clock.now()).toISOString(), answer: text });
+      else if (dec?.files || !d.dispatcher.dispatch) resolves.set(f.key.toLowerCase(), { key: f.key, files: dec?.files ?? [], repoClass: 'other', at: new Date(clock.now()).toISOString(), answer: text });
+      // The action that asked goes on with the answer. @req FR:reactor/decisions/submit.resume
+      else { d.dispatcher.dispatch({ key: f.key, kind: dec?.work && dec.work.kind !== 'comment' ? dec.work.kind : 'assist', origin: 'owner', repoClass: dec?.work?.repoClass ?? 'other', ...(dec?.work?.command ? { command: dec.work.command } : {}), answer: text }); d.decisions!.clear!(f.key); }
       record({ key: f.key, kind: 'action', action: 'answer', what: `Answered the question of the AI: ${f.set.questions.map((q) => q.header).join(', ')}`, outcome: 'done', cause: [...new Set(answers.flatMap((a) => a.options))].join(', ') || 'A written answer' });
       emit();
       api.poke();

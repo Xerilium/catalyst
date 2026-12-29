@@ -377,7 +377,7 @@ describe('cloud executor', () => {
     expect(r.calls.filter((c) => c.cmd === 'gh' && c.args[0] === 'api' && c.args[1] !== 'user')).toHaveLength(2);
     const blocked = comment('run9').replace(runLine('run9'), `${runLine('run9')} blocked: The tests need a secret.`);
     const b = cloudRig({ polls: [blocked] });
-    expect(await b.ex.run(work(), b.ctx())).toEqual({ status: 'failed', error: 'The cloud session is blocked: The tests need a secret.', noRetry: true, offerLocal: true, blocker: { type: 'unknown', steps: [] } });
+    expect(await b.ex.run(work(), b.ctx())).toMatchObject({ status: 'failed', error: 'The cloud session is blocked: The tests need a secret.', noRetry: true, offerLocal: true, blocker: { type: 'unknown', steps: [] } });
     expect(b.ex.state().sessions).toEqual([]);
     const waits = comment('run9').replace(runLine('run9'), `${runLine('run9')} blocked: Wait for the CI checks.`);
     const w = cloudRig({ polls: [waits] });
