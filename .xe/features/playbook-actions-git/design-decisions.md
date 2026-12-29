@@ -75,3 +75,15 @@
 **Why**: A title like "logs no console.error" held passing runs. Playwright prints browser console output only when a test logs it, in no fixed shape, so matching every other line fails closed.
 
 **Rejected**: Match only a fixed `console.error:` shape, which misses errors a test logs its own way. Reading the JSON reporter needs a reporter flag the repository's own script may not pass.
+
+## Merge only the bottom PR of a stack
+
+**Decision**: `github-pr-merge` merges a stacked PR only when its base is the stack's base; a stack lands one PR at a time, from the bottom up.
+
+**Date**: 2026-12-29
+
+**Why**: GitHub's asynchronous merge takes every open PR below the named one, and the merge rules, hold labels, and trailers are read for the named PR only.
+
+**Rejected**: Merge the named PR and all below it at once — needs every rule applied to each PR below, and a way to report which one failed.
+
+**Evidence**: <https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously>

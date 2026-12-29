@@ -214,9 +214,9 @@ Playbook author needs a pull request's live state from its number alone so that 
     > - @req FR:github-pr-get.@json
     > - @req FR:github-pr-get.review-required
     - **FR:github-pr-get.loop-review.pass** (P2): Action MUST report the URL of the latest pr-loop pass comment, counted by the local CI comment rules
-      - A pr-loop pass comment is a top-level comment or submitted review whose body starts with `🤖 [AI] pr-loop passed`, ignoring case and leading space
       > - @req FR:github-pr-get.local-ci.author
       > - @req FR:github-pr-get.local-ci.fresh
+      - A pr-loop pass comment is a top-level comment or submitted review whose body starts with `🤖 [AI] pr-loop passed`, ignoring case and leading space
   - **FR:github-pr-get.code-owner-approved** (P1): Action MUST report code-owner approval when every changed file owned by a non-author user has an owner's approval
   - **FR:github-pr-get.changes-requested** (P1): Action MUST report changes as requested when any reviewer's latest review requests changes
   - **FR:github-pr-get.awaiting-author** (P1): Action MUST count an unresolved thread as waiting on the author when its last comment isn't the author's
@@ -244,8 +244,8 @@ Playbook author needs a pull request's live state from its number alone so that 
   - **FR:github-pr-get.ready-at** (P2): Action MUST report when the PR was last marked ready for review
   - **FR:github-pr-get.head-long-lived** (P2): Action MUST report whether the head branch is long-lived
   - **FR:github-pr-get.base-gone** (P2): Action MUST report the base branch as gone when it no longer exists and isn't long-lived
-    - A long-lived branch is the repository's default branch or one listed in `pullRequests.longLivedBranches`
     > - @req FR:config-settings/$config-pull-requests
+    - A long-lived branch is the repository's default branch or one listed in `pullRequests.longLivedBranches`
     - **FR:github-pr-get.base-gone.unread** (P2): Action MUST report the base branch as present when it can't tell whether the branch exists
     - **FR:github-pr-get.base-gone.config** (P2): Action MUST read the settings of a deleted base branch from the branch's last commit
   - **FR:github-pr-get.same-repository** (P2): Action MUST report whether the head branch is in the PR's own repository
@@ -310,6 +310,12 @@ Playbook author needs to merge a pull request from its number alone, under the s
   - **FR:github-pr-merge.gates.threads** (P1): Action MUST refuse a PR with an unresolved review thread
   - **FR:github-pr-merge.gates.merge-state** (P1): Action MUST refuse a PR unless GitHub reports its merge state as `CLEAN`, `HAS_HOOKS`, or `UNSTABLE`
     - A PR that conflicts with its base is `DIRTY`
+- **FR:github-pr-merge.stack** (P1): Action MUST merge a PR in a stack through GitHub's asynchronous merge API
+  - **FR:github-pr-merge.stack.bottom** (P1): Action MUST refuse a stacked PR whose base is not the stack's base
+    - GitHub merges every open PR below the named one, and the action checks only the named one
+  - **FR:github-pr-merge.stack.wait** (P1): Action MUST report a stacked PR as merged only after GitHub reports it merged
+  - **FR:github-pr-merge.stack.queue** (P2): Action MUST report a stacked PR added to a merge queue as not merged
+  - **FR:github-pr-merge.stack.branch** (P1): Action MUST leave a stacked PR's head branch to the repository's setting
 - **FR:github-pr-merge.head-sha** (P1): Action MUST merge only the head commit it read, failing the merge if a push lands in between
 - **FR:github-pr-merge.delete-branch** (P2): Action MUST leave head-branch deletion to the repository's setting unless Delete-Branch is set
 - **FR:github-pr-merge.trailers** (P1): Action MUST write only trailers in the body of a squash or merge commit
@@ -373,9 +379,9 @@ Playbook author needs to publish a pass or fail result on a commit so that branc
   > - @req FR:config-settings/$config-env
 - **FR:github-check-run.no-shell** (P1): Action MUST run `gh` without a shell, for cross-platform support
 - **FR:github-check-run.app-token** (P1): Action MUST skip the check run, with no `gh` call, when no GitHub App token is available
+  > - @req FR:config-settings/$config.env.checks-token
   - A GitHub App token is available when `CATALYST_CHECKS_TOKEN` is set or the action runs in GitHub Actions (`GITHUB_ACTIONS` is `true`)
   - A user token cannot write check runs; the merge gates check threads and code owners on their own, so a local run loses nothing
-  > - @req FR:config-settings/$config.env.checks-token
 
 ### FR:github-pr-gates: Pull Request Merge Policy
 
@@ -596,7 +602,7 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
 - **FR:$pr-merge-result** (P1): **`PRMergeResult`** — The outcome of `github-pr-merge`
   - `merged` (bool)
   - `code` (string?) — Why the merge was refused; set only when not merged
-    - Allowed: `PullRequestNotOpen`, `PullRequestNotPublished`, `PullRequestHeadChanged`, `PullRequestChecksNotPassing`, `PullRequestNotCodeOwnerApproved`, `PullRequestChangesRequested`, `PullRequestHasUnresolvedThreads`, `PullRequestNotMergeable`, `PullRequestMergeFailed`, `PullRequestHeld`, `PullRequestWouldMerge`
+    - Allowed: `PullRequestNotOpen`, `PullRequestNotPublished`, `PullRequestHeadChanged`, `PullRequestChecksNotPassing`, `PullRequestNotCodeOwnerApproved`, `PullRequestChangesRequested`, `PullRequestHasUnresolvedThreads`, `PullRequestNotMergeable`, `PullRequestMergeFailed`, `PullRequestHeld`, `PullRequestWouldMerge`, `PullRequestStackBlocked`, `PullRequestMergePending`, `PullRequestEnqueued`
   - `message` (string?) — Friendly explanation; set only when not merged
 
 - **FR:$pr-local-ci-result** (P1): **`PRLocalCIResult`** — The outcome of `github-pr-local-ci`
