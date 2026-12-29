@@ -563,7 +563,7 @@ describe('Catalyst in the cloud', () => {
   // @req FR:reactor/sweep-driver/cloud.catalyst.fail
   it('ends a run that could not load Catalyst as failed, with the fix and no retry', async () => {
     expect(catalystFix('o/r', 'All good.')).toBeUndefined();
-    expect(catalystFix('o/r', 'Catalyst did not load: npm 403.')).toBe('Catalyst did not load in the cloud: npm 403. Add Catalyst to the dev dependencies of o/r, or let the cloud environment reach registry.npmjs.org.');
+    expect(catalystFix('o/r', 'Catalyst did not load: npm 403.')).toBe('Catalyst did not load in the cloud: npm 403. Let the cloud environment reach registry.npmjs.org, or run it on this computer.');
     const body = `${CONTEXT_MARKER}\n## Last report\nCatalyst did not load: npm 403\n## Suggested tasks\n- none\n${runLine('run9')}`;
     const r = cloudRig({ polls: [body] });
     expect(await r.ex.run(work(), r.ctx())).toMatchObject({ status: 'failed', error: expect.stringMatching(/^Catalyst did not load in the cloud: npm 403\./), noRetry: true });

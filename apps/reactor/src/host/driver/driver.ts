@@ -906,8 +906,10 @@ export function createDriver(d: DriverDeps): Driver {
   const mergeBlocked = (key: string, why: string) => {
     const repo = repoOfKey(key);
     const name = repoLabel(repo, d.values()['queue.names']);
-    const text = `Reactor cannot merge PRs in ${name}: Catalyst is not installed there. Add Catalyst to the repo, or merge on GitHub.`;
-    runNotices.set(`merge:${repo.toLowerCase()}`, { id: `merge:${repo.toLowerCase()}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text, details: { explain: text }, fix: 'Add Catalyst to the repo, or merge on GitHub.', action: { label: 'Open details', open: 'details' } });
+    // The fix is on the side of Reactor or GitHub, never a change to the repo. @req FR:reactor/sweep-driver/notice.fix.reactor
+    const fix = 'Update or reinstall Reactor, or merge on GitHub.';
+    const text = `Reactor cannot merge PRs in ${name}: Its own Catalyst is not available. ${fix}`;
+    runNotices.set(`merge:${repo.toLowerCase()}`, { id: `merge:${repo.toLowerCase()}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text, details: { explain: text }, fix, action: { label: 'Open details', open: 'details' } });
     record({ key, kind: 'check', action: 'merge' as never, what: 'Merge', outcome: 'failed', cause: why });
   };
   /** Each ready PR the merge step looked at: what the board showed, when, and why it did not merge. */

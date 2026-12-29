@@ -153,7 +153,7 @@ describe('live test servers', () => {
     const none = rig({ files: { 'package.json': JSON.stringify({ scripts: { test: 'vitest' } }) } });
     await none.live.tick();
     expect(none.procs).toHaveLength(0);
-    expect(none.live.servers()[0]).toMatchObject({ state: 'blocked', note: 'App has no run command for a live test. Add live.command to .xe/config/catalyst.json, or a dev, start, or run script to package.json.' });
+    expect(none.live.servers()[0]).toMatchObject({ state: 'blocked', note: 'App has no run command, so Reactor cannot start a live test. Test this PR yourself.' });
     expect(none.cleaned).toContain('o/r#1');
     const inst = rig({ installFails: 'No network.' });
     await inst.live.tick();

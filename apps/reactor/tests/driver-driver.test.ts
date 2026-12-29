@@ -4131,7 +4131,9 @@ describe('what the owner asked for ends with a result the page can match', () =>
     const notes = r.driver.view().notices?.filter((n) => n.id === 'merge:o/r') ?? [];
     expect(notes).toHaveLength(1);
     // @req FR:reactor/sweep-driver/notice.fix.once
-    expect(notes[0]!.fix).toBe('Add Catalyst to the repo, or merge on GitHub.');
+    // @req FR:reactor/sweep-driver/notice.fix.reactor
+    expect(notes[0]!.fix).toBe('Update or reinstall Reactor, or merge on GitHub.');
+    expect(notes[0]!.text).not.toMatch(/to the repo/);
     expect(notes[0]!.text).not.toContain(notes[0]!.fix);
   });
 });

@@ -158,7 +158,7 @@ export function createLive(d: LiveDeps): Live {
     if (!tree) { state.set(k, { ...state.get(k)!, state: 'blocked', note: `Reactor could not check out ${label}.` }); return; }
     procs.set(k, { proc: { onOutput: () => undefined, onExit: () => undefined, kill: async () => undefined }, cleanup: tree.cleanup });
     const cmd = runCommand((f) => d.read(tree.dir, f));
-    if (!cmd.config && !cmd.script) { await fail(k, `${repoLabel(repo, names())} has no run command for a live test. Add live.command to .xe/config/catalyst.json, or a dev, start, or run script to package.json.`); return; }
+    if (!cmd.config && !cmd.script) { await fail(k, `${repoLabel(repo, names())} has no run command, so Reactor cannot start a live test. Test this PR yourself.`); return; }
     const inst = await d.install(tree.dir).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
     if (!inst.ok) { await fail(k, `Reactor could not install the dependencies of ${repoLabel(repo, names())}${inst.error ? `: ${inst.error}` : '.'}`); return; }
     const [c, a] = cmd.config ? ['sh', ['-c', cmd.config]] as const : ((r) => [r.cmd, r.args] as const)(d.runScript(tree.dir, cmd.script!));
