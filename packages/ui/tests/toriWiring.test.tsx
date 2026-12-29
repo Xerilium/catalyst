@@ -50,7 +50,7 @@ describe('the page opens Tori with the PR of the pane', () => {
     expect(document.querySelector('li[data-active]')).not.toBeNull();
     await user.click(railChat());
     await waitFor(() => expect(r.chat.openReactor).toHaveBeenLastCalledWith({ repo: 'acme/app', number: 1 }));
-    expect(await screen.findByText(/About /)).toBeInTheDocument();
+    expect(await screen.findByText('Context')).toBeInTheDocument();
   });
   // @req FR:reactor/chat/tori.context.slash
   it('opens Tori on the PR of the pane chat when the owner runs /tori there', async () => {
