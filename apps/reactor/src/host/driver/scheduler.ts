@@ -97,7 +97,7 @@ export interface Scheduler {
   handled?(key: string): void;
   /** A new board read: sets the baseline of each mark that has none. @req FR:reactor/sweep-driver/auto.handled.baseline */
   observe?(): void;
-  /** Forgets the parked, handled, and idle marks and the checks of the worklist; it keeps every request and run. @req FR:reactor/sweep-driver/sweep.now */
+  /** Forgets the parked, handled, and idle marks and the checks of the worklist; it keeps every request and run. @req FR:reactor/sweep-driver/queue.rebuild */
   reset?(key?: string, o?: { keepHandled?: boolean }): void;
 }
 

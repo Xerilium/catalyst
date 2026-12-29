@@ -8,7 +8,7 @@ import { cloneElement, useEffect, useRef, useState, type CSSProperties, type Rea
 import { causesOf, runCauseAction, visibleCauses, DISK_TILE, type Cause, type CauseAction, type Here } from './sweepCause';
 import { Callout, CalloutAction, calloutTone } from './callout';
 import { requestHighlight } from './highlight';
-import { Popover, PopoverSurface, PopoverTrigger, ErrorCircle16Regular, ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
+import { Popover, PopoverSurface, PopoverTrigger, ErrorCircle16Regular, ArrowClockwise20Regular, ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
 import { type LiveServer, statusOf, quotaCritical, durText, fillOf, heldReason, isActive, labelOf, badgeOf, queueTotals, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
 import { prRef } from '@xerilium/catalyst-queue/prRef';
@@ -265,6 +265,8 @@ function StateMenu({ driver, state, close, mark = true, onSettings, onCause }: {
   const stop = item('stop', <Stop20Regular />, S.capStopSave, S.capStopSaveDesc, () => void driver.stopAndSave(), stopping);
   const start = item('start', <Play20Regular />, S.capStart, S.capStartDesc, () => void driver.setEnabled(true), noStart);
   const check = item('check', <ArrowSync20Regular />, state === 'off' ? S.capRunOnce : S.capRunNow, S.capRunNowDesc, () => void driver.sweepNow(), locked);
+  // Rebuild queue asks first: it clears the marks and reads every PR once. @req FR:reactor/sweep-driver/rebuild
+  const rebuild = driver.rebuildQueue ? [item('rebuild', <ArrowClockwise20Regular />, S.capRebuild, S.capRebuildDesc, () => { void (async () => { const ask = { message: S.capRebuild, detail: S.capRebuildAsk, confirm: S.capRebuild, cancel: S.approveCancel }; const ok = await askConfirm(ask); if (ok) await driver.rebuildQueue!(); })(); }, locked)] : [];
   const root = useFlyoutRoot();
   const menuOf = (list: ReactElement[]) => (
     <>
@@ -281,7 +283,7 @@ function StateMenu({ driver, state, close, mark = true, onSettings, onCause }: {
   const settings = onSettings ? [item('settings', <Settings20Regular />, S.capSettings, S.capSettingsDesc, () => { close(); onSettings(); })] : [];
   // Work first, then the run state from the softest stop to the hardest, and Settings last. @req FR:reactor/sweep-driver/status.menu
   const control = state === 'running' ? [pause, finish, stop] : state === 'paused' || state === 'stopping' ? [resume, finish, stop] : [start];
-  return menuOf([check, ...control, ...settings]);
+  return menuOf([check, ...rebuild, ...control, ...settings]);
 }
 
 /** A filled pie of the share left, with no numbers. @req FR:reactor/sweep-driver/gauge.popover.pie */

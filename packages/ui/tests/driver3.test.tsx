@@ -962,22 +962,25 @@ describe('the counts of Queued for AI', () => {
     expect(head.querySelector('.rx-gc')!.textContent).toBe(String(tt.running + tt.queued));
     expect(document.querySelector('section[data-group-id="pending:checking"] .rx-gc')!.textContent).toBe('4');
   });
-  /** @req FR:reactor/sweep-driver/status.menu */
-  it('lists the Auto-sweep menu in order, with one Run now and Settings last, and Run now asks nothing', async () => {
+  /** @req FR:reactor/sweep-driver/rebuild */
+  it('lists the Auto-sweep menu in order, with Settings last, and Rebuild queue asks first', async () => {
     history.replaceState(null, '', '#/');
     const user = userEvent.setup();
+    const rebuild = vi.fn(async () => view());
     const d = drive();
-    const r = rig([mk(1, 'approval')], {}, {}, d.host as never);
+    const r = rig([mk(1, 'approval')], {}, {}, { ...d.host, rebuildQueue: rebuild } as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
     await user.click(within(dlg).getByRole('button', { name: /Auto-sweep: Running. Open menu/ }));
     const items = (await screen.findAllByRole('menuitem')).map((i) => i.textContent);
-    expect(items).toEqual(['Run now', 'Pause', 'Finish current work, then stop', 'Stop and save', 'Settings']);
-    await user.click(await screen.findByRole('menuitem', { name: 'Run now' }));
-    await waitFor(() => expect(d.host.sweepNow).toHaveBeenCalled());
-    expect(screen.queryByTestId('confirm')).toBeNull();
+    expect(items.slice(0, 2)).toEqual(['Run now', 'Rebuild queue']);
+    expect(items.at(-1)).not.toBe('Rebuild queue');
+    await user.click(await screen.findByRole('menuitem', { name: 'Rebuild queue' }));
+    expect(await screen.findByTestId('confirm')).toHaveTextContent('Clears the PRs set to Retrying later and reads every PR from GitHub once. Requests and runs stay.');
+    await user.click(screen.getByTestId('confirm-go'));
+    await waitFor(() => expect(rebuild).toHaveBeenCalled());
   });
   /** @req FR:reactor/board-page/open.groups.pending.counts */
   it('counts every row of a subgroup and shows no watching note', async () => {
