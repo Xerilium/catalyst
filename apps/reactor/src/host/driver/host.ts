@@ -496,6 +496,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
         }
         return undefined;
       },
+      // @req FR:reactor/followups/report.scope
+      prFiles: async (pr: string) => { const [repo = '', n = ''] = pr.split('#'); const r = await proc('gh', ['api', `repos/${repo}/pulls/${n}/files`, '--paginate', '--jq', '.[].filename'], process.env); return r.code === 0 ? r.out.split('\n').filter(Boolean) : undefined; },
       hasRepo: (repo: string) => trees.hasRepo!(repo),
       clone: (repo: string) => trees.cloneRepo!(repo),
       post: async (pr: string, text: string) => { const [repo = '', n = ''] = pr.split('#'); await (await writer()).comment(repo, Number(n), text); },

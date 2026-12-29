@@ -40,6 +40,8 @@ export interface FollowupDeps {
   openMatch?: (repo: string, id: string) => Promise<string | undefined>;
   /** True when the PR is merged or closed. @req FR:reactor/followups/track.drop */
   sourceClosed?: (pr: string) => boolean;
+  /** The paths a PR changes, when they can be read. @req FR:reactor/followups/report.scope */
+  prFiles?: (pr: string) => Promise<string[] | undefined>;
   /** True when a local copy of the repo exists. */
   hasRepo?: (repo: string) => boolean | Promise<boolean>;
   /** Clones the repo into the cache folder. @req FR:reactor/followups/repo.clone */
@@ -70,6 +72,8 @@ export interface Followups {
   /** The suggested tasks that wait to start, as work for the driver. @req FR:reactor/followups/start.session */
   pending(): Work[];
   started(id: string, run: string): void;
+  /** The session of a task was adopted after a restart. @req FR:reactor/followups/track.keep.adopt */
+  resumed(id: string, run: string): void;
   ended(id: string, o: { status: 'done' | 'failed' | 'cancelled' | 'timeout' | 'gaveup'; error?: string }): void;
   start(id: string): ActResult;
   dismiss(id: string): ActResult;
@@ -117,9 +121,14 @@ export function followupTask(f: Followup): string {
     f.kind === 'issue'
       ? `End with one GitHub issue in ${f.repo} that states the work. Open no PR and change no code.`
       : `Do the work in this working folder, push a branch, and open one PR in ${f.repo} as a draft. Never mark it Ready, add a label, add Autopilot, or merge it.`,
+    // @req FR:reactor/followups/start.session.scope
+    ...(source ? [`If this work is in the scope of that PR, change nothing and open no PR; say so in your report.`] : []),
     `Put this line in the body of the issue or PR you create: ${followupMarker(f.id)}`,
   ].join('\n');
 }
+
+/** The file paths a brief names: a folder, a name, and an ending. */
+const pathsOf = (s: string): string[] => s.match(/\.?[\w-]+(?:[./][\w-]+)*\/[\w.-]*\.[A-Za-z0-9]+/g) ?? [];
 
 export function createFollowups(d: FollowupDeps): Followups {
   const now = d.now ?? Date.now;
@@ -174,6 +183,14 @@ export function createFollowups(d: FollowupDeps): Followups {
   const match = (f: Pick<Followup, 'id' | 'repo' | 'kind' | 'brief'>): Followup | undefined =>
     items.find((x) => x.id === f.id) ?? (f.brief ? items.find((x) => x.kind === f.kind && lc(x.repo) === lc(f.repo) && x.brief && sameCause(x.brief, f.brief)) : undefined);
 
+  /** Work whose every named file is a file of the source PR belongs on that PR. @req FR:reactor/followups/report.scope */
+  const inScope = async (repo: string, source: string, brief: string): Promise<boolean> => {
+    const paths = pathsOf(brief);
+    if (!paths.length || !source.includes('#') || lc(repo) !== lc(repoOf(source))) return false;
+    const files = await d.prFiles?.(source).catch(() => undefined);
+    return !!files && paths.every((p) => files.some((x) => x === p || x.endsWith(`/${p}`)));
+  };
+
   const ingest = async (pr: string, text: string | undefined, o: { followup?: string }): Promise<void> => {
     const parent = o.followup ? find(o.followup) : undefined;
     // The URL of what a suggested task session created. @req FR:reactor/followups/start.link
@@ -199,6 +216,7 @@ export function createFollowups(d: FollowupDeps): Followups {
       // @req FR:reactor/followups/repo.catalyst.missing
       if (l.kind === 'catalyst-fix' && !catalyst()) { f.state = 'not-allowed'; f.reason = 'Catalyst repo is not set'; }
       else if (!repoAllowed(repo, ctxOf(f))) { f.state = 'not-allowed'; f.reason = 'That repo is not one Reactor works in'; }
+      else if (l.kind === 'pr' && await inScope(repo, source, l.brief)) { f.state = 'not-allowed'; f.reason = `It changes only files of ${label(source)}, so it is fixed on that PR, not in a second one`; }
       else {
         const url = await d.openMatch?.(repo, id).catch(() => undefined);
         if (url) { f.state = 'already-open'; f.reason = url; f.url = url; }
@@ -288,6 +306,13 @@ export function createFollowups(d: FollowupDeps): Followups {
       if (!f) return;
       f.state = 'running'; f.run = run; delete f.reason;
       note(f, `Started a suggested task: ${f.title}`, 'done');
+      touch(f.sources.map((s) => s.pr));
+    },
+
+    resumed(id, run) {
+      const f = find(id);
+      if (!f) return;
+      f.state = 'running'; f.run = run; delete f.reason;
       touch(f.sources.map((s) => s.pr));
     },
 

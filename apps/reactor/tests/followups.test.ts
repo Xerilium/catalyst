@@ -383,3 +383,51 @@ describe('never the same suggested task twice', () => {
     expect(a).toBeDefined();
   });
 });
+
+describe('work in the scope of the source PR', () => {
+  const brief = 'In src/resources/playbooks/loop.md and .xe/features/pr/spec.md, the final sync still skips. Change it.';
+  const item = (o: Record<string, unknown> = {}) => line({ repo: 'o/r', kind: 'pr', title: 'Plain final sync', brief, ...o });
+  const files = vi.fn(async () => ['src/resources/playbooks/loop.md', '.xe/features/pr/spec.md', 'x.ts']);
+
+  /** @req FR:reactor/followups/report.scope */
+  it('is held with the PR named, and never starts', async () => {
+    const r = rig({ prFiles: files });
+    await r.fu.report('o/r#5', item());
+    const f = r.fu.list()[0]!;
+    expect(f).toMatchObject({ state: 'not-allowed', reason: expect.stringContaining('r 5') });
+    expect(r.fu.start(f.id).ok).toBe(false);
+    expect(r.fu.pending()).toEqual([]);
+  });
+  /** @req FR:reactor/followups/report.scope */
+  it.each([
+    ['a file the PR does not change', { brief: 'Change src/other/file.ts and x.ts in src/resources/playbooks/loop.md' }],
+    ['no file named', { brief: 'Make the cache expire.' }],
+    ['an issue', { kind: 'issue' }],
+  ])('lists as usual with %s', async (_n, o) => {
+    const r = rig({ prFiles: files });
+    await r.fu.report('o/r#5', item(o));
+    expect(r.fu.list()[0]!.state).toBe('waiting');
+  });
+  /** @req FR:reactor/followups/start.session.scope */
+  it('is named in the task of a session', async () => {
+    const r = rig();
+    await r.fu.report('o/r#5', item());
+    r.fu.start(r.fu.list()[0]!.id);
+    r.fu.tick();
+    expect(r.fu.pending()[0]!.task).toMatch(/in the scope of that PR, change nothing and open no PR/);
+  });
+  /** @req FR:reactor/followups/track.keep.adopt */
+  it('stays running when its session is adopted after a restart', async () => {
+    const r = rig();
+    await r.fu.report('o/r#5', item());
+    const { id } = r.fu.list()[0]!;
+    r.fu.start(id);
+    r.fu.started(id, 'run1');
+    const again = r.make();
+    again.resumed(id, 'run1');
+    expect(again.list()[0]).toMatchObject({ state: 'running', run: 'run1' });
+    expect(again.list()[0]!.reason).toBeUndefined();
+    again.ended(id, { status: 'done' });
+    expect(again.list()[0]!.state).toBe('done');
+  });
+});

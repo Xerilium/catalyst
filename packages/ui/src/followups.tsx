@@ -3,8 +3,8 @@
  * @req FR:reactor/followups/list
  * @req FR:reactor/followups/own
  */
-import { Fail } from './notify';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fail, useNotify, type NoticeInput } from './notify';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FOLLOWUP_KINDS, type Followup, type FollowupKind, type FollowupState } from '@xerilium/catalyst-queue/followups';
 import { Button, Checkbox, Link, Select, Textarea } from './genesis';
 import type { QueueHost } from './host';
@@ -40,6 +40,9 @@ export function useFollowups(host: QueueHost): FollowupsApi | undefined {
   const [items, setItems] = useState<Followup[]>([]);
   const [loaded, setLoaded] = useState(false);
   const has = !!host.followups;
+  const notify = useNotify();
+  /** The tasks the owner started, with the state each notice last showed. */
+  const watched = useRef(new Map<string, string>());
   const refresh = useCallback(() => { void host.followups?.().then((x) => { setItems(x); setLoaded(true); }, () => undefined); }, [host]);
   useEffect(() => {
     if (!has) return;
@@ -48,17 +51,48 @@ export function useFollowups(host: QueueHost): FollowupsApi | undefined {
     const id = setInterval(refresh, POLL_MS);
     return () => { off?.(); clearInterval(id); };
   }, [has, host, refresh]);
+  // The notice of a started task follows its state until it ends. @req FR:reactor/followups/start.notify
+  useEffect(() => {
+    for (const [id, shown] of [...watched.current]) {
+      const f = items.find((x) => x.id === id);
+      if (!f || f.state === shown || f.state === 'waiting') continue;
+      watched.current.set(id, f.state);
+      notify?.(taskNotice(f, host.open));
+      if (f.state !== 'queued' && f.state !== 'running') watched.current.delete(id);
+    }
+  }, [items, notify, host]);
   return useMemo<FollowupsApi | undefined>(() => (!has ? undefined : {
     items, loaded, refresh,
     forPr: (key) => items.filter((f) => f.sources.some((s) => s.pr.toLowerCase() === key.toLowerCase())),
-    act: async (id, act, body) => { try { await host.followupAct?.(id, act, body); refresh(); return undefined; } catch (e) { refresh(); return why(e); } },
+    act: async (id, act, body) => {
+      const f = act === 'start' ? items.find((x) => x.id === id) : undefined;
+      // The click shows at once, before the host answers. @req FR:reactor/followups/start.notify
+      if (f) { watched.current.set(id, 'starting'); notify?.({ key: `followup:${id}`, kind: 'info', state: 'working', text: t('fuNotice', { title: shortTitle(f.title), state: S.fuStarting }) }); }
+      try { await host.followupAct?.(id, act, body); refresh(); return undefined; } catch (e) {
+        if (f) { watched.current.delete(id); notify?.({ key: `followup:${id}`, kind: 'error', text: t('fuNotice', { title: shortTitle(f.title), state: why(e) }) }); }
+        refresh(); return why(e);
+      }
+    },
     ...(host.followupOptions && host.startFollowup ? { own: {
       options: (key: string) => host.followupOptions!(key),
       start: async (i: { key: string; repo: string; kind: string; text: string; anyway?: boolean }) => { try { const r = await host.startFollowup!(i); refresh(); return r; } catch (e) { return { ok: false as const, message: why(e) }; } },
     } } : {}),
-  }), [has, items, loaded, host, refresh]);
+  }), [has, items, loaded, host, refresh, notify]);
 }
 
+/** One short line for a title. @req FR:reactor/followups/list.details.brief */
+const shortTitle = (s: string): string => (s.length > 80 ? `${s.slice(0, 79).trimEnd()}…` : s);
+const taskNotice = (f: Followup, open: QueueHost['open']): NoticeInput => {
+  const url = f.url && /^https:\/\//.test(f.url) ? f.url : undefined;
+  const end = f.state === 'failed' || f.state === 'not-allowed' || f.state === 'already-open';
+  const state = `${stateText(f.state)}${end && f.reason && f.reason !== f.url ? `. ${f.reason}` : ''}`;
+  return {
+    key: `followup:${f.id}`, text: t('fuNotice', { title: shortTitle(f.title), state }),
+    kind: f.state === 'failed' || f.state === 'not-allowed' ? 'error' : f.state === 'done' ? 'done' : 'info',
+    ...(f.state === 'queued' ? { state: 'held' as const } : f.state === 'running' ? { state: 'working' as const } : {}),
+    ...(url ? { action: { label: S.fuOpenResult, run: () => open(url) } } : {}),
+  };
+};
 const STATE_KEY: Record<FollowupState, Parameters<typeof t>[0]> = { waiting: 'fuStateWaiting', 'not-allowed': 'fuStateNotAllowed', 'already-open': 'fuStateAlreadyOpen', queued: 'fuStateQueued', running: 'fuStateRunning', done: 'fuStateDone', failed: 'fuStateFailed', dismissed: 'fuStateDismissed' };
 const KIND_KEY: Record<FollowupKind, Parameters<typeof t>[0]> = { pr: 'fuKindPr', issue: 'fuKindIssue', 'catalyst-fix': 'fuKindCatalystFix' };
 /** The state as text, so no state shows by color alone. @req FR:reactor/followups/list.a11y */
@@ -104,13 +138,14 @@ export function FollowupLine({ f, api, open, from }: { f: Followup; api: Followu
   return (
     <li className="rx-fu" data-state={f.state}>
       <div className="rx-fu-head">
-        <span className="rx-fu-title">{f.title}</span>
+        <span className="rx-fu-title">{shortTitle(f.title)}</span>
         <span className="rx-fu-st">{stateText(f.state)}</span>
         <span className="rx-fu-meta">{f.repo} · {kindText(f.kind)} · {sourceText(f)}</span>
         {from}
       </div>
       <Why f={f} open={open} />
-      {f.brief && editing === undefined && <span className="rx-fu-brief">{f.brief}</span>}
+      {/* @req FR:reactor/followups/list.details.brief */}
+      {f.brief && editing === undefined && <details className="rx-fu-more"><summary>{S.notifyDetails}</summary><span className="rx-fu-brief">{f.brief}</span></details>}
       {editing !== undefined && (
         <div className="rx-fu-edit">
           <Textarea aria-label={S.fuBriefLabel} rows={4} resize="vertical" value={editing} onChange={(_, d) => setEditing(d.value)} />

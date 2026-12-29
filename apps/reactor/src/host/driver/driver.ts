@@ -1002,7 +1002,9 @@ export function createDriver(d: DriverDeps): Driver {
    * @req FR:reactor/sweep-driver/run.survive
    */
   const adopt = (r: Run, h: RunHandle) => {
-    const w: Work = { id: r.request ?? `adopt:${r.id}`, key: r.key, kind: (r.kind === 'update-status' || r.kind === 'server' ? 'review' : r.kind) as Work['kind'], repoClass: 'catalyst', at: r.startedAt };
+    const w: Work = { id: r.request ?? `adopt:${r.id}`, key: r.key, kind: (r.kind === 'update-status' || r.kind === 'server' ? 'review' : r.kind) as Work['kind'], repoClass: 'catalyst', at: r.startedAt, ...(r.request?.startsWith('followup:') ? { followup: r.request.slice('followup:'.length) } : {}) };
+    // @req FR:reactor/followups/track.keep.adopt
+    if (w.followup) d.followups?.resumed(w.followup, r.id);
     const e: Entry = { runId: r.id, key: r.key, runKind: r.kind, ac: new AbortController(), ...(r.request ? { request: r.request } : {}), done: Promise.resolve() };
     e.live = { open: () => h.open?.() ?? false, send: (t) => h.send?.(t) ?? false };
     inflight.set(keyOf(r.key, r.kind), e);

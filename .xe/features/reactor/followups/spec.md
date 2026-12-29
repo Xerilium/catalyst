@@ -30,6 +30,7 @@ Project Maintainer needs the systemic issues that an AI session finds listed in 
 - **FR:report.parse** (P1): Host MUST read each such line of the final report of a finished run into one suggested task (`FR:$followup`), and MUST drop a line that has no `repo`, a `kind` outside the three, or no `title`
   - **FR:report.parse.bad** (P2): Host MUST add one History note for a dropped line that names the PR and the reason
 - **FR:report.allow** (P0): Host MUST accept a `repo` only when it is the repo of the PR, another known repo of Reactor (`FR:reactor/queue/policy.repos`), or the Catalyst repo, and MUST hold any other repo as `Not allowed`, never started
+- **FR:report.scope** (P1): Host MUST hold a `pr` item of the source repo as `Not allowed`, naming the source PR, when every file path in its brief is a file of the source PR, because that work belongs on the PR itself
 - **FR:report.dedupe** (P1): Host MUST merge items that name the same repo and the same title, ignoring case and spacing, into one suggested task, and MUST list each PR that found it as a source
   - **FR:report.dedupe.cause** (P2): Host MUST also merge items of one `kind` and `repo` whose briefs name the same cause
   - **FR:report.dedupe.open** (P1): Host MUST mark an item as `Already open` and start nothing when an open PR or issue in the target repo carries its tracking marker (`FR:track.marker`)
@@ -41,6 +42,7 @@ Project Maintainer needs the systemic issues that an AI session finds listed in 
 Project Maintainer needs to see each suggested task with its repo, kind, and brief, and start it with one click, so that they decide what runs.
 
 - **FR:list.details** (P1): Page MUST show the suggested tasks of a PR as a `Suggested tasks` field in the details of its row, each with its repo, kind, title, state, and brief
+  - **FR:list.details.brief** (P2): Page MUST show the title in one short line and keep the brief closed behind `Details`
   > - @req FR:reactor/board-page/details.content
 - **FR:list.group** (P1): Page MUST show each suggested task that waits for the owner as a row of the board group `Needs decision`, under the sub-group `Suggested tasks`, with the source PR, the repo, and the title, and MUST NOT show a standalone group; the row MUST count in the tile, the header, and the flyout of Needs decision, and follow the repo filter of its source PR
 - **FR:list.start** (P1): Page MUST offer `Start` on each suggested task that waits, which starts it (`FR:start`) with one click and no other confirm
@@ -63,12 +65,14 @@ Project Maintainer needs each suggested task to run as its own fresh AI session 
     > - @req FR:reactor/sweep-driver/switch.never
   - **FR:start.session.create** (P0): Only the suggested task session MUST create the issue or PR, and Host MUST create none itself
   - **FR:start.session.nospawn** (P0): Host MUST NOT let a suggested task session start another suggested task; its own `REACTOR-FOLLOWUP:` lines MUST list as items that wait for the owner
+  - **FR:start.session.scope** (P0): The task of a session MUST say to open no PR for work that is in the scope of the source PR
 - **FR:start.cap** (P0): Host MUST count each suggested task session in the session limit, the run cap, and the capacity budget, and MUST queue it while a limit holds
   > - @req FR:reactor/sweep-driver/governor.sessions
   - **FR:start.cap.order** (P2): Host MUST start a queued suggested task after the work of an open PR that waits
 - **FR:start.monitor** (P1): Host MUST show each suggested task session in Monitoring and write its start and end to History, with the source PR, the target repo, and the kind
   > - @req FR:reactor/sweep-driver/monitor.procs.workspace
 - **FR:start.link** (P1): Host MUST add the link of the suggested task, and its state, to the Suggested tasks section of the PR context of the source PR, and Page MUST show it as a link in the details of the row
+- **FR:start.notify** (P1): Page MUST show a notice as soon as the owner selects `Start`, and MUST keep it true to the state of the task until it ends, with the link on `Done` and the cause on `Failed`
 - **FR:start.never** (P0): Host MUST NOT merge a suggested task PR, mark it Ready, or add Autopilot to it, and the board MUST treat it as any other PR from then on
 - **FR:start.fail** (P1): When a suggested task session fails, Host MUST mark it `Failed` with the one-line cause and offer `Try again` and `Dismiss`, and MUST NOT start it again by itself
 
@@ -124,6 +128,7 @@ Project Maintainer needs a restart, a rerun, or a second report to never start t
 - **FR:track.marker** (P1): The prompt MUST ask the session to put the line `<!-- reactor-followup:{id} -->` in the body of each issue or PR it creates
 - **FR:track.keep** (P0): Host MUST save the suggested tasks in `~/.xe/reactor/followups.json` atomically, and on a restart MUST NOT start a suggested task that is `Queued`, `Running`, or `Done`
   - **FR:track.keep.restart** (P1): Host MUST mark a `Running` suggested task whose session is gone after a restart as `Failed` with the line `Reactor stopped while this ran`, and MUST NOT start it again by itself
+  - **FR:track.keep.adopt** (P1): Host MUST keep a suggested task `Running` when Reactor adopts its session after a restart, and end it with the session
 - **FR:track.rerun** (P1): A rerun of the source run, or the same line in a later report, MUST add its PR as a source of the existing suggested task and MUST start nothing
 - **FR:track.drop** (P2): Host MUST drop a suggested task of a closed or merged source PR after 30 days, and MUST keep the History entries
 - **FR:track.private** (P1): Host MUST keep no secret in the suggested task file

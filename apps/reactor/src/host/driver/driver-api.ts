@@ -95,7 +95,7 @@ export interface DriverDeps {
   /** The notices of other parts, such as a status update that failed. @req FR:reactor/sweep-driver/status.history */
   notices?: () => Notice[];
   /** The suggested tasks: fresh sessions in a target repo that the owner approved or a narrow policy started. @req FR:reactor/followups/start */
-  followups?: Pick<import('../followups').Followups, 'pending' | 'tick' | 'started' | 'ended' | 'report'>;
+  followups?: Pick<import('../followups').Followups, 'pending' | 'tick' | 'started' | 'resumed' | 'ended' | 'report'>;
   /** Resolves the review threads an agent answered. @req FR:reactor/sweep-driver/resolve.threads */
   resolver?: { tick(record: (e: HistoryEntry) => void): Promise<number> };
   /** PR-to-PR dependencies: one pass per look, and the PRs that others wait on. @req FR:reactor/sweep-driver/depends */

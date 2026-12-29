@@ -70,6 +70,39 @@ describe('the Suggested tasks field of a row', () => {
     expect(within(dt).getByText(/You/)).toBeInTheDocument();
     expect(within(dt).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
+  /** @req FR:reactor/followups/list.states @req FR:reactor/followups/start.link */
+  it('follows the run: an open row goes from Running to Done with the link', async () => {
+    let now = [fu({ state: 'running' })];
+    let changed: () => void = () => undefined;
+    const r = rig(rows, { open: { approval: true } }, {}, { followups: vi.fn(async () => now), onRuns: (f: () => void) => { changed = f; return () => undefined; } });
+    await show(r);
+    const li = screen.getByRole('link', { name: '1' }).closest('li') as HTMLElement;
+    await userEvent.setup().click(within(li).getByRole('button', { name: /details/i }));
+    expect(await within(li).findByText('Running')).toBeInTheDocument();
+    now = [fu({ state: 'done', url: 'https://github.com/acme/app/pull/9' })];
+    act(() => changed());
+    expect(await within(li).findByText('Done')).toBeInTheDocument();
+    expect(within(li).getByRole('link', { name: 'acme/app/pull/9' })).toBeInTheDocument();
+  });
+/** @req FR:reactor/followups/start.notify @req FR:reactor/followups/list.details.brief */
+  it('shows a notice at once on Start, keeps it true to the state, and keeps the brief behind Details', async () => {
+    let now = [fu({ title: 'x'.repeat(200) })];
+    let changed: () => void = () => undefined;
+    let finish: () => void = () => undefined;
+    const r = rig(rows, { open: { approval: true } }, {}, { followups: vi.fn(async () => now), followupAct: vi.fn(() => new Promise<void>((ok) => { finish = ok; })), onRuns: (f: () => void) => { changed = f; return () => undefined; } });
+    await show(r);
+    const user = userEvent.setup();
+    const li = screen.getByRole('link', { name: '1' }).closest('li') as HTMLElement;
+    await user.click(within(li).getByRole('button', { name: /details/i }));
+    expect((await within(li).findByText('The cache never expires.')).closest('details')).not.toHaveAttribute('open');
+    expect(within(li).queryByText('x'.repeat(200))).toBeNull();
+    await user.click(within(li).getByRole('button', { name: 'Start' }));
+    expect((await screen.findAllByText(/Suggested task x+…: Starting/)).length).toBeGreaterThan(0);
+    now = [fu({ title: 'Short', state: 'done', url: 'https://github.com/acme/app/pull/9' })];
+    act(() => { finish(); changed(); });
+    expect((await screen.findAllByText('Suggested task Short: Done')).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Open result' }).length).toBeGreaterThan(0);
+  });
   it('shows no field and no chevron for a PR with no suggested task', async () => {
     await show(rig(rows, { open: { approval: true } }, {}, { followups: vi.fn(async () => []), onRuns: () => () => undefined }));
     expect(screen.queryByText('Suggested tasks')).toBeNull();
