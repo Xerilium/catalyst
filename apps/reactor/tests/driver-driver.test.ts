@@ -4309,12 +4309,29 @@ describe('a ready Autopilot PR', () => {
     ['another author', { mine: false }],
     ['a draft', { draft: true }],
     ['open threads', { blockers: { threads: { count: 1 } } }],
-    ['running checks', { ci: 'pending' }],
+    ['requested changes', { blockers: { changes: ['rev'] } }],
+    ['a blocked merge state', { mergeState: 'BLOCKED' }],
+    ['a draft review', { draftReview: true }],
+    ['another assignee', { assignee: 'rev' }],
   ])('is not tried with %s', async (_n, detail) => {
     const m = merger(() => ({ merged: true }));
     const r = rig({ board: () => rows(detail), executors: [m.ex] });
     await settle(r);
     expect(m.calls).toEqual([]);
+  });
+
+  // @req FR:reactor/sweep-driver/merge.ready.prefilter
+  it.each([
+    ['running checks', { ci: 'pending' }],
+    ['no checks', { ci: undefined }],
+    ['an unstable merge state', { mergeState: 'UNSTABLE', ci: 'failing' }],
+    ['merge hooks', { mergeState: 'HAS_HOOKS' }],
+    ['a merge state GitHub has not computed', { mergeState: 'UNKNOWN' }],
+  ])('leaves %s to catalyst pr', async (_n, detail) => {
+    const m = merger(() => ({ merged: true }));
+    const r = rig({ board: () => rows(detail), executors: [m.ex] });
+    await settle(r);
+    expect(m.calls).toContain('o/r#8');
   });
 
   // @req FR:reactor/sweep-driver/merge.ready

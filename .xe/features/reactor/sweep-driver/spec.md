@@ -93,13 +93,17 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
   - ~~**FR:merge.label.owner**~~: [deprecated: FR:merge.label.fresh] Host MUST attempt the step for a PR whose Autopilot the owner asked for
   - **FR:merge.label.fresh** (P0): Host MUST decide the Autopilot label from the fresh read of the PR, never from the board, and MUST log a skip, not a refusal, for a PR without it
   - **FR:merge.asked** (P0): The system prompt of a PR chat MUST tell the agent to run `npx catalyst pr {number}` as typed when the owner asks for it on an Autopilot PR, and to merge no other way
-  - **FR:merge.ready** (P0): While Auto-sweep is on and not paused, Host MUST run the step, with no AI, for each PR of the owner that the board shows with Autopilot, a clean merge state, and no blocker or draft, one at a time, with no other run on that PR
+  - **FR:merge.ready** (P0): While Auto-sweep is on and not paused, Host MUST run the step, with no AI, for each PR of the owner that the board shows with Autopilot and that `catalyst pr` can merge, one at a time, with no other run on that PR
+    - **FR:merge.ready.prefilter** (P0): Host MUST skip a PR before that step only for a draft, a merge state of `BLOCKED`, `BEHIND`, `DIRTY`, or `DRAFT`, an open review thread, requested changes, a conflict, a draft review of the owner, or another assignee
   - **FR:merge.ready.retry** (P0): Host MUST try such a PR again when it changes, and else every 30 minutes, until it leaves the board
   - **FR:merge.waits** (P1): A step that does not merge MUST show its reason on the PR as `Merge waits: {reason}` and write it once to History
-  - **FR:merge.gates** (P1): Host MUST allow that step only when every gate is green and the PR is not a draft
-    - **FR:merge.gates.none** (P1): A PR with no checks MUST NOT be refused for that: the step runs, and `catalyst pr` decides
-  - **FR:merge.hold** (P1): Host MUST check for a hold right before that step: a comment of the owner or the chief of staff that asks to wait, or a hold label
-    - **FR:merge.hold.agent** (P0): A comment that Reactor or an agent wrote under the login of the owner MUST NOT hold a merge, and the context comment of Reactor MUST hold none
+    - **FR:merge.waits.catalyst** (P0): The reason of a PR that `catalyst pr` refuses MUST be the message that `catalyst pr` printed
+  - **FR:merge.bar** (P0): Host MUST add no merge gate of its own: `catalyst pr` decides, except per FR:merge.label.fresh and FR:merge.bar.interim
+    - **FR:merge.bar.interim** (P1): Until the Catalyst release of each repo has FR:pull-request-workflow/autopilot.gates.review-pending and autopilot.gates.assignee, Host MUST refuse a PR with a draft review of the owner or with assignees that leave out the author and the owner
+  - ~~**FR:merge.gates**~~: [deprecated: FR:merge.bar] Host MUST allow that step only when every gate is green and the PR is not a draft
+    - ~~**FR:merge.gates.none**~~: [deprecated: FR:merge.bar] A PR with no checks MUST NOT be refused for that: the step runs, and `catalyst pr` decides
+  - ~~**FR:merge.hold**~~: [deprecated: FR:merge.bar] Host MUST check for a hold right before that step: a comment of the owner or the chief of staff that asks to wait, or a hold label
+    - ~~**FR:merge.hold.agent**~~: [deprecated: FR:merge.bar] A comment that Reactor or an agent wrote under the login of the owner MUST NOT hold a merge, and the context comment of Reactor MUST hold none
   - **FR:merge.install** (P2): Host MUST set `NODE_AUTH_TOKEN` from `gh auth token` for that step when the install fails without it
   - **FR:merge.install.missing** (P1): When the step cannot run because the repo has no Catalyst of its own, Host MUST say so once for the repo, with the fix, and MUST NOT try an install for a merge in that repo again for 24 hours
   - **FR:merge.audit** (P2): Host MUST log each merge step with the request id

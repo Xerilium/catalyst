@@ -1,11 +1,10 @@
 /**
  * What a run may and may not do: the tool lists, the prompt, the clean environment, and the one guarded merge step.
  */
-import { DEFAULT_POLICY, isAgentText } from '@xerilium/catalyst-queue/policy';
 import { stepsTask } from './steps';
 import { REACTOR_TRAILER } from '../trailer';
 import type { Work } from './executor';
-import { causeOf } from './errors';
+import { causeOf, redact } from './errors';
 
 /** What a `gh api` call may not name: a merge, a ready mark, or a label change. */
 const API_DENY = ['/merge', 'mergePullRequest', 'enablePullRequestAutoMerge', 'markPullRequestReadyForReview', 'ready_for_review', 'addLabelsToLabelable', 'removeLabelsFromLabelable'];
@@ -143,27 +142,14 @@ function taskBody(w: Work): string {
 }
 
 /** What the guard reads of a PR. */
-export interface PrFacts { /** The PR is in the repo itself and the signed-in owner wrote it: only then does Reactor pass the sign-in to the install. @req FR:reactor/sweep-driver/status.deps.token.owner */ owned?: boolean; labels: string[]; draft: boolean; gates: 'green' | 'pending' | 'failing' | 'none'; comments: { author: string; body: string }[] }
+export interface PrFacts { /** The PR is in the repo itself and the signed-in owner wrote it: only then does Reactor pass the sign-in to the install. @req FR:reactor/sweep-driver/status.deps.token.owner */ owned?: boolean; labels: string[]; /** The signed-in owner has a review that is not published. @req FR:reactor/sweep-driver/merge.bar.interim */ draftReview?: boolean; /** The PR has assignees, and neither the author nor the owner is one. @req FR:reactor/sweep-driver/merge.bar.interim */ assignedAway?: boolean }
 
-const HOLD_LABEL = /^(hold|on hold|do not merge|don'?t merge)$/i;
-const HOLD_TEXT = /\b(hold|wait|don'?t merge|do not merge|not yet|stop)\b/i;
-const GO_TEXT = /\b(go ahead|proceed|resume|unhold|ok to merge|good to go|release)\b/i;
-
-/**
- * A reason to wait, or undefined. A hold is a hold label, or the last typed comment of a holder that asks to wait. The first holder is the owner.
- * @req FR:reactor/sweep-driver/merge.hold
- * @req FR:reactor/sweep-driver/merge.hold.agent
- */
-export function holdOf(f: PrFacts, holders: string[]): string | undefined {
-  const label = f.labels.find((l) => HOLD_LABEL.test(l.trim()));
-  if (label) return `The PR has the label ${label}.`;
-  for (const [i, h] of holders.entries()) {
-    // Reactor and the agents post under the login of the owner; their words are no hold. Another holder keeps its marked comments, but never the context comment.
-    const typed = (body: string) => !isAgentText(body, { agentPrefixes: i === 0 ? DEFAULT_POLICY.agentPrefixes : [] });
-    const last = [...f.comments].reverse().find((c) => c.author.toLowerCase() === h.toLowerCase() && typed(c.body));
-    if (last && HOLD_TEXT.test(last.body) && !GO_TEXT.test(last.body)) return `${last.author} asked to wait.`;
-  }
-  return undefined;
+/** The last message of `catalyst pr` that says why it did not merge; nothing after a merge. @req FR:reactor/sweep-driver/merge.waits.catalyst */
+export function refusalOf(out: string): string | undefined {
+  const plain = out.replace(/\u001b\[[0-9;]*m/g, '');
+  if (/Merged PR \d+/.test(plain)) return undefined;
+  const said = [...plain.matchAll(/PR \d+ isn't merging\. (.+)$/gm)].at(-1)?.[1];
+  return said ? redact(said.trim())!.slice(0, 200) : undefined;
 }
 
 /** What the step did; `off` for a PR that is not on Autopilot. */
@@ -171,8 +157,6 @@ export interface MergeResult { merged: boolean; reason?: string; off?: boolean }
 export type Proc = (cmd: string, args: string[], env: NodeJS.ProcessEnv) => Promise<{ code: number; out: string }>;
 export interface MergeDeps {
   facts(key: string): Promise<PrFacts>;
-  /** The logins whose comment can hold a merge: the owner and the chief of staff. */
-  holders(): string[] | Promise<string[]>;
   autopilotLabel: string;
   run: Proc;
   log(event: string, fields: Record<string, unknown>): void;
@@ -182,11 +166,10 @@ export interface MergeDeps {
 }
 
 /**
- * The only step that merges: `npx catalyst pr {n}`, for an Autopilot PR whose gates are green and that is not a draft, with the hold check right before it.
+ * The only step that merges: `npx catalyst pr {n}`, for an Autopilot PR. `catalyst pr` is the bar.
  * @req FR:reactor/sweep-driver/merge
  * @req FR:reactor/sweep-driver/merge.autopilot
- * @req FR:reactor/sweep-driver/merge.gates
- * @req FR:reactor/sweep-driver/merge.hold
+ * @req FR:reactor/sweep-driver/merge.bar
  * @req FR:reactor/sweep-driver/merge.install
  * @req FR:reactor/sweep-driver/merge.noshim
  * @req FR:reactor/sweep-driver/merge.audit
@@ -198,11 +181,9 @@ export async function mergeStep(o: { key: string; request?: string }, d: MergeDe
   const f = await d.facts(o.key);
   // The fresh read decides, never the board. @req FR:reactor/sweep-driver/merge.label.fresh
   if (!f.labels.some((l) => l.toLowerCase() === d.autopilotLabel.toLowerCase())) { d.log('merge.skipped', { ...base, reason: 'no Autopilot label' }); return { merged: false, off: true, reason: `The PR does not have the ${d.autopilotLabel} label.` }; }
-  if (f.draft) return refuse('The PR is a draft.');
-  // A PR with no checks has none that fails: `catalyst pr` runs the matching CI locally and decides. @req FR:reactor/sweep-driver/merge.gates.none
-  if (f.gates !== 'green' && f.gates !== 'none') return refuse(`The checks are ${f.gates}.`);
-  const hold = holdOf(f, await d.holders());
-  if (hold) return refuse(`Hold: ${hold}`);
+  // A release of Catalyst with these two gates makes them redundant. @req FR:reactor/sweep-driver/merge.bar.interim
+  if (f.draftReview) return refuse('You have a draft review on the PR.');
+  if (f.assignedAway) return refuse('The PR is assigned to another user.');
   const n = o.key.slice(o.key.indexOf('#') + 1);
   d.log('merge.start', base);
   // The step runs in a folder of the repo after its install, so npx never fetches another package. @req FR:reactor/sweep-driver/status.deps
@@ -219,8 +200,11 @@ export async function mergeStep(o: { key: string; request?: string }, d: MergeDe
       const token = t.code === 0 ? t.out.trim() : '';
       if (token) r = await run(cmd, args, { ...d.env, NODE_AUTH_TOKEN: token });
     }
+    // @req FR:reactor/sweep-driver/merge.waits.catalyst
+    const said = refusalOf(r.out);
     // @req FR:reactor/sweep-driver/cause
-    if (r.code !== 0) { d.log('merge.failed', { ...base, code: r.code }); return { merged: false, reason: causeOf(r.out, o.key.slice(0, o.key.indexOf('#'))) ?? 'The merge step did not finish.' }; }
+    if (r.code !== 0) { d.log('merge.failed', { ...base, code: r.code }); return { merged: false, reason: said ?? causeOf(r.out, o.key.slice(0, o.key.indexOf('#'))) ?? 'The merge step did not finish.' }; }
+    if (said) return refuse(said);
   } finally { await place.cleanup().catch(() => undefined); }
   d.log('merge.done', base);
   return { merged: true };
@@ -228,24 +212,24 @@ export async function mergeStep(o: { key: string; request?: string }, d: MergeDe
 
 /**
  * Reads the PR facts with read-only `gh pr view`.
- * @req FR:reactor/sweep-driver/merge.gates
+ * @req FR:reactor/sweep-driver/merge.label.fresh
+ * @req FR:reactor/sweep-driver/merge.bar.interim
  */
 export function ghFacts(gh: (cmd: string, args: string[]) => Promise<string>): (key: string) => Promise<PrFacts> {
   return async (key) => {
     const i = key.indexOf('#');
-    const raw = JSON.parse(await gh('gh', ['pr', 'view', key.slice(i + 1), '--repo', key.slice(0, i), '--json', 'isDraft,labels,statusCheckRollup,comments,author,isCrossRepository'])) as {
-      author?: { login?: string }; isCrossRepository?: boolean; isDraft?: boolean; labels?: { name: string }[]; statusCheckRollup?: { conclusion?: string; state?: string; status?: string }[]; comments?: { author?: { login?: string }; body?: string }[];
+    const raw = JSON.parse(await gh('gh', ['pr', 'view', key.slice(i + 1), '--repo', key.slice(0, i), '--json', 'labels,author,isCrossRepository,assignees,reviews'])) as {
+      author?: { login?: string }; isCrossRepository?: boolean; labels?: { name: string }[]; assignees?: { login?: string }[]; reviews?: { state?: string }[];
     };
-    const checks = raw.statusCheckRollup ?? [];
-    const verdict = (c: { conclusion?: string; state?: string; status?: string }) => {
-      const v = (c.conclusion || c.state || '').toUpperCase();
-      if (['SUCCESS', 'SKIPPED', 'NEUTRAL'].includes(v)) return 'green';
-      if (['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE'].includes(v)) return 'failing';
-      return 'pending';
-    };
-    const vs = checks.map(verdict);
-    const gates = !vs.length ? 'none' : vs.includes('failing') ? 'failing' : vs.includes('pending') ? 'pending' : 'green';
     const me = raw.author?.login ? (await gh('gh', ['api', 'user', '--jq', '.login']).catch(() => '')).trim() : '';
-    return { owned: !!me && !raw.isCrossRepository && raw.author?.login?.toLowerCase() === me.toLowerCase(), labels: (raw.labels ?? []).map((l) => l.name), draft: !!raw.isDraft, gates, comments: (raw.comments ?? []).map((c) => ({ author: c.author?.login ?? '', body: c.body ?? '' })) };
+    const theirs = [raw.author?.login, me].filter(Boolean).map((l) => l!.toLowerCase());
+    const assignees = raw.assignees ?? [];
+    return {
+      owned: !!me && !raw.isCrossRepository && raw.author?.login?.toLowerCase() === me.toLowerCase(),
+      labels: (raw.labels ?? []).map((l) => l.name),
+      // GitHub lists a pending review only to the user who wrote it.
+      draftReview: (raw.reviews ?? []).some((r) => r.state === 'PENDING'),
+      assignedAway: assignees.length > 0 && !assignees.some((a) => theirs.includes((a.login ?? '').toLowerCase())),
+    };
   };
 }

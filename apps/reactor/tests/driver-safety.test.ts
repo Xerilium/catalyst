@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { REACTOR_TRAILER, withTrailer } from '../src/host/trailer';
-import { DEFAULT_ALLOW, DEFAULT_DENY, buildPrompt, holdOf, mergeStep, parseList, readLists, ghFacts, runEnv, type PrFacts } from '../src/host/driver/safety';
+import { DEFAULT_ALLOW, DEFAULT_DENY, buildPrompt, mergeStep, parseList, readLists, ghFacts, refusalOf, runEnv, type PrFacts } from '../src/host/driver/safety';
 
-const facts = (o: Partial<PrFacts> = {}): PrFacts => ({ labels: ['Autopilot'], draft: false, gates: 'green', comments: [], ...o });
+const facts = (o: Partial<PrFacts> = {}): PrFacts => ({ labels: ['Autopilot'], ...o });
 const merger = (f: PrFacts, run: (cmd: string, args: string[], env: NodeJS.ProcessEnv) => Promise<{ code: number; out: string }> = async () => ({ code: 0, out: '' })) => {
   const calls: { cmd: string; args: string[]; env: NodeJS.ProcessEnv }[] = [];
   const log: [string, Record<string, unknown>][] = [];
-  const go = (over: { holders?: string[] } = {}) => mergeStep({ key: 'o/r#7', request: 'q1' }, {
-    facts: async () => f, holders: () => over.holders ?? ['owner', 'chief'], autopilotLabel: 'Autopilot',
+  const go = () => mergeStep({ key: 'o/r#7', request: 'q1' }, {
+    facts: async () => f, autopilotLabel: 'Autopilot',
     run: async (cmd, args, env) => { calls.push({ cmd, args, env }); return run(cmd, args, env); }, log: (e, x) => log.push([e, x]), env: { PATH: '/bin' },
     inRepo: async () => ({ cmd: (a: string[]) => ['npx', ['--no', 'catalyst', ...a]] as [string, string[]], run: async (cmd, args, env) => { calls.push({ cmd, args, env }); return run(cmd, args, env); }, cleanup: async () => undefined }),
   });
@@ -101,27 +101,21 @@ describe('prompt and env', () => {
   });
 });
 
-describe('hold check', () => {
-  // @req FR:reactor/sweep-driver/merge.gates.none
-  it('runs the step for a PR with no checks, so catalyst pr decides', async () => {
-    const m = merger(facts({ gates: 'none' }));
-    await m.go();
-    expect(m.calls.length).toBeGreaterThan(0);
+describe('the refusal of catalyst pr', () => {
+  // @req FR:reactor/sweep-driver/merge.waits.catalyst
+  it('is the last message catalyst printed, and nothing after a merge', () => {
+    expect(refusalOf("PR 7 isn't merging. PR is paused.\n\u001b[32mPR 7 isn't merging. PR has 1 unresolved review thread.\u001b[0m\n")).toBe('PR has 1 unresolved review thread.');
+    expect(refusalOf("PR 7 isn't merging. PR is paused.\n✅ Merged PR 7\n")).toBeUndefined();
+    expect(refusalOf('odd')).toBeUndefined();
   });
-  // @req FR:reactor/sweep-driver/merge.hold
-  it('sees a hold label or a holder comment that asks to wait', () => {
-    expect(holdOf(facts({ labels: ['Autopilot', 'On Hold'] }), ['owner'])).toBeTruthy();
-    expect(holdOf(facts({ comments: [{ author: 'owner', body: 'Please hold off, I need to check.' }] }), ['owner'])).toBeTruthy();
-    expect(holdOf(facts({ comments: [{ author: 'someone', body: 'hold on' }] }), ['owner'])).toBeUndefined();
-    expect(holdOf(facts({ comments: [{ author: 'owner', body: 'wait' }, { author: 'owner', body: 'ok, go ahead' }] }), ['owner'])).toBeUndefined();
-    expect(holdOf(facts(), ['owner'])).toBeUndefined();
-    // What Reactor or an agent wrote under the login of the owner is no hold; a typed hold before it still is. @req FR:reactor/sweep-driver/merge.hold.agent
-    const ctx = '<!-- reactor-context -->\n⚛️ [Catalyst][Reactor] Waits for CI. Do not merge yet.';
-    for (const body of [ctx, '<!-- reactor-context -->\nwait', '🤖 [AI] Hold on, not yet.', '⚛️ [Catalyst][Reactor] stop']) expect(holdOf(facts({ comments: [{ author: 'owner', body }] }), ['owner']), body).toBeUndefined();
-    expect(holdOf(facts({ comments: [{ author: 'owner', body: 'Please wait.' }, { author: 'owner', body: ctx }] }), ['owner'])).toBeTruthy();
-    // The chief of staff may be an agent with its own login, so its marked hold counts.
-    expect(holdOf(facts({ comments: [{ author: 'chief', body: '🤖 [AI] Hold this one.' }] }), ['owner', 'chief'])).toBeTruthy();
-    expect(holdOf(facts({ comments: [{ author: 'chief', body: ctx }] }), ['owner', 'chief'])).toBeUndefined();
+  // @req FR:reactor/sweep-driver/merge.waits.catalyst
+  // @req FR:reactor/sweep-driver/merge.bar
+  it('is the reason whether catalyst exits clean or not', async () => {
+    for (const code of [0, 1]) {
+      const m = merger(facts(), async () => ({ code, out: "PR 7 isn't merging. PR is still a draft.\n" }));
+      expect(await m.go()).toEqual({ merged: false, reason: 'PR is still a draft.' });
+      expect(m.calls).toHaveLength(1);
+    }
   });
 });
 
@@ -132,7 +126,7 @@ describe('merge step', () => {
     const f = facts();
     const inside: string[] = [];
     let cleaned = 0;
-    const base = { facts: async () => f, holders: () => [], autopilotLabel: 'Autopilot', log: () => undefined, env: { PATH: '/bin' }, run: async () => ({ code: 0, out: '' }) };
+    const base = { facts: async () => f, autopilotLabel: 'Autopilot', log: () => undefined, env: { PATH: '/bin' }, run: async () => ({ code: 0, out: '' }) };
     const ok = await mergeStep({ key: 'o/r#7' }, { ...base, inRepo: async () => ({ cmd: (a: string[]) => ['npx', ['--no', 'catalyst', ...a]] as [string, string[]], run: async (cmd, args) => { inside.push([cmd, ...args].join(' ')); return { code: 1, out: 'npm error code ECONNRESET' }; }, cleanup: async () => { cleaned++; } }) });
     expect(inside).toEqual(['npx --no catalyst pr 7']);
     expect(ok).toEqual({ merged: false, reason: 'Reactor could not reach the package registry. Check your network.' });
@@ -161,20 +155,14 @@ describe('merge step', () => {
     expect(await m.go()).toMatchObject({ merged: false, reason: expect.stringMatching(/Autopilot/) });
     expect(m.calls).toEqual([]);
   });
-  // @req FR:reactor/sweep-driver/merge.gates
-  it('refuses a draft, a pending or failing gate', async () => {
-    for (const f of [facts({ draft: true }), facts({ gates: 'pending' }), facts({ gates: 'failing' })]) {
+  // @req FR:reactor/sweep-driver/merge.bar.interim
+  it('refuses a draft review of the owner and another assignee until Catalyst does', async () => {
+    for (const f of [facts({ draftReview: true }), facts({ assignedAway: true })]) {
       const m = merger(f);
       expect((await m.go()).merged).toBe(false);
       expect(m.calls).toEqual([]);
+      expect(m.log.map(([e]) => e)).toEqual(['merge.refused']);
     }
-  });
-  // @req FR:reactor/sweep-driver/merge.hold
-  it('refuses at merge time when a hold exists', async () => {
-    const m = merger(facts({ comments: [{ author: 'chief', body: 'Do not merge yet' }] }));
-    expect(await m.go()).toMatchObject({ merged: false, reason: expect.stringMatching(/hold/i) });
-    expect(m.calls).toEqual([]);
-    expect(m.log.map(([e]) => e)).toEqual(['merge.refused']);
   });
   // @req FR:reactor/sweep-driver/merge.install
   it('retries once with NODE_AUTH_TOKEN from gh when the install fails without it', async () => {
@@ -206,23 +194,18 @@ describe('merge step', () => {
 });
 
 describe('PR facts reader', () => {
-  // @req FR:reactor/sweep-driver/merge.gates
+  // @req FR:reactor/sweep-driver/merge.label.fresh
+  // @req FR:reactor/sweep-driver/merge.bar.interim
   it('maps gh output and uses only read commands', async () => {
     const calls: string[][] = [];
-    const out = JSON.stringify({ isDraft: false, labels: [{ name: 'Autopilot' }], statusCheckRollup: [{ conclusion: 'SUCCESS' }, { state: 'SUCCESS' }, { conclusion: 'SKIPPED' }], comments: [{ author: { login: 'owner' }, body: 'hi' }] });
-    const f = await ghFacts(async (_c, a) => { calls.push(a); return out; })('o/r#7');
-    expect(f).toEqual({ owned: false, labels: ['Autopilot'], draft: false, gates: 'green', comments: [{ author: 'owner', body: 'hi' }] });
-    expect(calls[0]).toEqual(['pr', 'view', '7', '--repo', 'o/r', '--json', 'isDraft,labels,statusCheckRollup,comments,author,isCrossRepository']);
+    const view = (o: object) => async (_c: string, a: string[]) => { calls.push(a); return a[0] === 'api' ? 'me\n' : JSON.stringify({ labels: [{ name: 'Autopilot' }], author: { login: 'Me' }, ...o }); };
+    expect(await ghFacts(view({}))('o/r#7')).toEqual({ owned: true, labels: ['Autopilot'], draftReview: false, assignedAway: false });
+    expect(calls[0]).toEqual(['pr', 'view', '7', '--repo', 'o/r', '--json', 'labels,author,isCrossRepository,assignees,reviews']);
     // @req FR:reactor/sweep-driver/status.deps.token.owner
-    const mineOut = JSON.stringify({ isDraft: false, labels: [], statusCheckRollup: [], comments: [], author: { login: 'Me' } });
-    const gh = (cross: boolean) => async (_c: string, a: string[]) => (a[0] === 'api' ? 'me\n' : JSON.stringify({ ...JSON.parse(mineOut), isCrossRepository: cross }));
-    expect((await ghFacts(gh(false))('o/r#7')).owned).toBe(true);
-    expect((await ghFacts(gh(true))('o/r#7')).owned).toBe(false);
-    const bad = await ghFacts(async () => JSON.stringify({ isDraft: false, labels: [], statusCheckRollup: [{ conclusion: 'FAILURE' }], comments: [] }))('o/r#7');
-    expect(bad.gates).toBe('failing');
-    const wait = await ghFacts(async () => JSON.stringify({ isDraft: false, labels: [], statusCheckRollup: [{ status: 'IN_PROGRESS' }], comments: [] }))('o/r#7');
-    expect(wait.gates).toBe('pending');
-    expect((await ghFacts(async () => JSON.stringify({ isDraft: false, labels: [], statusCheckRollup: [], comments: [] }))('o/r#7')).gates).toBe('none');
+    expect((await ghFacts(view({ isCrossRepository: true }))('o/r#7')).owned).toBe(false);
+    expect((await ghFacts(view({ reviews: [{ state: 'PENDING' }] }))('o/r#7')).draftReview).toBe(true);
+    expect((await ghFacts(view({ assignees: [{ login: 'other' }] }))('o/r#7')).assignedAway).toBe(true);
+    expect((await ghFacts(view({ assignees: [{ login: 'other' }, { login: 'me' }] }))('o/r#7')).assignedAway).toBe(false);
   });
 });
 
@@ -230,7 +213,7 @@ describe('merge with the Autopilot label', () => {
   // @req FR:reactor/sweep-driver/merge.label.fresh
   it('takes the label from the fresh read, and logs a skip, not a refusal, for a PR without it', async () => {
     const log: string[] = []; const ran: string[] = [];
-    const r = await mergeStep({ key: 'o/r#7' }, { facts: async () => ({ ...facts(), labels: [] }), holders: () => ['owner'], autopilotLabel: 'Autopilot', run: async (c) => { ran.push(c); return { code: 0, out: '' }; }, log: (e) => log.push(e), env: {} });
+    const r = await mergeStep({ key: 'o/r#7' }, { facts: async () => ({ ...facts(), labels: [] }), autopilotLabel: 'Autopilot', run: async (c) => { ran.push(c); return { code: 0, out: '' }; }, log: (e) => log.push(e), env: {} });
     expect(r).toMatchObject({ merged: false, off: true });
     expect(ran).toEqual([]);
     expect(log).toEqual(['merge.skipped']);

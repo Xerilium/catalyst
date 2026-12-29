@@ -109,7 +109,7 @@ describe('ui executor', () => {
   // @req FR:reactor/sweep-driver/merge.install.missing
   it('tries no merge install again in a repo with no Catalyst, and says why once', async () => {
     let installs = 0;
-    const merge = () => ({ facts: async () => ({ labels: ['Autopilot'], draft: false, gates: 'green' as const, comments: [] }), holders: () => [], autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });
+    const merge = () => ({ facts: async () => ({ labels: ['Autopilot'] }), autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });
     const inRepo = { exec: async () => ({ code: 0, out: '' }), deps: { ensure: async (...a: unknown[]) => { if (a[5] !== 'pr') return { ok: true as const, cmd: (args: string[]) => ['catalyst', args] }; installs++; return { ok: false as const, error: 'Catalyst is not installed in o/r.' }; } } as never };
     const x = exec([fakeRunner('cli', { result: { ok: true } }).r], { merge, ...inRepo });
     expect(await x.run(work(), ctx().c)).toMatchObject({ status: 'done', noMerge: 'Catalyst is not installed in o/r.' });
@@ -119,7 +119,7 @@ describe('ui executor', () => {
   // @req FR:reactor/sweep-driver/merge
   it('ends a done sweep with the guarded merge step, and no other kind', async () => {
     const calls: string[] = [];
-    const merge = () => ({ facts: async () => ({ labels: ['Autopilot'], draft: false, gates: 'green' as const, comments: [] }), holders: () => [], autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });
+    const merge = () => ({ facts: async () => ({ labels: ['Autopilot'] }), autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });
     const c = fakeRunner('cli', { result: { ok: true } });
     // The step runs the copy of the repo in a worktree of the PR, with no download. @req FR:reactor/sweep-driver/status.deps
     const inRepo = { exec: async (cmd: string, args: string[]) => { if (args.includes('--help')) return { code: 0, out: 'Commands:\n  pr  Update a PR' }; if (args.includes('--version')) return { code: 0, out: 'catalyst 1.0.0' }; calls.push([cmd, ...args].join(' ')); return { code: 0, out: '' }; }, deps: createDeps({ exists: (p) => p.endsWith('package-lock.json') || p.includes('node_modules'), version: () => '1.0.0', stamp: () => 's' }) };
@@ -807,7 +807,7 @@ describe('context and status in the ui executor', () => {
     cleaned = 0;
     const calls: { cmd: string; args: string[]; cwd: string }[] = [];
     const merged: string[] = [];
-    const merge = () => ({ facts: async () => ({ labels: [], draft: false, gates: 'green' as const, comments: [] }), holders: () => [], autopilotLabel: 'Autopilot', run: async (cmd: string) => { merged.push(cmd); return { code: 0, out: '' }; }, log: () => undefined });
+    const merge = () => ({ facts: async () => ({ labels: [] }), autopilotLabel: 'Autopilot', run: async (cmd: string) => { merged.push(cmd); return { code: 0, out: '' }; }, log: () => undefined });
     const c = fakeRunner('cli', { result: { ok: true } });
     const run = (code: number) => exec([c.r], { merge, deps: createDeps({ exists: (p) => p.endsWith('/.bin/catalyst'), version: () => '1.0.0', stamp: () => 's' }), exec: async (cmd, args, o) => { if (args.includes('--help')) return { code: 0, out: 'Commands:\n  pr  Update a PR' }; if (args.includes('--version')) return { code: 0, out: '1.0.0' }; calls.push({ cmd, args, cwd: o.cwd }); return cmd === 'npm' ? { code: 0, out: '' } : { code, out: 'line 1\nLabels updated.' }; } }).run(work({ kind: 'update-status' }), ctx().c);
     expect(await run(0)).toEqual({ status: 'done', exitCode: 0, report: 'line 1 Labels updated.' });
@@ -826,7 +826,7 @@ describe('context and status in the ui executor', () => {
     ['a registry it cannot reach', 'npm error code ENOTFOUND\nnpm error network request to https://registry.npmjs.org failed', 'Reactor could not reach the package registry. Check your network.', false],
   ])('says the cause of %s only when the output shows it, and writes the whole output to the log', async (_, out, error, crash) => {
     const logs: { e: string; f: Record<string, unknown> }[] = [];
-    const merge = () => ({ facts: async () => ({ labels: [], draft: false, gates: 'green' as const, comments: [] }), holders: () => [], autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });
+    const merge = () => ({ facts: async () => ({ labels: [] }), autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });
     const res = await exec([fakeRunner('cli', { result: { ok: true } }).r], { merge, deps: createDeps({ exists: (p) => p.endsWith('/.bin/catalyst'), version: () => '1.0.0', stamp: () => 's' }), log: (e, f) => logs.push({ e, f }), exec: async (cmd, args) => (args.includes('--help') ? { code: 0, out: 'Commands:\n  pr  Update a PR' } : cmd === 'npm' || args.includes('--version') ? { code: 0, out: '1.0.0' } : { code: 1, out }) }).run(work({ kind: 'update-status' }), ctx().c);
     expect(res).toEqual({ status: 'failed', exitCode: 1, error, retryable: false, output: out });
     expect((res as { error: string }).error).not.toMatch(/Node\.js v|\bat run\b|}/);

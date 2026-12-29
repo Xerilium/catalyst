@@ -886,10 +886,10 @@ export function createDriver(d: DriverDeps): Driver {
   /** Each ready PR the merge step looked at: what the board showed, when, and why it did not merge. */
   const merges = new Map<string, { fp: string; at: number; why?: string; ran?: boolean }>();
   const mergeFp = (r: import('@xerilium/catalyst-queue/schema').QueueRow) => JSON.stringify([rowActivity(r) ?? '', r.detail?.ci ?? '', r.detail?.mergeState ?? '', r.detail?.applied ?? []]);
-  /** An open PR of the owner that is on Autopilot and that nothing holds. @req FR:reactor/sweep-driver/merge.ready */
+  /** A cost prefilter only: it must never skip a PR that `catalyst pr` would merge. @req FR:reactor/sweep-driver/merge.ready @req FR:reactor/sweep-driver/merge.ready.prefilter */
   const readyToMerge = (r: import('@xerilium/catalyst-queue/schema').QueueRow): boolean => {
     const x = r.detail;
-    return !!x?.mine && (!!x.autopilot || !!x.applied?.includes('autopilot')) && !x.draft && !x.draftReview && !x.assignee && x.mergeState === 'CLEAN' && x.ci !== 'pending' && x.ci !== 'failing' && !x.waitingReview && !x.blockers?.threads && !x.blockers?.changes && !x.blockers?.conflict && !x.blockers?.checks;
+    return !!x?.mine && (!!x.autopilot || !!x.applied?.includes('autopilot')) && !x.draft && !x.draftReview && !x.assignee && !['BLOCKED', 'BEHIND', 'DIRTY', 'DRAFT'].includes(x.mergeState ?? '') && !x.blockers?.threads && !x.blockers?.changes && !x.blockers?.conflict;
   };
   /** The PR says why it did not merge, once in the History for each reason. @req FR:reactor/sweep-driver/merge.waits */
   const mergeWaiting = (key: string, why: string) => {

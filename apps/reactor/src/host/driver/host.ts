@@ -214,7 +214,6 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       // The only merge path. @req FR:reactor/sweep-driver/merge
       merge: () => ({
         facts: ghFacts(gh),
-        holders: async () => [(await store.get()).user, values()['queue.agent.chief'] ?? ''].filter(Boolean),
         autopilotLabel: autopilotLabelOf(env, appDir),
         run: proc,
         log: write,
