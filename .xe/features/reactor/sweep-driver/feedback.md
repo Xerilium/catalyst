@@ -41,3 +41,8 @@
 - A fix or a workaround for a fault of Reactor changes no repo of the owner
 - Tori reports the fault to the Reactor team, anonymized; off until the owner opts in, and the owner sees each report before it is sent
 - Agents stay positive and blame no one, Reactor included: with Tori opted in they ask Tori for help; else they ask the owner to ask Tori for an assist
+
+## Owner control of guards
+
+- Settings lists each guard with a switch: on by default, set by repo, and changed only by the owner in the UI, never by a run, a chat, or Tori
+- A guard that is off never asks again; Reactor shows that it is off and logs each action it let through
