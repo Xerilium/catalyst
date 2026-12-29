@@ -93,7 +93,7 @@ Each flagged item MUST name what the AI was uncertain about or disagreed with, i
 
 Before the summary: Run `npx catalyst pr {pr-number}`
 
-Then, if the PR has the `Needs: PR loop 🔁` label and the loop did not end blocked: remove the label, then run `npx catalyst pr {pr-number}` once more to sync labels. Never merge any other way. If the loop ended blocked, leave the label and skip this run.
+Then, if the PR has the `Needs: PR loop 🔁` label and the loop did not end blocked: remove the label, then run `npx catalyst pr {pr-number}` once more to sync labels. Skip the second run if the PR already merged on the first. Never merge any other way. If the loop ended blocked, leave the label and skip this run.
 
 Report to the console — **TLDR, not verbose**. This is the deliverable the user reads instead of per-round prompts.
 
