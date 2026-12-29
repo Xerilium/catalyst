@@ -21,6 +21,8 @@ import type { AgentInfo } from './agents';
 import { ModelMenu, SessionSwitcher, type SwitchItem } from './chatBits';
 import { ToriLive } from './toriLive';
 import { AskCard } from './askCard';
+import { DecisionSet } from './decisionSet';
+import type { QuestionSet } from '@xerilium/catalyst-queue/question';
 import { StatusIcon } from './statusIcon';
 import { ChatFail, type ActivityEvent, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView, type ToriContext } from './chat';
 import { loadChatDraft, saveChatDraft } from './chatDrafts';
@@ -56,7 +58,7 @@ const GROUP = 1;
 
 /** What a chat is about: a PR, Reactor itself, or a chat that is open already. */
 export type ChatTarget = { kind: 'pr'; repo: string; prNumber: number } | { kind: 'reactor'; context?: ToriContext } | { kind: 'agent'; id: string } | { kind: 'chat'; chatId: string; title: string };
-export interface ChatPanelProps { /** The state of the PR in the context of Tori. @req FR:reactor/chat/tori.context.prompts */ aboutPr?: (c: ToriContext) => ToriPr; /** What the owner can do from an activity row. @req FR:reactor/chat/read.activity */ activity?: { retry: (e: ActivityEvent) => void; startAnyway: () => void; log?: () => void; /** Rows of actions the owner just took, shown at once until the host row of the same action replaces them. */ pending?: ActivityEvent[]; /** Counts each action the owner takes, so the feed is read at once. */ version?: number; /** The row of this kind that a link of the bell points at; a new `n` opens it again. */ focus?: { kind: string; n: number } }; host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ /** The active and recent PR agent sessions, and the pick that opens one on its Chat tab. @req FR:reactor/chat/switch.list */ sessions?: { items: SwitchItem[]; onPick: (key: string) => void; /** The agents of the owner, listed with the PR sessions. @req FR:reactor/releases/engage.open */ agents?: AgentInfo[]; onAgent?: (id: string) => void }; headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string; /** A PR agent chat: opens Tori with this PR as her context. @req FR:reactor/chat/tori.context.slash */ onTori?: (context: ToriContext) => void }
+export interface ChatPanelProps { /** The question of the PR that waits, as the row and Focus show it. @req FR:reactor/decisions/card.where */ question?: QuestionSet | undefined; /** The state of the PR in the context of Tori. @req FR:reactor/chat/tori.context.prompts */ aboutPr?: (c: ToriContext) => ToriPr; /** What the owner can do from an activity row. @req FR:reactor/chat/read.activity */ activity?: { retry: (e: ActivityEvent) => void; startAnyway: () => void; log?: () => void; /** Rows of actions the owner just took, shown at once until the host row of the same action replaces them. */ pending?: ActivityEvent[]; /** Counts each action the owner takes, so the feed is read at once. */ version?: number; /** The row of this kind that a link of the bell points at; a new `n` opens it again. */ focus?: { kind: string; n: number } }; host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ /** The active and recent PR agent sessions, and the pick that opens one on its Chat tab. @req FR:reactor/chat/switch.list */ sessions?: { items: SwitchItem[]; onPick: (key: string) => void; /** The agents of the owner, listed with the PR sessions. @req FR:reactor/releases/engage.open */ agents?: AgentInfo[]; onAgent?: (id: string) => void }; headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string; /** A PR agent chat: opens Tori with this PR as her context. @req FR:reactor/chat/tori.context.slash */ onTori?: (context: ToriContext) => void }
 
 type Msg = ChatMessage & { queued?: boolean };
 type Row =
@@ -189,7 +191,7 @@ export const SEND_AGAIN_MS = 3000;
 export const waitingRows = (pending: readonly ActivityEvent[], base: readonly ActivityEvent[], mine: string): ActivityEvent[] =>
   pending.filter((q) => (!mine || q.key.toLowerCase() === mine) && !base.some((e) => e.kind === q.kind && Date.parse(e.ts) >= Date.parse(q.ts) - 2000));
 
-export function ChatPanel({ aboutPr, activity, host, target, title: first, open, onClose, onMonitoring, headerHost, draft, dock, sessions, onTori }: ChatPanelProps) {
+export function ChatPanel({ question, aboutPr, activity, host, target, title: first, open, onClose, onMonitoring, headerHost, draft, dock, sessions, onTori }: ChatPanelProps) {
   // A chat opens from a PR or Reactor; a session it started opens on top, and Back returns. @req FR:reactor/chat/kinds.spawn.link
   const [stack, setStack] = useState<{ target: ChatTarget; title: string }[]>([{ target, title: first }]);
   const here = stack[stack.length - 1]!;
@@ -716,6 +718,8 @@ export function ChatPanel({ aboutPr, activity, host, target, title: first, open,
             {spawnedRows(view, (id, repo) => setStack((st) => [...st, { target: { kind: 'chat', chatId: id, title: repoName(repo) }, title: repoName(repo) }]))}
             {/* A question of the agent waits for the owner. @req FR:reactor/chat/ask.question */}
             {view.ask && <AskCard key={view.ask.id} ask={view.ask} who={agentName} from={agent} send={(r) => { void host.answer?.(view.chatId, view.ask!.id, r); }} />}
+            {/* The question of the PR, unless the agent asks its own here. @req FR:reactor/decisions/card.where */}
+            {!view.ask && here.target.kind === 'pr' && stack.length === 1 && question && question.source !== 'chat' && (question.state === 'open' || question.state === 'stale') && <DecisionSet set={question} prKey={`${here.target.repo}#${here.target.prNumber}`} open={open} />}
             {/* @req FR:reactor/chat/think */}
             {turn && !streaming && !view.ask && liveStep !== S.chatRunningOne && (
               <>
