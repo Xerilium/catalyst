@@ -724,14 +724,16 @@ describe('command bar', () => {
     expect(css).toMatch(/\.rx-rhead button \{ -webkit-app-region: no-drag; \}/);
     expect(css).toMatch(/\.rx-head \{ border-bottom: 0; \}/);
   });
-  /** @req FR:reactor/board-page/look.header.refresh.all */
-  it('offers Refresh all in the split menu, and it runs the sweep like Run now', async () => {
+  /** @req FR:reactor/board-page/look.header.refresh.every */
+  it('offers Refresh all in the split menu, which reads every PR and starts nothing', async () => {
     const user = userEvent.setup();
     const sweepNow = vi.fn(async () => ({}));
-    await show(shell({ sweepNow, driver: async () => ({ enabled: true, state: 'running', capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 0, limit: 3 }] }, runs: [] }) } as never));
+    const act = vi.fn(async () => ({ state: 'updated', readAt: new Date().toISOString(), added: 0, changed: 0, removed: 0 }));
+    await show(shell({ sweepNow, act, driver: async () => ({ enabled: true, state: 'running', capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 0, limit: 3 }] }, runs: [] }) } as never));
     await user.click(await screen.findByRole('button', { name: 'More ways to refresh' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Refresh all' }));
-    expect(sweepNow).toHaveBeenCalled();
+    expect(act).toHaveBeenCalledWith({ type: 'refresh' });
+    expect(sweepNow).not.toHaveBeenCalled();
   });
 });
 

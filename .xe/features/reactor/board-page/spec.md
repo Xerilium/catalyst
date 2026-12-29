@@ -825,7 +825,8 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
       - **FR:look.header.list.age.narrow** (P2): Below 480 px the updated time MUST hide unless it is stale, and the count after the title MUST shorten with an ellipsis, so no two header texts overlap
   - **FR:look.header.search** (P1): The list header MUST hold a command bar under the title, with Refresh list at its start and a small search box at its end.
     - **FR:look.header.commandbar** (P2): The search box MUST be about 180px wide and grow to fit about 50 characters while it has focus; the command bar MUST hold `Refresh list` (icon and label) as a split button.
-    - **FR:look.header.refresh.all** (P2): The split menu MUST offer `Refresh all`, which runs the sweep now, the same as Run now in the Sweep flyout.
+    - ~~**FR:look.header.refresh.all**~~: [deprecated: FR:look.header.refresh.every] The split menu MUST offer `Refresh all`, which runs the sweep now, the same as Run now in the Sweep flyout.
+    - **FR:look.header.refresh.every** (P1): The split menu MUST offer `Refresh all`, which reads every PR again, whatever the view shows, and MUST NOT start a sweep or a run
   - **FR:open.groups.pending.subs** (P1): The Queued for AI group MUST hold its subgroups by `detail.queued.sub`, each a collapsible subgroup with a one-line info balloon, hidden while empty
   - **FR:open.rows.queued.tags** (P1): A row of Queued for AI MUST show who started it and its Autopilot approval, and a row of Reviews or Updates MUST show its place in the order as `#N`
   - **FR:open.groups.pending.wip** (P2): A row of the WIP label group MUST show its `detail.wipNote` (`WIP label, no Reactor run`) when the host sends it.
