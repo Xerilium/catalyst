@@ -7,15 +7,46 @@
 import { CatalystError } from "@core/errors";
 import { createConfig, type CatalystConfig } from "@core/config";
 
-/** `pull-requests.merge` in `.xe/config/catalyst.json` */
+/** `pullRequests.merge` in `.xe/config/catalyst.json` */
 // @req FR:playbook-actions-git/github-pr-gates.config.keys
 export interface MergePolicy {
   /** Repositories (`owner/repo`, `*` wildcards) that never merge */
-  never: string[];
+  excludeRepos: string[];
   /** Repositories whose inactive published PRs merge without code-owner sign-off, with the days of inactivity */
   approvalWaiverDays: Record<string, number>;
   /** Fail the Catalyst check gate on a warning, not only on an error */
   strictCheck: boolean;
+  /** Where the merge gates read check results */
+  checks: CheckSource;
+}
+
+/**
+ * Where the merge gates read check results: GitHub checks only (`remote`), a local CI pass
+ * comment only (`local`), or GitHub checks with the comment as the fallback when CI reports
+ * nothing (`remote-local`)
+ */
+export type CheckSource = "local" | "remote" | "remote-local";
+
+/** The start of a local CI pass comment */
+export const LOCAL_CI_PREFIX = "🤖 [AI] local CI passed";
+
+/** The start of a pr-loop pass comment */
+// @req FR:playbook-actions-git/github-pr-get.loop-review.pass
+export const LOOP_PASS_PREFIX = "🤖 [AI] pr-loop passed";
+
+/** The check source a config value sets: `remote-local` unless it names `remote` or `local` */
+// @req FR:config-settings/$config-merge
+export function checkSource(value: unknown): CheckSource {
+  return value === "remote" || value === "local" ? value : "remote-local";
+}
+
+/** When a clean pr-loop is required: never, only without code owners, or always */
+export type LoopMode = "never" | "missing-codeowners" | "always";
+
+/** The loop mode a config value sets: `never` unless it names `always` or `missing-codeowners` */
+// @req FR:config-settings/$config-merge
+export function loopMode(value: unknown): LoopMode {
+  return value === "always" || value === "missing-codeowners" ? value : "never";
 }
 
 /** The policy when nothing is set: the catalog defaults */
@@ -41,16 +72,17 @@ export function parseMergePolicy(text: string | undefined): MergePolicy {
     );
   }
   const waivers: Record<string, number> = {};
-  const raw = config["pull-requests"].merge["approval-waiver-days"];
+  const raw = config.pullRequests.merge.approvalWaiverDays;
   for (const [repo, days] of Object.entries(raw)) {
     if (typeof days === "number" && days >= 0) {
       waivers[repo] = days;
     }
   }
   return {
-    never: config["pull-requests"].merge.never,
+    excludeRepos: config.pullRequests.merge.excludeRepos,
     approvalWaiverDays: waivers,
-    strictCheck: config["pull-requests"].merge["strict-check"],
+    strictCheck: config.pullRequests.merge.strictCheck,
+    checks: checkSource(config.pullRequests.merge.checks),
   };
 }
 
@@ -69,7 +101,7 @@ export function repoMatches(repository: string, pattern: string): boolean {
 
 // @req FR:playbook-actions-git/github-pr-gates.excluded
 export function isExcluded(repository: string, policy: MergePolicy): boolean {
-  return policy.never.some((p) => repoMatches(repository, p));
+  return policy.excludeRepos.some((p) => repoMatches(repository, p));
 }
 
 /** Days of inactivity after which `repository` waives code-owner sign-off, if it is listed */
@@ -279,4 +311,55 @@ export function requiredChecksNotPassing(
   checks: RequiredCheck[],
 ): RequiredCheck[] {
   return checks.filter((c) => c.bucket !== "pass");
+}
+
+/** A top-level comment or submitted review, as the local CI gate reads it */
+export interface LocalCiCandidate {
+  login: string;
+  body: string;
+  /** When it was posted */
+  at: string;
+  url: string;
+}
+
+const SHA = /(?<![0-9a-z])[0-9a-f]{7,40}(?![0-9a-z])/gi;
+
+/**
+ * The URL of the latest pass comment (local CI unless another prefix is given)
+ * for the head commit, or empty when there is none. A comment counts when the PR author or the signed-in
+ * user posted it, it starts with the pass prefix, and it names the head SHA
+ * or was posted after the head commit.
+ */
+// @req FR:playbook-actions-git/github-pr-get.local-ci
+// @req FR:playbook-actions-git/github-pr-get.local-ci.author
+// @req FR:playbook-actions-git/github-pr-get.local-ci.fresh
+// @req FR:playbook-actions-git/github-pr-get.local-ci.fresh.unread
+// @req FR:playbook-actions-git/github-pr-get.loop-review.pass
+// @req FR:playbook-actions-git/github-pr-get.local-ci.output
+export function localCiComment(
+  comments: LocalCiCandidate[],
+  pr: { author: string; viewer: string; headSha: string; headAt: string },
+  passPrefix: string = LOCAL_CI_PREFIX,
+): string {
+  const who = [pr.author, pr.viewer].filter(Boolean).map((l) => l.toLowerCase());
+  const head = pr.headSha.toLowerCase();
+  const headAt = pr.headAt ? Date.parse(pr.headAt) : NaN;
+  const prefix = passPrefix.toLowerCase();
+  let best: LocalCiCandidate | undefined;
+  for (const c of comments) {
+    if (!who.includes(c.login.toLowerCase())) {
+      continue;
+    }
+    if (!c.body.trimStart().toLowerCase().startsWith(prefix)) {
+      continue;
+    }
+    const namesHead = (c.body.match(SHA) ?? []).some((s) =>
+      head.startsWith(s.toLowerCase()),
+    );
+    const newer = !Number.isNaN(headAt) && Date.parse(c.at) > headAt;
+    if ((namesHead || newer) && (!best || c.at > best.at)) {
+      best = c;
+    }
+  }
+  return best?.url ?? "";
 }

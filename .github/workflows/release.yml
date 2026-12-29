@@ -2,17 +2,17 @@
 name: Create Release
 
 on:
-  # @req FR:devops-release/release.rehearsal
+  # @req FR:devops-release/release.preview
   workflow_call:
     inputs:
       version:
         type: string
         required: false
-      dry_run:
+      pack_only:
         type: boolean
         required: false
         default: false
-      rehearsal:
+      dry_run:
         type: boolean
         required: false
         default: false
@@ -23,12 +23,12 @@ on:
         description: 'Release version (e.g., 0.1.0). If empty, uses current version from package.json'
         required: false
         type: string
-      dry_run:
+      pack_only:
         description: 'Run only the pack gate (no skills e2e): no tag, release, publish, or version bump'
         required: false
         type: boolean
         default: false
-      rehearsal:
+      dry_run:
         description: 'Run every stage before publish with git push --dry-run: no tag, release, version commit, or publish'
         required: false
         type: boolean
@@ -40,7 +40,7 @@ jobs:
   # @req FR:devops-release/release.version
   # @req FR:devops-release/release.order
   plan:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, xe]
     permissions:
       contents: read
     outputs:
@@ -50,6 +50,9 @@ jobs:
       exists: ${{ steps.version.outputs.exists }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Get current version
         id: version
         run: |
@@ -90,20 +93,22 @@ jobs:
   # @req FR:devops-release/artifact.build
   build:
     needs: plan
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, xe]
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.plan.outputs.exists == 'true' && format('v{0}', needs.plan.outputs.tag) || github.sha }}
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-workspace --ignore-pnpmfile
       - name: Stamp the release version
         run: npm version ${{ needs.plan.outputs.release }} --no-git-tag-version --allow-same-version
-      - run: npm run build -- --skip-install
+      - run: pnpm run build --skip-install
       - uses: actions/upload-artifact@v4
         with:
           name: release-dist
@@ -128,19 +133,19 @@ jobs:
       # A rerun after the tag exists validates the tag, matching what build used
       ref: ${{ needs.plan.outputs.exists == 'true' && format('v{0}', needs.plan.outputs.tag) || github.sha }}
       artifact: release-dist
-      full: ${{ !inputs.dry_run && !inputs.rehearsal }}
+      full: ${{ !inputs.pack_only && !inputs.dry_run }}
     secrets: inherit
 
   # A dry run skips this job, so nothing after it runs either.
-  # @req FR:devops-release/release.dry-run
-  # A rehearsal runs it with `git push --dry-run` and no GitHub release.
-  # @req FR:devops-release/release.rehearsal
+  # @req FR:devops-release/release.pack-only
+  # A dry run runs it with `git push --dry-run` and no GitHub release.
+  # @req FR:devops-release/release.preview
   create-release:
     needs: [plan, validate]
-    if: ${{ !inputs.dry_run }}
-    runs-on: ubuntu-latest
+    if: ${{ !inputs.pack_only }}
+    runs-on: [self-hosted, linux, x64, xe]
     env:
-      PUSH_FLAGS: ${{ inputs.rehearsal && '--dry-run' || '' }}
+      PUSH_FLAGS: ${{ inputs.dry_run && '--dry-run' || '' }}
     permissions:
       contents: write
     steps:
@@ -150,10 +155,22 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.exists == 'true' && 'main' || github.sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
+      # For the reinstall and rebuild after the dev bump
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Configure git
         run: |
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
+      # The detached checkout can be behind main; even a dry-run push to main is then rejected.
+      # @req FR:devops-release/release.preview.sync
+      - name: Rebase onto main (dry run)
+        if: ${{ inputs.dry_run }}
+        run: |
+          git fetch origin main
+          git rebase origin/main
       - name: Update version to release version
         if: needs.plan.outputs.exists != 'true'
         run: |
@@ -165,22 +182,36 @@ jobs:
           git add package*.json
           git diff --cached --quiet || git commit -m "Release v${{ needs.plan.outputs.tag }}"
           git push ${PUSH_FLAGS} origin HEAD:main
+      # The runner workspace persists, so an earlier dry run can leave this tag behind locally.
+      # Force it onto the commit just made; the remote check in plan stays the only "exists" test.
+      # @req FR:devops-release/tag.stale-local
       - name: Create tag
         if: needs.plan.outputs.exists != 'true'
-        run: git tag v${{ needs.plan.outputs.tag }}
+        run: git tag -f v${{ needs.plan.outputs.tag }}
       - name: Push tag
         if: needs.plan.outputs.exists != 'true'
         run: git push ${PUSH_FLAGS} origin v${{ needs.plan.outputs.tag }}
-      # @req FR:devops-release/tag.rerun
-      - name: Create release
-        if: ${{ !inputs.rehearsal }}
+      # A dry-run push publishes nothing, so drop the local tag too.
+      # @req FR:devops-release/release.preview.clean
+      - name: Remove dry run tag
+        if: ${{ always() && inputs.dry_run }}
+        run: git tag -d v${{ needs.plan.outputs.tag }} || true
+      # The runner has no GitHub CLI, so release calls go through the REST API (curl).
+      # A dry run runs the same script in read-only check mode: it fails on a
+      # missing tool or an unreachable release API, and never creates a release.
+      # @req FR:devops-release/release.preview.tooling
+      - name: Check release tooling (dry run)
+        if: ${{ inputs.dry_run }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if ! gh release view v${{ needs.plan.outputs.tag }} > /dev/null 2>&1; then
-            gh release create v${{ needs.plan.outputs.tag }} --title "Release v${{ needs.plan.outputs.tag }}" --notes "Automated release for version ${{ needs.plan.outputs.release }}." --draft
-            gh release edit v${{ needs.plan.outputs.tag }} --draft=false
-          fi
+        run: bash .github/scripts/github-release.sh check v${{ needs.plan.outputs.tag }}
+      # @req FR:devops-release/tag.rerun
+      # @req FR:devops-release/tag.release-api
+      - name: Create release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/scripts/github-release.sh publish v${{ needs.plan.outputs.tag }} "Release v${{ needs.plan.outputs.tag }}" "Automated release for version ${{ needs.plan.outputs.release }}."
       # Skip when main already moved past the release (rerun after the bump)
       # @req FR:devops-release/tag.bump
       - name: Update version to next dev
@@ -195,8 +226,8 @@ jobs:
       - name: Reinstall latest build
         if: steps.bump.outputs.needed == 'true'
         run: |
-          npm ci
-          npm run build
+          pnpm install --frozen-lockfile --ignore-workspace --ignore-pnpmfile
+          pnpm run build
       - name: Commit version bump
         if: steps.bump.outputs.needed == 'true'
         run: |
@@ -211,7 +242,7 @@ jobs:
   # @req FR:devops-release/artifact.publish
   publish:
     needs: [plan, build, create-release]
-    if: ${{ !inputs.rehearsal }}
+    if: ${{ !inputs.dry_run }}
     permissions:
       contents: read
       id-token: write # npm trusted publishing (OIDC)
@@ -225,7 +256,7 @@ jobs:
   # @req FR:devops-release/npm.smoke
   smoke:
     needs: [plan, publish]
-    if: ${{ !inputs.rehearsal }}
+    if: ${{ !inputs.dry_run }}
     permissions:
       contents: read
     uses: ./.github/workflows/validate-release.yml
@@ -234,22 +265,26 @@ jobs:
       version: ${{ needs.plan.outputs.release }}
 
   # @req FR:ai-plugin/plugin.marketplace
-  # @req FR:devops-release/listing.after-npm
+  # @req FR:ai-plugin/plugin.listing
+  # @req FR:ai-plugin/plugin.listing.commit
+  # @req FR:ai-plugin/plugin.listing.concurrent
+  # @req FR:devops-release/release.order.post
   marketplace:
     needs: [plan, publish]
-    if: ${{ !inputs.rehearsal }}
-    runs-on: ubuntu-latest
+    if: ${{ !inputs.dry_run }}
+    runs-on: [self-hosted, linux, x64, xe]
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
         with:
           ref: v${{ needs.plan.outputs.tag }}
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '18'
       # @req FR:devops-release/listing.skip
-      - name: Publish marketplace listing
+      - name: Publish the Catalyst slice of ai-plugins
         env:
           AI_PLUGINS_TOKEN: ${{ secrets.AI_PLUGINS_TOKEN }}
         run: |
@@ -257,15 +292,33 @@ jobs:
             echo "::warning::AI_PLUGINS_TOKEN is not set; skipping the xerilium/ai-plugins marketplace update"
             exit 0
           fi
-          git clone --depth 1 "https://x-access-token:${AI_PLUGINS_TOKEN}@github.com/xerilium/ai-plugins.git" ../ai-plugins
-          npx -y tsx scripts/generate-plugin.ts --marketplace ../ai-plugins/.claude-plugin/marketplace.json
-          cd ../ai-plugins
-          if git diff --quiet; then
-            echo "Marketplace listing is up to date"
-            exit 0
+          # A tag cut before listing publish existed ships a generator without --publish. It would
+          # need a build, or exit 0 having published nothing, so stop here with a clear error.
+          # @req FR:devops-release/listing.guard
+          # @req FR:devops-release/listing.guard.message
+          if ! grep -q -- '--publish' scripts/generate-plugin.ts; then
+            echo "::error::Tag v${{ needs.plan.outputs.tag }} predates listing publish: scripts/generate-plugin.ts has no --publish mode. Release a tag that includes it, or publish the listing by hand."
+            exit 1
           fi
-          git config user.name 'github-actions[bot]'
-          git config user.email 'github-actions[bot]@users.noreply.github.com'
-          git add .claude-plugin/marketplace.json
-          git commit -m "Update Catalyst listing for v${{ needs.plan.outputs.tag }}"
-          git push origin HEAD:main
+          # Publish only this plugin's slice: catalyst/ and its listing entry. Other plugins' slices
+          # and the root README stay. A push that loses a race re-runs from a fresh clone.
+          for attempt in 1 2 3; do
+            rm -rf ../ai-plugins
+            git clone --depth 1 "https://x-access-token:${AI_PLUGINS_TOKEN}@github.com/xerilium/ai-plugins.git" ../ai-plugins
+            pnpm dlx tsx scripts/generate-plugin.ts --publish ../ai-plugins --plugin catalyst
+            (
+              cd ../ai-plugins
+              if [ -z "$(git status --porcelain)" ]; then
+                echo "Catalyst slice is up to date"
+                exit 0
+              fi
+              git config user.name 'github-actions[bot]'
+              git config user.email 'github-actions[bot]@users.noreply.github.com'
+              git add catalyst .claude-plugin/marketplace.json
+              git commit -m "Release Catalyst v${{ needs.plan.outputs.tag }}"
+              git push origin HEAD:main
+            ) && exit 0
+            echo "::warning::Push to xerilium/ai-plugins failed (attempt $attempt); retrying from a fresh clone"
+          done
+          echo "::error::Could not publish the Catalyst listing to xerilium/ai-plugins"
+          exit 1

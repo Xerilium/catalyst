@@ -479,6 +479,6 @@ describe('Kitchen Sink Playbook', () => {
 
       expect(hasThrow).toBe(true);
       expect(hasTry).toBe(true);
-    }, 60000); // 60 second timeout for full execution
+    }, 180000); // Runs real shells and scripts; ~4 s locally, but 60 s+ on the loaded shared CI runner
   });
 });

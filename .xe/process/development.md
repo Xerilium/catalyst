@@ -36,8 +36,9 @@ Follow the full TDD cycle for every change:
 Each feature in `.xe/features/{feature-id}/` contains:
 
 - **`spec.md`** — Requirements: purpose, scenarios (FRs), architecture constraints, dependencies
+- **`design-decisions.md`** — Current decisions and the reasons behind them: why, rejected options, evidence; never a history ledger
 
-Active work is tracked in `.xe/rollouts/rollout-{id}.md` — ephemeral files deleted when complete.
+Active work is tracked in `.xe/rollouts/rollout-{id}.md`. Commit when work is pending (not only validation). Delete when work is complete.
 
 ## Quality Standards
 
@@ -50,9 +51,9 @@ Active work is tracked in `.xe/rollouts/rollout-{id}.md` — ephemeral files del
 
 ### Validation
 
-- `npm run format` — Format all markdown and code files
-- `npm run lint` — Zero critical issues
-- `npm run test` — All tests passing
+- `pnpm run format` — Format all markdown and code files
+- `pnpm run lint` — Zero critical issues
+- `pnpm run test` — All tests passing
 - `npx catalyst traceability {feature-id}` — All spec requirements have `@req` coverage
 - Code coverage per `.xe/engineering.md` targets
 - All standards in `.xe/standards/` applied

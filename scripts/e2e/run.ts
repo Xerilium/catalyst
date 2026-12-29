@@ -18,7 +18,7 @@
  *
  * Usage: tsx scripts/e2e/run.ts [--plan] [--skills init,fix] [--keep] [--budget 5] [--model sonnet] [--out dir]
  * Requires: gh (authed; delete_repo scope for cleanup), claude, pnpm, git, and a built
- * dist/catalyst-latest.tgz + dist/ (run `npm run build` first; see README).
+ * dist/catalyst-latest.tgz + dist/ (run `pnpm run build` first; see README).
  */
 import { spawnSync } from 'child_process';
 import * as fs from 'fs';
@@ -52,7 +52,8 @@ function skipReason(s: string): string {
   if (LOCAL && GH_SKILLS.includes(s)) {return 'no GitHub token: set E2E_GH_TOKEN';}
   return '';
 }
-const OWNER = LOCAL ? 'local' : (opt('owner') ?? spawnSync('gh', ['api', 'user', '-q', '.login'], { encoding: 'utf8' }).stdout.trim());
+// --plan never touches GitHub. Elsewhere, a missing gh leaves stdout undefined, so never call .trim() on it directly.
+const OWNER = LOCAL ? 'local' : (opt('owner') ?? (PLAN ? 'plan' : (spawnSync('gh', ['api', 'user', '-q', '.login'], { encoding: 'utf8' }).stdout ?? '').trim()));
 const REPO = `catalyst-e2e-${Date.now().toString(36)}`;
 const SLUG = `${OWNER}/${REPO}`;
 const OUT = path.resolve(opt('out', path.join(ROOT, 'e2e-results'))!);
@@ -146,7 +147,7 @@ function packGate(tgz: string) {
 
 function setup() {
   const tgz = TARBALL;
-  if (!fs.existsSync(tgz)) {throw new Error('Run `npm run build` first (tarball not found: ' + tgz + ')');}
+  if (!fs.existsSync(tgz)) {throw new Error('Run `pnpm run build` first (tarball not found: ' + tgz + ')');}
   const w = (f: string, c: string) => { fs.mkdirSync(path.dirname(path.join(WORK, f)), { recursive: true }); fs.writeFileSync(path.join(WORK, f), c); };
   w('package.json', JSON.stringify({ name: 'toy-app', version: '1.0.0', private: true, type: 'module', packageManager: 'pnpm@11.0.8',
     scripts: { test: 'tsx --test src/*.test.ts', build: 'tsc -p .' } }, null, 2));

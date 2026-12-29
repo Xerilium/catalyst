@@ -33,6 +33,7 @@ steps:
         invalid: ['invalid', 'Resolution: Invalid', 'invalid'],
         needsAttention: ['needs-attention', 'Needs: Attention 👋', 'needs attention'],
         needsLiveTest: ['needs-live-test', 'Needs: Live test 🔬', 'needs live test'],
+        needsPrLoop: ['needs-pr-loop', 'Needs: PR loop 🔁', 'needs pr loop'],
         needsReview: ['needs-review', 'Needs: Review 👀', 'needs review'],
         needsTriage: ['needs-triage', 'Needs: Triage 🔍', 'needs triage'],
         noActivity: ['no-activity', 'Resolution: No activity', 'no activity'],

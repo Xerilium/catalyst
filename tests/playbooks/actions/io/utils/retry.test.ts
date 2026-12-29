@@ -51,22 +51,24 @@ describe('Retry Utility', () => {
         throw new Error('Failure');
       });
 
-      const startTime = Date.now();
+      // Record the requested delays and fire at once: a wall-clock check
+      // flakes on a loaded machine.
+      const delays: number[] = [];
+      const spy = jest.spyOn(global, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
+        delays.push(ms ?? 0);
+        fn();
+        return 0 as unknown as NodeJS.Timeout;
+      }) as typeof setTimeout);
 
       try {
-        await executeWithRetry(operation, 2);
-      } catch (_error) {
-        // Expected to fail
+        await expect(executeWithRetry(operation, 2)).rejects.toThrow('Failure');
+      } finally {
+        spy.mockRestore();
       }
 
-      const endTime = Date.now();
-      const duration = endTime - startTime;
-
-      // Attempt 1: 1s, Attempt 2: 4s = 5s total minimum
-      // Allow some margin for execution time
-      expect(duration).toBeGreaterThanOrEqual(4900);
-      expect(duration).toBeLessThan(6000);
-    }, 10000); // 10 second timeout
+      // Attempt 1: 1s, Attempt 2: 4s
+      expect(delays).toEqual([1000, 4000]);
+    });
 
     it('should respect shouldRetry function', async () => {
       const operation = jest.fn(async () => {

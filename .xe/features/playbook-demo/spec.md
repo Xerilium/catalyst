@@ -79,7 +79,7 @@ None
 ## Architecture Constraints
 
 - **Catalog sync**: The kitchen-sink playbook MUST stay in sync with the action catalog. When new actions are added to the system, they MUST be added to the kitchen-sink playbook. The E2E test suite enforces this constraint.
-- **CLI command**: The kitchen-sink playbook MUST be registered as a dynamic CLI command via `src/resources/cli-commands/kitchen-sink.yaml`, runnable via `npm run cli -- kitchen-sink`.
+- **CLI command**: The kitchen-sink playbook MUST be registered as a dynamic CLI command via `src/resources/cli-commands/kitchen-sink.yaml`, runnable via `pnpm run cli kitchen-sink`.
   > - @req FR:cli-engine/cli.dynamic
 
 ## External Dependencies

@@ -3,7 +3,7 @@
     "allow": [
       "Bash(NO_COLOR=1 node launchers/catalyst.js traceability ai)",
       "Bash(npx catalyst:*)",
-      "Bash(npx jest:*)"
+      "Bash(pnpm exec jest:*)"
     ]
   },
   "enabledPlugins": {

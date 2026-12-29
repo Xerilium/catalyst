@@ -55,3 +55,21 @@
 **Why**: Auto-install is technically infeasible — zsh requires `fpath` injection before `compinit`, which is too risky to automate; all approaches still require a shell restart
 
 **Rejected**: Eval-based and file-based auto-install — both fail for zsh or require brittle config file manipulation
+
+## Preview flag is `--dry-run`; a playbook's own `dry-run` input wins
+
+**Decision**: Name the preview flag `--dry-run` and the engine mode `dry-run`. Keep `--what-if` as a warned alias for one minor release. When a playbook declares its own `dry-run` input (for example `catalyst pr`), the flag sets that input and does not switch the engine to dry-run mode.
+
+**Date**: 2026-12-17
+
+**Why**: `--dry-run` is what git, kubectl, npm, helm, and rsync use, so agents and non-Microsoft users expect it. Two names made AI apply inconsistent patterns across repos. A global mode switch would turn `catalyst pr --dry-run` into a step listing instead of the reconcile preview it prints today.
+
+**Rejected**:
+
+- **Keep `--what-if`**: Matches PowerShell only; PowerShell `-WhatIf` stays inside PowerShell code.
+- **Drop `--what-if` at once**: Breaks scripts with no warning period.
+- **Reserve `dry-run` globally**: Breaks the `pr` and `pr-retarget` input flags.
+
+**Evidence**:
+
+- [Issue 384](https://github.com/Xerilium/catalyst/issues/384)

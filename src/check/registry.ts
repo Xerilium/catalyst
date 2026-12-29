@@ -5,6 +5,8 @@
  * @req FR:cli-check/check.rules
  */
 
+import { CODE_RULES } from './rules/code';
+import { PR_RULES } from './rules/pr';
 import { ROLLOUT_RULES } from './rules/rollout';
 import { SPEC_RULES } from './rules/spec';
 import type { Rule } from './types';
@@ -27,7 +29,7 @@ export function validateRules(rules: Rule[]): string[] {
   return problems;
 }
 
-export const RULES: Rule[] = [...SPEC_RULES, ...ROLLOUT_RULES];
+export const RULES: Rule[] = [...SPEC_RULES, ...ROLLOUT_RULES, ...PR_RULES, ...CODE_RULES];
 
 const problems = validateRules(RULES);
 if (problems.length > 0) {

@@ -25,7 +25,8 @@
         "packages/",
         "apps/",
         ".pnpmfile.cjs",
-        ".github/"
+        ".github/",
+        "pnpm-workspace.yaml"
       ],
       "test": [
         "tests/",
@@ -46,5 +47,10 @@
   },
   "labels": {
     "style": "key-value"
+  },
+  "pullRequests": {
+    "merge": {
+      "requireLoop": "missing-codeowners"
+    }
   }
 }

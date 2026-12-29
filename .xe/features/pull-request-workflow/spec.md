@@ -4,6 +4,7 @@ title: Pull Request Workflow
 description: AI-assisted PR review, update, and autonomous loop workflows with severity-classified findings and threaded response posting.
 dependencies:
   - ai-plugin
+  - config-settings
   - context-storage
   - engineering-context
   - feature-context
@@ -35,6 +36,8 @@ AI Agent needs to review a pull request for quality, correctness, and project al
 - **FR:review.@playbook** (P2): Interface: `src/resources/playbooks/review-pull-request.md`
 - **FR:review.input** (P2): Command accepts optional `pr-number`; if omitted, MUST resolve before proceeding
   - **FR:review.input.discovery** (P2): Infer PR from session context — AUQ if multiple PRs were referenced; otherwise query the 4 most recent open PRs not authored by the user and present for selection
+- **FR:review.skip-merge** (P1): Playbook MUST run `npx catalyst pr {pr-number} --skip-merge` to sync labels, never plain `catalyst pr`
+  > - @req FR:reconcile.skip-merge
 - **FR:review.setup** (P2): AI Agent MUST verify the PR exists and is accessible, fetch PR metadata and diff
   - **FR:review.setup.get** (P2): Verify PR exists via `npx catalyst-github pr get`
   - **FR:review.setup.uncommitted** (P2): MUST stop and ask the user for guidance if local checkout has uncommitted changes
@@ -52,9 +55,15 @@ AI Agent needs to review a pull request for quality, correctness, and project al
   - **FR:review.analyze.quality** (P1): Quality — code style, lint compliance, naming, comments/docs, test coverage, security
   - **FR:review.analyze.correctness** (P1): Functional correctness — logic, breaking changes, data flow, error handling, completeness
   - **FR:review.analyze.alignment** (P1): Project alignment — product framework, architecture fit, scope focus, changelog, documentation
+  - **FR:review.analyze.depth** (P2): AI skill MUST scale review depth to the diff, using diff size and the kind of change
+    - **FR:review.analyze.depth.light** (P2): AI skill MUST give diffs that only change docs, config values, renames, or generated files a light pass
+    - **FR:review.analyze.depth.full** (P2): AI skill MUST give every other diff, and every diff over 300 changed lines, the full review
+  - **FR:review.analyze.related** (P2): AI skill MUST flag rules that conflict for one case, in the changed feature and in features that depend on it
+  - **FR:review.analyze.siblings** (P2): AI skill MUST check every sibling layer of the same rule when a PR closes a gap at one layer
   - **FR:review.analyze.spec-form** (P1): Spec form — each added or changed FR has one requirement, an implementing actor, no inline FR references, stated conditions and defaults, and no rationale
 - **FR:review.classify** (P1): AI Agent MUST classify each finding into severity tiers
   - **FR:review.classify.blocker** (P1): Blocker — must fix before merge (bugs, security issues, breaking changes, data loss risks)
+    - **FR:review.classify.blocker.reproduce** (P2): AI skill MUST reproduce each blocker before it drives the verdict
   - **FR:review.classify.should-fix** (P2): Should fix — strong recommendation (style violations, missing tests, incomplete docs, maintainability concerns)
   - **FR:review.classify.suggestion** (P3): Suggestion — nice to have (alternative approaches, minor improvements, optional optimizations)
   - **FR:review.classify.verify** (P1): AI Agent MUST verify each finding against the real code and drop any it cannot reproduce
@@ -75,6 +84,8 @@ AI Agent needs to review a pull request for quality, correctness, and project al
   - **FR:review.post.suggestion** (P1): Line-level comments MUST include a GitHub-formatted `suggestion` code block when suggesting specific code changes
   - **FR:review.post.suggestion-span** (P2): Suggestion comments MUST span all relevant lines when a suggestion is provided
   - **FR:review.post.prefix** (P1): Every comment (body and line-level) MUST be prefixed with the AI identifier
+  - **FR:review.post.clean-marker** (P2): AI skill MUST post a body-only `COMMENT` review of prefix plus `Clean at {head-sha}` when it has no findings
+  - **FR:review.post.clean-marker.head** (P2): AI skill MUST pin the clean marker to the head SHA captured at the start of the review
   - **FR:review.post.no-changes** (P1): MUST NOT make code changes, commits, or pushes
   - **FR:review.post.pending** (P1): AI Agent MUST add findings to the pending review when the user chooses that option
     - **FR:review.post.pending.no-reconcile** (P1): AI Agent MUST skip reconciliation while the review stays pending
@@ -99,6 +110,8 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.setup.checkout** (P1): Check out the PR branch via `gh pr checkout`
   - **FR:update.setup.branch** (P1): MUST verify the checked-out branch matches the PR's head ref; committing on the wrong branch can cause serious problems
   - **FR:update.setup.todo** (P3): MUST create a tracking todo list for all feedback items
+- **FR:update.skip-merge** (P1): Playbook MUST run `npx catalyst pr {pr-number} --skip-merge` to sync labels, never plain `catalyst pr`
+  > - @req FR:reconcile.skip-merge
 - **FR:update.research** (P1): AI Agent MUST fetch all PR threads and identify threads not yet replied to by the AI
   - **FR:update.research.threads** (P1): Fetch threads via `npx catalyst-github pr threads`
   - **FR:update.research.findings** (P1): MUST treat an unanswered Catalyst review finding (a prefixed comment with a severity label and no later Catalyst response) as needing a response, so pr-review findings reach pr-update
@@ -146,11 +159,14 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.validate.tests** (P1): MUST run relevant tests after implementing changes
   - **FR:update.validate.errors** (P1): MUST have no errors (boy scout rule)
   - **FR:update.validate.warnings** (P2): SHOULD have no warnings
+  - **FR:update.validate.mutation** (P2): AI skill MUST confirm that each test a fix adds or changes fails without that fix
   - **FR:update.validate.fix** (P2): If tests fail, fix before proceeding and update corresponding PR reply if fix changes approach
   - **FR:update.validate.check** (P1): MUST run `catalyst check` and fix its errors before pushing a change that touches a spec
 - **FR:update.commit** (P1): AI Agent MUST get user approval before committing and pushing, then push using workflow-commit
   > - @req FR:workflow-context/commit.action
   - **FR:update.commit.review** (P1): Summarize all file changes and ask user to review before committing
+  - **FR:update.commit.one** (P2): AI skill MUST land all of an update round's changes as one plain commit on top of the branch
+  - **FR:update.commit.no-amend** (P2): AI skill MUST NOT amend a commit already on the branch
   - **FR:update.commit.attribution** (P1): Commits MUST include Co-Authored-By trailers for every reviewer whose feedback was addressed, plus Co-Authored-By Catalyst and the AI platform, passed via the workflow-commit action's `extra-trailers` input
     > - @req FR:workflow-context/commit.trailer
   - **FR:update.commit.summary** (P2): MUST post a summary comment on the PR listing addressed threads with counts by response type (implemented, needs discussion, question)
@@ -158,6 +174,9 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.body-review.accuracy** (P2): Review the current PR body against the actual state of the branch and address any inaccuracies
   - **FR:update.body-review.succinct** (P2): Prefer succinct, high-level PR bodies — remove detail that isn't needed; avoid adding context beyond what is necessary to understand the change
   - **FR:update.body-review.no-update** (P3): If the PR body is already accurate, MUST skip the update without prompting the user
+- **FR:update.rollout** (P1): Playbook MUST run `/catalyst:rollout {rollout-id}` once every comment is addressed
+  - Applies to a `checkpoint-review` or `spec-review` pull request with an incomplete committed rollout
+  - **FR:update.rollout.rerun** (P2): Playbook MAY re-run the previous phase or make small updates before it moves to the next phase
 - **FR:update.lifecycle** (P1): AI Agent MUST reconcile the PR's labels and assignees after its last push or reply
   > - @req FR:reconcile
 
@@ -178,6 +197,8 @@ AI Agent needs to iterate review and update cycles without supervision so that a
   - **FR:loop.setup.uncommitted** (P1): Command MUST stop before the first round if uncommitted changes exist; the loop MUST NOT discard user work
   - **FR:loop.setup.pending-review** (P2): Command MUST check for an unsubmitted review owned by the executing account before the first round and ask the user how to proceed, per FR:update.research.pending-review
     - **FR:loop.setup.pending-review.clear** (P1): Command MUST offer only submit, discard, or stop for a pending review
+- **FR:loop.skip-merge** (P1): Playbook MUST run `npx catalyst pr {pr-number} --skip-merge` to sync labels, never plain `catalyst pr`
+  > - @req FR:reconcile.skip-merge
 - **FR:loop.mode** (P2): [deferred] Command MUST always run autonomously; when the project config sets a different mode for `pr-loop`, command MUST say the setting is ignored and continue
   > - @req FR:workflow-context/execution-modes.default
 - **FR:loop.round** (P1): Command MUST execute each round as a review step followed by an update step
@@ -194,8 +215,21 @@ AI Agent needs to iterate review and update cycles without supervision so that a
   - **FR:loop.exit.no-progress** (P1): Command MUST stop when a round resolves no findings and applies no changes, to prevent a loop that never converges
   - **FR:loop.exit.blocked** (P1): Command MUST stop and surface to the user when a step fails or a merge conflict occurs
 - **FR:loop.consult** (P1): Command MUST consult the user via AUQ on all flagged items once, at the end of the loop after every other finding is resolved
+- **FR:loop.pass** (P2): Command MUST post a pr-loop pass comment naming the full head SHA when the loop ends clean
+  > - @req FR:playbook-actions-git/github-pr-get.loop-review
+  > - @req FR:playbook-actions-git/github-pr-get.loop-review.pass
+  - Clean: all findings resolved, or diminishing returns, with nothing flagged
+  - **FR:loop.pass.scope** (P2): Command MUST post the pass comment only when a clean pr-loop is required
+  - **FR:loop.pass.order** (P2): Command MUST post the pass comment before it reconciles the PR
 - **FR:loop.lifecycle** (P1): Command MUST reconcile the PR's labels and assignees before the summary
   > - @req FR:reconcile
+- **FR:loop.autopilot** (P2): When `autonomy` is `true` and the loop did not stop blocked, Command MUST add the Autopilot label
+  > - @req FR:config-settings/$config
+  > - @req FR:config-settings/config.@api
+  > - @req FR:sweep.input
+- **FR:loop.label** (P1): Command MUST remove the Needs PR Loop label unless the loop ended blocked
+  > - @req FR:repo-labels/catalog.needs-pr-loop
+  - **FR:loop.label.reconcile** (P1): Command MUST run `catalyst pr --skip-merge` after it removes the label
 - **FR:loop.output** (P1): Terminal summary — TLDR, not verbose:
   - Per-round findings by severity with resolution
   - Aggregate totals: feedback applied, bugs fixed, improvements made
@@ -230,6 +264,8 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
   - **FR:sweep.survey.filter** (P1): Command MUST filter the query results for what the query can't express
     - **FR:sweep.survey.filter.draft** (P1): Command MUST drop draft PRs the user did not author unless `pr-numbers` names them
     - **FR:sweep.survey.filter.approved** (P1): Command MUST drop PRs the user already approved
+    - **FR:sweep.survey.filter.clean** (P2): Command MUST skip the review pass for PRs carrying the user's `Clean at {head-sha}` review at the current head
+      - **FR:sweep.survey.filter.clean.title** (P2): Command MUST still run the Title pass on a PR that carries the clean marker
   - **FR:sweep.survey.order** (P2): Command MUST order the queue by release label: blocker, then priority, then none, then stretch
     - **FR:sweep.survey.order.reviews-first** (P2): Command MUST work reviews before updates of the same priority
 - **FR:sweep.wip** (P1): Command MUST NOT update a PR being updated by another agent
@@ -247,10 +283,21 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
       - **FR:sweep.route.update.rebase.no-eager** (P1): Command MUST NOT rebase a PR just because it is behind or conflicting
       - **FR:sweep.route.update.rebase.no-handoff** (P1): Command MUST NOT skip a required rebase when skipping it would leave the action on the author
       - **FR:sweep.route.update.rebase.lease** (P1): Command MUST push a rebase with a lease
+      - **FR:sweep.route.update.rebase.regenerate** (P2): Command MUST regenerate generated files when a rebase conflicts
+      - **FR:sweep.route.update.rebase.merge-base** (P2): Command MUST use the merge-base to keep both sides' intent when a rebase conflicts
+      - **FR:sweep.route.update.rebase.full-suite** (P2): Command MUST run the full typecheck and test suite after a rebase and before pushing it
+      - **FR:sweep.route.update.rebase.stacked** (P2): Command MUST rebase a stacked PR's base first when the PR requires a rebase
     - **FR:sweep.route.update.no-merge-base** (P1): Command MUST NOT merge the base branch into a PR
     - **FR:sweep.route.update.push-first** (P1): Command MUST push the fix for a thread before resolving that thread
     - **FR:sweep.route.update.checks** (P2): Command MUST fix only code the PR touches when checks fail
       - **FR:sweep.route.update.checks.boy-scout** (P3): Command MAY fix code outside the PR when a human reviewer explicitly asks
+    - **FR:sweep.route.update.local-ci** (P1): Command MUST, when the check source is `local`, or `remote-local` with CI reporting nothing, run the repository's CI steps locally on the head of a PR the user authored and post a local CI pass comment that names the head SHA only when every step passes
+      > - @req FR:playbook-actions-git/github-pr-get.local-ci
+      - **FR:sweep.route.update.local-ci.no-remote** (P1): Command MUST NOT wait for or fix GitHub checks when the check source is `local`, or `remote-local` with CI reporting nothing
+    - **FR:sweep.route.update.loop** (P2): Command MUST run the loop workflow on an authored PR that needs a pr-loop pass it lacks, whether or not the PR has the Autopilot label
+      > - @req FR:playbook-actions-git/github-pr-get.loop-review
+      > - @req FR:autopilot.gates.loop
+      > - @req FR:loop.@playbook
   - **FR:sweep.route.review** (P1): Command MUST run the review workflow on PRs awaiting the user's review
     - **FR:sweep.route.review.post** (P1): Command MUST post one `COMMENT` review per reviewed PR, with findings as line-level or file-level comments
     - **FR:sweep.route.review.no-body-comments** (P1): Command MUST NOT post findings as PR comments
@@ -306,6 +353,9 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
   > - @req FR:reconcile
   - **FR:sweep.lifecycle.before** (P1): Command MUST reconcile each PR the survey finds before reading its state
   - **FR:sweep.lifecycle.after** (P1): Command MUST reconcile each PR after its last change to that PR and before the report
+  - **FR:sweep.lifecycle.skip-merge** (P1): Command MUST reconcile with `catalyst pr --skip-merge`
+    - **FR:sweep.lifecycle.skip-merge.warn** (P1): Command MUST say in its playbook that plain `catalyst pr` merges Autopilot PRs
+    > - @req FR:reconcile.skip-merge
   - **FR:sweep.lifecycle.hold** (P1): Command MUST fix the blocker `catalyst pr` reports on an Autopilot PR it authored
     > - @req FR:autopilot.gates.policy
     - **FR:sweep.lifecycle.hold.again** (P1): Command MUST run `catalyst pr` again after the fix
@@ -330,6 +380,18 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
     - **FR:sweep.converge.permissions.fail** (P1): Command MUST report a permission denial as a sweep failure, naming the exact command and the allowed-tools entry that would permit it
     - **FR:sweep.converge.permissions.no-bypass** (P1): Command MUST NOT work around a permission denial
   - **FR:sweep.converge.retry** (P2): Command MUST retry a denied or failed bulk `gh` call once as individual per-PR calls
+- **FR:sweep.subagent.heartbeat** (P2): Command MUST require each subagent to show activity at least every 30 minutes
+- **FR:sweep.subagent.check** (P2): Command MUST check subagent activity every 15 minutes
+- **FR:sweep.subagent.stall** (P2): Command MUST stop a subagent with no activity for 45 minutes
+  - **FR:sweep.subagent.stall.retry** (P2): Command MUST retry a stalled PR once from its breadcrumb
+  - **FR:sweep.subagent.stall.stalled** (P2): Command MUST report a PR as `Stalled` when its retry fails or stalls
+    - **FR:sweep.subagent.stall.stalled.decide** (P2): Command MUST report a `Stalled` PR as `Decide` with the next action to review it by hand
+  - **FR:sweep.subagent.stall.reclaim** (P2): Command MUST claim a stalled PR again with the WIP label before retrying it
+- **FR:sweep.subagent.breadcrumb** (P2): Command MUST write a per-PR breadcrumb state file outside the pass worktree
+  - **FR:sweep.subagent.breadcrumb.read** (P2): Command MUST read a breadcrumb only when its head SHA matches the current PR head
+  - **FR:sweep.subagent.breadcrumb.delete** (P2): Command MUST delete a breadcrumb when its PR's pass ends cleanly with no retry used
+- **FR:sweep.retry.budget** (P2): Command MUST give each PR one retry in total, whether its subagent failed or stalled
+- **FR:sweep.progress** (P2): Command MUST print one time-stamped table of PR numbers per state at each iteration and CI wait, omitting empty rows
 - **FR:sweep.report** (P1): Command MUST report one table row per PR, decisions first
   - **FR:sweep.report.columns** (P1): Command MUST use the columns PR, Title, Status, and Next action
   - **FR:sweep.report.link** (P1): Command MUST link every PR number to the PR, without `#`
@@ -370,7 +432,8 @@ PR participants need each PR's labels and assignees to show its state and who ac
 - **FR:reconcile.input** (P2):
   - `pr-number` (int) – the PR to reconcile
   - `dry-run` (bool?) – decide and report without changing anything; Default: false
-  - `skip-checks` (string?) – comma-separated names of checks to ignore, added to the repository's `pull-requests.reconcile.skip-checks`
+  - `skip-checks` (string?) – comma-separated names of checks to ignore, added to the repository's `pullRequests.reconcile.skipChecks`
+  - `skip-merge` (bool?) – reconcile labels and assignees but never merge; Default: false
 - **FR:reconcile.yaml** (P1): Playbook MUST decide in YAML steps, with no script or AI step
   > - @req FR:playbook-actions-git/github-pr-get.derived
 - **FR:reconcile.labels** (P1): Playbook MUST skip any step whose label the repository doesn't have
@@ -400,6 +463,8 @@ PR participants need each PR's labels and assignees to show its state and who ac
   - **FR:reconcile.sync.needs-review** (P1): Playbook MUST apply Needs Review to a non-draft PR that gets neither Needs Attention nor Ready
     > - @req FR:repo-labels/catalog.needs-review
     - **FR:reconcile.sync.needs-review.live-test** (P1): Playbook MUST NOT apply Needs Review to an approved PR with the Needs Live Test label
+    - **FR:reconcile.sync.needs-review.loop** (P2): Playbook MUST NOT apply Needs Review when a clean pr-loop stands in for human review: `loopReview` is true and the PR has no code owners and requires no review
+      > - @req FR:playbook-actions-git/github-pr-get.loop-review
 - **FR:reconcile.assignment** (P1): Playbook MUST assign the PR to whoever acts next
   > - @req FR:playbook-actions-git/github-pr-edit.assignees
   - **FR:reconcile.assignment.author** (P1): Playbook MUST assign only the author to a draft PR or one that needs attention
@@ -437,9 +502,9 @@ PR participants need each PR's labels and assignees to show its state and who ac
   > - @req FR:autopilot.@playbook
   - **FR:reconcile.autopilot.finalized** (P1): Playbook MUST remove Finalized from a PR without the Autopilot label
     > - @req FR:repo-labels/catalog.finalized
-- **FR:reconcile.install** (P2): `catalyst init` MUST copy the reconcile workflow into `.github/workflows` in a project that has a Node lockfile (npm, pnpm, Yarn, or Bun) and `@xerilium/catalyst` as a dependency, and MUST tell the user to set the `CATALYST_TOKEN` secret
-  > - @req FR:reconcile.@gh-action
-  - **FR:reconcile.install.keep** (P2): `catalyst init` MUST leave an existing reconcile workflow file as it is
+- **FR:reconcile.merge-permission** (P1): Workflow MUST grant `contents: write` and `pull-requests: write`
+  - Rationale: Autopilot merges with `GITHUB_TOKEN`, and a merge needs both.
+  > - @req FR:autopilot.merge.identity.workflow
 - **FR:reconcile.own-checks** (P1): Playbook MUST NOT count the reconcile workflow's own checks when it decides whether checks passed or are still running
   > - @req FR:reconcile.@gh-action
   > - @req FR:playbook-actions-git/github-pr-get.checks-passed
@@ -452,7 +517,7 @@ PR participants need each PR's labels and assignees to show its state and who ac
     > - @req FR:playbook-actions-git/github-pr-get.code-owner-approved
   - **FR:reconcile.check-runs.permission** (P2): Workflow MUST grant `checks: write`
     > - @req FR:reconcile.@gh-action
-- **FR:reconcile.skip-checks** (P2): Playbook MUST ignore the checks named in Skip-Checks and in `pull-requests.reconcile.skip-checks` when it decides whether checks passed or failed
+- **FR:reconcile.skip-checks** (P2): Playbook MUST ignore the checks named in Skip-Checks and in `pullRequests.reconcile.skipChecks` when it decides whether checks passed or failed
   > - @req FR:playbook-actions-git/github-pr-get.skip-checks
   > - @req FR:autopilot.skip-checks
 - **FR:reconcile.dry-run** (P2): Playbook MUST display each label, assignee, check-run, and merge decision it would make when Dry-Run is set
@@ -463,6 +528,9 @@ PR participants need each PR's labels and assignees to show its state and who ac
   - **FR:reconcile.dry-run.autopilot** (P2): Playbook MUST decide the Autopilot merge from the labels it would set when Dry-Run is set
     > - @req FR:autopilot.dry-run.labels
     > - @req FR:playbook-actions-git/github-pr-edit.dry-run.projected
+- **FR:reconcile.skip-merge** (P1): Playbook MUST NOT merge the PR when Skip-Merge is set
+  - **FR:reconcile.skip-merge.sync** (P1): Playbook MUST still set labels and assignees when Skip-Merge is set
+  > - @req FR:autopilot.skip-merge
 - **FR:reconcile.diagnostics** (P2): Playbook MUST write a diagnostics log of each run
   - The log holds the inputs, rule values, the rule that fired for each label, the checks left out, the changes, and the merge outcome
   - **FR:reconcile.diagnostics.partial** (P2): Playbook MUST write the log even when a step fails
@@ -490,6 +558,7 @@ PR participants need each PR's labels and assignees to show its state and who ac
   - `all` (bool?) – reconcile every open PR; Default: false
   - `dry-run` (bool?) – decide and report without changing anything on GitHub; Default: false
   - `skip-checks` (string?) – comma-separated names of checks to ignore
+  - `skip-merge` (bool?) – reconcile without merging any PR; Default: false
 - **FR:reconcile.batch.default** (P2): Playbook MUST reconcile the PR for the checked-out branch when given neither a PR number nor All
   - **FR:reconcile.batch.default.none** (P2): Playbook MUST say the branch has no PR, and fail nothing, when it has none
 - **FR:reconcile.batch.all** (P2): Playbook MUST reconcile every open PR, oldest first, when All is set
@@ -521,10 +590,8 @@ PR author needs a stacked PR moved onto the base of the PR it was stacked on whe
   - **FR:retarget.move.continue** (P2): Playbook MUST go on to the next stacked PR when one fails to retarget
   - **FR:retarget.move.fail** (P2): Playbook MUST fail after the last stacked PR when any failed to retarget
 - **FR:retarget.long-lived** (P2): Playbook MUST retarget only for a PR whose head branch isn't long-lived
-  - A long-lived branch is the default branch or one listed in `pull-requests.long-lived-branches`
+  - A long-lived branch is the default branch or one listed in `pullRequests.longLivedBranches`
   > - @req FR:playbook-actions-git/github-pr-get.head-long-lived
-- **FR:retarget.install** (P2): `catalyst init` MUST copy the retarget workflow beside the reconcile workflow and leave an existing one as it is
-  > - @req FR:reconcile.install
 
 ### FR:autopilot: Merge Autopilot pull requests
 
@@ -534,8 +601,9 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
 - **FR:autopilot.input** (P2):
   - `pr-number` (int) – the PR to check and merge
   - `dry-run` (bool?) – say whether the PR would merge without changing anything on GitHub; Default: false
-  - `skip-checks` (string?) – comma-separated names of checks to ignore, added to the repository's `pull-requests.reconcile.skip-checks`
+  - `skip-checks` (string?) – comma-separated names of checks to ignore, added to the repository's `pullRequests.reconcile.skipChecks`
   - `projected-labels` (string?) – on a dry run, the labels the caller would leave on the PR, one per line
+  - `skip-merge` (bool?) – check the gates and set Finalized but never merge; Default: false
 - **FR:autopilot.yaml** (P1): Playbook MUST decide in YAML steps, with no script or AI step
   > - @req FR:playbook-actions-git/github-pr-get.derived
 - **FR:autopilot.gates** (P1): Playbook MUST treat a PR as meeting its merge gates only when every gate below passes at its head
@@ -548,6 +616,8 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     > - @req FR:repo-labels/catalog.blocked
   - **FR:autopilot.gates.needs-live-test** (P1): Playbook MUST refuse a PR with the Needs Live Test label
     > - @req FR:repo-labels/catalog.needs-live-test
+  - **FR:autopilot.gates.needs-pr-loop** (P1): Playbook MUST refuse a PR with the Needs PR Loop label
+    > - @req FR:repo-labels/catalog.needs-pr-loop
   - **FR:autopilot.gates.wip** (P1): Playbook MUST refuse a PR with the WIP label
     > - @req FR:repo-labels/catalog.wip
   - **FR:autopilot.gates.draft** (P1): Playbook MUST refuse a draft PR
@@ -556,6 +626,8 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     > - @req FR:playbook-actions-git/github-pr-get.checks-passed
     - **FR:autopilot.gates.checks.named** (P1): Playbook MUST specify failed checks in return message
       > - @req FR:playbook-actions-git/github-pr-get.checks-blocking
+    - **FR:autopilot.gates.checks.local** (P1): Playbook MUST refuse a PR without a local CI pass comment when the check source is `local`, or `remote-local` with CI reporting nothing, and the comment can't be added
+      > - @req FR:playbook-actions-git/github-pr-get.local-ci
   - **FR:autopilot.gates.changes-requested** (P1): Playbook MUST refuse a PR when a reviewer's latest review requests changes
     > - @req FR:playbook-actions-git/github-pr-get.changes-requested
   - **FR:autopilot.gates.approval** (P1): Playbook MUST refuse a PR whose approvals don't meet the review rules the repository sets for the base branch
@@ -563,6 +635,9 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     > - @req FR:playbook-actions-git/github-pr-get.review-required
   - **FR:autopilot.gates.code-owner** (P1): Playbook MUST refuse a PR when a changed file has a code owner but none of its owners approved
     > - @req FR:playbook-actions-git/github-pr-get.code-owner-approved
+  - **FR:autopilot.gates.loop** (P2): Playbook MUST refuse a PR without a pr-loop pass comment when a clean pr-loop is required
+    > - @req FR:playbook-actions-git/github-pr-get.loop-review
+    > - @req FR:playbook-actions-git/github-pr-get.loop-review.pass
   - **FR:autopilot.gates.threads** (P1): Playbook MUST refuse a PR with an unresolved review thread
   - **FR:autopilot.gates.needs-attention** (P1): Playbook MUST refuse a PR with the Needs Attention label
     > - @req FR:repo-labels/catalog.needs-attention
@@ -583,26 +658,52 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
       > - @req FR:playbook-actions-git/github-pr-gates.playwright
     - **FR:autopilot.gates.policy.catalyst-check** (P1): Playbook MUST refuse a PR when `npx catalyst check` returns an error
       > - @req FR:playbook-actions-git/github-pr-gates.catalyst-check
-      - **FR:autopilot.gates.policy.catalyst-check.strict** (P2): Playbook MUST also refuse the PR on a warning when `pull-requests.merge.strict-check` is `true`
-    - **FR:autopilot.gates.policy.verified** (P1): Playbook MUST run the tests only for an Autopilot PR the signed-in user authored that meets every other gate, code-owner approval or its waiver included
+      - **FR:autopilot.gates.policy.catalyst-check.strict** (P2): Playbook MUST also refuse the PR on a warning when `pullRequests.merge.strictCheck` is `true`
+    - **FR:autopilot.gates.policy.tests** (P1): Playbook MUST run the tests only for an Autopilot PR from its merge identity that meets every other gate
+      - Code-owner approval or its waiver is one of the other gates
       > - @req FR:playbook-actions-git/github-pr-gates.verified
       > - @req FR:playbook-actions-git/github-pr-gates.tests.after-code-owners
+      > - @req FR:autopilot.merge.identity
   - **FR:autopilot.gates.custom** (P2): [deferred] Playbook MUST refuse a PR that misses an extra gate the repository adds; none are added by default
 - **FR:autopilot.skip-checks** (P2): Playbook MUST ignore the checks named in Skip-Checks, in its own read and in the merge
   > - @req FR:merge.skip-checks
+- **FR:autopilot.local-ci** (P1): Playbook MUST add a missing local CI pass comment itself, by running the repository's CI locally, before it checks the gates
+  > - @req FR:playbook-actions-git/github-pr-local-ci.run
+  > - @req FR:playbook-actions-git/github-pr-local-ci.pass-comment
+  - **FR:autopilot.local-ci.run** (P1): Playbook MUST run the local CI action and read the PR again when the merge identity holds and the PR needs the comment
+  - **FR:autopilot.local-ci.dry-run** (P2): Playbook MUST NOT run CI or post the comment when Dry-Run is set
+    > - @req FR:playbook-actions-git/github-pr-local-ci.dry-run
 - **FR:autopilot.dry-run** (P2): Playbook MUST leave the PR's labels and merge state on GitHub as they are when Dry-Run is set
   > - @req FR:merge.dry-run
   - **FR:autopilot.dry-run.labels** (P2): Playbook MUST check the gates against Planned-Labels instead of the PR's labels when Dry-Run is set and Planned-Labels is given
+- **FR:autopilot.skip-merge** (P1): Playbook MUST NOT merge the PR when Skip-Merge is set
+  - **FR:autopilot.skip-merge.result** (P2): Playbook MUST return a code that says the merge was skipped when every gate passes
+  - **FR:autopilot.skip-merge.hold** (P1): Playbook MUST still return the first refused gate when Skip-Merge is set
 - **FR:autopilot.finalized** (P1): Playbook MUST apply Finalized to a PR that meets its merge gates and remove it from any other PR
   > - @req FR:repo-labels/catalog.finalized
   - **FR:autopilot.finalized.unverified** (P1): Playbook MUST keep Finalized as is when only the tests hold a PR by another user
 - **FR:autopilot.merge** (P1): Playbook MUST merge a PR that meets its merge gates, using the merge playbook
   > - @req FR:merge.@playbook
-  - **FR:autopilot.merge.author** (P1): Playbook MUST merge only a PR the signed-in GitHub user authored
+  - **FR:autopilot.merge.identity** (P1): Playbook MUST merge only a PR its merge identity authored
+    - The merge identity is the signed-in GitHub user, or, in a GitHub Actions run whose token has no user (`GITHUB_TOKEN`), the workflow acting for the PR author
     > - @req FR:playbook-actions-git/$pull-request
+    - **FR:autopilot.merge.identity.workflow** (P1): Playbook MUST let a token with no user merge only a PR from the same repository
+      - Rationale: With no signed-in user there is no author match. The author's consent is the Autopilot label, so the label counts only when the author, or the workflow acting on the author's `#autopilot` comment, applied it last; a label from anyone else does not.
+      - Trade-off: A merge by `GITHUB_TOKEN` starts no further workflow runs, so a `push` workflow on the base branch (CI, release, deploy) does not run for it. A repository that needs those runs sets the optional `CATALYST_TOKEN` secret, which merges as that user.
+      - Trade-off: The workflow needs `contents: write` and `pull-requests: write`.
+      - Branch protection and required reviews bind every Autopilot merge. Catalyst never merges with `--admin`, so neither `GITHUB_TOKEN` nor `CATALYST_TOKEN` bypasses them.
+      - Trade-off: A fork PR never merges this way; its head branch is not in the repository.
+      > - @req FR:playbook-actions-git/github-pr-get.workflow-token
+      > - @req FR:playbook-actions-git/github-pr-get.same-repository
+      - **FR:autopilot.merge.identity.workflow.label** (P1): Playbook MUST let it merge only when the author or the workflow applied the Autopilot label last
+        > - @req FR:playbook-actions-git/github-pr-get.labeled-by
+        - **FR:autopilot.merge.identity.workflow.bot** (P1): Playbook MUST count a label from the workflow only when the author wrote `#autopilot` after the label was last removed
+          - Rationale: Each workflow on `GITHUB_TOKEN` labels as `github-actions[bot]`, so the bot login alone is not the author's consent.
+          > - @req FR:playbook-actions-git/github-pr-get.hash-commands
+          > - @req FR:playbook-actions-git/github-pr-get.labels-removed
   - **FR:autopilot.merge.head-sha** (P1): Playbook MUST merge only the head commit it read
     > - @req FR:merge.input
-  - **FR:autopilot.merge.hold** (P2): Playbook MUST display and return why a PR doesn't merge: its first refused gate, or another user opened it
+  - **FR:autopilot.merge.hold** (P2): Playbook MUST display and return why a PR doesn't merge: its first refused gate, or a different author
   - **FR:autopilot.merge.waiver** (P1): Playbook MUST tell the merge to skip the code-owner rule when the approval waiver applied
     > - @req FR:merge.input
 - **FR:autopilot.result** (P2): Playbook MUST return a code and message that say whether it merged the PR and, if not, why
@@ -612,6 +713,7 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     - `PullRequestPaused`
     - `PullRequestBlocked`
     - `PullRequestNeedsLiveTest`
+    - `PullRequestNeedsPrLoop`
     - `PullRequestBusy`
     - `PullRequestNotPublished`
     - `PullRequestNotMergeable`
@@ -619,10 +721,11 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     - `PullRequestChangesRequested`
     - `PullRequestNotApproved`
     - `PullRequestNotCodeOwnerApproved`
+    - `PullRequestNotLooped`
     - `PullRequestHasUnresolvedThreads`
     - `PullRequestNeedsAttention`
     - Each policy gate's own code, after those
-  - `NotPullRequestAuthor` when another user opened the PR; otherwise the merge playbook's code
+  - `NotPullRequestAuthor` when the merge identity did not open the PR; otherwise the merge playbook's code
 
 ### FR:merge: Merge a pull request
 
@@ -634,7 +737,7 @@ PR participants need a ready pull request merged by a script under the standard 
   - `sha` (string?) – the head commit the caller checked; the merge is refused when the PR has moved past it
   - `dry-run` (bool?) – say whether the PR would merge without merging it; Default: false
   - `retry-delay-seconds` (number?) – seconds to wait between merge attempts; Default: 5
-  - `skip-checks` (string?) – comma-separated names of checks to ignore, added to the repository's `pull-requests.reconcile.skip-checks`
+  - `skip-checks` (string?) – comma-separated names of checks to ignore, added to the repository's `pullRequests.reconcile.skipChecks`
   - `code-owner-waived` (bool?) – skip the code-owner rule; set only when the Autopilot approval waiver applied
 - **FR:merge.squash** (P1): Playbook MUST squash-merge the PR when every standard merge rule holds
   > - @req FR:playbook-actions-git/github-pr-merge.gates

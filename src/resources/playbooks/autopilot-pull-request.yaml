@@ -14,11 +14,14 @@ inputs:
     required: false
   # @req FR:pull-request-workflow/autopilot.skip-checks
   - string: skip-checks
-    description: Comma-separated names of checks to ignore, added to pull-requests.reconcile.skip-checks
+    description: Comma-separated names of checks to ignore, added to pullRequests.reconcile.skipChecks
     required: false
   # @req FR:pull-request-workflow/autopilot.dry-run.labels
   - string: projected-labels
     description: On a dry run, the labels the caller would leave on the PR, one per line; Default the PR's labels
+    required: false
+  - boolean: skip-merge
+    description: Check the gates and set Finalized, but never merge
     required: false
 
 steps:
@@ -28,6 +31,46 @@ steps:
   - name: pr
     github-pr-get: "{{pr-number}}"
     skipChecks: ${{ get('skip-checks') || [] }}
+
+  # Does the merge identity own this PR? The signed-in user must have opened it. A
+  # token with no user (GITHUB_TOKEN in a workflow) merges only a same-repository PR whose
+  # Autopilot label the author applied last. A label from the workflow counts only when the
+  # author wrote #autopilot after anyone last removed the label: any workflow on GITHUB_TOKEN
+  # labels as github-actions[bot], so the bot alone is no consent.
+  # @req FR:pull-request-workflow/autopilot.merge.identity
+  # @req FR:pull-request-workflow/autopilot.merge.identity.workflow
+  # @req FR:pull-request-workflow/autopilot.merge.identity.workflow.label
+  # @req FR:pull-request-workflow/autopilot.merge.identity.workflow.bot
+  - var: autopilot-labeler
+    value: "${{ (get('pr').labeledBy[get('labels').autopilot] || '').toLowerCase() }}"
+  - var: author-autopilot
+    value: "${{ get('pr').hashCommands.autopilot ? get('pr').hashCommands.autopilot[get('pr').author] || null : null }}"
+  - var: merge-identity
+    value: >-
+      ${{ get('pr').authoredByViewer
+      || (get('pr').workflowToken && get('pr').sameRepository
+      && (get('autopilot-labeler') === get('pr').author.toLowerCase()
+      || (get('autopilot-labeler') === 'github-actions[bot]' && !!get('author-autopilot')
+      && !((get('pr').labelsRemovedAt[get('labels').autopilot] || '') > get('author-autopilot').at)))) }}
+
+  # A PR that needs the local CI pass comment gets it here, so a missing comment never
+  # returns a failure the playbook could resolve itself. The action runs the repository's CI
+  # on the PR's head and posts the comment only when every step passes; it runs only for
+  # the merge identity. On a dry run it reports, then the PR is read as is.
+  # @req FR:pull-request-workflow/autopilot.local-ci
+  # @req FR:pull-request-workflow/autopilot.local-ci.run
+  # @req FR:pull-request-workflow/autopilot.local-ci.dry-run
+  - if: "${{ get('merge-identity') && get('pr').checkSource !== 'remote' && !get('pr').checksPassed && get('pr').checksBlocking.length === 1 && get('pr').checksBlocking[0].startsWith('Local CI') }}"
+    then:
+      - name: local-ci
+        github-pr-local-ci: "{{pr-number}}"
+        dryRun: ${{ get('dry-run') === true }}
+      - display: "${{ 'PR ' + get('pr-number') + ' local CI: ' + (get('local-ci').reason || (get('local-ci').passed ? 'passed.' : 'failed at ' + get('local-ci').failedStep + '.')) }}"
+      - if: ${{ !!get('local-ci').commentUrl }}
+        then:
+          - name: pr
+            github-pr-get: "{{pr-number}}"
+            skipChecks: ${{ get('skip-checks') || [] }}
 
   # The labels the gates read: on a dry run, the ones the caller would leave
   # @req FR:pull-request-workflow/autopilot.dry-run.labels
@@ -47,6 +90,7 @@ steps:
       && get('pr').checksPassed
       && !get('pr').changesRequested
       && (!get('pr').reviewRequired || get('pr').approved)
+      && (!get('pr').loopReview || !!get('pr').loopPassUrl)
       && get('pr').threadsUnresolved === 0
       && !get('pr-labels').includes(get('labels').needsAttention) }}
 
@@ -54,10 +98,16 @@ steps:
   # required checks, then the tests. Tests run only on your own Autopilot PR.
   # As on GitHub, only owners of changed files gate: a file owned by anyone but
   # the author (user, team, or email) needs a human approval; a solo repo needs none.
-  # Settings live in `pull-requests.merge` in `.xe/config/catalyst.json` on the base branch:
-  # - `never`: repos that never merge (`owner/repo`, `*` = any)
-  # - `approval-waiver-days`: repo to days idle before code-owner sign-off is waived
-  # - `strict-check`: fail on `catalyst check` warnings, not just errors
+  # Settings live in `pullRequests.merge` in `.xe/config/catalyst.json` on the base branch:
+  # - `excludeRepos`: repos that never merge (`owner/repo`, `*` = any)
+  # - `approvalWaiverDays`: repo to days idle before code-owner sign-off is waived
+  # - `strictCheck`: fail on `catalyst check` warnings, not just errors
+  # - `checks`: `remote-local` (default) gates on GitHub checks, and needs the local CI comment only when CI reports
+  #   nothing; `local` ignores GitHub checks and needs a top-level comment
+  #   from the author or signed-in user that starts with `🤖 [AI] local CI passed` and
+  #   names the head SHA or is newer than the head commit (the step above adds it when missing and CI passes locally); `remote` gates on GitHub checks only
+  # - `loop`: with no code owners and no review rule, needs a `🤖 [AI] pr-loop passed`
+  #   comment for the head, by the same rules as the local CI comment
   # A missing setting turns that rule off.
   # @req FR:pull-request-workflow/autopilot.gates.policy
   # @req FR:pull-request-workflow/autopilot.gates.policy.excluded
@@ -68,11 +118,11 @@ steps:
   # @req FR:pull-request-workflow/autopilot.gates.policy.playwright
   # @req FR:pull-request-workflow/autopilot.gates.policy.catalyst-check
   # @req FR:pull-request-workflow/autopilot.gates.policy.catalyst-check.strict
-  # @req FR:pull-request-workflow/autopilot.gates.policy.verified
+  # @req FR:pull-request-workflow/autopilot.gates.policy.tests
   - name: policy
     github-pr-gates: "{{pr-number}}"
     snapshot: ${{ get('pr') }}
-    tests: ${{ get('facts') && get('pr').authoredByViewer }}
+    tests: ${{ get('facts') && get('merge-identity') }}
 
   # Check the merge gates in order, from the PR's facts at its head commit. A
   # gate with a `label` refuses a PR that has that label; any other gate
@@ -99,6 +149,9 @@ steps:
           - label: needsLiveTest
             code: PullRequestNeedsLiveTest
             message: PR needs manual verification by a human.
+          - label: needsPrLoop
+            code: PullRequestNeedsPrLoop
+            message: PR needs the PR loop run first.
           # @req FR:pull-request-workflow/autopilot.gates.wip
           - label: wip
             code: PullRequestBusy
@@ -113,6 +166,7 @@ steps:
             message: >-
               ${{ "PR can't merge yet (merge state: " + (get('pr').mergeStateStatus || 'unknown').toLowerCase() + ")." }}
           # @req FR:pull-request-workflow/autopilot.gates.checks
+          # @req FR:pull-request-workflow/autopilot.gates.checks.local
           - refused: ${{ !get('pr').checksPassed }}
             code: PullRequestChecksNotPassing
             message: "${{ 'PR has a failed or running check: ' + (get('pr').checksBlocking.join(', ') || 'unknown') + '.' }}"
@@ -130,6 +184,11 @@ steps:
           - refused: ${{ !get('pr').codeOwnerApproved && !get('policy').waived }}
             code: PullRequestNotCodeOwnerApproved
             message: PR needs a code owner's approval.
+          # With no review rule, a clean pr-loop on the head commit stands in for human review
+          # @req FR:pull-request-workflow/autopilot.gates.loop
+          - refused: ${{ get('pr').loopReview && !get('pr').loopPassUrl }}
+            code: PullRequestNotLooped
+            message: "${{ 'PR needs a clean pr-loop: no \"🤖 [AI] pr-loop passed\" comment for ' + get('pr').headSha.slice(0, 7) + '.' }}"
           # @req FR:pull-request-workflow/autopilot.gates.threads
           - refused: ${{ get('pr').threadsUnresolved > 0 }}
             code: PullRequestHasUnresolvedThreads
@@ -142,7 +201,7 @@ steps:
           # Policy gates go last. On someone else's PR the tests never run, so skip
           # "tests not run": the author check below gives the real reason.
           # @req FR:pull-request-workflow/autopilot.gates.policy
-          - refused: ${{ !get('policy').pass && (get('policy').code !== 'NotVerified' || get('pr').authoredByViewer) }}
+          - refused: ${{ !get('policy').pass && (get('policy').code !== 'NotVerified' || get('merge-identity')) }}
             code: ${{ get('policy').code || '' }}
             message: ${{ get('policy').message || '' }}
         steps:
@@ -179,17 +238,25 @@ steps:
       - return:
           outputs: "${{ get('gates') }}"
 
-  # @req FR:pull-request-workflow/autopilot.merge.author
+  # @req FR:pull-request-workflow/autopilot.merge.identity
   # @req FR:pull-request-workflow/autopilot.merge.hold
-  - if: ${{ !get('pr').authoredByViewer }}
+  - if: ${{ !get('merge-identity') }}
     then:
       - var: hold
-        value: '${{ ''Autopilot merges only PRs you opened. '' + get(''pr'').author + " opened this one; you''re signed in as " + (get(''pr'').viewer || ''an unknown user'') + ''.'' }}'
+        value: '${{ get(''pr'').workflowToken ? ''Autopilot merges with the workflow token only a PR from this repository whose author applied the Autopilot label.'' : ''Autopilot merges only PRs you opened. '' + get(''pr'').author + " opened this one; you''re signed in as " + (get(''pr'').viewer || ''an unknown user'') + ''.'' }}'
       - display: "PR {{pr-number}} isn't merging. {{hold}}"
       - return:
           outputs:
             code: NotPullRequestAuthor
             message: "{{hold}}"
+
+  - if: ${{ get('skip-merge') === true }}
+    then:
+      - display: "PR {{pr-number}} meets every merge gate, and --skip-merge is set, so it didn't merge."
+      - return:
+          outputs:
+            code: MergeSkipped
+            message: PR meets every merge gate; --skip-merge is set, so it was not merged.
 
   # The merge refuses the PR if a push lands after this read
   # @req FR:pull-request-workflow/autopilot.merge

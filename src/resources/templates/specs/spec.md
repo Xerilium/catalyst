@@ -13,6 +13,10 @@ dependencies:
 > [INSTRUCTIONS]
 > Define feature WHAT and WHY — not HOW to implement it. Write as a living spec: desired end state, never current implementation state.
 >
+> **Feature ID**: Generally one clear word, e.g. `billing`, `auth`. Reuse an existing area folder (`.xe/features/README.md`) before adding one; features in one area nest in its folder (e.g. `portal/shell`).
+>
+> **Shape**: One distinct goal per feature. Each distinct purpose is its own feature; each interface of one purpose (UI, API, CLI) is its own scenario; no feature covers every capability of its area folder. Define only what is needed now; do not guess. Each scenario owns its interfaces and all product requirements for them; no FR imposes a requirement on another scenario.
+>
 > Only reference features listed in frontmatter `dependencies`. Never mention dependents.
 >
 > **Frontmatter `description`**: Required. A single-line sentence-fragment (≤120 chars) summarizing the feature's scope. Feeds the feature index at `.xe/features/README.md`; do NOT repeat the title.
@@ -42,19 +46,19 @@ dependencies:
 >
 > **Relied-on only**: FRs define what users and dependent systems can rely on (behaviors, constraints, contracts, quality rules), not how it is achieved. Omit detail that can change without changing that (internal types, algorithm steps). Pin implementation detail only when externally observable or exact for the outcome to hold (literal string, format, threshold), as a nested FR.
 >
-> **Structure**: FRs (`- **FR:{scenario-id}.{sub-id}** (P1-P5): ...`) go outside-in: interfaces FIRST (at the top of the scenario, outermost surface first), then `input`, behaviors, `output`.
+> **Structure**: FRs (`- **FR:{scenario-id}.{sub-id}** (P1-P5): ...`) go outside-in: interfaces FIRST (at the top of the scenario, outermost surface first), then `input`, `schema`, behaviors, `output` LAST.
 >
 > - `FR:{scenario-id}.@{interface-kind}` — public interfaces (`@cli`, `@function`, `@json`); body is the literal address. Layered surfaces (A calls B) become root-sibling FRs. Same-kind interfaces MAY group under one `@kind` FR.
 > - `FR:{scenario-id}.input` — what flows in
-> - `FR:{scenario-id}.{behavior-name}` — 1+ behaviors named for the domain: `{actor} MUST/SHOULD/MAY {behavior}`; `{actor}` IMPLEMENTS it
-> - `FR:{scenario-id}.output` — what flows out
 > - `FR:{scenario-id}.schema` (optional) — `@req FR:$entity` link to the Data Model entity this scenario maps to; fields and rules live in Data Model
+> - `FR:{scenario-id}.{behavior-name}` — 1+ behaviors named for the domain: `{actor} MUST/SHOULD/MAY {behavior}`; `{actor}` is the owner that IMPLEMENTS it, not the element acted upon
+> - `FR:{scenario-id}.output` — what flows out, if any. No FR follows it; it nests no behavioral FRs
 >
 > Only behaviors use MUST/SHOULD/MAY, exactly ONE per FR; split multiples into siblings or nested FRs.
 >
-> **Detail = nested FR, not sub-bullet**: Detail with its own requirement becomes a nested (dot-namespaced, indented) FR so it is traceable. Plain sub-bullets are for non-normative clarification only. Group related FRs under a shared parent by concern; depth is encouraged where it clarifies.
+> **Detail = nested FR, not sub-bullet**: Detail with its own requirement becomes a nested (dot-namespaced, indented) FR so it is traceable. Plain sub-bullets are for non-normative clarification only. Group related FRs under a shared parent by concern; depth is encouraged.
 >
-> **Deps**: `> - @req FR:{feature-id}/{fr-id}` as nested blockquote bullets under the depending FR (never inline in prose), targeting the lowest-level upstream FR.
+> **Deps**: `> - @req FR:{feature-id}/{fr-id}` as nested blockquote bullets under the depending FR (never inline in prose), first at its indent, targeting the lowest-level upstream FR.
 >
 > **Pattern variations**:
 >

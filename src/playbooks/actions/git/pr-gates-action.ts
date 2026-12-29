@@ -28,6 +28,7 @@ import {
 } from "./merge-policy";
 import type { GitHubPRGatesConfig, PRGatesResult, PRSnapshot } from "./types";
 import { CatalystError } from "@core/errors";
+import { MAX_OUTPUT_BYTES } from "@core/limits";
 
 /** Test runs install dependencies and drive a browser; give them 20 minutes */
 const TEST_TIMEOUT = 20 * 60 * 1000;
@@ -69,7 +70,7 @@ export function run(
       timeout,
       shell,
       stdio: ["ignore", "pipe", "pipe"],
-      maxBuffer: 64 * 1024 * 1024,
+      maxBuffer: MAX_OUTPUT_BYTES,
     });
     return { status: 0, stdout: text(stdout), stderr: "" };
   } catch (error: unknown) {
@@ -192,7 +193,10 @@ export class GitHubPRGatesAction extends GitHubActionBase<
       }
     }
 
-    const checks = this.requiredChecks(repository, config.pr);
+    // GitHub's required checks gate unless the mode is local, where they never run
+    // @req FR:playbook-actions-git/github-pr-gates.required-checks.local
+    const checks =
+      policy.checks === "local" ? [] : this.requiredChecks(repository, config.pr);
     if (typeof checks === "string") {
       return fail("required-checks", "RequiredCheckNotPassing", checks, waived);
     }

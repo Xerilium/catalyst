@@ -1,4 +1,4 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env -S pnpm exec tsx
 /**
  * Traceability health check - measures project health based on traceability metrics.
  *
@@ -7,7 +7,7 @@
  * 2. 100% covered (all active requirements have code or test annotations)
  * 3. 0 file-level requirement links (all annotations on specific constructs)
  *
- * Usage: npx tsx scripts/traceability-health.ts [--verbose]
+ * Usage: pnpm exec tsx scripts/traceability-health.ts [--verbose]
  */
 
 import * as fs from "fs";

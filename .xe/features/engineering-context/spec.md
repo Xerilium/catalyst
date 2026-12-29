@@ -72,10 +72,22 @@ Engineer needs a template for engineering principles that AI can consume without
   > - @req FR:context-storage/standards.catalyst-templates
   > - @req FR:context-storage/templates.framework
 - **FR:eng.principles** (P1): Template MUST include Core Principles section with actionable engineering guidelines
-  - **FR:eng.principles.list** (P2): Principles MUST include the following
-    - Plain Language, Boy Scout Rule, Convention over Configuration, KISS, YAGNI
-    - Separation of Concerns, Single Responsibility, Open/Closed, Dependency Inversion
-    - Principle of Least Astonishment, DRY, Fail Fast, Design for Testability, Deterministic Processing
+  - **FR:eng.principles.plain-language** (P2): Principles MUST include Plain Language
+    - **FR:eng.principles.plain-language.ste** (P2): Plain Language principle MUST name Simplified Technical English (ASD-STE100) as the writing standard
+    - **FR:eng.principles.plain-language.length** (P2): Plain Language principle MUST stay under 300 characters
+  - **FR:eng.principles.boy-scout** (P2): Principles MUST include Boy Scout Rule
+  - **FR:eng.principles.convention** (P2): Principles MUST include Convention over Configuration
+  - **FR:eng.principles.kiss** (P2): Principles MUST include KISS
+  - **FR:eng.principles.yagni** (P2): Principles MUST include YAGNI
+  - **FR:eng.principles.soc** (P2): Principles MUST include Separation of Concerns
+  - **FR:eng.principles.srp** (P2): Principles MUST include Single Responsibility
+  - **FR:eng.principles.ocp** (P2): Principles MUST include Open/Closed
+  - **FR:eng.principles.dip** (P2): Principles MUST include Dependency Inversion
+  - **FR:eng.principles.pola** (P2): Principles MUST include Principle of Least Astonishment
+  - **FR:eng.principles.dry** (P2): Principles MUST include DRY
+  - **FR:eng.principles.fail-fast** (P2): Principles MUST include Fail Fast
+  - **FR:eng.principles.testability** (P2): Principles MUST include Design for Testability
+  - **FR:eng.principles.deterministic** (P2): Principles MUST include Deterministic Processing
 - **FR:eng.standards** (P2): Template MUST include Technical Standards section with pointers to standards directory and development process
 - **FR:eng.quality** (P1): Template MUST include Quality section under Technical Standards
   - **FR:eng.quality.priority** (P1): Quality section MUST define priority classifications (P1-P5) with semantic descriptions for AI to apply when classifying requirements
@@ -97,7 +109,10 @@ Engineer needs a development process template defining workflow phases and quali
 
 - **FR:dev.template** (P1): Template MUST exist at `src/resources/templates/process/development.md` and follow template standard defined in `src/resources/standards/catalyst-templates.md`
   > - @req FR:context-storage/standards.catalyst-templates
-- **FR:dev.workflow** (P1): Template MUST include sections for workflow phases, human checkpoints, and quality gates
+- **FR:dev.sections** (P1): Template MUST include these sections
+  - **FR:dev.sections.workflow** (P1): Workflow phases, human checkpoints, and quality gates
+  - **FR:dev.sections.feature-docs** (P2): Feature Documentation section that lists both `spec.md` and `design-decisions.md` as files in each feature folder
+- **FR:dev.rollout-lifecycle** (P2): Template MUST say to commit rollout files while work is pending (not only validation) and delete them when work is complete
 - **FR:dev.output** (P1): Output: `.xe/process/development.md`
   > - @req FR:feature-context/rollout.@file
 

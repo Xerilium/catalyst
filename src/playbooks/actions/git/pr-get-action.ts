@@ -3,6 +3,7 @@
  * @module playbooks/actions/git/pr-get-action
  */
 
+import { type CheckSource, type LoopMode, LOCAL_CI_PREFIX, LOOP_PASS_PREFIX, checkSource, localCiComment, loopMode } from './merge-policy';
 import { GitHubActionBase } from './base';
 import type { GitHubPRGetConfig, PRSnapshot } from './types';
 import { CatalystError } from '@core/errors';
@@ -92,17 +93,22 @@ function filterPattern(pattern: string): RegExp {
 }
 
 /** The workflow `catalyst init` installs to run `catalyst pr` */
-const OWN_WORKFLOW = 'Catalyst PR';
-const OWN_WORKFLOW_PATH = '.github/workflows/catalyst-pr.yml';
+export const OWN_WORKFLOW = 'Catalyst PR';
+export const OWN_WORKFLOW_PATH = '.github/workflows/catalyst-pr.yml';
 
 /** Check runs the reconcile playbook writes; they never count as the PR's own checks */
 // @req FR:pull-request-workflow/reconcile.own-checks.check-runs
 export const OWN_CHECK_RUNS = ['Threads resolved', 'Codeowner approved'];
 
-/** Settings under `pull-requests` in the Catalyst config that reading a PR needs */
+/** The one check a PR has in local CI mode */
+export const LOCAL_CI_CHECK = 'Local CI';
+
+/** Settings under `pullRequests` in the Catalyst config that reading a PR needs */
 interface ReconcileSettings {
   longLived: string[];
   skipChecks: string[];
+  checks: CheckSource;
+  loop: LoopMode;
 }
 
 const strings = (value: unknown): string[] =>
@@ -118,11 +124,13 @@ export function reconcileSettings(text: string | undefined): ReconcileSettings {
   try {
     const config = createConfig(text);
     return {
-      longLived: strings(config['pull-requests']['long-lived-branches']),
-      skipChecks: strings(config['pull-requests'].reconcile['skip-checks']),
+      longLived: strings(config.pullRequests.longLivedBranches),
+      skipChecks: strings(config.pullRequests.reconcile.skipChecks),
+      checks: checkSource(config.pullRequests.merge.checks),
+      loop: loopMode(config.pullRequests.merge.requireLoop),
     };
   } catch {
-    return { longLived: [], skipChecks: [] };
+    return { longLived: [], skipChecks: [], checks: checkSource(undefined), loop: 'never' };
   }
 }
 
@@ -380,8 +388,12 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   // only the workflow, so the head's runs say whether another workflow file took that name; if one
   // did, or the runs can't be read, no check is skipped
   // @req FR:pull-request-workflow/reconcile.own-checks
+  // In local mode no GitHub check counts, so none is read; remote-local reads them and falls back to the comment
+  // @req FR:playbook-actions-git/github-pr-get.local-ci
+  const local = settings.checks === 'local';
   let nameTaken = false;
   try {
+    if (local) {throw new Error("local");}
     const paths = gh(['api', `repos/${repository}/actions/runs?head_sha=${view.headRefOid}`, '--paginate', '--jq', `.workflow_runs[] | select(.name == "${OWN_WORKFLOW}") | .path`]);
     nameTaken = paths.split('\n').map((p) => p.trim().split('@')[0]).some((p) => p && p !== OWN_WORKFLOW_PATH);
   } catch {
@@ -391,14 +403,21 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   const skipped = new Set([...skipChecks, ...settings.skipChecks].map((n) => n.toLowerCase()));
   // @req FR:playbook-actions-git/github-pr-get.skip-checks.report
   const skippedChecks: string[] = [];
-  for (const c of (view.statusCheckRollup ?? []).filter((x) => nameTaken || x.workflowName !== OWN_WORKFLOW)) {
+  // Jobs that failed before any step ran, as when CI has no runner or minutes left
+  let unstarted = 0;
+  for (const c of local ? [] : (view.statusCheckRollup ?? []).filter((x) => nameTaken || x.workflowName !== OWN_WORKFLOW)) {
     const result = String(c.conclusion || c.state || '').toUpperCase();
     const done = c.status ? c.status === 'COMPLETED' : !['PENDING', 'EXPECTED'].includes(result);
     const checkName = (c.name || c.context) as string;
     if (!c.workflowName && OWN_CHECK_RUNS.includes(checkName)) {continue;}
     const state = !done ? 'pending' : FAIL.includes(result) ? 'fail' : SKIP.includes(result) ? 'skip' : 'pass';
-    if (skipped.has(checkName.toLowerCase()) || (state === 'fail' && neverStarted(gh, repository, c.detailsUrl))) {
+    if (skipped.has(checkName.toLowerCase())) {
       skippedChecks.push(checkName);
+      continue;
+    }
+    if (state === 'fail' && neverStarted(gh, repository, c.detailsUrl)) {
+      skippedChecks.push(checkName);
+      unstarted++;
       continue;
     }
     checks.set(`${c.workflowName ?? ''}\u0000${checkName}`, {
@@ -472,11 +491,18 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
 
   // @req FR:playbook-actions-git/github-pr-get.labels-removed
   const labelsRemovedAt: Record<string, string> = {};
+  // @req FR:playbook-actions-git/github-pr-get.labeled-by
+  const labeledBy: Record<string, string> = {};
+  const labeledAt: Record<string, string> = {};
   let readyAt = '';
-  for (const e of list<{ event: string; label?: { name: string }; created_at: string }>(
+  for (const e of list<{ event: string; label?: { name: string }; actor?: { login: string } | null; created_at: string }>(
     gh,
     `repos/${repository}/issues/${pr}/events`,
   )) {
+    if (e.event === 'labeled' && e.label && !(labeledAt[e.label.name] > e.created_at)) {
+      labeledAt[e.label.name] = e.created_at;
+      labeledBy[e.label.name] = e.actor?.login ?? '';
+    }
     if (e.event === 'unlabeled' && e.label && !(labelsRemovedAt[e.label.name] > e.created_at)) {
       labelsRemovedAt[e.label.name] = e.created_at;
     }
@@ -507,7 +533,7 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
       throw err;
     }
   };
-  const awaitedWorkflows = (!states.length && !skippedChecks.length ? workflows() : []).filter((path) => {
+  const awaitedWorkflows = (!local && !states.length && !skippedChecks.length ? workflows() : []).filter((path) => {
     try {
       // @req FR:pull-request-workflow/reconcile.own-checks
       if (path === OWN_WORKFLOW_PATH) {return false;}
@@ -524,14 +550,56 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     }
   });
   const awaitingChecks = awaitedWorkflows.length > 0;
+
+  // Local mode: the comment stands in for every GitHub check. Remote-local: it counts only when CI reports
+  // nothing, meaning no check ran and no workflow is expected, or every reported job failed before it started
+  // @req FR:playbook-actions-git/github-pr-get.remote-local
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.fallback
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.no-override
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.unstarted
+  const useLocal = local || (settings.checks === 'remote-local' && !states.length && (unstarted > 0 || (!skippedChecks.length && !awaitingChecks)));
+  // @req FR:playbook-actions-git/github-pr-get.local-ci
+  // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh
+  // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh.unread
+  // A clean pr-loop stands in for human review when the repository asks for none
+  // @req FR:playbook-actions-git/github-pr-get.loop-review
+  // @req FR:playbook-actions-git/github-pr-get.review-required
+  const reviewDecision = view.reviewDecision ?? '';
+  const loopReview =
+    settings.loop === 'always' || (settings.loop === 'missing-codeowners' && !hasOwnerRules(codeowners) && reviewDecision === '');
+
+  // The head commit's time, read at most once and only for a pass comment
+  let headAt: string | undefined;
+  const passComment = (prefix: string): string => {
+    if (headAt === undefined) {
+      try {
+        headAt = gh(['api', `repos/${repository}/commits/${view.headRefOid}`, '--jq', '.commit.committer.date']).trim();
+      } catch {
+        headAt = '';
+      }
+    }
+    return localCiComment(
+      said.filter((c) => c.topLevel).map((c) => ({ login: c.user?.login ?? '', body: c.body ?? '', at: c.at, url: c.html_url })),
+      { author, viewer, headSha: view.headRefOid, headAt },
+      prefix,
+    );
+  };
+  // @req FR:playbook-actions-git/github-pr-get.loop-review.pass
+  const loopPassUrl = loopReview ? passComment(LOOP_PASS_PREFIX) : '';
+
+  let localCiUrl = '';
+  if (useLocal) {
+    localCiUrl = passComment(LOCAL_CI_PREFIX);
+    // @req FR:playbook-actions-git/github-pr-get.local-ci.no-fail
+    checks.set('local', { name: LOCAL_CI_CHECK, workflow: '', state: localCiUrl ? 'pass' : 'pending' });
+  }
   // @req FR:playbook-actions-git/github-pr-get.checks-blocking
-  const checksBlocking = [
+  // @req FR:playbook-actions-git/github-pr-get.local-ci.blocking
+  const checksBlocking = useLocal ? (localCiUrl ? [] : [`${LOCAL_CI_CHECK} (no "${LOCAL_CI_PREFIX}" comment for ${view.headRefOid.slice(0, 7)})`]) : [
     ...[...checks.values()].filter((c) => c.state === 'fail' || c.state === 'pending').map((c) => `${c.workflow ? `${c.workflow} / ` : ''}${c.name} (${c.state === 'fail' ? 'failed' : 'running'})`),
     ...awaitedWorkflows.map((p) => `${p.split('/').pop()} (no check reported yet)`),
   ];
-  // @req FR:playbook-actions-git/github-pr-get.review-required
-  const reviewDecision = view.reviewDecision ?? '';
-
+  const checkStates = [...checks.values()].map((c) => c.state);
   return {
     number: view.number,
     title: view.title,
@@ -575,10 +643,10 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     }),
     // @req FR:playbook-actions-git/github-pr-get.changes-requested
     changesRequested: reviews.some((r) => r.state === 'CHANGES_REQUESTED'),
-    checksFailed: states.includes('fail'),
+    checksFailed: checkStates.includes('fail'),
     checksBlocking,
     // @req FR:playbook-actions-git/github-pr-get.checks-passed
-    checksPassed: !awaitingChecks && states.every((s) => s === 'pass' || s === 'skip'),
+    checksPassed: !awaitingChecks && checkStates.every((s) => s === 'pass' || s === 'skip'),
     threadsUnresolved: unresolved.length,
     // @req FR:playbook-actions-git/github-pr-get.awaiting-author
     // @req FR:playbook-actions-git/github-pr-get.awaiting-author.self
@@ -591,6 +659,9 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     }).length,
     viewer,
     authoredByViewer: isAuthor(viewer),
+    // @req FR:playbook-actions-git/github-pr-get.workflow-token
+    workflowToken: !viewer && process.env.GITHUB_ACTIONS === 'true',
+    labeledBy,
     hashCommands: commands,
     latestHashCommands: latestCommands,
     authorCommentedAt,
@@ -604,6 +675,11 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
       !!view.headRepositoryOwner?.login &&
       `${view.headRepositoryOwner.login}/${view.headRepository.name}`.toLowerCase() === repository.toLowerCase(),
     skippedChecks,
+    // @req FR:playbook-actions-git/github-pr-get.local-ci.output
+    checkSource: settings.checks,
+    localCiUrl,
+    loopReview,
+    loopPassUrl,
   };
 }
 

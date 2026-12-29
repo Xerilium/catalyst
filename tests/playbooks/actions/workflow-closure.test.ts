@@ -85,7 +85,9 @@ describe("workflow-closure action", () => {
   it("should clean up temporary files only and not delete outside the repository", () => {
     expect(content).toMatch(/temporary files?|temp files?/i);
     expect(content).toMatch(/rollout plan/i);
-    expect(content).toMatch(/(?:not delete|never delete|MUST NOT delete).*(?:outside|repo)/i);
+    expect(content).toMatch(
+      /(?:not delete|never delete|MUST NOT delete).*(?:outside|repo)/i,
+    );
   });
 
   // @req FR:workflow-context/closure.commit
@@ -105,23 +107,51 @@ describe("workflow-closure action", () => {
   // @req FR:workflow-context/closure.pr
   it("should specify PR title format following Conventional Commits", () => {
     expect(content).toMatch(/Conventional Commits/);
-    expect(content).toMatch(/\{type\}\(\{feature-id\}\): \{change-description\}/);
+    expect(content).toMatch(
+      /\{type\}\(\{feature-id\}\): \{change-description\}/,
+    );
   });
 
   // @req FR:workflow-context/closure.pr
   it("should generate PR body from review summary structure", () => {
-    expect(content).toMatch(/Completed.*Remaining.*Findings|Completed\/Remaining\/Findings/s);
+    expect(content).toMatch(
+      /Completed.*Remaining.*Findings|Completed\/Remaining\/Findings/s,
+    );
   });
 
   // @req FR:workflow-context/closure.cleanup
-  it("should treat the rollout plan as untracked scratch — rm, do not commit", () => {
-    expect(content).toMatch(/untracked|do NOT commit|scratch/i);
-    expect(content).toMatch(/NOT the rollout plan|not commit the file/i);
+  // @req FR:workflow-context/closure.cleanup.rollout
+  it("should remove a tracked rollout plan with a committed removal before merge, unless keep_until covers it", () => {
+    expect(content).toMatch(/may live on the PR branch, but it must be removed before the PR merges/);
+    expect(content).toMatch(/keep_until/);
+    expect(content).toMatch(/git rm/);
+    expect(content).toMatch(/commit the removal when git tracks it/);
+  });
+
+  // @req FR:workflow-context/closure.commit.rollout
+  it("should allow committing a retained rollout plan and never call it untracked scratch", () => {
+    expect(content).toMatch(/plus the rollout plan when it is retained for queued runs or git tracks it/);
+    expect(content).not.toMatch(/untracked scratch|never commit it|NOT the rollout plan/i);
   });
 
   // @req FR:workflow-context/closure.output
   it("should declare exit criteria for closure", () => {
     expect(content).toMatch(/## Exit Criteria/);
+  });
+
+  // @req FR:workflow-context/scope.setup.fresh-base.open-pr
+  it("should count commits kept by scope setup as rollout commits", () => {
+    expect(content).toMatch(
+      /kept because an open PR has this branch as its head/,
+    );
+  });
+
+  // @req FR:workflow-context/closure.pr.existing
+  // @req FR:workflow-context/closure.pr.existing.single
+  it("should push to an existing open PR instead of opening a second one", () => {
+    expect(content).toMatch(
+      /unless an open PR already has this branch as its head: then push to it, skip steps 5-8/,
+    );
   });
 
   // @req FR:workflow-context/closure.pr.foreign-commits
@@ -131,7 +161,9 @@ describe("workflow-closure action", () => {
     expect(check).toBeGreaterThan(-1);
     expect(check).toBeLessThan(create);
     expect(content).toMatch(/git fetch origin/);
-    expect(content).toMatch(/git log --oneline origin\/\{default-branch\}\.\.HEAD/);
+    expect(content).toMatch(
+      /git log --oneline origin\/\{default-branch\}\.\.HEAD/,
+    );
     expect(content).toMatch(/cherry-pick only the rollout commits/);
     expect(content).toMatch(/Do not use the commit position/);
     expect(content).toMatch(/when the rollout resumed/);

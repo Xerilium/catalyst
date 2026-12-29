@@ -14,7 +14,10 @@ inputs:
     required: false
   # @req FR:pull-request-workflow/reconcile.skip-checks
   - string: skip-checks
-    description: Comma-separated names of checks to ignore, added to pull-requests.reconcile.skip-checks
+    description: Comma-separated names of checks to ignore, added to pullRequests.reconcile.skipChecks
+    required: false
+  - boolean: skip-merge
+    description: Reconcile labels and assignees but never merge
     required: false
 
 steps:
@@ -141,8 +144,9 @@ steps:
 
       # @req FR:pull-request-workflow/reconcile.sync.needs-review
       # @req FR:pull-request-workflow/reconcile.sync.needs-review.live-test
+      # @req FR:pull-request-workflow/reconcile.sync.needs-review.loop
       - var: review
-        value: ${{ !get('pr').isDraft && !get('attention') && !get('approved') }}
+        value: ${{ !get('pr').isDraft && !get('attention') && !get('approved') && !(get('pr').loopReview && !get('pr').codeOwnersConfigured && !get('pr').reviewRequired) }}
 
       # @req FR:pull-request-workflow/reconcile.autopilot
       - var: on-autopilot
@@ -150,7 +154,7 @@ steps:
 
       # @req FR:pull-request-workflow/reconcile.diagnostics
       - var: diag
-        value: "${{ get('diag') + '\\n## Rules\\n- needs attention: ' + get('attention') + ' (rule: ' + get('attention-rule') + '; threads awaiting author: ' + get('pr').threadsAwaitingAuthor + '; checks failed: ' + get('pr').checksFailed + '; checks skipped: ' + (get('pr').skippedChecks.join(', ') || 'none') + ')\\n- approved: ' + get('approved') + ' (code owners configured: ' + get('pr').codeOwnersConfigured + '; code owner approved: ' + get('pr').codeOwnerApproved + ')\\n- needs live test: ' + get('live-test') + '\\n- ready: ' + get('ready') + '\\n- needs review: ' + get('review') + '\\n- autopilot: ' + get('on-autopilot') + '\\n' }}"
+        value: "${{ get('diag') + '\\n## Rules\\n- needs attention: ' + get('attention') + ' (rule: ' + get('attention-rule') + '; threads awaiting author: ' + get('pr').threadsAwaitingAuthor + '; checks failed: ' + get('pr').checksFailed + '; checks skipped: ' + (get('pr').skippedChecks.join(', ') || 'none') + ')\\n- approved: ' + get('approved') + ' (code owners configured: ' + get('pr').codeOwnersConfigured + '; code owner approved: ' + get('pr').codeOwnerApproved + ')\\n- needs live test: ' + get('live-test') + '\\n- ready: ' + get('ready') + '\\n- needs review: ' + get('review') + ' (loop review: ' + get('pr').loopReview + ')\\n- autopilot: ' + get('on-autopilot') + '\\n' }}"
 
       # Labels already right and assignees already set are skipped, so running
       # again on an unchanged PR changes nothing
@@ -186,7 +190,8 @@ steps:
         value: "${{ get('diag') + '\\n## Changes\\n- ' + (get('dry-run') === true ? 'would ' + get('edit').changes : 'labels: ' + (get('pr').labels.join(', ') || 'none') + ' -> ' + (get('edit').labels.join(', ') || 'none') + '; assignees: ' + (get('pr').assignees.join(', ') || 'none') + ' -> ' + (get('edit').assignees.join(', ') || 'none')) + '\\n' }}"
 
       # Check runs let branch protection require "threads resolved" and "code owner approved".
-      # Writing one needs GITHUB_TOKEN with checks: write; a failure never fails the run.
+      # Writing one needs a GitHub App token (GITHUB_TOKEN with checks: write); with none, the action skips quietly.
+      # A failure never fails the run.
       # @req FR:pull-request-workflow/reconcile.check-runs
       # @req FR:pull-request-workflow/reconcile.check-runs.threads
       # @req FR:pull-request-workflow/reconcile.check-runs.codeowner
@@ -203,9 +208,11 @@ steps:
             conclusion: "${{ get('pr').codeOwnerApproved ? 'success' : 'failure' }}"
             title: "${{ get('pr').codeOwnerApproved ? (get('pr').codeOwned ? 'Code owners approved' : 'No code owner reviews this PR') : 'Waiting on ' + get('pr').pendingCodeOwners.join(', ') }}"
             dryRun: ${{ get('dry-run') === true }}
-          - if: ${{ get('dry-run') === true }}
+          # @req FR:pull-request-workflow/reconcile.check-runs.no-app
+          - if: ${{ get('dry-run') === true && get('threads-check').action !== 'skipped' }}
             then:
               - display: "PR {{pr-number}}: Would write the check runs Threads resolved ({{threads-check.conclusion}}) and Codeowner approved ({{codeowner-check.conclusion}})."
+        # @req FR:pull-request-workflow/reconcile.check-runs.fail-open
         catch:
           - code: "*"
             steps:
@@ -229,6 +236,7 @@ steps:
         inputs:
           pr-number: "{{pr-number}}"
           dry-run: ${{ get('dry-run') === true }}
+          skip-merge: ${{ get('skip-merge') === true }}
           # @req FR:pull-request-workflow/reconcile.skip-checks
           skip-checks: "${{ get('skip-checks') || '' }}"
           # A dry run changed no label, so Autopilot decides on the labels this run would set

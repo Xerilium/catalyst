@@ -37,6 +37,9 @@ interface Fake {
   current?: object | Error;
 }
 
+/** Config that gates on GitHub checks */
+const REMOTE = JSON.stringify({ 'pull-requests': { merge: { checks: 'remote' } } });
+
 const github = (fake: Fake = {}) => {
   let viewCalls = 0;
   let mergeCalls = 0;
@@ -60,7 +63,9 @@ const github = (fake: Fake = {}) => {
     if (a.includes('graphql')) { return noThreads; }
     if (a.includes('/files')) { return JSON.stringify([[{ filename: 'a.ts' }]]); }
     if (a.includes('contents/.xe/config/catalyst.json')) {
-      if (fake.config === undefined || fake.config === null) { throw new Error('HTTP 404'); }
+      // Most tests here gate on GitHub checks; null is no config file, which is remote-local mode
+      if (fake.config === undefined) { return REMOTE; }
+      if (fake.config === null) { throw new Error('HTTP 404'); }
       return fake.config;
     }
     if (a.includes('contents/')) { throw new Error('HTTP 404'); }
@@ -198,8 +203,8 @@ describe('github-pr-get: skip checks', () => {
 
   // @req FR:playbook-actions-git/github-pr-get.skip-checks.config
   // @req FR:playbook-actions-git/github-pr-get.@json
-  it('leaves out a check named in pull-requests.reconcile.skip-checks on the base branch', async () => {
-    github({ views: [failing], config: JSON.stringify({ 'pull-requests': { reconcile: { 'skip-checks': ['flaky'] } } }) });
+  it('leaves out a check named in pullRequests.reconcile.skipChecks on the base branch', async () => {
+    github({ views: [failing], config: JSON.stringify({ 'pull-requests': { reconcile: { 'skip-checks': ['flaky'] }, merge: { checks: 'remote' } } }) });
     expect((await read()).checksFailed).toBe(false);
     expect(calls().some((c) => c.includes('contents/.xe/config/catalyst.json?ref=main'))).toBe(true);
   });
@@ -207,6 +212,7 @@ describe('github-pr-get: skip checks', () => {
   // @req FR:playbook-actions-git/github-pr-get.skip-checks.config
   it('ignores a config file that is not valid JSON instead of failing the read', async () => {
     github({ views: [failing], config: 'not json' });
+    // The defaults hold (remote-local mode), and the failing GitHub check still decides
     expect((await read()).checksFailed).toBe(true);
   });
 
@@ -223,6 +229,21 @@ describe('github-pr-get: skip checks', () => {
     const snap = await read();
     expect(snap.checks.map((c) => c.name)).toEqual(['real-failure']);
     expect(snap.checksFailed).toBe(true);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.unstarted
+  it('holds for a local CI pass comment when every reported job failed before it started', async () => {
+    const jobs = {
+      ...baseView,
+      statusCheckRollup: [{ name: 'never-started', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/o/r/actions/runs/9/job/101' }],
+    };
+    github({ views: [jobs], steps: { '101': 0 }, config: null });
+    const snap = await read();
+    expect(snap.checksPassed).toBe(false);
+    expect(snap.checks).toEqual([{ name: 'Local CI', workflow: '', state: 'pending' }]);
+
+    github({ views: [jobs], steps: { '101': 0 } });
+    expect((await read()).checksPassed).toBe(true);
   });
 
   // @req FR:playbook-actions-git/github-pr-get.skip-checks.no-steps
@@ -558,6 +579,37 @@ describe('github-check-run', () => {
   const check = (config: Record<string, unknown> = {}) =>
     new GitHubCheckRunAction().execute({ name: 'Threads resolved', sha: 'abc1234', conclusion: 'success', title: 'All resolved', repository: 'o/r', ...config });
   const writes = () => calls().filter((c) => /-X (POST|PATCH)/.test(c));
+
+  // Actions provides a GitHub App token; each test that needs none removes it
+  const saved = { actions: process.env.GITHUB_ACTIONS, token: process.env.CATALYST_CHECKS_TOKEN };
+  beforeEach(() => {
+    process.env.GITHUB_ACTIONS = 'true';
+    delete process.env.CATALYST_CHECKS_TOKEN;
+  });
+  afterEach(() => {
+    if (saved.actions === undefined) { delete process.env.GITHUB_ACTIONS; } else { process.env.GITHUB_ACTIONS = saved.actions; }
+    if (saved.token === undefined) { delete process.env.CATALYST_CHECKS_TOKEN; } else { process.env.CATALYST_CHECKS_TOKEN = saved.token; }
+  });
+
+  // @req FR:playbook-actions-git/github-check-run.app-token
+  it('skips the check run, calling no gh, when no GitHub App token is available', async () => {
+    github();
+    delete process.env.GITHUB_ACTIONS;
+    const result = await check();
+    expect(result.code).toBe('Success');
+    expect(calls()).toEqual([]);
+    expect((result.value as { action: string }).action).toBe('skipped');
+    expect(result.message).toContain('Skipped');
+  });
+
+  // @req FR:playbook-actions-git/github-check-run.app-token
+  it('writes the check run outside Actions when CATALYST_CHECKS_TOKEN is set', async () => {
+    github();
+    delete process.env.GITHUB_ACTIONS;
+    process.env.CATALYST_CHECKS_TOKEN = 'checks-token';
+    await check();
+    expect(writes()).toHaveLength(1);
+  });
 
   // @req FR:playbook-actions-git/github-check-run.@action
   it('is the github-check-run action, taking the name first', () => {

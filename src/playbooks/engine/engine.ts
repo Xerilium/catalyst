@@ -48,13 +48,13 @@ import { FunctionInvocationAction } from './actions/function-invocation-action';
 import { StepExecutorImpl } from './step-executor-impl';
 import { PlaybookProvider } from '../registry/playbook-provider';
 
-/** Single step entry in the what-if summary tree */
-interface WhatIfStep {
+/** Single step entry in the dry-run summary tree */
+interface DryRunStep {
   stepName: string;
   actionType: string;
   inputVarRefs: string[];
   hasExplicitName: boolean;
-  children?: Record<string, WhatIfStep[]>;
+  children?: Record<string, DryRunStep[]>;
 }
 
 /**
@@ -92,10 +92,10 @@ function extractVarRefs(value: unknown): string[] {
 }
 
 /**
- * Recursively walk playbook steps to build a what-if summary tree.
+ * Recursively walk playbook steps to build a dry-run summary tree.
  * Descends into known control-flow actions (if, for-each) to show nested structure.
  */
-function walkStepsForWhatIf(steps: PlaybookStep[]): WhatIfStep[] {
+function walkStepsForDryRun(steps: PlaybookStep[]): DryRunStep[] {
   return steps.map((step, index) => {
     const config = step.config as Record<string, unknown> | undefined;
 
@@ -117,7 +117,7 @@ function walkStepsForWhatIf(steps: PlaybookStep[]): WhatIfStep[] {
       hasExplicitName = true;
     }
 
-    const entry: WhatIfStep = {
+    const entry: DryRunStep = {
       stepName,
       actionType: step.action,
       inputVarRefs: [...new Set(varRefs)],
@@ -129,7 +129,7 @@ function walkStepsForWhatIf(steps: PlaybookStep[]): WhatIfStep[] {
     if (nested && Object.keys(nested).length > 0) {
       entry.children = {};
       for (const [label, childSteps] of Object.entries(nested)) {
-        entry.children[label] = walkStepsForWhatIf(childSteps);
+        entry.children[label] = walkStepsForDryRun(childSteps);
       }
     }
 
@@ -729,9 +729,35 @@ export class Engine implements StepExecutor {
     options: ExecutionOptions,
     callStack: string[]
   ): Promise<ExecutionResult> {
+    // @req FR:playbook-definition/persistence.run-id
+    // Reserve the run ID so concurrent processes sharing .xe/runs never get the same one
+    const runId = await this.statePersistence.reserveRunId();
+    try {
+      return await this.executeRun(playbook, inputs, options, callStack, runId);
+    } finally {
+      await this.statePersistence.releaseRunId(runId);
+    }
+  }
+
+  /**
+   * Execute a playbook under an already reserved run ID
+   *
+   * @param playbook - Playbook definition to execute
+   * @param inputs - Input parameter values
+   * @param options - Execution configuration
+   * @param callStack - Call stack for circular reference detection
+   * @param runId - Reserved run identifier
+   * @returns Execution result
+   */
+  private async executeRun(
+    playbook: Playbook,
+    inputs: Record<string, unknown>,
+    options: ExecutionOptions,
+    callStack: string[],
+    runId: string
+  ): Promise<ExecutionResult> {
     const startTime = new Date().toISOString();
     const startTimestamp = Date.now();
-    const runId = this.generateRunId();
 
     // Check recursion depth
     const maxDepth = options.maxRecursionDepth ?? 10;
@@ -787,15 +813,23 @@ export class Engine implements StepExecutor {
       const inputsWithDefaults = applyInputDefaults(coercedInputs, playbook.inputs);
       validateInputs(inputsWithDefaults, playbook.inputs);
 
-      // Step 2.5: What-if mode — return step metadata without executing
-      if (options.mode === 'what-if') {
-        const summary = walkStepsForWhatIf(playbook.steps || []);
+      // Step 2.5: Dry-run mode — return step metadata without executing
+      if (options.mode === 'dry-run') {
+        const summary = walkStepsForDryRun(playbook.steps || []);
 
         const endTime = new Date().toISOString();
         return withResultCode({
           runId,
           status: 'completed',
-          outputs: { inputs: playbook.inputs || [], summary },
+          outputs: {
+            // Each declared input carries its bound value (provided or explicit default).
+            // Optional inputs with neither stay unset so they are not shown as values.
+            inputs: (playbook.inputs || []).map(input => {
+              const bound = Object.prototype.hasOwnProperty.call(coercedInputs, input.name) || input.default !== undefined;
+              return bound ? { ...input, value: inputsWithDefaults[input.name] } : { ...input };
+            }),
+            summary
+          },
           duration: Date.now() - startTimestamp,
           stepsExecuted: 0,
           startTime,
@@ -1474,27 +1508,5 @@ export class Engine implements StepExecutor {
       result[outputName] = variables[outputName];
     }
     return result;
-  }
-
-  /**
-   * Generate unique run identifier
-   *
-   * Format: YYYYMMDD-HHMMSS-nnn
-   * Example: 20251201-143022-001
-   *
-   * @returns Run identifier
-   */
-  private generateRunId(): string {
-    const now = new Date();
-
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const day = String(now.getDate()).padStart(2, '0');
-    const hours = String(now.getHours()).padStart(2, '0');
-    const minutes = String(now.getMinutes()).padStart(2, '0');
-    const seconds = String(now.getSeconds()).padStart(2, '0');
-    const milliseconds = String(now.getMilliseconds()).padStart(3, '0');
-
-    return `${year}${month}${day}-${hours}${minutes}${seconds}-${milliseconds}`;
   }
 }

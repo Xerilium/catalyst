@@ -15,8 +15,8 @@ const CHECKS_APP = 'github-actions';
 
 /** What the action did, for the result and its message */
 interface CheckRunOutcome {
-  /** `created`, `updated`, `unchanged`, or `dry-run` for a dry run */
-  action: 'created' | 'updated' | 'unchanged' | 'dry-run';
+  /** `created`, `updated`, `unchanged`, `dry-run` for a dry run, or `skipped` with no GitHub App token */
+  action: 'created' | 'updated' | 'unchanged' | 'dry-run' | 'skipped';
   name: string;
   conclusion: string;
 }
@@ -61,10 +61,17 @@ export class GitHubCheckRunAction extends GitHubActionBase<GitHubCheckRunConfig,
   // @req FR:playbook-actions-git/github-check-run.idempotent
   // @req FR:playbook-actions-git/github-check-run.dry-run
   protected async executeGitHubOperation(config: GitHubCheckRunConfig): Promise<CheckRunOutcome> {
+    const base = { name: config.name, conclusion: config.conclusion };
+
+    // A user token cannot write check runs, and the merge gates check threads and code owners on their own
+    // @req FR:playbook-actions-git/github-check-run.app-token
+    if (!Config.env.CATALYST_CHECKS_TOKEN && process.env.GITHUB_ACTIONS !== 'true') {
+      return { ...base, action: 'skipped' };
+    }
+
     const repository = config.repository || (await this.getCurrentRepository());
     const title = config.title ?? config.name;
     const summary = config.summary ?? title;
-    const base = { name: config.name, conclusion: config.conclusion };
 
     if (config.dryRun) {
       return { ...base, action: 'dry-run' };
@@ -99,6 +106,9 @@ export class GitHubCheckRunAction extends GitHubActionBase<GitHubCheckRunConfig,
 
   protected getSuccessMessage(data: CheckRunOutcome): string {
     const what = `${data.name} (${data.conclusion})`;
+    if (data.action === 'skipped') {
+      return `Skipped check run ${data.name}: no GitHub App token`;
+    }
     return data.action === 'dry-run' ? `Would write check run ${what}` : data.action === 'unchanged' ? `Check run ${what} already up to date` : `Wrote check run ${what}`;
   }
 }

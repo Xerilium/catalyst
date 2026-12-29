@@ -42,9 +42,22 @@ const page = (hasNext: boolean, resolved: boolean) => JSON.stringify({
 interface Said { comments?: object[]; reviews?: object[]; events?: object[]; inline?: object[] }
 
 /** Answer `gh` as GitHub would for a PR; `extra` overrides a path's answer */
-const github = (opts: { view?: object; codeowners?: string | null; merge?: () => string; said?: Said } = {}) => {
+/** Config that gates on GitHub checks, as most tests here expect */
+const REMOTE = JSON.stringify({ 'pull-requests': { merge: { checks: 'remote' } } });
+const LOCAL = JSON.stringify({ 'pull-requests': { merge: { checks: 'local' } } });
+
+const github = (opts: { view?: object; codeowners?: string | null; merge?: () => string; said?: Said; config?: string | null; headAt?: string } = {}) => {
   gh.mockImplementation(((_: string, args: string[]) => {
     const a = args.join(' ');
+    if (a.includes('contents/.xe/config/catalyst.json')) {
+      const config = opts.config === undefined ? REMOTE : opts.config;
+      if (config === null) { throw new Error('HTTP 404'); }
+      return config;
+    }
+    if (a.startsWith('api repos/o/r/commits/')) {
+      if (!opts.headAt) { throw new Error('HTTP 404'); }
+      return opts.headAt;
+    }
     if (a.startsWith('api repos/o/r/pulls/5/comments ')) { return JSON.stringify([opts.said?.inline ?? []]); }
     const said = a.match(/^api repos\/o\/r\/(?:issues|pulls)\/5\/(comments|reviews|events) /);
     if (said) { return JSON.stringify([opts.said?.[said[1] as keyof Said] ?? []]); }
@@ -150,6 +163,7 @@ describe('GitHubPRGetAction', () => {
       if (a.includes('graphql')) { return a.includes('endCursor=c1') ? page(false, true) : page(true, false); }
       if (a.includes('/files')) { return JSON.stringify([[{ filename: 'src/a.ts' }], [{ filename: 'b.md' }]]); }
       if (a.includes('contents/.github/CODEOWNERS')) { return '*.ts @ts-owner'; }
+      if (a.includes('contents/.xe/config/catalyst.json')) { return REMOTE; }
       return '';
     }) as any);
 
@@ -342,6 +356,17 @@ describe('GitHubPRGetAction', () => {
       expect(pr.labelsRemovedAt).toEqual({ A: '2026-01-03T00:00:00Z' });
     });
 
+    // @req FR:playbook-actions-git/github-pr-get.labeled-by
+    it('reports who applied each label last', async () => {
+      github({ said: { events: [
+        { event: 'labeled', label: { name: 'A' }, actor: { login: 'old' }, created_at: '2026-01-01T00:00:00Z' },
+        { event: 'labeled', label: { name: 'A' }, actor: { login: 'new' }, created_at: '2026-01-03T00:00:00Z' },
+        { event: 'labeled', label: { name: 'B' }, actor: null, created_at: '2026-01-04T00:00:00Z' },
+      ] } });
+      const pr = (await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value as PRSnapshot;
+      expect(pr.labeledBy).toEqual({ A: 'new', B: '' });
+    });
+
     // @req FR:playbook-actions-git/github-pr-get.ready-at
     it('reports when the PR was last marked ready for review', async () => {
       github({ said: { events: [
@@ -446,6 +471,31 @@ describe('GitHubPRGetAction', () => {
     const result = await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' });
     expect(result.code).toBe('Success');
     expect(result.value).toMatchObject({ viewer: '', authoredByViewer: false });
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.workflow-token
+  it.each([
+    ['in GitHub Actions with no signed-in user', 'true', true, true],
+    ['outside GitHub Actions', undefined, true, false],
+    ['with a signed-in user', 'true', false, false],
+  ])('reports a workflow token only %s', async (_name, actions, noUser, expected) => {
+    github();
+    const answer = gh.getMockImplementation() as (file: string, args: string[]) => string;
+    gh.mockImplementation(((file: string, args: string[]) => {
+      if (args.join(' ').startsWith('api user')) {
+        if (noUser) { throw new Error('HTTP 403'); }
+        return 'me\n';
+      }
+      return answer(file, args);
+    }) as any);
+    const saved = process.env.GITHUB_ACTIONS;
+    if (actions === undefined) { delete process.env.GITHUB_ACTIONS; } else { process.env.GITHUB_ACTIONS = actions; }
+    try {
+      const pr = (await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value as PRSnapshot;
+      expect(pr.workflowToken).toBe(expected);
+    } finally {
+      if (saved === undefined) { delete process.env.GITHUB_ACTIONS; } else { process.env.GITHUB_ACTIONS = saved; }
+    }
   });
 
   // @req FR:playbook-actions-git/github-pr-get.checks-passed.cancelled
@@ -765,7 +815,8 @@ describe('mergeRefusal', () => {
     labels: [], assignees: [], reviews: [], checks: [{ name: 'ci', state: 'pass' }], threads: [],
     changedFiles: ['a.ts'], codeOwners: [], codeOwned: false, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN',
     reviewDecision: '', approved: false, reviewRequired: false, pendingCodeOwners: [], checksFailed: false, checksBlocking: [], checksPassed: true, threadsUnresolved: 0, threadsAwaitingAuthor: 0,
-    viewer: 'me', authoredByViewer: true, codeOwnerApproved: true, codeOwnersConfigured: false, codeOwnedByOthers: false, changesRequested: false, hashCommands: {}, latestHashCommands: {}, authorCommentedAt: '', labelsRemovedAt: {}, readyAt: '', baseGone: false, headLongLived: false, sameRepository: true, skippedChecks: [],
+    viewer: 'me', authoredByViewer: true, workflowToken: false, labeledBy: {}, codeOwnerApproved: true, codeOwnersConfigured: false, codeOwnedByOthers: false, changesRequested: false, hashCommands: {}, latestHashCommands: {}, authorCommentedAt: '', labelsRemovedAt: {}, readyAt: '', baseGone: false, headLongLived: false, sameRepository: true, skippedChecks: [],
+    checkSource: 'remote', localCiUrl: '', loopReview: false, loopPassUrl: '',
     ...over,
   });
   const code = (over: Partial<PRSnapshot>, sha?: string) => mergeRefusal(snap(over), sha)?.code;
@@ -828,6 +879,22 @@ describe('mergeRefusal', () => {
   // @req FR:playbook-actions-git/github-pr-merge.gates.merge-state
   it('refuses a PR that conflicts with its base', () => {
     expect(code({ mergeable: 'CONFLICTING' })).toBe('PullRequestNotMergeable');
+  });
+
+  // @req FR:playbook-actions-git/github-pr-merge.gates.checks.local
+  it('refuses a PR without a local CI pass comment in local mode, and says what to post', () => {
+    const local = { checkSource: 'local' as const, checks: [{ name: 'Local CI', state: 'pending' as const }], checksPassed: false };
+    expect(code(local)).toBe('PullRequestChecksNotPassing');
+    expect(mergeRefusal(snap(local))?.message).toBe('No local CI pass for head abc1234. Post a comment that starts with "🤖 [AI] local CI passed" and names the head SHA.');
+    expect(code({ checkSource: 'local', checks: [{ name: 'Local CI', state: 'pass' }], checksPassed: true })).toBeUndefined();
+  });
+
+  // @req FR:playbook-actions-git/github-pr-merge.gates.checks.local
+  it('says what comment to post in remote-local mode when CI reported nothing, and lets real checks decide otherwise', () => {
+    const fallback = { checkSource: 'remote-local' as const, checks: [{ name: 'Local CI', state: 'pending' as const }], checksPassed: false };
+    expect(mergeRefusal(snap(fallback))?.message).toMatch(/^No local CI pass for head abc1234/);
+    const running = { checkSource: 'remote-local' as const, checks: [{ name: 'build', state: 'pending' as const }], checksPassed: false };
+    expect(mergeRefusal(snap(running))?.message).toBe("Some checks haven't passed: build (running).");
   });
 
   // @req FR:playbook-actions-git/github-pr-merge.head-sha
@@ -1004,5 +1071,154 @@ describe('github-pr-gates waiver', () => {
     expect(result.value).toMatchObject({ pass: false });
     expect(calls().some((c) => c.startsWith('pr view 5') && c.includes('latestReviews'))).toBe(false);
     expect((await new GitHubPRGatesAction().execute({ pr: 6, repository: 'o/r', snapshot })).code).toBe('GitHubPRGatesConfigInvalid');
+  });
+});
+
+describe('local CI mode', () => {
+  const rollup = { ...view, headRefOid: '4f12ddea9f345618bd0afd102f05d374a8abc4b0' };
+  const quiet = { ...rollup, statusCheckRollup: [] };
+  const me = { login: 'me', type: 'User' };
+  const pass = (body: string, at: string, user = me) => ({ user, body, created_at: at, html_url: 'https://x/c1' });
+  const read = async () => (await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value as PRSnapshot;
+
+  // @req FR:playbook-actions-git/github-pr-get.local-ci
+  // @req FR:playbook-actions-git/github-pr-get.local-ci.blocking
+  // @req FR:playbook-actions-git/github-pr-get.local-ci.no-fail
+  // @req FR:playbook-actions-git/github-pr-get.local-ci.output
+  // @req FR:config-settings/$config-merge
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.fallback
+  it('holds the PR until a local CI pass comment exists when CI reports nothing', async () => {
+    github({ view: quiet, config: null });
+    const snap = await read();
+    expect(snap).toMatchObject({
+      checkSource: 'remote-local', localCiUrl: '', checksPassed: false, checksFailed: false, skippedChecks: [],
+      checks: [{ name: 'Local CI', state: 'pending' }],
+    });
+    expect(snap.checksBlocking).toEqual(['Local CI (no "🤖 [AI] local CI passed" comment for 4f12dde)']);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.remote-local
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.no-override
+  it('lets real GitHub checks decide, and never lets a local pass comment override them', async () => {
+    const comment = { comments: [pass('🤖 [AI] local CI passed', '2026-11-26T07:00:00Z')] };
+    github({ view: rollup, config: null, headAt: '2026-11-26T06:51:51Z', said: comment });
+    const snap = await read();
+    expect(snap).toMatchObject({ checkSource: 'remote-local', localCiUrl: '', checksPassed: false });
+    expect(snap.checks.map((c) => c.name)).toEqual(['ci', 'lint', 'legacy']);
+    expect(snap.checksBlocking).toEqual(['lint (running)']);
+
+    const cancelled = { ...rollup, statusCheckRollup: [{ name: 'ci', workflowName: 'CI', status: 'COMPLETED', conclusion: 'CANCELLED' }] };
+    github({ view: cancelled, config: null, headAt: '2026-11-26T06:51:51Z', said: comment });
+    expect((await read()).checksPassed).toBe(false);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.local-ci
+  it('ignores every GitHub check in local mode, and holds the PR until a local CI pass comment exists', async () => {
+    github({ view: rollup, config: LOCAL });
+    const snap = await read();
+    expect(snap).toMatchObject({ checkSource: 'local', checksPassed: false, checks: [{ name: 'Local CI', state: 'pending' }] });
+    expect(calls().some((c) => c.includes('actions/runs') || c.includes('actions/workflows'))).toBe(false);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh
+  it('passes checks on a pass comment posted after the head commit, or naming the head SHA, when CI reports nothing', async () => {
+    github({ view: quiet, config: null, headAt: '2026-11-26T06:51:51Z', said: { comments: [pass('🤖 [AI] local CI passed', '2026-11-26T07:00:00Z')] } });
+    expect(await read()).toMatchObject({ checksPassed: true, checksBlocking: [], localCiUrl: 'https://x/c1', checks: [{ name: 'Local CI', state: 'pass' }] });
+    expect(calls()).toContain('api repos/o/r/commits/4f12ddea9f345618bd0afd102f05d374a8abc4b0 --jq .commit.committer.date');
+
+    github({ view: quiet, config: null, headAt: '2026-11-26T06:51:51Z', said: { comments: [pass('🤖 [AI] local CI passed', '2026-11-26T06:00:00Z')] } });
+    expect((await read()).checksPassed).toBe(false);
+
+    github({ view: quiet, config: null, said: { reviews: [{ ...pass('🤖 [AI] local CI passed on 4f12ddea', '2026-11-26T06:00:00Z'), state: 'COMMENTED', submitted_at: '2026-11-26T06:00:00Z' }] } });
+    expect((await read()).checksPassed).toBe(true);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.local-ci.author
+  it("ignores a pass comment from anyone but the author or the signed-in user", async () => {
+    github({ view: quiet, config: null, headAt: '2026-11-26T06:51:51Z', said: { comments: [pass('🤖 [AI] local CI passed', '2026-11-26T07:00:00Z', { login: 'other', type: 'User' })] } });
+    expect((await read()).checksPassed).toBe(false);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.local-ci
+  it("gates on GitHub checks again when checks is remote", async () => {
+    github({ view: rollup });
+    expect(await read()).toMatchObject({ checkSource: 'remote', checksPassed: false, checks: [{ name: 'ci', state: 'pass' }, { name: 'lint', state: 'pending' }, { name: 'legacy', state: 'pass' }] });
+  });
+
+  // @req FR:playbook-actions-git/github-pr-gates.required-checks.local
+  it('skips the required-checks gate in local mode, and applies it in remote-local mode', async () => {
+    const { GitHubPRGatesAction } = await import('@playbooks/actions/git/pr-gates-action');
+    github({ view: rollup, config: LOCAL });
+    const base = gh.getMockImplementation()!;
+    gh.mockImplementation(((file: string, args: string[]) => {
+      if (args.join(' ').startsWith('pr checks')) { return JSON.stringify([{ name: 'ci', bucket: 'fail' }]); }
+      return (base as any)(file, args);
+    }) as any);
+    expect((await new GitHubPRGatesAction().execute({ pr: 5, repository: 'o/r' })).value).toMatchObject({ pass: false, gate: 'verified' });
+    expect(calls().some((c) => c.startsWith('pr checks'))).toBe(false);
+
+    github({ view: rollup, config: null });
+    const remote = gh.getMockImplementation()!;
+    gh.mockImplementation(((file: string, args: string[]) => {
+      if (args.join(' ').startsWith('pr checks')) { return JSON.stringify([{ name: 'ci', bucket: 'fail' }]); }
+      return (remote as any)(file, args);
+    }) as any);
+    expect((await new GitHubPRGatesAction().execute({ pr: 5, repository: 'o/r' })).value).toMatchObject({ pass: false, gate: 'required-checks' });
+  });
+});
+
+describe('loop review', () => {
+  const head = { ...view, reviewDecision: '', headRefOid: '4f12ddea9f345618bd0afd102f05d374a8abc4b0' };
+  const me = { login: 'me', type: 'User' };
+  const LOOP = JSON.stringify({ pullRequests: { merge: { checks: 'remote', requireLoop: 'missing-codeowners' } } });
+  const ALWAYS = JSON.stringify({ pullRequests: { merge: { checks: 'remote', requireLoop: 'always' } } });
+  const pass = (body: string, at: string, user = me) => ({ user, body, created_at: at, html_url: 'https://x/loop' });
+  const read = async () => (await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value as PRSnapshot;
+
+  // @req FR:playbook-actions-git/github-pr-get.loop-review
+  // @req FR:playbook-actions-git/github-pr-get.@json
+  // @req FR:config-settings/$config-merge
+  it('requires a clean pr-loop for missing-codeowners only when there are no code owners and no review is needed', async () => {
+    github({ view: head, config: LOOP });
+    expect((await read()).loopReview).toBe(true);
+
+    github({ view: head });
+    expect((await read()).loopReview).toBe(false);
+
+    github({ view: head, config: LOOP, codeowners: '* @owner' });
+    expect((await read()).loopReview).toBe(false);
+
+    github({ view: { ...head, reviewDecision: 'REVIEW_REQUIRED' }, config: LOOP });
+    expect((await read()).loopReview).toBe(false);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.loop-review
+  // @req FR:config-settings/$config-merge
+  it('requires a clean pr-loop on every PR when requireLoop is always, and never when it is never or unknown', async () => {
+    github({ view: head, config: ALWAYS, codeowners: '* @owner' });
+    expect((await read()).loopReview).toBe(true);
+
+    github({ view: { ...head, reviewDecision: 'REVIEW_REQUIRED' }, config: ALWAYS });
+    expect((await read()).loopReview).toBe(true);
+
+    for (const loop of ['never', true, 'sometimes']) {
+      github({ view: head, config: JSON.stringify({ pullRequests: { merge: { checks: 'remote', requireLoop: loop } } }) });
+      expect((await read()).loopReview).toBe(false);
+    }
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.loop-review.pass
+  it('reports the latest pr-loop pass comment for the head commit', async () => {
+    github({ view: head, config: LOOP, said: { comments: [pass('🤖 [AI] pr-loop passed on 4f12ddea9f345618bd0afd102f05d374a8abc4b0', '2026-11-26T06:00:00Z')] } });
+    expect((await read()).loopPassUrl).toBe('https://x/loop');
+
+    github({ view: head, config: LOOP, said: { comments: [pass('🤖 [AI] pr-loop passed on 1111111', '2026-11-26T06:00:00Z')] } });
+    expect((await read()).loopPassUrl).toBe('');
+
+    github({ view: head, config: LOOP, said: { comments: [pass('🤖 [AI] pr-loop passed on 4f12ddea', '2026-11-26T06:00:00Z', { login: 'other', type: 'User' })] } });
+    expect((await read()).loopPassUrl).toBe('');
+
+    github({ view: head, config: LOOP, said: { comments: [pass('🤖 [AI] local CI passed on 4f12ddea', '2026-11-26T06:00:00Z')] } });
+    expect((await read()).loopPassUrl).toBe('');
   });
 });

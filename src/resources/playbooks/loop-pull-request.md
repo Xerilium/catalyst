@@ -89,7 +89,11 @@ Each flagged item MUST name what the AI was uncertain about or disagreed with, i
 
 ### Phase 5: Summary
 
-Before the summary: Run `npx catalyst pr {pr-number}`
+**pr-loop pass:** post one only when `loopReview` is `true`, the loop ended ✅ or 📉, and nothing was flagged. Post it before you reconcile. Read `loopReview` from the `github-pr-get` action; it is `true` when `requireLoop` on the base branch is `always`, or `missing-codeowners` with no code owners and no required review. The pass is a top-level comment whose body starts with `🤖 [AI] pr-loop passed` and names the full head SHA. Autopilot accepts it in place of a human review.
+
+Before the summary: Run `npx catalyst pr {pr-number} --skip-merge` (plain `catalyst pr` merges Autopilot PRs; never run it here)
+
+Then, if the PR has the `Needs: PR loop 🔁` label and the loop did not end blocked: remove the label, then run `npx catalyst pr {pr-number} --skip-merge` once more to sync labels. Never merge here: the sweep or Autopilot merges. If the loop ended blocked, leave the label and skip this run.
 
 Report to the console — **TLDR, not verbose**. This is the deliverable the user reads instead of per-round prompts.
 
@@ -108,6 +112,13 @@ Report to the console — **TLDR, not verbose**. This is the deliverable the use
 
 **Flagged / unresolved:** {count} — {one line, or "none"}. Stopped because {plain-language stop reason}.
 ```
+
+### Phase 6: Autonomy
+
+Run only when `autonomy` is `true` in `.xe/config/catalyst.json`. Skip when the loop stopped blocked.
+
+1. Add the repo's Autopilot label: `gh pr edit {pr-number} --add-label "{autopilot}"`. The label is `labels.names.autopilot` when set, else `Status: 🤖 Autopilot` (`autopilot` when `labels.style` is `simple`)
+2. Execute @node_modules/@xerilium/catalyst/playbooks/sweep-pull-requests.md with `pr-numbers` = `{pr-number}`
 
 ## CLI Reference
 

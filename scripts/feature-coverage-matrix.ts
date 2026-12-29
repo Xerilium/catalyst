@@ -1,8 +1,8 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env -S pnpm exec tsx
 /**
  * Generate a feature-by-requirement-area coverage matrix report.
  *
- * Usage: npx tsx scripts/feature-coverage-matrix.ts [--format table|csv|markdown]
+ * Usage: pnpm exec tsx scripts/feature-coverage-matrix.ts [--format table|csv|markdown]
  */
 
 import { runTraceabilityAnalysis } from '../src/traceability/index.js';

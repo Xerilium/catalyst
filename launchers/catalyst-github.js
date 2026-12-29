@@ -24,11 +24,11 @@ if (fs.existsSync(distPath)) {
     cliPath = srcPath;
   } catch {
     console.error('Error: TypeScript source found but ts-node not available.');
-    console.error('Run: npm run build or npm install ts-node');
+    console.error('Run: pnpm run build or pnpm add ts-node');
     process.exit(1);
   }
 } else {
-  console.error('Error: catalyst-github CLI not found. Run: npm run build');
+  console.error('Error: catalyst-github CLI not found. Run: pnpm run build');
   process.exit(1);
 }
 

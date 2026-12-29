@@ -8,6 +8,7 @@ import * as fs from "fs";
 import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import * as path from "path";
+import * as yaml from "js-yaml";
 import { Engine } from "../../../src/playbooks/engine/engine";
 import { PlaybookProvider } from "../../../src/playbooks/registry/playbook-provider";
 import { StatePersistence } from "../../../src/playbooks/persistence/state-persistence";
@@ -32,14 +33,22 @@ const ATTENTION = "Needs: Attention 👋";
 const REVIEW = "Needs: Review 👀";
 const TRIAGE = "Needs: Triage 🔍";
 const LIVE_TEST = "Needs: Live test 🔬";
+const PR_LOOP = "Needs: PR loop 🔁";
 const WONT_FIX = "Resolution: Won't fix";
 const PRIORITY = "Release: Priority ⭐";
-const ALL = [AUTOPILOT, BLOCKED, FINALIZED, PAUSED, READY, WIP, ATTENTION, LIVE_TEST, REVIEW, TRIAGE, WONT_FIX, PRIORITY];
+const ALL = [AUTOPILOT, BLOCKED, FINALIZED, PAUSED, READY, WIP, ATTENTION, LIVE_TEST, PR_LOOP, REVIEW, TRIAGE, WONT_FIX, PRIORITY];
 const HEAD = "abc1234def5678";
+/** Config that gates on GitHub checks */
+const REMOTE = JSON.stringify({ "pull-requests": { merge: { checks: "remote" } } });
+const LOCAL = JSON.stringify({ "pull-requests": { merge: { checks: "local" } } });
 
 interface Fake {
   author: string;
   viewer: string;
+  /** The token can't read a signed-in user, as with GITHUB_TOKEN */
+  noViewer?: boolean;
+  /** Who applied each label last, by label name */
+  labeledBy?: Record<string, string>;
   isDraft: boolean;
   state?: string;
   labels: string[];
@@ -125,7 +134,8 @@ const github = (over: Partial<Fake> = {}) => {
     codeowners: null,
     mergeStateStatus: "CLEAN",
     repoLabels: ALL,
-    config: null,
+    // Most tests here gate on GitHub checks; null is no config file, which is local CI mode
+    config: REMOTE,
     required: [],
     createdAt: new Date().toISOString(),
     crossRepository: false,
@@ -181,7 +191,10 @@ const answer = (args: string[], file = "gh"): string => {
     if (fake.config === null) { throw new Error("HTTP 404"); }
     return fake.config;
   }
-  if (a === "api user --jq .login") { return `${fake.viewer}\n`; }
+  if (a === "api user --jq .login") {
+    if (fake.noViewer) { throw new Error("HTTP 403: Resource not accessible by integration"); }
+    return `${fake.viewer}\n`;
+  }
   if (a.includes("actions/workflows")) { return Array.from({ length: fake.workflows ?? 0 }, (_, i) => `.github/workflows/w${i}.yml`).join("\n"); }
   if (a.includes("contents/.github/workflows/")) { return "on: [pull_request]\n"; }
   if (a.startsWith("pr view") && a.includes("--json labels,assignees")) {
@@ -244,14 +257,16 @@ const answer = (args: string[], file = "gh"): string => {
     const removed = [[AUTOPILOT, fake.autopilotRemoved], [ATTENTION, fake.attentionRemoved], ...Object.entries(fake.removed ?? {})]
       .filter(([, at]) => at)
       .map(([name, at]) => ({ event: "unlabeled", label: { name }, created_at: at }));
+    const labeled = Object.entries(fake.labeledBy ?? {}).map(([name, login]) => ({ event: "labeled", label: { name }, actor: { login }, created_at: "2026-01-01T00:00:00Z" }));
     const ready = fake.readyAt ? [{ event: "ready_for_review", created_at: fake.readyAt }] : [];
-    return JSON.stringify([[...removed, ...ready]]);
+    return JSON.stringify([[...labeled, ...removed, ...ready]]);
   }
   return "";
 };
 
 let runsDir: string;
 let cwd: string;
+let savedEnv: { actions?: string; token?: string };
 
 beforeEach(() => {
   PlaybookProvider.resetInstance();
@@ -270,9 +285,15 @@ beforeEach(() => {
   fs.symlinkSync(path.join(ROOT, "src/resources/playbooks"), path.join(runsDir, "node_modules/@xerilium/catalyst/playbooks"));
   cwd = process.cwd();
   process.chdir(runsDir);
+  // A GitHub App token for check runs, as the workflow sets it; tests that need none remove it
+  savedEnv = { actions: process.env.GITHUB_ACTIONS, token: process.env.CATALYST_CHECKS_TOKEN };
+  process.env.CATALYST_CHECKS_TOKEN = "checks-token";
 });
 
 afterEach(() => {
+  for (const [key, value] of [["GITHUB_ACTIONS", savedEnv.actions], ["CATALYST_CHECKS_TOKEN", savedEnv.token]] as const) {
+    if (value === undefined) { delete process.env[key]; } else { process.env[key] = value; }
+  }
   process.chdir(cwd);
   rmSync(runsDir, { recursive: true, force: true });
 });
@@ -399,7 +420,7 @@ describe("pr command (reconcile)", () => {
       ["the author asked for a decision", { threads: [{ resolved: false, comments: [{ login: "rev", body: "?" }, { login: "me", body: "🧭 pick one" }] }] }],
       ["a check failed", { checks: ["SUCCESS", "FAILURE"] }],
     ])("needs attention when %s", async (_, over) => {
-      const pr = await reconcile({ labels: [REVIEW], ...over } as Partial<Fake>);
+      const pr = await reconcile({ labels: [REVIEW], ...over });
       expect(pr.labels).toEqual([ATTENTION]);
       expect(pr.assignees).toEqual(["me"]);
     });
@@ -476,6 +497,7 @@ describe("pr command (reconcile)", () => {
       ["that is a draft", { isDraft: true }],
       ["that is Blocked", { labels: [AUTOPILOT, FINALIZED, BLOCKED] }],
       ["that needs a live test", { labels: [AUTOPILOT, FINALIZED, LIVE_TEST] }],
+      ["that needs a PR loop", { labels: [AUTOPILOT, FINALIZED, PR_LOOP] }],
       ["that is a work in progress", { labels: [AUTOPILOT, FINALIZED, WIP] }],
       ["short of the approvals the repository requires", { reviews: [approval], reviewDecision: "REVIEW_REQUIRED" }],
       ["with a cancelled check", { checks: ["CANCELLED"] }],
@@ -591,7 +613,7 @@ describe("pr command (reconcile)", () => {
 
     // @req FR:pull-request-workflow/autopilot.gates
     // @req FR:pull-request-workflow/autopilot.gates.blocked
-    // @req FR:pull-request-workflow/autopilot.merge.author
+    // @req FR:pull-request-workflow/autopilot.merge.identity
     it.each([
       ["has an unresolved thread", { threads: [unresolved("rev", "me")] }],
       ["has a failing check", { checks: ["FAILURE"] }],
@@ -663,12 +685,14 @@ describe("pr command (reconcile)", () => {
     // @req FR:pull-request-workflow/autopilot.result
     // @req FR:pull-request-workflow/autopilot.gates.order
     // @req FR:pull-request-workflow/autopilot.gates.needs-live-test
+    // @req FR:pull-request-workflow/autopilot.gates.needs-pr-loop
     // @req FR:pull-request-workflow/autopilot.gates.needs-attention
     it.each([
       ["PullRequestNotAutopilot", { labels: [] }],
       ["PullRequestPaused", { labels: [AUTOPILOT, PAUSED] }],
       ["PullRequestBlocked", { labels: [AUTOPILOT, BLOCKED] }],
       ["PullRequestNeedsLiveTest", { labels: [AUTOPILOT, LIVE_TEST, WIP] }],
+      ["PullRequestNeedsPrLoop", { labels: [AUTOPILOT, PR_LOOP, WIP] }],
       ["PullRequestBusy", { labels: [AUTOPILOT, WIP] }],
       ["PullRequestNotPublished", { isDraft: true }],
       ["PullRequestNotMergeable", { mergeStateStatus: "BEHIND" }],
@@ -690,10 +714,68 @@ describe("pr command (reconcile)", () => {
       expect(merged()).toHaveLength(code === "PullRequestMerged" ? 1 : 0);
     });
 
-    // @req FR:pull-request-workflow/autopilot.merge.author
+    // @req FR:pull-request-workflow/autopilot.merge.identity
     it("merges when the signed-in user authored it, ignoring case", async () => {
       await reconcile({ ...ready, viewer: "Me" });
       expect(merged()).toHaveLength(1);
+    });
+
+    describe("with a workflow token", () => {
+      const asWorkflow = { ...ready, noViewer: true, labeledBy: { [AUTOPILOT]: "me" } };
+      beforeEach(() => { process.env.GITHUB_ACTIONS = "true"; });
+
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow.label
+      it("merges a PR whose Autopilot label the author applied", async () => {
+        await reconcile({ ...asWorkflow, labeledBy: { [AUTOPILOT]: "Me" } });
+        expect(merged()).toHaveLength(1);
+      });
+
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow.bot
+      it("merges a PR the workflow labeled for the author's #autopilot", async () => {
+        await reconcile({ ...asWorkflow, labeledBy: { [AUTOPILOT]: "github-actions[bot]" }, comments: [["me", "#autopilot"]] as Fake["comments"] });
+        expect(merged()).toHaveLength(1);
+      });
+
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow.bot
+      it.each([
+        ["no #autopilot from the author", { comments: [["rev", "#autopilot"]] as Fake["comments"] }],
+        ["an #autopilot from before the label was last removed", { comments: [["me", "#autopilot", "2026-01-02T00:00:00Z"]] as Fake["comments"], autopilotRemoved: "2026-01-03T00:00:00Z" }],
+      ])("holds a PR a workflow labeled with %s", async (_why, over) => {
+        await reconcile({ ...asWorkflow, labeledBy: { [AUTOPILOT]: "github-actions[bot]" }, ...over } as Partial<Fake>);
+        expect(merged()).toEqual([]);
+      });
+
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow.label
+      it("holds a PR whose Autopilot label someone else applied", async () => {
+        await reconcile({ ...asWorkflow, labeledBy: { [AUTOPILOT]: "triager" } });
+        expect(merged()).toEqual([]);
+      });
+
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow.label
+      it("holds a PR with no record of who applied the Autopilot label", async () => {
+        await reconcile({ ...asWorkflow, labeledBy: {} });
+        expect(merged()).toEqual([]);
+      });
+
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow
+      it("holds a fork PR", async () => {
+        await reconcile({ ...asWorkflow, crossRepository: true });
+        expect(merged()).toEqual([]);
+      });
+
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow
+      it("holds a PR whose author is not the one who labeled it, outside GitHub Actions", async () => {
+        delete process.env.GITHUB_ACTIONS;
+        await reconcile(asWorkflow);
+        expect(merged()).toEqual([]);
+      });
+
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow.label
+      it("names the reason in the hold", async () => {
+        github({ ...asWorkflow, labeledBy: { [AUTOPILOT]: "triager" } });
+        const result = await run(AUTOPILOT_PLAYBOOK);
+        expect(result.outputs).toMatchObject({ code: "NotPullRequestAuthor", message: expect.stringContaining("workflow token") });
+      });
     });
   });
 
@@ -924,7 +1006,7 @@ describe("pr command (reconcile)", () => {
 
   describe("policy gates", () => {
     const ready = { labels: [AUTOPILOT], reviews: [approval] };
-    const config = (merge: object) => JSON.stringify({ "pull-requests": { merge } });
+    const config = (merge: object) => JSON.stringify({ "pull-requests": { merge: { checks: "remote", ...merge } } });
     const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000).toISOString();
     const pkg = (deps: object) => JSON.stringify({ devDependencies: deps });
     const commands = () => gh.filter((c) => /^(npm|npx|pnpm|yarn) /.test(c));
@@ -963,9 +1045,39 @@ describe("pr command (reconcile)", () => {
 
     // @req FR:pull-request-workflow/autopilot.gates.policy
     it("fails the gates, not the run, when the config is not valid JSON", async () => {
-      const { said } = await hold({ config: "{ nope" });
+      // Unreadable config falls back to local CI mode, so a pass comment lets the config gate speak
+      const { said } = await hold({ config: "{ nope", comments: [["me", "🤖 [AI] local CI passed on abc1234"]] });
       expect(merged()).toEqual([]);
       expect(said).toContain("config is not a JSON object");
+    });
+
+    describe("local CI mode", () => {
+      const pass: [string, string] = ["me", "🤖 [AI] local CI passed on abc1234"];
+
+      // @req FR:pull-request-workflow/autopilot.gates.checks.local
+      // @req FR:playbook-actions-git/github-pr-get.local-ci
+      it("merges with failed GitHub checks when a local CI pass comment names the head", async () => {
+        await reconcile({ ...ready, config: LOCAL, checks: ["FAILURE"], comments: [pass] });
+        expect(merged()).toHaveLength(1);
+        expect(gh.some((c) => c.startsWith("pr checks"))).toBe(false);
+      });
+
+      // @req FR:pull-request-workflow/autopilot.gates.checks.local
+      // @req FR:playbook-actions-git/github-pr-get.local-ci.blocking
+      it("holds a PR with passing GitHub checks until a local CI pass comment exists, and never flags attention", async () => {
+        const { said } = await hold({ config: LOCAL, checks: ["SUCCESS"] });
+        expect(merged()).toEqual([]);
+        expect(said).toContain("Local CI (no \"🤖 [AI] local CI passed\" comment for abc1234)");
+        const failed = await hold({ config: LOCAL, checks: ["FAILURE"] });
+        expect(failed.said).toContain("Local CI");
+        expect(edits().some((e) => e.includes("--add-label") && e.includes("Attention"))).toBe(false);
+      });
+
+      // @req FR:playbook-actions-git/github-pr-get.local-ci.author
+      it("ignores a pass comment from someone else", async () => {
+        await reconcile({ ...ready, config: LOCAL, comments: [["rev", "🤖 [AI] local CI passed on abc1234"]] });
+        expect(merged()).toEqual([]);
+      });
     });
 
     // @req FR:pull-request-workflow/autopilot.gates.policy.code-owner
@@ -1109,7 +1221,7 @@ describe("pr command (reconcile)", () => {
         expect(merged()).toEqual([]);
       });
 
-      // @req FR:pull-request-workflow/autopilot.gates.policy.verified
+      // @req FR:pull-request-workflow/autopilot.gates.policy.tests
       it("runs no tests when the repo has none", async () => {
         await reconcile({ ...ready, tree: ["package.json"], packageJson: "{}" });
         expect(commands()).toEqual([]);
@@ -1139,7 +1251,7 @@ describe("pr command (reconcile)", () => {
         expect(merged()).toEqual([]);
       });
 
-      // @req FR:pull-request-workflow/autopilot.gates.policy.verified
+      // @req FR:pull-request-workflow/autopilot.gates.policy.tests
       it("runs no tests for a PR the signed-in user did not author, and never merges it", async () => {
         await reconcile({ ...e2e, author: "other" });
         expect(commands()).toEqual([]);
@@ -1152,13 +1264,13 @@ describe("pr command (reconcile)", () => {
         expect((await reconcile({ ...e2e, author: "other", labels: [AUTOPILOT, FINALIZED] })).labels).toContain(FINALIZED);
       });
 
-      // @req FR:pull-request-workflow/autopilot.gates.policy.verified
+      // @req FR:pull-request-workflow/autopilot.gates.policy.tests
       it("runs no tests for a PR that has not met the other gates", async () => {
         await reconcile({ ...e2e, threads: [unresolved("rev", "me")] });
         expect(commands()).toEqual([]);
       });
 
-      // @req FR:pull-request-workflow/autopilot.gates.policy.verified
+      // @req FR:pull-request-workflow/autopilot.gates.policy.tests
       // @req FR:playbook-actions-git/github-pr-gates.tests.after-code-owners
       it("runs no tests until a code owner approves", async () => {
         const { said } = await hold({ ...e2e, reviews: [], codeowners: "* @owner" });
@@ -1167,7 +1279,7 @@ describe("pr command (reconcile)", () => {
         expect(said).toContain("code owner");
       });
 
-      // @req FR:pull-request-workflow/autopilot.gates.policy.verified
+      // @req FR:pull-request-workflow/autopilot.gates.policy.tests
       // @req FR:playbook-actions-git/github-pr-gates.tests.after-code-owners
       it("runs the tests once the approval waiver applies", async () => {
         await reconcile({
@@ -1181,13 +1293,13 @@ describe("pr command (reconcile)", () => {
         expect(merged()).toHaveLength(1);
       });
 
-      // @req FR:pull-request-workflow/autopilot.gates.policy.verified
+      // @req FR:pull-request-workflow/autopilot.gates.policy.tests
       it("runs no tests for a PR without the Autopilot label", async () => {
         await reconcile({ ...e2e, labels: [] });
         expect(commands()).toEqual([]);
       });
 
-      // @req FR:pull-request-workflow/autopilot.gates.policy.verified
+      // @req FR:pull-request-workflow/autopilot.gates.policy.tests
       it("does not run a fork's code", async () => {
         const { said } = await hold({ ...e2e, crossRepository: true });
         expect(commands()).toEqual([]);
@@ -1342,7 +1454,21 @@ describe("pr command: finops-hubs parity", () => {
       expect(checkWrites()).toEqual([]);
     });
 
+    // @req FR:pull-request-workflow/reconcile.check-runs.no-app
+    it("writes no check run and says nothing about them when no GitHub App token is available", async () => {
+      delete process.env.CATALYST_CHECKS_TOKEN;
+      delete process.env.GITHUB_ACTIONS;
+      for (const dryRun of [false, true]) {
+        gh.length = 0;
+        const { result, out } = await reconcileWith({ "pr-number": 5, "dry-run": dryRun });
+        expect(result.status).toBe("completed");
+        expect(gh.filter((c) => c.includes("check-runs"))).toEqual([]);
+        expect(out.some((l) => l.includes("check runs"))).toBe(false);
+      }
+    });
+
     // @req FR:pull-request-workflow/reconcile.check-runs
+    // @req FR:pull-request-workflow/reconcile.check-runs.fail-open
     it("never fails the run when the check runs can't be written", async () => {
       github();
       const inner = ghFile.getMockImplementation() as (...a: unknown[]) => string;
@@ -1460,6 +1586,76 @@ describe("pr command: finops-hubs parity", () => {
       expect(out.some((l) => l.includes("Would squash-merge PR 5"))).toBe(true);
       expect(merged()).toEqual([]);
     });
+  });
+
+  describe("skip merge", () => {
+    // @req FR:pull-request-workflow/reconcile.skip-merge
+    // @req FR:pull-request-workflow/autopilot.skip-merge
+    // @req FR:pull-request-workflow/autopilot.skip-merge.result
+    it("merges a PR that meets every gate by default, and not when Skip-Merge is set", async () => {
+      const ready = { labels: [AUTOPILOT], reviews: [approval] };
+      await reconcileWith({ "pr-number": 5 }, ready);
+      expect(merged().length).toBe(1);
+      gh.length = 0;
+      const { result, out } = await reconcileWith({ "pr-number": 5, "skip-merge": true }, ready);
+      expect(result.status).toBe("completed");
+      expect(merged()).toEqual([]);
+      expect(out.some((l) => l.includes("--skip-merge is set"))).toBe(true);
+    });
+
+    // @req FR:pull-request-workflow/autopilot.skip-merge.result
+    it("returns MergeSkipped from the autopilot playbook when every gate passes", async () => {
+      github({ labels: [AUTOPILOT], reviews: [approval] });
+      const result = await run(AUTOPILOT_PLAYBOOK, { "pr-number": 5, "skip-merge": true });
+      expect(result.outputs).toMatchObject({ code: "MergeSkipped", message: expect.stringContaining("--skip-merge") });
+      expect(merged()).toEqual([]);
+    });
+
+    // @req FR:pull-request-workflow/reconcile.skip-merge.sync
+    it("still sets labels and assignees when Skip-Merge is set", async () => {
+      gh.length = 0;
+      await reconcileWith({ "pr-number": 5, "skip-merge": true }, { labels: [AUTOPILOT], assignees: ["me"] });
+      expect(edits().length).toBeGreaterThan(0);
+      expect(merged()).toEqual([]);
+    });
+
+    // @req FR:pull-request-workflow/autopilot.skip-merge.hold
+    it("still returns the first refused gate when Skip-Merge is set", async () => {
+      github({ labels: [AUTOPILOT, BLOCKED], reviews: [approval] });
+      const result = await run(AUTOPILOT_PLAYBOOK, { "pr-number": 5, "skip-merge": true });
+      expect(result.outputs).toMatchObject({ code: "PullRequestBlocked" });
+      expect(merged()).toEqual([]);
+    });
+
+    // @req FR:pull-request-workflow/reconcile.skip-merge
+    it("is a pr command input and reaches the batch playbook", () => {
+      const doc = yaml.load(fs.readFileSync(PR_COMMAND, "utf8")) as {
+        inputs: Array<Record<string, string>>;
+        steps: Array<{ playbook: string; inputs: Record<string, unknown> }>;
+      };
+      expect(doc.inputs.some((i) => i.boolean === "skip-merge")).toBe(true);
+      const step = doc.steps.find((s) => s.playbook === "reconcile-pull-request-batch");
+      expect(step?.inputs["skip-merge"]).toBe("${{ get('skip-merge') === true }}");
+    });
+  });
+
+  describe("playbooks that run catalyst pr as a side step", () => {
+    const pb = (n: string) => fs.readFileSync(path.join(ROOT, "src/resources/playbooks", n), "utf8");
+    // @req FR:pull-request-workflow/review.skip-merge
+    // @req FR:pull-request-workflow/update.skip-merge
+    // @req FR:pull-request-workflow/loop.skip-merge
+    // @req FR:pull-request-workflow/sweep.lifecycle.skip-merge
+    // @req FR:pull-request-workflow/sweep.lifecycle.skip-merge.warn
+    it.each(["review-pull-request.md", "update-pull-request.md", "loop-pull-request.md", "sweep-pull-requests.md"])(
+      "%s never runs catalyst pr without --skip-merge",
+      (name) => {
+        const calls = pb(name).match(/npx catalyst pr[^\n`]*/g) ?? [];
+        const run = calls.filter((c) => /\{pr-number\}/.test(c));
+        expect(run.length).toBeGreaterThan(0);
+        for (const c of run) { expect(c).toContain("--skip-merge"); }
+        expect(pb(name)).toMatch(/merges Autopilot PRs/);
+      },
+    );
   });
 
   describe("merge", () => {
@@ -1674,5 +1870,81 @@ describe("pr-retarget command", () => {
     expect(comments()).toEqual([]);
     expect(out).toContain("PR 7: Would move onto main (was feature).");
     expect(out).toContain("PR 8: Would move onto main (was feature).");
+  });
+});
+
+describe("autopilot local CI", () => {
+  const local = { labels: [AUTOPILOT], reviews: [approval], config: JSON.stringify({ pullRequests: { merge: { checks: "local" } } }), checks: [] as string[] };
+  const fetched = () => gh.filter((c) => c.startsWith("git fetch origin refs/pull/5/head"));
+
+  // @req FR:pull-request-workflow/autopilot.local-ci.run
+  it("runs local CI on the author's PR when the comment is missing", async () => {
+    github(local);
+    const result = await run(AUTOPILOT_PLAYBOOK);
+    if (result.status !== "completed") { throw new Error(JSON.stringify(result.error ?? result)); }
+    expect(fetched().length).toBe(1);
+  });
+
+  // @req FR:pull-request-workflow/autopilot.local-ci.run
+  it("does not run local CI on someone else's PR", async () => {
+    github({ ...local, author: "other" });
+    await run(AUTOPILOT_PLAYBOOK);
+    expect(fetched()).toEqual([]);
+  });
+
+  // @req FR:pull-request-workflow/autopilot.local-ci.dry-run
+  it("runs nothing on a dry run", async () => {
+    github(local);
+    const result = await run(AUTOPILOT_PLAYBOOK, { "pr-number": 5, "dry-run": true });
+    expect(result.status).toBe("completed");
+    expect(fetched()).toEqual([]);
+  });
+
+  // @req FR:pull-request-workflow/autopilot.local-ci.run
+  it("does not run local CI when GitHub checks decide", async () => {
+    github({ ...local, config: REMOTE, checks: ["SUCCESS"] });
+    await run(AUTOPILOT_PLAYBOOK);
+    expect(fetched()).toEqual([]);
+  });
+});
+
+describe("pr command: loop review", () => {
+  const LOOP = JSON.stringify({ pullRequests: { merge: { checks: "remote", requireLoop: "missing-codeowners" } } });
+  const ALWAYS = JSON.stringify({ pullRequests: { merge: { checks: "remote", requireLoop: "always" } } });
+  const looped: Fake["comments"] = [["me", `🤖 [AI] pr-loop passed on ${HEAD}`]];
+
+  // @req FR:pull-request-workflow/reconcile.sync.needs-review.loop
+  it("leaves Needs Review off when a clean pr-loop stands in for human review", async () => {
+    expect((await reconcile({ config: LOOP })).labels).toEqual([]);
+    expect((await reconcile({ config: LOOP, codeowners: "* @someone" })).labels).toEqual([REVIEW]);
+    expect((await reconcile({ config: LOOP, reviewDecision: "REVIEW_REQUIRED" })).labels).toEqual([REVIEW]);
+  });
+
+  // @req FR:pull-request-workflow/reconcile.sync.needs-review.loop
+  it("keeps Needs Review for an always-loop PR that has code owners or requires review", async () => {
+    expect((await reconcile({ config: ALWAYS })).labels).toEqual([]);
+    expect((await reconcile({ config: ALWAYS, codeowners: "* @someone" })).labels).toEqual([REVIEW]);
+    expect((await reconcile({ config: ALWAYS, reviewDecision: "REVIEW_REQUIRED" })).labels).toEqual([REVIEW]);
+  });
+
+  // @req FR:pull-request-workflow/autopilot.gates.loop
+  it("holds an Autopilot PR until a pr-loop pass comment names its head", async () => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    github({ config: LOOP, labels: [AUTOPILOT] });
+    const result = await run(AUTOPILOT_PLAYBOOK);
+    expect(result.outputs).toMatchObject({ code: "PullRequestNotLooped" });
+    expect(merged()).toHaveLength(0);
+
+    github({ config: LOOP, labels: [AUTOPILOT], comments: looped });
+    expect((await run(AUTOPILOT_PLAYBOOK)).outputs).toMatchObject({ code: "PullRequestMerged" });
+    log.mockRestore();
+  });
+
+  // @req FR:pull-request-workflow/autopilot.gates.loop
+  it("doesn't ask for a pr-loop pass when loop is off", async () => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    github({ labels: [AUTOPILOT] });
+    expect((await run(AUTOPILOT_PLAYBOOK)).outputs).toMatchObject({ code: "PullRequestMerged" });
+    log.mockRestore();
   });
 });

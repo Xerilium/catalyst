@@ -49,6 +49,18 @@ class MockTemplateEngine extends TemplateEngine {
 
 // Mock state persistence with in-memory storage
 class MockStatePersistence extends StatePersistence {
+  private nextRunNumber = 0;
+
+  // In-memory run IDs: keeps unit tests from writing reservation files to disk
+  async reserveRunId(): Promise<string> {
+    this.nextRunNumber += 1;
+    return `20260101-000000-${String(this.nextRunNumber).padStart(3, '0')}`;
+  }
+
+  async releaseRunId(): Promise<void> {
+    // No-op for tests
+  }
+
   private states: Map<string, PlaybookState> = new Map();
 
   async save(state: PlaybookState): Promise<void> {

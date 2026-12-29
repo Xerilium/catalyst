@@ -45,6 +45,7 @@ export interface BootstrapResult {
 }
 
 interface PackageJson {
+  name?: string;
   version?: string;
   packageManager?: string;
   workspaces?: unknown;
@@ -135,6 +136,11 @@ export function resolveProjectRoot(start: string): string {
 /** @req FR:ai-plugin/bootstrap.installed */
 export function isInstalled(root: string): boolean {
   return exists(path.join(root, 'node_modules', PACKAGE_NAME, 'package.json'));
+}
+
+/** The repo is the `@xerilium/catalyst` package itself. @req FR:ai-plugin/bootstrap.self */
+function isSelf(root: string): boolean {
+  return readPackageJson(root)?.name === PACKAGE_NAME;
 }
 
 function declaresCatalyst(pkg: PackageJson | undefined): boolean {
@@ -323,6 +329,15 @@ function checkMinVersion(root: string, minimum: string | undefined): BootstrapRe
   const installed = installedVersion(root);
   if (!minimum || !installed || isAtLeast(installed, minimum)) { return { exitCode: 0 }; }
 
+  if (isSelf(root)) {
+    return {
+      exitCode: 1,
+      message:
+        `Catalyst: This Catalyst repo has a stale installed ${PACKAGE_NAME} ${installed}, but the plugin needs ${minimum} or later. ` +
+        `Don't add it as a dependency of this repo. Refresh the install with: ${planInstall(root).pm} install. ` +
+        `Or run the CLI from another checkout with a current install.`,
+    };
+  }
   return {
     exitCode: 1,
     message:
@@ -529,6 +544,17 @@ export function checkPluginPin(options: { root: string; scriptDir?: string; env?
 
 function ensurePackage(root: string, minVersion: string | undefined, runner: Runner): BootstrapResult {
   if (isInstalled(root)) { return checkMinVersion(root, minVersion); }
+
+  // @req FR:ai-plugin/bootstrap.self
+  // @req FR:ai-plugin/bootstrap.self.stale
+  if (isSelf(root)) {
+    return {
+      exitCode: 1,
+      message:
+        `Catalyst: This is the Catalyst repo itself, so ${PACKAGE_NAME} isn't added as a dependency. ` +
+        `Install the repo's dependencies with: ${planInstall(root).pm} install. Or run the CLI from another checkout with a current install.`,
+    };
+  }
 
   const { ok, message } = install(root, runner);
   if (!ok) { return { exitCode: 1, message }; }

@@ -296,6 +296,29 @@ describe('planInstall', () => {
   });
 });
 
+describe('bootstrap in the Catalyst repo itself', () => {
+  // @req FR:ai-plugin/bootstrap.self
+  it('does not add the package as its own dependency', () => {
+    pkg('.', { name: PACKAGE_NAME });
+    const runner = fakeRunner();
+    const result = bootstrap({ start: tmp, runner });
+    expect(runner.calls).toHaveLength(0);
+    expect(result.exitCode).toBe(1);
+    expect(result.message).toContain('Catalyst repo');
+  });
+
+  // @req FR:ai-plugin/bootstrap.self.stale
+  it('gives a self-specific remedy for a stale install', () => {
+    pkg('.', { name: PACKAGE_NAME });
+    pkg(path.join('node_modules', PACKAGE_NAME), { name: PACKAGE_NAME, version: '0.2.9-dev' });
+    const result = bootstrap({ start: tmp, minVersion: '0.4.0', runner: fakeRunner() });
+    expect(result.exitCode).toBe(1);
+    expect(result.message).toContain('0.2.9-dev');
+    expect(result.message).toContain('Catalyst repo');
+    expect(result.message).not.toMatch(/add -D|--save-dev/);
+  });
+});
+
 describe('bootstrap', () => {
   // @req FR:ai-plugin/bootstrap.installed
   it('takes no action and prints nothing when already installed', () => {

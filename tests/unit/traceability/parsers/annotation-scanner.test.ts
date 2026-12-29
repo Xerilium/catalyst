@@ -1083,4 +1083,61 @@ function thing() {}
       expect(results[0].id.path).toBe('real');
     });
   });
+
+  describe('scanDirectory - single-file code paths', () => {
+    // @req FR:req-traceability/scan.code.discovery
+    it('should count @req in a YAML comment when paths.code names the file', async () => {
+      const filePath = path.join(tempDir, 'pnpm-workspace.yaml');
+      await fs.writeFile(
+        filePath,
+        '# @req FR:devops-build/build.deps.non-interactive\n# Run pnpm install without a TTY\nconfirmModulesPurge: false\n'
+      );
+
+      const { annotations: results, filesTraversed } = await scanner.scanDirectory(filePath, {
+        exclude: [],
+        codePaths: [],
+        testPaths: [],
+        respectGitignore: false,
+      });
+
+      expect(filesTraversed).toBe(1);
+      expect(results).toHaveLength(1);
+      expect(results[0].id.scope).toBe('devops-build');
+      expect(results[0].id.path).toBe('build.deps.non-interactive');
+      expect(results[0].isTest).toBe(false);
+    });
+
+    // @req FR:req-traceability/scan.code.discovery
+    it('should scan a .yml file inside a scanned directory', async () => {
+      await fs.mkdir(path.join(tempDir, 'cfg'), { recursive: true });
+      await fs.writeFile(
+        path.join(tempDir, 'cfg', 'ci.yml'),
+        '# @req FR:devops-build/build.ci\nname: ci\n'
+      );
+
+      const { annotations: results } = await scanner.scanDirectory(tempDir, {
+        exclude: [],
+        codePaths: [],
+        testPaths: [],
+        respectGitignore: false,
+      });
+
+      expect(results).toHaveLength(1);
+    });
+
+    // @req FR:req-traceability/scan.code.discovery
+    it('should skip a single-file path whose extension is on the denylist', async () => {
+      const filePath = path.join(tempDir, 'pnpm-lock.lock');
+      await fs.writeFile(filePath, '# @req FR:devops-build/build.ci\n');
+
+      const { annotations: results } = await scanner.scanDirectory(filePath, {
+        exclude: [],
+        codePaths: [],
+        testPaths: [],
+        respectGitignore: false,
+      });
+
+      expect(results).toHaveLength(0);
+    });
+  });
 });

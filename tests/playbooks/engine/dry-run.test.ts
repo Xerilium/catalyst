@@ -11,16 +11,16 @@ class FailIfCalledAction implements PlaybookAction<unknown> {
   static readonly actionType = 'fail-if-called';
 
   async execute(): Promise<PlaybookActionResult> {
-    throw new Error('Action should NOT have been executed in what-if mode');
+    throw new Error('Action should NOT have been executed in dry-run mode');
   }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// What-If Mode Tests
+// Dry-Run Mode Tests
 // @req FR:playbook-engine/execution.sequential
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('What-If Mode', () => {
+describe('Dry-Run Mode', () => {
   let engine: Engine;
   let provider: PlaybookProvider;
 
@@ -39,8 +39,8 @@ describe('What-If Mode', () => {
 
   it('should extract variable references from step configs', async () => {
     const playbook: Playbook = {
-      name: 'what-if-test',
-      description: 'Test what-if mode',
+      name: 'dry-run-test',
+      description: 'Test dry-run mode',
       owner: 'Engineer',
       steps: [
         {
@@ -56,7 +56,7 @@ describe('What-If Mode', () => {
       ]
     };
 
-    const result = await engine.run(playbook, {}, { mode: 'what-if' });
+    const result = await engine.run(playbook, {}, { mode: 'dry-run' });
 
     expect(result.status).toBe('completed');
     expect(result.stepsExecuted).toBe(0);
@@ -96,7 +96,7 @@ describe('What-If Mode', () => {
     };
 
     // This would throw if the action was actually called
-    const result = await engine.run(playbook, {}, { mode: 'what-if' });
+    const result = await engine.run(playbook, {}, { mode: 'dry-run' });
     expect(result.status).toBe('completed');
   });
 
@@ -117,7 +117,7 @@ describe('What-If Mode', () => {
       ]
     };
 
-    const result = await engine.run(playbook, {}, { mode: 'what-if' });
+    const result = await engine.run(playbook, {}, { mode: 'dry-run' });
 
     const summary = result.outputs.summary as Array<{ stepName: string }>;
     expect(summary[0].stepName).toBe('fail-if-called-1');
@@ -138,7 +138,7 @@ describe('What-If Mode', () => {
       ]
     };
 
-    const result = await engine.run(playbook, {}, { mode: 'what-if' });
+    const result = await engine.run(playbook, {}, { mode: 'dry-run' });
 
     const summary = result.outputs.summary as Array<{ inputVarRefs: string[] }>;
     expect(summary[0].inputVarRefs).toEqual([]);
@@ -168,7 +168,7 @@ describe('What-If Mode', () => {
       ]
     };
 
-    const result = await engine.run(playbook, {}, { mode: 'what-if' });
+    const result = await engine.run(playbook, {}, { mode: 'dry-run' });
 
     expect(result.status).toBe('completed');
     const summary = result.outputs.summary as Array<{
@@ -202,11 +202,12 @@ describe('What-If Mode', () => {
       ]
     };
 
-    const result = await engine.run(playbook, {}, { mode: 'what-if' });
+    const result = await engine.run(playbook, {}, { mode: 'dry-run' });
     const summary = result.outputs.summary as Array<{ inputVarRefs: string[] }>;
     expect(summary[0].inputVarRefs).toEqual(['user-name']);
   });
 
+  /** @req FR:cli-engine/run.dry-run.escaped */
   it('should ignore escaped template references', async () => {
     const playbook: Playbook = {
       name: 'escaped-test',
@@ -225,7 +226,7 @@ describe('What-If Mode', () => {
       ]
     };
 
-    const result = await engine.run(playbook, {}, { mode: 'what-if' });
+    const result = await engine.run(playbook, {}, { mode: 'dry-run' });
     const summary = result.outputs.summary as Array<{ inputVarRefs: string[] }>;
     // Only unescaped {{product}} and {{actual-ref}} should appear
     expect(summary[0].inputVarRefs).toEqual(['product', 'actual-ref']);
@@ -233,8 +234,8 @@ describe('What-If Mode', () => {
 
   it('should include nested steps for control-flow actions', async () => {
     const playbook: Playbook = {
-      name: 'nested-what-if-test',
-      description: 'Test hierarchical what-if output',
+      name: 'nested-dry-run-test',
+      description: 'Test hierarchical dry-run output',
       owner: 'Engineer',
       steps: [
         {
@@ -265,7 +266,7 @@ describe('What-If Mode', () => {
       ]
     };
 
-    const result = await engine.run(playbook, {}, { mode: 'what-if' });
+    const result = await engine.run(playbook, {}, { mode: 'dry-run' });
     expect(result.status).toBe('completed');
 
     const summary = result.outputs.summary as Array<{
@@ -291,7 +292,7 @@ describe('What-If Mode', () => {
     expect(summary[1].children!.steps[0].inputVarRefs).toEqual(['letter']);
   });
 
-  it('should still validate playbook structure in what-if mode', async () => {
+  it('should still validate playbook structure in dry-run mode', async () => {
     const invalidPlaybook = {
       name: '',
       description: 'Invalid playbook',
@@ -299,14 +300,14 @@ describe('What-If Mode', () => {
       steps: []
     } as Playbook;
 
-    const result = await engine.run(invalidPlaybook, {}, { mode: 'what-if' });
+    const result = await engine.run(invalidPlaybook, {}, { mode: 'dry-run' });
     expect(result.status).toBe('failed');
   });
 
-  it('should still validate inputs in what-if mode', async () => {
+  it('should still validate inputs in dry-run mode', async () => {
     const playbook: Playbook = {
       name: 'input-validation-test',
-      description: 'Test input validation in what-if',
+      description: 'Test input validation in dry-run',
       owner: 'Engineer',
       inputs: [
         { name: 'required-param', type: 'string', required: true }
@@ -321,7 +322,29 @@ describe('What-If Mode', () => {
     };
 
     // Missing required input should still fail
-    const result = await engine.run(playbook, {}, { mode: 'what-if' });
+    const result = await engine.run(playbook, {}, { mode: 'dry-run' });
     expect(result.status).toBe('failed');
+  });
+
+  /** @req FR:cli-engine/run.dry-run.input-value */
+  it('should report bound input values, including defaults', async () => {
+    const playbook: Playbook = {
+      name: 'bound-inputs-test',
+      description: 'Inputs carry their bound values',
+      owner: 'Engineer',
+      inputs: [
+        { name: 'pr-number', type: 'number', required: true },
+        { name: 'label', type: 'string', default: 'x' },
+        { name: 'unbound', type: 'string' }
+      ],
+      steps: [{ name: 'step', action: 'fail-if-called', config: {} }]
+    };
+
+    const result = await engine.run(playbook, { 'pr-number': 1143 }, { mode: 'dry-run' });
+    expect(result.status).toBe('completed');
+    const inputs = result.outputs?.inputs as Array<{ name: string; value?: unknown }>;
+    expect(inputs.find(i => i.name === 'pr-number')?.value).toBe(1143);
+    expect(inputs.find(i => i.name === 'label')?.value).toBe('x');
+    expect(inputs.find(i => i.name === 'unbound')?.value).toBeUndefined();
   });
 });

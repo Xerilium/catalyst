@@ -187,7 +187,7 @@ describe('catalyst-pr workflow template', () => {
 
   // @req FR:pull-request-workflow/reconcile.rerun.review
   // @req FR:pull-request-workflow/reconcile.rerun.review.merge
-  it('uses CATALYST_TOKEN only outside review events, else GITHUB_TOKEN', () => {
+  it('merges with GITHUB_TOKEN, and with the optional CATALYST_TOKEN only outside review events', () => {
     expect(text).toContain('secrets.CATALYST_TOKEN');
     expect(text).toContain('github.token');
     expect(job.env.GH_TOKEN).toBeUndefined();
@@ -222,9 +222,10 @@ describe('catalyst-pr workflow template', () => {
 
   // @req FR:pull-request-workflow/reconcile.@gh-action
   // @req FR:pull-request-workflow/reconcile.check-runs.permission
-  it('asks for minimal permissions, with checks: write for the check runs', () => {
+  // @req FR:pull-request-workflow/reconcile.merge-permission
+  it('asks for minimal permissions, with checks: write for the check runs and contents: write to merge', () => {
     expect(wf.permissions).toEqual({
-      contents: 'read', 'pull-requests': 'write', issues: 'write', checks: 'write', statuses: 'read', actions: 'read',
+      contents: 'write', 'pull-requests': 'write', issues: 'write', checks: 'write', statuses: 'read', actions: 'read',
     });
   });
 
@@ -232,7 +233,7 @@ describe('catalyst-pr workflow template', () => {
   it('gives the reconcile step GITHUB_TOKEN for check runs, whatever token merges', () => {
     const reconcile = steps.find((s) => s.name === 'Reconcile');
     expect(reconcile.env.CATALYST_CHECKS_TOKEN).toBe('${{ github.token }}');
-    expect(reconcile.env.GH_TOKEN).toMatch(/secrets\.CATALYST_TOKEN/);
+    expect(reconcile.env.GH_TOKEN).toMatch(/\|\| github\.token \}\}$/);
   });
 
   // @req FR:pull-request-workflow/reconcile.diagnostics.summary

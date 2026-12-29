@@ -1,12 +1,12 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env -S pnpm exec tsx
 /**
  * Spec Validation Script
  *
  * Validates spec.md files for correct FR/NFR ID format.
  *
  * Usage:
- *   npx tsx scripts/validate-spec.ts [path/to/spec.md]
- *   npx tsx scripts/validate-spec.ts --all
+ *   pnpm exec tsx scripts/validate-spec.ts [path/to/spec.md]
+ *   pnpm exec tsx scripts/validate-spec.ts --all
  *
  * Exit codes:
  *   0 - All validations passed
@@ -248,8 +248,8 @@ function main(): void {
 Spec Validation Script
 
 Usage:
-  npx tsx scripts/validate-spec.ts [path/to/spec.md]
-  npx tsx scripts/validate-spec.ts --all
+  pnpm exec tsx scripts/validate-spec.ts [path/to/spec.md]
+  pnpm exec tsx scripts/validate-spec.ts --all
 
 Options:
   --all     Validate all spec.md files in .xe/features and .xe/initiatives

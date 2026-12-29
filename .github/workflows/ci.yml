@@ -23,6 +23,14 @@ env:
   # Fixing publish.yml is separate work.
   NODE_VERSION: '22'
 
+# No `cache: pnpm` on setup-node: these jobs run on self-hosted runners whose
+# pnpm store lives outside the path `pnpm store path` reports, so the cache
+# post-step fails with "Path Validation Error" and turns the job red. The
+# runner keeps its own pnpm store between runs, so a cache adds nothing.
+#
+# pnpm/action-setup gets a per-job `dest`: its default (~/setup-pnpm) is shared
+# by jobs running at once on the same host, which then fail with ENOTEMPTY or
+# a vanished cwd while one job installs and another cleans up.
 jobs:
   # Green on main today, so this blocks the merge.
   #
@@ -30,30 +38,32 @@ jobs:
   # npm package built into dist/, so nothing generated is committed and
   # there is no drift to detect. tests/integration/build/plugin-package.test.ts
   # asserts the built payload's shape, and the test job builds before running
-  # jest, so that coverage arrives through `npm test`.
+  # jest, so that coverage arrives through `pnpm test`.
   # @req FR:devops-build/ci.verify
   verify:
     name: Verify
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, xe]
     steps:
       - uses: actions/checkout@v4
 
+      - uses: pnpm/action-setup@v4
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile --ignore-workspace --ignore-pnpmfile
 
       # Generates the provider/action/loader catalogs that src/ imports.
       # type-check cannot pass without them: on a bare checkout tsc reports
       # 5 errors, all "Cannot find module './provider-catalog'"-class.
       - name: Build
-        run: npm run build -- --skip-install
+        run: pnpm run build --skip-install
 
       - name: Type-check
-        run: npm run type-check
+        run: pnpm run type-check
 
   # Required, but tolerant of the failures that already exist on main. The gate
   # is by test NAME, not count: a known failure staying broken is allowed, a new
@@ -61,20 +71,22 @@ jobs:
   # @req FR:devops-build/ci.test
   test:
     name: Test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, xe]
     steps:
       - uses: actions/checkout@v4
 
+      - uses: pnpm/action-setup@v4
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile --ignore-workspace --ignore-pnpmfile
 
       - name: Build
-        run: npm run build -- --skip-install
+        run: pnpm run build --skip-install
 
       # Parts of src/ reach this package's own assets the way an installed
       # consumer would: require.resolve('@xerilium/catalyst/playbooks/schema.json')
@@ -83,23 +95,24 @@ jobs:
       # node_modules/@xerilium/catalyst/. So the freshly built tarball has to be
       # in node_modules for the suite to exercise those paths.
       #
-      # `--no-save` is load-bearing. The old step used `--save-dev`, which wrote
+      # The tarball must not be saved as a dependency: that would write
       # `"@xerilium/catalyst": "file:dist/catalyst-latest.tgz"` into package.json
-      # and made the package depend on itself — which is why `npm ci` could not
-      # be used here at all until now. Installing the same tarball without
-      # saving gives the suite what it needs and leaves package.json alone.
+      # and make the package depend on itself, which breaks the frozen-lockfile
+      # install on every fresh checkout. pnpm has no `--no-save` install, so
+      # scripts/install-local.cjs unpacks the tarball into node_modules and
+      # links its bins, leaving package.json and pnpm-lock.yaml alone.
       #
-      # Installing just the tarball also avoids `npm run build`'s own install
+      # Installing just the tarball also avoids `pnpm run build`'s own install
       # step, which additionally runs `catalyst init`, --self-host and
       # inject-feedback, and so rewrites tracked files.
       - name: Install the fresh build into node_modules
-        run: npm install --no-save file:./dist/catalyst-latest.tgz
+        run: pnpm run install:local
 
       # continue-on-error so the baseline check below always gets to run and
       # is the step that decides the job.
       - name: Jest
         continue-on-error: true
-        run: npx jest --ci --json --outputFile=jest-results.json
+        run: pnpm exec jest --ci --json --outputFile=jest-results.json
 
       - name: No new test failures
         run: node .github/scripts/check-test-baseline.mjs jest-results.json
@@ -111,19 +124,21 @@ jobs:
   # @req FR:devops-build/ci.lint
   lint:
     name: Lint (advisory)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, xe]
     steps:
       - uses: actions/checkout@v4
 
+      - uses: pnpm/action-setup@v4
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile --ignore-workspace --ignore-pnpmfile
 
-      # Deliberately NOT built. `npm run build` emits .js/.d.ts next to the
+      # Deliberately NOT built. `pnpm run build` emits .js/.d.ts next to the
       # sources in src/, and eslint then reports 154 extra parse errors on
       # those generated files (268 errors post-build vs 114 on a clean tree).
       # Linting the unbuilt tree is the only honest signal until the eslint
@@ -131,7 +146,7 @@ jobs:
       - name: ESLint
         id: eslint
         continue-on-error: true
-        run: npm run lint 2>&1 | tee eslint.log
+        run: pnpm run lint 2>&1 | tee eslint.log
 
       - name: Summary
         if: always()

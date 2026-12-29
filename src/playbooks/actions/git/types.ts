@@ -80,6 +80,8 @@ export interface RepoData {
   visibility: 'public' | 'private' | 'internal';
   /** Repository URL */
   url: string;
+  /** Most approvals the default branch requires; null when unread; set only when reviewRules is true */
+  requiredApprovals?: number | null;
 }
 
 /**
@@ -146,6 +148,8 @@ export interface GitHubPRCommentConfig {
 export interface GitHubRepoConfig {
   /** Repository (owner/repo format, defaults to current repository) (primary) */
   repository?: string;
+  /** Also read the default branch's review rules */
+  reviewRules?: boolean;
 }
 
 /**
@@ -194,6 +198,8 @@ export interface GitHubRepoResult {
   visibility: string;
   /** Repository URL */
   url: string;
+  /** Most approvals the default branch requires; null when unread; set only when reviewRules is true */
+  requiredApprovals?: number | null;
 }
 
 
@@ -396,6 +402,10 @@ export interface PRSnapshot {
   viewer: string;
   /** The signed-in user authored the PR, ignoring case */
   authoredByViewer: boolean;
+  /** The run is in GitHub Actions and the token has no signed-in user */
+  workflowToken: boolean;
+  /** Login of whoever applied each label last, by label name */
+  labeledBy: Record<string, string>;
   /** Each user's latest top-level comment or review holding each hash command, by lowercase hashtag then login */
   hashCommands: Record<string, Record<string, { url: string; at: string }>>;
   /** The latest top-level comment or review from anyone holding each hash command, by lowercase hashtag */
@@ -408,19 +418,27 @@ export interface PRSnapshot {
   readyAt: string;
   /** The base branch no longer exists and isn't long-lived */
   baseGone: boolean;
-  /** The head branch is long-lived: the default branch or one in `pull-requests.long-lived-branches` */
+  /** The head branch is long-lived: the default branch or one in `pullRequests.longLivedBranches` */
   headLongLived: boolean;
   /** The head branch lives in this repository, not a fork */
   sameRepository: boolean;
   /** Names of the checks left out of every check fact: skipped by name, or a failed job that ran no steps */
   skippedChecks: string[];
+  /** Where the check facts come from: a local CI pass comment, or GitHub checks */
+  checkSource: 'local' | 'remote' | 'remote-local';
+  /** The local CI pass comment counted; empty when none or when the source is remote */
+  localCiUrl: string;
+  /** A clean pr-loop is required: `requireLoop` is `always`, or `missing-codeowners` with no code owners and no required review */
+  loopReview: boolean;
+  /** The pr-loop pass comment counted; empty when none or when loopReview is false */
+  loopPassUrl: string;
 }
 
 /** Configuration for reading a pull request */
 export interface GitHubPRGetConfig {
   /** PR number (primary) */
   pr: number;
-  /** Names of checks to ignore, added to `pull-requests.reconcile.skip-checks` */
+  /** Names of checks to ignore, added to `pullRequests.reconcile.skipChecks` */
   skipChecks?: (string | null)[] | string;
   repository?: string;
 }
@@ -472,7 +490,7 @@ export interface GitHubPRMergeConfig {
   retryDelaySeconds?: number;
   /** Report whether the PR would merge without merging it */
   dryRun?: boolean;
-  /** Names of checks to ignore, added to `pull-requests.reconcile.skip-checks` */
+  /** Names of checks to ignore, added to `pullRequests.reconcile.skipChecks` */
   skipChecks?: (string | null)[] | string;
   repository?: string;
 }
@@ -547,4 +565,34 @@ export interface GitHubCheckRunConfig {
   /** Display the check without writing it */
   dryRun?: boolean;
   repository?: string;
+}
+
+/** Configuration for running a PR's CI locally and posting the pass comment */
+export interface GitHubPRLocalCIConfig {
+  /** PR number (primary) */
+  pr: number;
+  /** Report whether it would run, without running or posting */
+  dryRun?: boolean;
+  repository?: string;
+}
+
+/**
+ * Outcome of a local CI run
+ * @req FR:playbook-actions-git/$pr-local-ci-result
+ */
+export interface PRLocalCIResult {
+  /** At least one step ran */
+  ran: boolean;
+  /** Every step that ran passed; set only when `ran` */
+  passed?: boolean;
+  /** Why nothing ran, or why a pass posted no comment */
+  reason?: string;
+  /** Job and step that failed */
+  failedStep?: string;
+  /** The end of the failed step's output */
+  outputTail?: string;
+  /** The comment posted; empty when none */
+  commentUrl?: string;
+  /** Each job and step not run, with why */
+  skipped: string[];
 }

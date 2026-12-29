@@ -104,12 +104,17 @@ Playbook author needs repository queries for feature workflow automation so that
 - **FR:repository.info** (P1): System MUST provide `github-repo` action
   - Configuration interface:
     - `repository` (string, optional, primary): Repository in 'owner/repo' format (defaults to current repository)
+    - `reviewRules` (boolean, optional): Also read the default branch's review rules; default `false`
   - Result value:
     - `owner` (string): Repository owner
     - `name` (string): Repository name
     - `defaultBranch` (string): Default branch name
     - `visibility` (string): Repository visibility ('public' or 'private')
     - `url` (string): Repository URL
+  - **FR:repository.info.review-rules** (P2): Action MUST report the default branch's required approvals as `requiredApprovals` when `reviewRules` is `true`
+    - Required approvals are the most that branch protection or any ruleset requires
+    - **FR:repository.info.review-rules.none** (P2): Action MUST report 0 when the default branch has no protection and no ruleset requires a pull request review
+    - **FR:repository.info.review-rules.unread** (P2): Action MUST report null when it can't read a rule that could require approvals
 
 ### FR:labels: Label Management Actions
 
@@ -161,15 +166,15 @@ Playbook author needs to read and change repository labels so that playbooks can
 Playbook author needs a pull request's live state from its number alone so that a playbook can decide what to do without extra API calls.
 
 - **FR:github-pr-get.@action** (P1): Interface: `github-pr-get`
-- **FR:github-pr-get.@json** (P2): Interface: `.xe/config/catalyst.json`, keys `pull-requests.long-lived-branches` (string[]) and `pull-requests.reconcile.skip-checks` (string[])
-  > - @req FR:config-settings/$config.pull-requests.long-lived-branches
-  > - @req FR:config-settings/$config.pull-requests.reconcile.skip-checks
 - **FR:github-pr-get.input** (P1):
   - PR (number) — Required. PR number; primary property
   - Skip-Checks (string[]? or comma-separated string?) — Names of checks to ignore
   - Repository (string?) — Repository in 'owner/repo' format; defaults to the current repository
 - **FR:github-pr-get.paginate** (P1): Action MUST page through every review thread, comment, and changed file, not just the first page
 - **FR:github-pr-get.large-pr** (P1): Action MUST read pull requests with hundreds of files without an output size error: every `gh` call MUST allow at least 64 MB of output
+  - **FR:github-pr-get.large-pr.all-calls** (P1): Catalyst MUST allow at least 64 MB of output on every synchronous `gh`, `git`, and package manager call
+  - **FR:github-pr-get.large-pr.timeout** (P1): Every action MUST allow at least 5 minutes for a `gh` call that reads every page of a list (`--paginate`); other `gh` calls keep the 15 second limit
+    - A timeout error MUST state the time limit that was reached
 
 - **FR:github-pr-get.derived** (P1): Action MUST return each fact a playbook branches on as a separate field
   - **FR:github-pr-get.approved** (P1): Action MUST report a PR as approved when GitHub says its approvals meet the base branch's review rules
@@ -189,6 +194,29 @@ Playbook author needs a pull request's live state from its number alone so that 
     - **FR:github-pr-get.checks-passed.workflow** (P1): Action MUST track each check by its workflow and job name
   - **FR:github-pr-get.checks-blocking** (P1): Action MUST list each check that failed or is running by its workflow and name
     - **FR:github-pr-get.checks-blocking.awaited** (P1): Action MUST list each workflow that would run on the PR but has no check yet
+  - **FR:github-pr-get.local-ci** (P1): Action MUST ignore every GitHub check when `pullRequests.merge.checks` is `local`, and report checks as passed only when a local CI pass comment exists
+    - A local CI pass comment is a top-level comment or submitted review whose body starts with `🤖 [AI] local CI passed`, ignoring case and leading space
+    - **FR:github-pr-get.local-ci.author** (P1): Action MUST count only a comment by the PR author or the signed-in user, ignoring case
+    - **FR:github-pr-get.local-ci.fresh** (P1): Action MUST count only a comment that names the head SHA, by at least its first 7 characters, or was posted after the head commit
+      - The head commit's time is its committer date
+      - **FR:github-pr-get.local-ci.fresh.unread** (P1): Action MUST count only a comment that names the head SHA when it can't read the head commit's time
+    - **FR:github-pr-get.local-ci.blocking** (P1): Action MUST list the missing local CI pass comment, with the short head SHA, as the one blocking check
+    - **FR:github-pr-get.local-ci.no-fail** (P1): Action MUST NOT report a check as failed in local mode, since a missing comment is not a failure
+    - **FR:github-pr-get.local-ci.output** (P1): Action MUST report the check source and the URL of the comment it counted
+  - **FR:github-pr-get.remote-local** (P1): Action MUST let GitHub checks decide when `pullRequests.merge.checks` is `remote-local` (the default) and any check reported or any workflow is awaited
+    > - @req FR:github-pr-get.local-ci
+    > - @req FR:config-settings/$config-merge
+    - **FR:github-pr-get.remote-local.fallback** (P1): Action MUST count a local CI pass comment only when no check reported and no workflow is awaited
+    - **FR:github-pr-get.remote-local.unstarted** (P1): Action MUST require a local CI pass comment when no check counts and a job was left out because it ran no steps, since CI never ran
+    - **FR:github-pr-get.remote-local.no-override** (P1): Action MUST NOT let a local CI pass comment override a failed, cancelled, or running check
+  - **FR:github-pr-get.loop-review** (P2): Action MUST report `loopReview` as true when `requireLoop` is `always`, or `missing-codeowners` with no code owners and no required review
+    > - @req FR:config-settings/$config-merge
+    > - @req FR:github-pr-get.@json
+    > - @req FR:github-pr-get.review-required
+    - **FR:github-pr-get.loop-review.pass** (P2): Action MUST report the URL of the latest pr-loop pass comment, counted by the local CI comment rules
+      - A pr-loop pass comment is a top-level comment or submitted review whose body starts with `🤖 [AI] pr-loop passed`, ignoring case and leading space
+      > - @req FR:github-pr-get.local-ci.author
+      > - @req FR:github-pr-get.local-ci.fresh
   - **FR:github-pr-get.code-owner-approved** (P1): Action MUST report code-owner approval when every changed file owned by a non-author user has an owner's approval
   - **FR:github-pr-get.changes-requested** (P1): Action MUST report changes as requested when any reviewer's latest review requests changes
   - **FR:github-pr-get.awaiting-author** (P1): Action MUST count an unresolved thread as waiting on the author when its last comment isn't the author's
@@ -203,6 +231,8 @@ Playbook author needs a pull request's live state from its number alone so that 
     - **FR:github-pr-get.code-owners.read-error** (P1): Action MUST fail when `CODEOWNERS` can't be read for any reason other than not being found
   - **FR:github-pr-get.viewer** (P2): Action MUST report an empty signed-in user, not fail, when the token can't read it
     - App and `GITHUB_TOKEN` tokens can't read the user
+  - **FR:github-pr-get.workflow-token** (P1): Action MUST report a workflow token only when it runs in GitHub Actions and the token has no signed-in user
+  - **FR:github-pr-get.labeled-by** (P1): Action MUST report the login of whoever applied each label last, by label name
   - **FR:github-pr-get.hash-commands** (P2): Action MUST report each user's latest comment for each hash command
     - A comment is a top-level comment, a submitted review, or an inline review comment
     - Inline review comments include file-level comments and thread replies
@@ -214,17 +244,18 @@ Playbook author needs a pull request's live state from its number alone so that 
   - **FR:github-pr-get.ready-at** (P2): Action MUST report when the PR was last marked ready for review
   - **FR:github-pr-get.head-long-lived** (P2): Action MUST report whether the head branch is long-lived
   - **FR:github-pr-get.base-gone** (P2): Action MUST report the base branch as gone when it no longer exists and isn't long-lived
-    - A long-lived branch is the repository's default branch or one listed in `pull-requests.long-lived-branches`
-    > - @req FR:github-pr-get.@json
+    - A long-lived branch is the repository's default branch or one listed in `pullRequests.longLivedBranches`
+    > - @req FR:config-settings/$config-pull-requests
     - **FR:github-pr-get.base-gone.unread** (P2): Action MUST report the base branch as present when it can't tell whether the branch exists
     - **FR:github-pr-get.base-gone.config** (P2): Action MUST read the settings of a deleted base branch from the branch's last commit
   - **FR:github-pr-get.same-repository** (P2): Action MUST report whether the head branch is in the PR's own repository
-  - **FR:github-pr-get.skip-checks** (P2): Action MUST leave out of every check fact a check named in Skip-Checks or in `pull-requests.reconcile.skip-checks`
-    > - @req FR:github-pr-get.@json
+  - **FR:github-pr-get.skip-checks** (P2): Action MUST leave out of every check fact a check named in Skip-Checks or in `pullRequests.reconcile.skipChecks`
+    > - @req FR:config-settings/$config-reconcile
     - **FR:github-pr-get.skip-checks.no-steps** (P2): Action MUST also leave out a failed GitHub Actions job that ran no steps
     - **FR:github-pr-get.skip-checks.report** (P2): Action MUST report the name of each check it leaves out
     - **FR:github-pr-get.skip-checks.config** (P2): Action MUST read both settings from the PR's base branch, never its head
-      > - @req FR:github-pr-get.@json
+      > - @req FR:config-settings/$config-pull-requests
+      > - @req FR:config-settings/$config-reconcile
 - **FR:github-pr-get.no-shell** (P1): Action MUST run `gh` without a shell, for cross-platform support
 - **FR:github-pr-get.output** (P1): Pull request (@req FR:$pull-request)
 
@@ -270,6 +301,8 @@ Playbook author needs to merge a pull request from its number alone, under the s
   - **FR:github-pr-merge.gates.open** (P1): Action MUST refuse a PR that isn't open
   - **FR:github-pr-merge.gates.draft** (P1): Action MUST refuse a draft PR
   - **FR:github-pr-merge.gates.checks** (P1): Action MUST refuse a PR unless every check passes or is skipped
+    - **FR:github-pr-merge.gates.checks.local** (P1): Action MUST refuse a PR without a local CI pass comment when the check source is `local`, or `remote-local` with CI reporting nothing, and say what comment to post
+      > - @req FR:github-pr-get.local-ci
   - **FR:github-pr-merge.gates.code-owners** (P1): Action MUST refuse a PR without code-owner approval when code owners are configured for files changed in the PR
     > - @req FR:github-pr-get.code-owner-approved
   - **FR:github-pr-merge.gates.changes-requested** (P1): Action MUST refuse a PR when a reviewer's latest review requests changes
@@ -337,8 +370,12 @@ Playbook author needs to publish a pass or fail result on a commit so that branc
 - **FR:github-check-run.idempotent** (P2): Action MUST skip the write when the existing check run's conclusion and summary already match
 - **FR:github-check-run.dry-run** (P2): Action MUST report the check it would write, instead of writing it, when Dry-Run is set
 - **FR:github-check-run.token** (P1): Action MUST run `gh` with `CATALYST_CHECKS_TOKEN` as its token when that variable is set
-  > - @req FR:config-settings/$config.env.checks-token
+  > - @req FR:config-settings/$config-env
 - **FR:github-check-run.no-shell** (P1): Action MUST run `gh` without a shell, for cross-platform support
+- **FR:github-check-run.app-token** (P1): Action MUST skip the check run, with no `gh` call, when no GitHub App token is available
+  - A GitHub App token is available when `CATALYST_CHECKS_TOKEN` is set or the action runs in GitHub Actions (`GITHUB_ACTIONS` is `true`)
+  - A user token cannot write check runs; the merge gates check threads and code owners on their own, so a local run loses nothing
+  > - @req FR:config-settings/$config.env.checks-token
 
 ### FR:github-pr-gates: Pull Request Merge Policy
 
@@ -352,11 +389,9 @@ Playbook author needs the Autopilot merge policy checked from a pull request's n
   - Snapshot (object?) — The PR as `github-pr-get` returns it
   - **FR:github-pr-gates.input.snapshot** (P2): Action MUST check the Snapshot it is given instead of reading the PR again
 - **FR:github-pr-gates.order** (P1): Action MUST check the gates in the order below and stop at the first failure
-- **FR:github-pr-gates.config** (P1): Action MUST read `pull-requests.merge` from `.xe/config/catalyst.json` on the PR's base branch, never its head
-  - **FR:github-pr-gates.config.keys** (P1): Action MUST read `never` (string[]), `approval-waiver-days` (object of repository to days), and `strict-check` (bool)
-    > - @req FR:config-settings/$config.pull-requests.merge.never
-    > - @req FR:config-settings/$config.pull-requests.merge.approval-waiver-days
-    > - @req FR:config-settings/$config.pull-requests.merge.strict-check
+- **FR:github-pr-gates.config** (P1): Action MUST read `pullRequests.merge` from `.xe/config/catalyst.json` on the PR's base branch, never its head
+  - **FR:github-pr-gates.config.keys** (P1): Action MUST read `excludeRepos` (string[]), `approvalWaiverDays` (map of repository to days), and `strictCheck` (bool)
+    > - @req FR:config-settings/$config-merge
   - **FR:github-pr-gates.config.default** (P1): Action MUST treat a missing key as an empty list, an empty object, or `false`
   - **FR:github-pr-gates.config.match** (P2): Action MUST match each repository entry as `owner/repo`, where `*` stands for any owner or any repository
   - **FR:github-pr-gates.config.invalid** (P1): Action MUST fail the gates when the config exists but is not a JSON object
@@ -374,6 +409,8 @@ Playbook author needs the Autopilot merge policy checked from a pull request's n
 - **FR:github-pr-gates.required-checks** (P1): Action MUST fail the gates when a required check is pending, failed, cancelled, or skipped
   - **FR:github-pr-gates.required-checks.source** (P1): Action MUST read the required checks from `gh pr checks --required`, never guess
   - **FR:github-pr-gates.required-checks.optional** (P2): Action MUST ignore a skipped check that is not required
+  - **FR:github-pr-gates.required-checks.local** (P1): Action MUST skip this gate when `checks` is `local`
+    > - @req FR:github-pr-get.local-ci
 - **FR:github-pr-gates.tests** (P1): Action MUST run the repository's tests only when Tests is set
   - **FR:github-pr-gates.tests.after-code-owners** (P1): Action MUST run them only after the code-owner gates pass or are waived
   - **FR:github-pr-gates.tests.worktree** (P1): Action MUST run them in a fresh worktree of the head commit
@@ -391,11 +428,42 @@ Playbook author needs the Autopilot merge policy checked from a pull request's n
     - **FR:github-pr-gates.playwright.console.titles** (P2): Action MUST skip a line that names a test, marked by Playwright's `›` title separator
 - **FR:github-pr-gates.catalyst-check** (P1): Action MUST fail the gates when the repository has `@xerilium/catalyst` installed and `npx catalyst check` returns an error
   - **FR:github-pr-gates.catalyst-check.detect** (P1): Action MUST treat Catalyst as installed when `@xerilium/catalyst` is in the `dependencies` or `devDependencies` of `package.json`
-  - **FR:github-pr-gates.catalyst-check.strict** (P2): Action MUST also fail the gates on a warning when `strict-check` is `true`
+  - **FR:github-pr-gates.catalyst-check.strict** (P2): Action MUST also fail the gates on a warning when `strictCheck` is `true`
 - **FR:github-pr-gates.verified** (P1): Action MUST fail the gates with the code `NotVerified` when Tests is not set
   - **FR:github-pr-gates.verified.unrun** (P1): Action MUST fail the gates with the code `NotVerified` when it can't prepare the PR for its tests
 - **FR:github-pr-gates.refused** (P1): Action MUST return a failed gate as `Pass: false` with its Gate, Code, and Message, never throw
 - **FR:github-pr-gates.output** (P1): Gates result (@req FR:$pr-gates-result)
+
+### FR:github-pr-local-ci: Pull Request Local CI
+
+Playbook author needs the local CI pass comment added when a PR lacks it, so that a playbook resolves a missing comment itself instead of returning a failure.
+
+- **FR:github-pr-local-ci.@action** (P1): Interface: `github-pr-local-ci`
+- **FR:github-pr-local-ci.input** (P1):
+  - PR (number) — Required. PR number; primary property
+  - Dry-Run (bool?) — Report whether it would run, without running or posting; defaults to `false`
+  - Repository (string?) — Repository in 'owner/repo' format; defaults to the current repository
+- **FR:github-pr-local-ci.needed** (P1): Action MUST do nothing, and say why, unless the check source is `local`, or `remote-local` with CI reporting nothing, and the PR has no local CI pass comment
+  > - @req FR:github-pr-get.local-ci
+- **FR:github-pr-local-ci.author-only** (P1): Action MUST do nothing unless the signed-in user authored the PR
+- **FR:github-pr-local-ci.same-repo** (P1): Action MUST do nothing for a PR whose head is in a fork, so it never runs a fork's code
+- **FR:github-pr-local-ci.run** (P1): Action MUST run every `run` step of each CI workflow job that runs on the PR, in order, in a temporary worktree at the PR's head commit, and stop at the first failing step
+  - **FR:github-pr-local-ci.run.worktree** (P1): Action MUST remove the worktree when it finishes, whether or not a step failed
+  - **FR:github-pr-local-ci.run.step** (P1): Action MUST run each step with `bash -e -c` in the step's `working-directory`, with the workflow, job, and step `env`
+  - **FR:github-pr-local-ci.run.own-workflow** (P1): Action MUST NOT run the workflow that runs `catalyst pr`
+- **FR:github-pr-local-ci.skipped** (P1): Action MUST skip, and report as skipped, each job that calls another workflow, runs on Windows, or has a `container`, `services`, a `strategy.matrix`, or an `if`, each `uses` step, and each step it can't resolve or run on its own
+  - **FR:github-pr-local-ci.skipped.expression** (P1): Action MUST skip a step whose `run` still contains `${{`
+  - **FR:github-pr-local-ci.skipped.none** (P1): Action MUST NOT post a pass comment when no step ran, unless no CI workflow runs on the PR
+    - **FR:github-pr-local-ci.skipped.none.no-workflow** (P1): Action MUST post a pass comment that says no CI workflow runs on the PR when no workflow job applies to it, so a PR that CI ignores never waits for a comment
+  - **FR:github-pr-local-ci.skipped.job** (P1): Action MUST NOT post a pass comment when it skipped a whole job
+    - **FR:github-pr-local-ci.skipped.job.empty** (P1): Action MUST treat a job with no step it can run as a skipped job
+    - **FR:github-pr-local-ci.skipped.job.report** (P1): Action MUST name each skipped job that kept it from posting the pass comment
+- **FR:github-pr-local-ci.pass-comment** (P1): Action MUST post a top-level PR comment that starts with `🤖 [AI] local CI passed` and names the full head SHA when every step that ran passed
+  - **FR:github-pr-local-ci.pass-comment.head-moved** (P1): Action MUST NOT post the comment when the PR head changed during the run
+- **FR:github-pr-local-ci.no-comment-on-fail** (P1): Action MUST NOT post the comment when a step failed, and MUST return the failed step and the tail of its output
+- **FR:github-pr-local-ci.dry-run** (P2): Action MUST return what it would run, instead of running or posting, when Dry-Run is set
+- **FR:github-pr-local-ci.no-shell** (P1): Action MUST run `gh` and `git` without a shell, for cross-platform support
+- **FR:github-pr-local-ci.output** (P1): Local CI result (@req FR:$pr-local-ci-result)
 
 ### FR:errors: Error Handling
 
@@ -412,6 +480,10 @@ Playbook author needs graceful failure handling and actionable error messages so
   - Not found errors: Explain what resource wasn't found
   - Permission errors: Explain required permissions
   - Network errors: Suggest checking connectivity
+
+- **FR:errors.output-too-large** (P1): Actions MUST report `gh` output over the limit as its own error, not a network error
+  - Error code: `{Action}OutputTooLarge`
+  - Message: states that `gh` output exceeded the buffer limit; guidance: reduce the data requested or report a Catalyst bug
 
 - **FR:errors.access-validation** (P2): System MUST validate GitHub access before operations
   - Check authentication status before operations
@@ -499,6 +571,8 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
   - `threadsAwaitingAuthor` (int) — Per FR:github-pr-get.awaiting-author
   - `viewer` (string) — Signed-in GitHub user login; empty per FR:github-pr-get.viewer
   - `authoredByViewer` (bool) — The signed-in user authored the PR, ignoring case
+  - `workflowToken` (bool) — Per FR:github-pr-get.workflow-token
+  - `labeledBy` (Record<string, string>) — Per FR:github-pr-get.labeled-by; label name to login
   - `hashCommands` (Record<string, Record<string, { `url` (string), `at` (string) }>>) — Per FR:github-pr-get.hash-commands; lowercase hashtag without `#`, then user login, to the latest comment that holds it
   - `latestHashCommands` (Record<string, { `user` (string), `url` (string), `at` (string) }>) — Per FR:github-pr-get.hash-commands.latest; lowercase hashtag without `#` to the latest comment from anyone that holds it
   - `authorCommentedAt` (string) — Per FR:github-pr-get.author-commented; empty when the author hasn't commented
@@ -508,6 +582,10 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
   - `headLongLived` (bool) — Per FR:github-pr-get.head-long-lived
   - `sameRepository` (bool) — Per FR:github-pr-get.same-repository
   - `skippedChecks` (string[]) — Per FR:github-pr-get.skip-checks.report
+  - `checkSource` (string) — `local` or `remote`, per FR:github-pr-get.local-ci
+  - `localCiUrl` (string) — The local CI pass comment counted, per FR:github-pr-get.local-ci.output; empty when none or when `remote`
+  - `loopReview` (bool) — Per FR:github-pr-get.loop-review
+  - `loopPassUrl` (string) — Per FR:github-pr-get.loop-review.pass; empty when none
 
 - **FR:$pr-list-item** (P1): **`PRListItem`** — One pull request in a list
   - `number` (int), `title` (string)
@@ -520,6 +598,15 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
   - `code` (string?) — Why the merge was refused; set only when not merged
     - Allowed: `PullRequestNotOpen`, `PullRequestNotPublished`, `PullRequestHeadChanged`, `PullRequestChecksNotPassing`, `PullRequestNotCodeOwnerApproved`, `PullRequestChangesRequested`, `PullRequestHasUnresolvedThreads`, `PullRequestNotMergeable`, `PullRequestMergeFailed`, `PullRequestHeld`, `PullRequestWouldMerge`
   - `message` (string?) — Friendly explanation; set only when not merged
+
+- **FR:$pr-local-ci-result** (P1): **`PRLocalCIResult`** — The outcome of `github-pr-local-ci`
+  - `ran` (bool) — At least one step ran
+  - `passed` (bool?) — Every step that ran passed; set only when `ran`
+  - `reason` (string?) — Why nothing ran, or why a pass posted no comment
+  - `failedStep` (string?) — Job and step that failed
+  - `outputTail` (string?) — The end of the failed step's output
+  - `commentUrl` (string?) — The comment posted; empty when none
+  - `skipped` (string[]) — Each job and step not run, with why
 
 - **FR:$pr-gates-result** (P1): **`PRGatesResult`** — The outcome of `github-pr-gates`
   - `pass` (bool)

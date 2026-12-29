@@ -60,12 +60,20 @@ Developer needs a structured template for defining feature requirements so that 
 - **FR:spec.template** (P1): Input: Feature specs use a `src/resources/templates/specs/spec.md` template, following the template standard
   > - @req FR:context-storage/templates.framework
   > - @req FR:context-storage/standards.catalyst-templates
+  - **FR:spec.template.now** (P2): Template MUST direct that a spec defines only what the feature needs now
+    - **FR:spec.template.now.no-guess** (P2): Template MUST direct that a spec states only detail grounded in evidence
+    - **FR:spec.template.now.waves** (P2): Template MUST direct that a wave defines only what the wave goal needs
+      - Rationale: Later waves get defined when work reaches them.
+  - **FR:spec.template.end-state** (P2): Template MUST direct that a spec describes the current end state only
 - **FR:spec.purpose** (P1): Template MUST include Purpose section for the feature's mission statement defining what, why, and scope boundaries
   - **FR:spec.purpose.mission-only** (P2): Purpose MUST be a simple, high-level mission statement (1-3 sentences)
     - MUST NOT restate or enumerate scenarios/FRs
   - **FR:spec.purpose.vision-stable** (P2): Purpose MUST convey the feature's enduring vision
     - Rationale: Purpose stays valid as scenarios and FRs evolve.
     - MUST NOT document specific scenarios, flows, or capabilities that change as the feature grows
+  - **FR:spec.purpose.goal** (P2): Template MUST direct one distinct goal per feature
+    - **FR:spec.purpose.goal.split** (P2): Template MUST direct that each distinct purpose is its own feature and that each interface of one purpose, such as UI, API, or CLI, is its own scenario in that feature
+    - **FR:spec.purpose.goal.narrow** (P2): Template MUST direct that a feature covers one capability of its area folder, not every capability in that folder
 - **FR:spec.scenarios** (P2): Template MUST include a Scenarios section
   - **FR:spec.scenarios.id** (P2): Each scenario MUST be a functional requirement with a unique ID (`FR:{scenario-id}`)
   - **FR:spec.scenarios.need** (P2): Each scenario MUST describe what a recognized persona needs
@@ -123,6 +131,7 @@ Developer needs a structured template for defining feature requirements so that 
         - **FR:spec.scenarios.structure.interfaces.contract.no-params** (P3): Scenarios MUST NOT include interface parameters
     - **FR:spec.scenarios.structure.input** (P2): Scenarios with defined interfaces MUST have one `input` FR listing external data from any source
       - **FR:spec.scenarios.structure.input.optional** (P2): Scenarios without defined interfaces or inputs MAY omit the `input` FR
+    - **FR:spec.scenarios.structure.schema** (P2): Scenario MAY define 1 `schema` FR when the scenario maps to a defined object
     - **FR:spec.scenarios.structure.behaviors** (P2): Scenarios MUST define 1+ FRs for critical behaviors using domain-meaningful names
       - **FR:spec.scenarios.structure.behaviors.normative** (P2): Behavior FRs MUST use the form `{actor} {MUST/SHOULD/MAY} {behavior}`
         - **FR:spec.scenarios.structure.behaviors.normative.actor** (P2): `{actor}` MUST name the owner that implements the behavior
@@ -139,8 +148,10 @@ Developer needs a structured template for defining feature requirements so that 
             - Mechanics belong in the enforcing action file.
         - **FR:spec.scenarios.structure.behaviors.normative.outcome** (P2): Template MUST direct that FRs define only desired-state outcomes and the rules that assure their quality
           - Excluded: detail that can change without changing an outcome (internal types, data shapes, algorithm steps, thresholds)
-    - **FR:spec.scenarios.structure.output** (P2): Scenarios with defined interfaces MUST have 1 `output` FR that defines data emitted to any destination (not only returns)
-    - **FR:spec.scenarios.structure.schema** (P2): Scenario MAY define 1 `schema` FR when the scenario maps to a defined object
+    - **FR:spec.scenarios.structure.output** (P2): Scenarios whose interfaces emit output MUST have 1 `output` FR that defines data emitted to any destination (not only returns)
+      - **FR:spec.scenarios.structure.output.leaf** (P2): Template MUST direct that `output` FRs have no nested behavioral FRs
+        - Behavior that shapes the output is a sibling behavior FR placed before `output`.
+      - **FR:spec.scenarios.structure.output.last** (P2): Template MUST direct that no FR follows the `output` FR within a scenario
     - **FR:spec.scenarios.structure.data-model** (P2): Scenario input, output, and schema MUST use `{content} ({type}) — {optional-description}`
       - **FR:spec.scenarios.structure.data-model.type** (P2): `{type}` MUST be a simple primitive or an `@req` link to a defined data model FR
         > - @req FR:spec.data-model.id
@@ -150,11 +161,13 @@ Developer needs a structured template for defining feature requirements so that 
     > - @req FR:engineering-context/eng.quality.priority.defaults
   - **FR:spec.scenarios.personas** (P2): Scenario actors MUST be a recognized persona from `.xe/product.md § Personas`, OR the product by name; never "System"
     > - @req FR:product-context/product.personas
+  - **FR:spec.scenarios.interfaces** (P2): Template MUST direct that each scenario own its interfaces and hold all product requirements for them
+    - **FR:spec.scenarios.interfaces.isolated** (P2): Template MUST direct that no FR imposes a requirement on another scenario
 - **FR:spec.examples** (P3): Spec-authoring guidance MUST show a bad → good example for each rule that `catalyst check` enforces on specs
   - **FR:spec.examples.review-only** (P3): Spec-authoring guidance MUST show a bad → good example for each rule only review enforces
-    - Rules: Purpose stays put, and code comments link instead of restating.
+    - Rules: Purpose stays put, code comments link instead of restating, actor owns the behavior, no skill duplicates, and docs owned by the component feature.
   - **FR:spec.examples.plain-language** (P3): Spec-authoring guidance MUST point authors to the Plain Language principle in `.xe/engineering.md`
-    > - @req FR:engineering-context/eng.principles.list
+    > - @req FR:engineering-context/eng.principles.plain-language
 - **FR:spec.nfr** (P3): Template MUST include Non-functional Requirements subsection, explicitly optional with guidance to delete if no measurable targets exist
   - **FR:spec.nfr.single** (P3): Each NFR MUST contain exactly one normative statement
     - **FR:spec.nfr.single.split** (P3): Multiple normative statements MUST split into sibling or nested NFRs
@@ -231,6 +244,10 @@ Developer needs a structured template for defining feature requirements so that 
   - **FR:spec.frontmatter.description** (P2): `description` MUST be a required single-line summary of the feature's scope, up to 120 characters
     - **FR:spec.frontmatter.description.fragment** (P2): `description` MUST be a sentence fragment suitable for the feature index
     - **FR:spec.frontmatter.description.no-title** (P2): `description` MUST NOT repeat the title verbatim
+  - **FR:spec.frontmatter.id** (P2): Template MUST direct that a feature ID is generally one clear word
+    - **FR:spec.frontmatter.id.area** (P2): Template MUST direct that features in one area nest in that area's folder, such as `portal/shell`
+      > - @req FR:spec.@file.nesting
+    - **FR:spec.frontmatter.id.reuse** (P2): Template MUST direct reuse of an existing area folder before a new one
 
 - **FR:spec.ste** (P2): Feature specs MUST follow Simplified Technical English (STE) rules for FR prose.
   - **FR:spec.ste.sentence** (P2): Each FR SHOULD contain one sentence of 20 words or fewer.
@@ -254,6 +271,7 @@ Playbook executor needs a rollout tracking template so that multi-feature work s
 - **FR:rollout.template** (P1): Authoring MUST start from the rollout template at `src/resources/templates/specs/rollout.md`, following the template standard
   > - @req FR:context-storage/templates.framework
 - **FR:rollout.frontmatter** (P3): Template MUST support optional frontmatter with `features`, `status`, `created`, and `last_updated` fields for AI crash recovery
+  - **FR:rollout.frontmatter.keep-until** (P2): Template MUST support an optional `keep_until` frontmatter date in `YYYY-MM-DD` form
 - **FR:rollout.overview** (P2): Template MUST include an Overview section describing what the rollout accomplishes
   - **FR:rollout.overview.context** (P2): Overview MUST give a new run enough context to continue without rereading conversation history
 - **FR:rollout.runs** (P2): Template MUST support `## Run N: {name}` sections, each self-contained with Pre-implementation, Features, Post-implementation, and Notes subsections
@@ -273,6 +291,8 @@ Playbook executor needs a rollout tracking template so that multi-feature work s
     - Rationale: A successor agent reads it first.
   - Section MUST contain these fields: Model (current mental model not yet in spec), Decisions (load-bearing decisions made this session not yet recorded elsewhere), Open (questions pending user answer or flagged unresolved), Next (literal imperative for next step), Pins (file:line-range references with short anchor text), Assumptions (things treated as true without verifying this session)
   - Each field MUST use terse one-line examples in the template to signal brevity expectation
+- **FR:rollout.active-state.contract** (P2): Template MUST name Active State as the section that other tools may read
+  - **FR:rollout.active-state.contract.tolerant** (P2): Template MUST tell readers to tolerate missing fields, `None` values, unknown fields, and free-form text
 - **FR:rollout.active-state.overwrite** (P2): Active State MUST use overwrite semantics — each update replaces the section in full; no append history retained
   - Distinct from Notes (append-only) so the distinction is unambiguous
   - Prevents stale content from accumulating; enforces that the section always reflects current state
@@ -280,8 +300,11 @@ Playbook executor needs a rollout tracking template so that multi-feature work s
   - **FR:rollout.final-review.timing** (P2): AI Agent MUST execute Final Review only when all runs complete
   - **FR:rollout.final-review.validate** (P2): AI Agent MUST confirm no unchecked tasks or unresolved blockers remain before cleanup and closure
 - **FR:rollout.ephemeral** (P2): Rollout file MUST be deleted when the rollout is complete
-  - Rollout files are untracked working-tree scratch.
   - **FR:rollout.ephemeral.persist** (P2): Rollout file MAY persist only while completion is pending
+  - **FR:rollout.ephemeral.commit** (P2): Check MUST NOT fail a rollout file committed on a pull request branch while the pull request is a draft
+  - **FR:rollout.ephemeral.merge** (P1): Rollout file MUST be removed before its pull request merges
+    - **FR:rollout.ephemeral.merge.keep** (P2): Check MUST NOT require removal of a rollout file through its `keep_until` date while the file has an unchecked task outside Final Review
+      - **FR:rollout.ephemeral.merge.keep.when** (P3): Template MUST say to use `keep_until` only when work outlives the pull request
   - **FR:rollout.ephemeral.deletion** (P2): Interim deletion MUST be a hard `rm`
     - Recoverable cleanup via a session-scoped recycle-bin is a planned feature.
 

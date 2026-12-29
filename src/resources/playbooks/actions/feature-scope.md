@@ -34,6 +34,14 @@ Context scrutiny: treat incoming run commands, descriptions, and feature IDs as 
 
 For each new artifact type this work introduces (based on purpose/intent), read ONE existing instance of the same type to match naming, placement, and ownership. Skip only when not adding new artifact types or when no existing instances exist (e.g., first feature).
 
+For each new or split feature (never skipped, including the first feature), confirm shaping and revise the scope until every item holds:
+
+- ID is generally one clear word; features in one area nest in that area's folder (e.g. `portal/shell`); reuse an existing area folder before adding one
+- One distinct purpose; each distinct purpose is its own feature; each interface of one purpose (UI, API, CLI) is its own scenario; no feature covers every capability of its area folder
+- Scope covers only what is needed now; do not guess; a wave defines only what its goal needs
+- Specs describe the current end state
+- Each scenario owns its interfaces and holds all product requirements for them; no FR imposes a requirement on another scenario
+
 ### Step 1.6: Traceability
 
 For each affected feature, consult existing traceability output to identify same-scenario gaps that could be picked up as Boy Scout fixes. Skip when no existing features are affected.
@@ -82,6 +90,8 @@ Routing:
 
 ### Step 2: Present Scope for Approval
 
+When the execution mode is `final-review` or `autonomous`, or a `checkpoint-review` or `spec-review` runs on a PR rather than interactively, the request is the scope approval: skip the AUQ below, treat the scope and execution mode as approved, and record the effort overview in the rollout Overview.
+
 ▶️ **MUST EXECUTE** @node_modules/@xerilium/catalyst/playbooks/actions/auq.md with these grouped questions:
 
 1. **Effort overview** — Succinct summary (confirms AI understanding); include the **Downstream impact** line from Step 1.7 when present; include the same-scenario traceability AUQ from Step 1.6 when present; single option "Approve" plus others as appropriate
@@ -106,7 +116,11 @@ If multiple efforts approved, note follow-on runs for Phase 2 planning.
      2. Set `{default-branch}` to the output of `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`.
      3. Resumed rollout (a rollout plan for `{rollout-id}` already exists): use the existing `xe/{rollout-id}` branch. Never reset it. Its commits are from earlier runs.
      4. New rollout: create `xe/{rollout-id}` from `origin/{default-branch}`. Never use a local branch as the base.
-     5. New rollout on an existing session branch (for example, a worktree): run `git log origin/{default-branch}..HEAD`. If it shows commits, they are foreign. Reset the branch to `origin/{default-branch}`.
+     5. New rollout on an existing session branch (for example, a worktree): run `git log origin/{default-branch}..HEAD`. If it shows commits, check `gh pr list --head $(git branch --show-current) --state open`.
+        - Open PR with this branch as its head, for the same effort as the new rollout (its title or body names the same feature or fix): the commits are this effort's own work. Keep the branch and never reset it.
+        - No open PR, or a PR for a different effort: the commits are foreign. Reset the branch to `origin/{default-branch}`.
+        - Unsure whether the PR is for the same effort: follow step 6.
+        - Detached HEAD (no current branch): the check finds nothing. Treat it as unsure and follow step 6.
      6. Before a reset, STOP and ask via AUQ if the working tree has uncommitted changes. Also STOP and ask if you are not sure which commits are foreign.
 3. Create rollout plan at `.xe/rollouts/rollout-{rollout-id}.md` from template — fill Overview, Features (one `#### {feature-id}` per feature), leave Pre/Post-implementation `[INSTRUCTIONS]` blocks for later, document temp files for cleanup
 

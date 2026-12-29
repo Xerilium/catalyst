@@ -507,6 +507,16 @@ describe('Playbook Orchestration', () => {
       expect(content).toMatch(/Purpose[^\n]*revert/);
     });
 
+    // @req FR:feature-workflow/workflow.review.autonomy
+    it('feature-complete should run the loop on the feature PR after closure when autonomy is true', async () => {
+      const content = await readFile(join(ACTIONS_DIR, 'feature-complete.md'), 'utf-8');
+      const closure = content.lastIndexOf('workflow-closure.md');
+      const loop = content.indexOf('loop-pull-request.md');
+
+      expect(loop).toBeGreaterThan(closure);
+      expect(content).toMatch(/`autonomy`[^\n]*`true`[^\n]*`\.xe\/config\/catalyst\.json`/);
+    });
+
     // @req FR:feature-workflow/workflow.spec.purpose-stable
     // @req FR:feature-workflow/workflow.spec.purpose-stable.specific
     it('feature-spec should recommend keeping an existing Purpose', async () => {
@@ -818,6 +828,17 @@ describe('Playbook Orchestration', () => {
       expect(content).toMatch(/\*\*Plain Language\*\*/);
     });
 
+    // @req FR:engineering-context/eng.principles.plain-language.ste
+    // @req FR:engineering-context/eng.principles.plain-language.length
+    it('Plain Language principle should name Simplified Technical English and stay short', async () => {
+      for (const rel of ['../../../src/resources/templates/specs/engineering.md', '../../../.xe/engineering.md']) {
+        const content = await readFile(join(__dirname, rel), 'utf-8');
+        const line = content.split('\n').find(l => l.startsWith('- **Plain Language**')) ?? '';
+        expect(line).toMatch(/Simplified Technical English \(ASD-STE100\)/);
+        expect(line.length).toBeLessThan(300);
+      }
+    });
+
     // @req FR:feature-workflow/workflow.auq-self-check
     // @req FR:workflow-context/auq.action
     // @req FR:workflow-context/auq.action.inline
@@ -834,6 +855,25 @@ describe('Playbook Orchestration', () => {
       // Self-containment check: each Q + option must be readable in isolation
       expect(content).toMatch(/standalone|only message|cold reader/i);
       expect(content).toMatch(/teammate|cold reader|name the decision/i);
+    });
+
+    // @req FR:workflow-context/auq.unavailable
+    // @req FR:workflow-context/auq.unavailable.decide
+    // @req FR:workflow-context/auq.unavailable.hold
+    // @req FR:workflow-context/auq.unavailable.review
+    it('AUQ action should decide, hold unsure questions, and fall back to PR review when the agent cannot ask', async () => {
+      const content = await readFile(join(ACTIONS_DIR, 'auq.md'), 'utf-8');
+      expect(content).toMatch(/AskUserQuestion[^\n]*(unavailable|not available)/i);
+      expect(content).toMatch(/NEVER end the request/);
+      expect(content).toMatch(/unbiased/);
+      expect(content).toMatch(/Hold every question/);
+      expect(content).toMatch(/\/catalyst:pr-review/);
+    });
+
+    // @req FR:workflow-context/execution-modes.precedence.approve.scope
+    it('scope step should skip its AUQ when the execution mode auto-approves', async () => {
+      const content = await readFile(join(ACTIONS_DIR, 'feature-scope.md'), 'utf-8');
+      expect(content).toMatch(/execution mode is[^\n]*(`final-review`|`autonomous`)[^\n]*(skip|approved)/i);
     });
   });
 

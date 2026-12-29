@@ -11,19 +11,22 @@
  * top-level `bin/` directory. The Claude skills run a copy of the bootstrap at
  * `scripts/bootstrap.js`, beside the plugin manifest.
  *
- * Nothing generated is committed: the payloads are built on demand and
- * published from the build output.
+ * Nothing generated is committed to this repository: the payloads are built on
+ * demand and published from the build output. The release also commits the
+ * portable payload and the Claude listing entry to the public
+ * `xerilium/ai-plugins` repository (`--publish`), which holds one folder per plugin.
  *
  * Usage:
  *   tsx scripts/generate-plugin.ts              # add the plugin payloads to dist/
  *   tsx scripts/generate-plugin.ts --self-host  # copy the plugin from dist/ to .claude/skills/catalyst/
- *   tsx scripts/generate-plugin.ts --marketplace <file>  # write the marketplace listing
+ *   tsx scripts/generate-plugin.ts --publish <dir> [--plugin <name>]  # write the plugin's folder and listing entry into the ai-plugins checkout
  *
  * @req FR:ai-plugin/skills.generate
  * @req FR:ai-plugin/plugin.no-bin
  */
 
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 
 export const PLUGIN_NAME = 'catalyst';
@@ -152,6 +155,17 @@ function usesPackage(template: string): boolean {
 }
 
 /**
+ * Appended to the package check. Inside the Catalyst repo the package is built
+ * from `src/resources/`, so the installed copy may be missing or stale.
+ *
+ * @req FR:ai-plugin/skills.ensure.in-repo
+ */
+const IN_REPO_NOTE =
+  ' In the Catalyst repo itself (`src/resources/` exists), read every `node_modules/' +
+  PACKAGE_NAME +
+  '/` path from `src/resources/` instead.';
+
+/**
  * The package check at the top of every skill that reaches into the package.
  *
  * Claude skills run the bootstrap unconditionally: it is the only place the
@@ -171,10 +185,10 @@ function packageCheck(target: Target): string {
     return (
       `> **Setup**: Run \`${CLAUDE_BOOTSTRAP_COMMAND}\` before continuing. It installs ` +
       `\`${PACKAGE_NAME}\` if the project is missing it and stops with upgrade instructions if the ` +
-      `installed version is older than this plugin requires, or with the exact settings fix if the loaded plugin is older than the repo's pin. Stop if it reports an error.`
+      `installed version is older than this plugin requires, or with the exact settings fix if the loaded plugin is older than the repo's pin. Stop if it reports an error.${IN_REPO_NOTE}`
     );
   }
-  return `> **Setup**: If \`node_modules/${PACKAGE_NAME}/package.json\` doesn't exist, run \`${PORTABLE_BOOTSTRAP_COMMAND}\` before continuing.`;
+  return `> **Setup**: If \`node_modules/${PACKAGE_NAME}/package.json\` doesn't exist, run \`${PORTABLE_BOOTSTRAP_COMMAND}\` before continuing.${IN_REPO_NOTE}`;
 }
 
 /**
@@ -311,14 +325,16 @@ export function buildClaudeManifest(meta: PackageMeta): Record<string, unknown> 
  * @req FR:ai-plugin/plugin.@ai-plugin
  * @req FR:ai-plugin/plugin.valid
  */
-export function buildPortableManifest(meta: PackageMeta): Record<string, unknown> {
-  return { $schema: AGENT_PLUGINS_SCHEMA, name: PLUGIN_NAME, version: meta.version, ...sharedMetadata(meta) };
+export function buildPortableManifest(meta: PackageMeta, pluginName: string = PLUGIN_NAME): Record<string, unknown> {
+  return { $schema: AGENT_PLUGINS_SCHEMA, name: pluginName, version: meta.version, ...sharedMetadata(meta) };
 }
 
 export const MARKETPLACE_NAME = 'xerilium';
 
 /**
- * Build the Claude Code marketplace listing for the public marketplace repository.
+ * Build the plugin's entry in the Claude Code marketplace listing, and a new
+ * listing holding it. The release upserts the entry into the shared listing
+ * and uses the whole listing only when the repository has none.
  *
  * The entry sources the `@xerilium/catalyst` npm package, which is also the plugin.
  *
@@ -331,22 +347,111 @@ export const MARKETPLACE_NAME = 'xerilium';
  * @req FR:ai-plugin/plugin.marketplace.source
  * @req FR:ai-plugin/plugin.marketplace.version
  */
-export function buildMarketplace(meta: PackageMeta): Record<string, unknown> {
+export function buildMarketplaceEntry(meta: PackageMeta, pluginName: string = PLUGIN_NAME): { name: string } & Record<string, unknown> {
+  return {
+    name: pluginName,
+    displayName: 'Catalyst',
+    ...sharedMetadata(meta),
+    source: { source: 'npm', package: PACKAGE_NAME },
+    category: 'development',
+  };
+}
+
+export function buildMarketplace(meta: PackageMeta, pluginName: string = PLUGIN_NAME): Record<string, unknown> {
   const author = parseAuthor(meta.author);
   return {
     name: MARKETPLACE_NAME,
     owner: { name: 'Xerilium', email: author?.email, url: 'https://github.com/xerilium' },
     description: 'Xerilium plugins for AI coding agents',
-    plugins: [
-      {
-        name: PLUGIN_NAME,
-        displayName: 'Catalyst',
-        ...sharedMetadata(meta),
-        source: { source: 'npm', package: PACKAGE_NAME },
-        category: 'development',
-      },
-    ],
+    plugins: [buildMarketplaceEntry(meta, pluginName)],
   };
+}
+
+/**
+ * Reject a plugin name that is not one folder name, so a plugin's folder is
+ * always a flat sibling and never reaches outside or inside another's.
+ *
+ * @req FR:ai-plugin/plugin.listing.name
+ */
+export function assertPluginFolder(pluginName: string): void {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(pluginName)) {
+    throw new Error(`Plugin name "${pluginName}" is not a single folder name`);
+  }
+}
+
+/**
+ * README for the Catalyst folder of the public `xerilium/ai-plugins` repository.
+ *
+ * @req FR:ai-plugin/plugin.listing.readme
+ * @req FR:ai-plugin/plugin.listing.readme.agent-plugins
+ * @req FR:ai-plugin/plugin.listing.readme.claude
+ */
+export function buildListingReadme(meta: PackageMeta, pluginName: string = PLUGIN_NAME): string {
+  return `# ${pluginName}
+
+Version ${meta.version}. ${meta.description ?? ''}
+
+Generated by the Catalyst release; do not edit.
+
+## Agent Plugins
+
+This folder is an [Agent Plugins](https://agent-plugins.org) plugin: \`plugin.json\`, \`skills/\`, and \`com.github.copilot/agents/\`. Install it in your AI platform from the \`${pluginName}\` folder of \`xerilium/ai-plugins\`.
+
+## Claude Code
+
+\`\`\`bash
+claude plugin marketplace add xerilium/ai-plugins
+claude plugin install ${pluginName}@${MARKETPLACE_NAME}
+\`\`\`
+`;
+}
+
+/**
+ * Write one plugin's slice of the shared `xerilium/ai-plugins` checkout: the
+ * portable Agent Plugins payload and README in the `{pluginName}/` folder, and
+ * the plugin's entry in the Claude listing, upserted by name. Removes payload
+ * files an earlier release generated and this one does not, from that folder
+ * only. Writes nothing else: other plugins' folders and entries and the root
+ * README are left alone.
+ *
+ * @req FR:ai-plugin/plugin.listing
+ * @req FR:ai-plugin/plugin.listing.payload
+ * @req FR:ai-plugin/plugin.listing.version
+ * @req FR:ai-plugin/plugin.listing.replace
+ * @req FR:ai-plugin/plugin.listing.scope
+ * @req FR:ai-plugin/plugin.listing.readme
+ * @req FR:ai-plugin/plugin.marketplace.upsert
+ */
+export function publishListing(options: {
+  sourceDir: string;
+  repoDir: string;
+  meta: PackageMeta;
+  pluginName?: string;
+}): void {
+  const { sourceDir, repoDir, meta, pluginName = PLUGIN_NAME } = options;
+  assertPluginFolder(pluginName);
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'plugin-listing-'));
+  try {
+    generatePortablePlugin({ sourceDir, outDir: staging, meta, pluginName });
+    const target = path.join(repoDir, pluginName);
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.cpSync(path.join(staging, PORTABLE_DIR), target, { recursive: true });
+    writeFile(path.join(target, 'README.md'), buildListingReadme(meta, pluginName));
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
+
+  const file = path.join(repoDir, '.claude-plugin', 'marketplace.json');
+  if (!fs.existsSync(file)) {
+    writeJson(file, buildMarketplace(meta, pluginName));
+    return;
+  }
+  const entry = buildMarketplaceEntry(meta, pluginName);
+  const listing = JSON.parse(fs.readFileSync(file, 'utf8')) as { plugins?: { name: string }[] };
+  const plugins = listing.plugins ?? [];
+  const at = plugins.findIndex((p) => p.name === pluginName);
+  if (at === -1) {plugins.push(entry);} else {plugins[at] = entry;}
+  writeJson(file, { ...listing, plugins });
 }
 
 export function readPackageMeta(packageJsonPath: string): PackageMeta {
@@ -402,7 +507,7 @@ export function generateClaudePlugin(options: {
   fs.rmSync(path.join(outDir, BOOTSTRAP_SCRIPT), { force: true });
   const bootstrap = path.join(outDir, PACKAGE_BOOTSTRAP_SCRIPT);
   if (!fs.existsSync(bootstrap)) {
-    throw new Error(`Compiled bootstrap not found at ${bootstrap}. Run: npm run build`);
+    throw new Error(`Compiled bootstrap not found at ${bootstrap}. Run: pnpm run build`);
   }
 
   const skills = listSkills(sourceDir);
@@ -435,8 +540,9 @@ export function generatePortablePlugin(options: {
   sourceDir: string;
   outDir: string;
   meta: PackageMeta;
+  pluginName?: string;
 }): { skills: string[]; agents: string[] } {
-  const { sourceDir, outDir, meta } = options;
+  const { sourceDir, outDir, meta, pluginName } = options;
   const target = path.join(outDir, PORTABLE_DIR);
   fs.rmSync(target, { recursive: true, force: true });
 
@@ -453,7 +559,7 @@ export function generatePortablePlugin(options: {
     writeFile(file, renderAgent(name, template, 'portable', agents));
   }
 
-  writeJson(path.join(target, 'plugin.json'), buildPortableManifest(meta));
+  writeJson(path.join(target, 'plugin.json'), buildPortableManifest(meta, pluginName));
   return { skills, agents };
 }
 
@@ -479,12 +585,14 @@ if (require.main === module) {
   const sourceDir = path.join(root, 'src', 'resources', 'ai-plugin');
   const meta = readPackageMeta(path.join(root, 'package.json'));
   const pluginDir = path.join(root, CLAUDE_PLUGIN_DIR);
-  const marketplaceArg = process.argv.indexOf('--marketplace');
+  const publishArg = process.argv.indexOf('--publish');
+  const pluginArg = process.argv.indexOf('--plugin');
 
-  if (marketplaceArg !== -1) {
-    const target = path.resolve(process.argv[marketplaceArg + 1] ?? 'marketplace.json');
-    writeJson(target, buildMarketplace(meta));
-    console.log(`  Wrote marketplace listing to ${target}`);
+  if (publishArg !== -1) {
+    const target = path.resolve(process.argv[publishArg + 1] ?? 'ai-plugins');
+    const pluginName = pluginArg === -1 ? PLUGIN_NAME : process.argv[pluginArg + 1];
+    publishListing({ sourceDir, repoDir: target, meta, pluginName });
+    console.log(`  Wrote ${pluginName}/ and its listing entry in ${target}`);
   } else if (process.argv.includes('--self-host')) {
     const targetDir = path.join(root, '.claude', 'skills', PLUGIN_NAME);
     selfHost({ pluginDir, targetDir });

@@ -105,3 +105,14 @@ export class GitHubNetworkError extends GitHubError {
     Object.setPrototypeOf(this, GitHubNetworkError.prototype);
   }
 }
+
+/**
+ * Output too large error - a CLI call printed more than the output buffer allows
+ */
+export class GitHubOutputTooLargeError extends GitHubError {
+  constructor(message: string, guidance?: string, cause?: Error) {
+    super('output_too_large', message, guidance, cause);
+    this.name = 'GitHubOutputTooLargeError';
+    Object.setPrototypeOf(this, GitHubOutputTooLargeError.prototype);
+  }
+}

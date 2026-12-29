@@ -24,6 +24,60 @@ describe("Pull Request Workflow", () => {
   describe("review-pull-request.md playbook", () => {
     const playbookPath = join(PLAYBOOKS_DIR, "review-pull-request.md");
 
+    /** @req FR:pull-request-workflow/review.classify.blocker.reproduce */
+    it("should reproduce each blocker before the verdict", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /Reproduce each blocker[^\n]*Drop each blocker that does not reproduce/,
+      );
+    });
+
+    /** @req FR:pull-request-workflow/review.analyze.depth */
+    /** @req FR:pull-request-workflow/review.analyze.depth.light */
+    /** @req FR:pull-request-workflow/review.analyze.depth.full */
+    it("should scale review depth to the diff", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /\*\*Review depth[^\n]*light pass[^\n]*full pass/,
+      );
+    });
+
+    /** @req FR:pull-request-workflow/review.analyze.related */
+    /** @req FR:pull-request-workflow/review.analyze.siblings */
+    it("should check related FRs and sibling layers", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/catalyst deps \{feature-id\} --reverse/);
+      expect(content).toMatch(/every sibling layer/);
+    });
+
+    /** @req FR:pull-request-workflow/review.post.clean-marker */
+    it("should post a clean marker review", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /⚛️ \[Catalyst\]\[\{ai-platform\}\] Clean at \{head-sha\}/,
+      );
+    });
+
+    /** @req FR:pull-request-workflow/review.post.clean-marker.head */
+    it("should pin the clean marker to the head captured in setup", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/Capture the head[\s\S]*headRefOid/);
+      expect(content).toMatch(/also passed as `commit_id`/);
+    });
+
+    /** @req FR:pull-request-workflow/sweep.survey.filter.clean */
+    /** @req FR:pull-request-workflow/sweep.survey.filter.clean.title */
+    it("should skip PRs with a clean marker at the current head", async () => {
+      const content = await readFile(
+        join(PLAYBOOKS_DIR, "sweep-pull-requests.md"),
+        "utf-8",
+      );
+      expect(content).toMatch(/Clean at \{head-sha\}[\s\S]*headRefOid/);
+      expect(content).toMatch(
+        /Skip the review pass for PRs[\s\S]*The Title pass still runs/,
+      );
+    });
+
     /** @req FR:pull-request-workflow/review.analyze.spec-form */
     it("should check spec form of changed FRs", async () => {
       const content = await readFile(playbookPath, "utf-8");
@@ -284,7 +338,7 @@ describe("Pull Request Workflow", () => {
     it("should verify findings before classifying them", async () => {
       const content = await readFile(playbookPath, "utf-8");
       expect(content).toMatch(
-        /Verify each finding against the real code before classifying it\. Drop any you cannot reproduce/,
+        /check it against the real code\. Drop each finding you cannot reproduce/,
       );
     });
 
@@ -333,6 +387,37 @@ describe("Pull Request Workflow", () => {
 
   describe("update-pull-request.md playbook", () => {
     const playbookPath = join(PLAYBOOKS_DIR, "update-pull-request.md");
+
+    /**
+     * @req FR:pull-request-workflow/update.rollout
+     * @req FR:pull-request-workflow/update.rollout.rerun
+     */
+    it("should finish an incomplete rollout after the comments are addressed", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/checkpoint-review[^\n]*spec-review/);
+      expect(content).toMatch(/\/catalyst:rollout \{rollout-id\}/);
+      expect(content).toMatch(/Re-run the previous phase/);
+    });
+
+    /** @req FR:pull-request-workflow/update.validate.mutation */
+    it("should mutation-verify each fix that adds or changes a test", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /Mutation-verify each fix that adds or changes a test:[^\n]*confirm the new test fails/,
+      );
+    });
+
+    /** @req FR:pull-request-workflow/update.commit.one */
+    it("should land each round as one plain commit", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/One plain commit per round/);
+    });
+
+    /** @req FR:pull-request-workflow/update.commit.no-amend */
+    it("should never amend in the update flow", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/Never amend\. The only force-push is `--force-with-lease` after a rebase/);
+    });
 
     /** @req FR:pull-request-workflow/update */
     it("should exist", () => {
@@ -727,6 +812,23 @@ describe("Pull Request Workflow", () => {
   describe("loop-pull-request.md playbook", () => {
     const playbookPath = join(PLAYBOOKS_DIR, "loop-pull-request.md");
 
+    /** @req FR:pull-request-workflow/loop.autopilot */
+    it("should add the Autopilot label only when autonomy is true and the loop did not stop blocked", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      const step = content.slice(content.indexOf("### Phase 6: Autonomy"));
+      expect(step).toMatch(/`autonomy`[^\n]*`true`[^\n]*`\.xe\/config\/catalyst\.json`/);
+      expect(step).toMatch(/[Ss]kip[^\n]*blocked/);
+      expect(step).toMatch(/Autopilot label/);
+    });
+
+    /** @req FR:pull-request-workflow/loop.autopilot */
+    it("should then sweep that PR only", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      const step = content.slice(content.indexOf("### Phase 6: Autonomy"));
+      expect(step.indexOf("Autopilot label")).toBeLessThan(step.indexOf("sweep-pull-requests.md"));
+      expect(step).toMatch(/pr-numbers[^\n]*\{pr-number\}/);
+    });
+
     /** @req FR:pull-request-workflow/loop */
     it("should exist", () => {
       expect(existsSync(playbookPath)).toBe(true);
@@ -912,6 +1014,20 @@ describe("Pull Request Workflow", () => {
       expect(phase5).toMatch(/stop reason/i);
     });
 
+    /** @req FR:pull-request-workflow/loop.pass */
+    /** @req FR:pull-request-workflow/loop.pass.scope */
+    /** @req FR:pull-request-workflow/loop.pass.order */
+    it("should post a pr-loop pass comment before reconciling, only when it stands in for review", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      const phase5 = content.match(/### Phase 5: Summary[\s\S]+?(?=\n## CLI Reference)/)![0];
+      const pass = phase5.indexOf("🤖 [AI] pr-loop passed");
+      expect(pass).toBeGreaterThan(-1);
+      expect(pass).toBeLessThan(phase5.indexOf("npx catalyst pr"));
+      expect(phase5).toMatch(/`loopReview`[^\n]*`true`/);
+      expect(phase5).toMatch(/full head SHA/);
+      expect(phase5).toMatch(/[Nn]othing (was )?flagged/);
+    });
+
     it("should have Error Handling section", async () => {
       const content = await readFile(playbookPath, "utf-8");
       expect(content).toMatch(/## Error Handling/);
@@ -1044,6 +1160,35 @@ describe("Pull Request Workflow", () => {
 
   describe("sweep-pull-requests.md playbook", () => {
     const playbookPath = join(PLAYBOOKS_DIR, "sweep-pull-requests.md");
+
+    /** @req FR:pull-request-workflow/sweep.route.update.rebase.regenerate */
+    it("should regenerate generated files on rebase conflicts", async () => {
+      expect(await readFile(playbookPath, "utf-8")).toMatch(
+        /regenerate generated files/,
+      );
+    });
+
+    /** @req FR:pull-request-workflow/sweep.route.update.rebase.merge-base */
+    it("should use the merge-base to keep both sides' intent", async () => {
+      expect(await readFile(playbookPath, "utf-8")).toMatch(
+        /use the merge-base to keep both sides' intent/,
+      );
+    });
+
+    /** @req FR:pull-request-workflow/sweep.route.update.rebase.full-suite */
+    it("should run the full suite after a rebase, before pushing", async () => {
+      expect(await readFile(playbookPath, "utf-8")).toMatch(
+        /full typecheck and test suite before pushing/,
+      );
+    });
+
+    /** @req FR:pull-request-workflow/sweep.route.update.rebase.stacked */
+    it("should rebase a stacked PR's base first", async () => {
+      expect(await readFile(playbookPath, "utf-8")).toMatch(
+        /Rebase a stacked PR's base first/,
+      );
+    });
+
     const matches = (re: RegExp) => async () => {
       expect(await readFile(playbookPath, "utf-8")).toMatch(re);
     };
@@ -1091,6 +1236,84 @@ describe("Pull Request Workflow", () => {
     it(
       "should survey read-only",
       matches(/### Phase 1: Survey[\s\S]*gh search prs/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.heartbeat */
+    it(
+      "should require subagent activity every 30 minutes",
+      matches(/at least every 30 minutes/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.check */
+    it(
+      "should check subagents every 15 minutes",
+      matches(/Check every 15 minutes/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.stall */
+    it(
+      "should stop a silent subagent after 45 minutes",
+      matches(/no activity for 45 minutes, stop it/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.stall.retry */
+    it(
+      "should retry a stalled PR once in a fresh worktree",
+      matches(/retry once in a fresh worktree from its breadcrumb/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.stall.stalled */
+    it(
+      "should report a PR as Stalled when the retry fails",
+      matches(/report the PR as `Stalled`[\s\S]*Never try a third time/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.retry.budget */
+    it(
+      "should give each PR one retry in total",
+      matches(/one retry in total, whether the subagent failed or stalled/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.breadcrumb.read */
+    it(
+      "should read a breadcrumb only when its head SHA matches",
+      matches(/Read it only when its head SHA matches the PR head/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.breadcrumb.delete */
+    it(
+      "should delete the breadcrumb on a clean end with no retry",
+      matches(
+        /Delete the file when a pass ends cleanly with no retry/,
+      ),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.stall.reclaim */
+    it(
+      "should reclaim the WIP label before retrying",
+      matches(/claim the PR again with the WIP label, then retry once/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.stall.stalled.decide */
+    it(
+      "should map Stalled to Decide with a manual-review next action",
+      matches(
+        /`Stalled` \(reported as `Decide`; review the PR by hand\)/,
+      ),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.breadcrumb */
+    it(
+      "should keep a per-PR breadcrumb",
+      matches(
+        /`\.xe\/runs\/sweep-\{pr-number\}\.json` per PR[\s\S]*not in the pass worktree/,
+      ),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.progress */
+    it(
+      "should print a progress table at each iteration",
+      matches(/time-stamped progress table[\s\S]*omit empty rows/),
     );
 
     /** @req FR:pull-request-workflow/sweep.survey.no-agents */
@@ -1175,6 +1398,24 @@ describe("Pull Request Workflow", () => {
     it(
       "should fix only code the PR touches",
       matches(/fix only code the PR touches/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.route.update.local-ci */
+    it(
+      "should post a local CI pass comment naming the head SHA only when every local step passes",
+      matches(/starts with `🤖 \[AI\] local CI passed` and names the full head SHA[\s\S]*never post the pass comment for a failed run/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.route.update.local-ci.no-remote */
+    it(
+      "should not wait for or fix GitHub checks in local CI mode",
+      matches(/ignores GitHub checks, so never wait for or fix them/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.route.update.loop */
+    it(
+      "should run pr-loop on an authored PR that lacks a needed pr-loop pass, Autopilot or not",
+      matches(/`loopPassUrl` is empty[^\n]*with or without the Autopilot label[^\n]*loop-pull-request\.md/),
     );
 
     /** @req FR:pull-request-workflow/sweep.route.update.checks.boy-scout */
@@ -1713,7 +1954,7 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/sweep.autonomy.no-merge */
     it(
       "never merges a PR",
-      sm(/Never approve or merge a PR; `npx catalyst pr` merges Autopilot PRs/),
+      sm(/Never approve or merge a PR\. Plain `npx catalyst pr` merges Autopilot PRs, so always pass `--skip-merge`/),
     );
     it("has no Autopilot or health phase", async () => {
       const text = await readFile(sp, "utf-8");
@@ -1737,7 +1978,7 @@ describe("Pull Request Workflow", () => {
     const has = (file: string, re: RegExp) => async () => {
       expect(await readFile(join(PLAYBOOKS_DIR, file), "utf-8")).toMatch(re);
     };
-    const R = /Run `npx catalyst pr \{pr-number\}`/;
+    const R = /Run `npx catalyst pr \{pr-number\} --skip-merge`/;
 
     /** @req FR:pull-request-workflow/review.lifecycle */
     it("review reconciles after posting", has("review-pull-request.md", R));
@@ -1748,10 +1989,18 @@ describe("Pull Request Workflow", () => {
     );
     /** @req FR:pull-request-workflow/loop.lifecycle */
     it("loop reconciles before the summary", has("loop-pull-request.md", R));
+    /**
+     * @req FR:pull-request-workflow/loop.label
+     * @req FR:pull-request-workflow/loop.label.reconcile
+     */
+    it(
+      "loop removes the PR loop label unless blocked, then reconciles again without merging",
+      has("loop-pull-request.md", /Needs: PR loop 🔁[\s\S]*did not end blocked[\s\S]*run `npx catalyst pr \{pr-number\} --skip-merge` once more/),
+    );
     /** @req FR:pull-request-workflow/sweep.lifecycle.before */
     it(
       "sweep reconciles each PR before reading its state",
-      has("sweep-pull-requests.md", /Per candidate, first run `npx catalyst pr \{pr-number\}` to reconcile it[\s\S]*Then fetch once/),
+      has("sweep-pull-requests.md", /Per candidate, first run `npx catalyst pr \{pr-number\} --skip-merge` to reconcile it[\s\S]*Then fetch once/),
     );
     /** @req FR:pull-request-workflow/sweep.lifecycle.after */
     /** @req FR:pull-request-workflow/sweep.lifecycle */
@@ -1759,7 +2008,7 @@ describe("Pull Request Workflow", () => {
       "sweep reconciles every PR it touched",
       has(
         "sweep-pull-requests.md",
-        /After a PR's last change \(push, reply, or review\), and for every other PR in scope: remove this run.s WIP label first, then run `npx catalyst pr \{pr-number\}` to reconcile labels\/assignees before the report/,
+        /After a PR's last change \(push, reply, or review\), and for every other PR in scope: remove this run.s WIP label first, then run `npx catalyst pr \{pr-number\} --skip-merge` to reconcile labels\/assignees before the report/,
       ),
     );
     /** @req FR:pull-request-workflow/sweep.lifecycle.hold.behind */

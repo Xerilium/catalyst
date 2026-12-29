@@ -14,7 +14,7 @@ describe("Standards Deployment", () => {
     // Only rebuild if dist/standards is missing — running a full build during
     // parallel test execution stomps on other tests that read from dist/.
     if (!fs.existsSync(standardsPath)) {
-      execSync("npm run build", {
+      execSync("pnpm run build", {
         stdio: "inherit",
         cwd: path.join(__dirname, "../../.."),
       });

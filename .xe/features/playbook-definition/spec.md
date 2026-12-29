@@ -316,6 +316,13 @@ Define standardized TypeScript interfaces for playbooks, actions, and execution 
 - **FR:persistence.atomic-writes** (P1): State files MUST use atomic writes to prevent corruption
   - Write to temp file, then rename (atomic operation on most filesystems)
 
+- **FR:persistence.run-id** (P1): Each run MUST get a run ID no other live run in the same `.xe/runs` directory uses
+  - Run ID format stays `YYYYMMDD-HHMMSS-nnn`
+  - **FR:persistence.run-id.reserve** (P1): Engine MUST reserve the run ID by exclusively creating `.xe/runs/run-{runId}.reserved` before the run starts
+    - On conflict, Engine MUST try the next millisecond
+  - **FR:persistence.run-id.release** (P2): Engine MUST release the reservation when the run ends
+    - **FR:persistence.run-id.leftover** (P2): A leftover reservation MUST NOT fail later runs
+
 - **FR:persistence.gitignore** (P2): StatePersistence MUST create `.xe/runs/history/.gitignore` on first history archive
   - Content: `*` to ignore all archived run files
   - Active runs in `.xe/runs/` MUST be committed (enables resume across machines)

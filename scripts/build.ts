@@ -101,6 +101,8 @@ execSync('cp LICENSE dist/', { stdio: 'inherit' });
 
 // @req FR:devops-build/build.pack
 console.log('📦 Creating packages...');
+// npm on purpose, not pnpm: releases publish this tarball with `npm publish`,
+// so it is packed by the same tool.
 execSync('cd dist && npm pack', { stdio: 'inherit' });
 execSync('mv dist/*-catalyst-*.tgz dist/catalyst-latest.tgz', { stdio: 'inherit' });
 
@@ -112,25 +114,25 @@ const skipInstall = process.argv.includes('--skip-install');
 if (!skipInstall) {
   console.log('📥 Installing locally...');
 
-  // Clean up existing installation to avoid ENOTEMPTY errors
-  if (fs.existsSync('node_modules/@xerilium')) {
-    execSync('rm -rf node_modules/@xerilium', { stdio: 'inherit' });
-  }
-
-  // `--no-save` on purpose. The steps below run the freshly built CLI out of
-  // node_modules, so the tarball has to be installed — but saving it would
-  // write `"@xerilium/catalyst": "file:dist/catalyst-latest.tgz"` into
-  // package.json, making the package depend on itself. That broke `npm ci` on
-  // every fresh checkout: `dist/` is build output no clone has, so install died
-  // with ENOENT on a cold cache, and it only ever appeared to work because the
-  // tarball was already in the local npm cache. Keeping it out of package.json
-  // also removes the need to restore package-lock.json's integrity hash
-  // afterwards, since the lockfile no longer changes here.
-  execSync('npm install --no-save file:./dist/catalyst-latest.tgz', { stdio: 'inherit' });
+  // The steps below run the freshly built CLI out of node_modules, so the
+  // tarball has to be installed there. It must not be saved: that would write
+  // `"@xerilium/catalyst": "file:dist/catalyst-latest.tgz"` into package.json,
+  // making the package depend on itself and breaking the frozen-lockfile
+  // install on every fresh checkout (`dist/` is build output no clone has).
+  // pnpm has no `--no-save` install, so install-local.cjs unpacks the tarball
+  // and leaves package.json and pnpm-lock.yaml alone.
+  execSync('node scripts/install-local.cjs', { stdio: 'inherit' });
 
   console.log('🔧 Running catalyst init...');
   try {
-    execSync('node node_modules/@xerilium/catalyst/launchers/catalyst.js init', { stdio: 'inherit' });
+    // Unattended: every prompt has a parameter, and stdin is closed. Without a
+    // TTY a missed prompt takes its default instead of waiting for input.
+    // `other` only prints setup steps; the plugin is self-hosted from dist/ below.
+    // @req FR:devops-build/build.local-install.unattended
+    execSync(
+      'node node_modules/@xerilium/catalyst/launchers/catalyst.js init --platform other --workflows none',
+      { stdio: ['ignore', 'inherit', 'inherit'] },
+    );
   } catch (error) {
     console.error('catalyst init failed:', (error as Error).message);
   }

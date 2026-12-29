@@ -25,18 +25,21 @@ Maintainer needs to cut a release with one dispatch so that the tag, GitHub rele
 - **FR:release.@workflow**: Interface: `.github/workflows/release.yml` (Create Release), dispatched manually
 - **FR:release.input** (P2):
   - Version (string, optional) — release version; defaults to the `package.json` version without `-dev`
-  - Dry run (boolean) — run the gate only, with no tag, release, publish, or bump
+  - Dry run (boolean) — run every stage before publish with pushes in `--dry-run` mode: no tag, release, version commit, or publish
+  - Pack only (boolean) — run the pack gate only, with no tag, release, publish, or bump
 - **FR:release.version** (P1): Plan MUST normalize a short version such as `0.3` to `0.3.0`
   - **FR:release.version.tag** (P1): Plan MUST name the tag without a trailing `.0` patch
   - **FR:release.version.next** (P1): Plan MUST compute the next `-dev` version
 - **FR:release.order** (P1): Release MUST run plan, build, validate, create-release, and publish in that order
   - **FR:release.order.gate** (P1): Release MUST start each of those stages only after the previous stage succeeds
   - **FR:release.order.post** (P1): Release MUST run smoke and marketplace only after publish succeeds
-- **FR:release.dry-run** (P2): A dry run MUST stop after validation, leaving no tag, release, publish, or version bump
-- **FR:release.rehearsal** (P2): A rehearsal MUST run every stage before publish, including create-release from the detached checkout
-  - **FR:release.rehearsal.push** (P2): A rehearsal MUST run pushes in `--dry-run` mode
-  - **FR:release.rehearsal.clean** (P2): A rehearsal MUST leave no tag, release, version commit, or publish
-- **FR:release.rehearsal-gate** (P2): Every push to main that changes `release.yml`, `scripts/e2e/**`, or `package.json` MUST run a rehearsal
+- **FR:release.pack-only** (P2): A pack-only run MUST stop after validation, leaving no tag, release, publish, or version bump
+- **FR:release.preview** (P2): A dry run MUST run every stage before publish, including create-release from the detached checkout
+  - **FR:release.preview.push** (P2): A dry run MUST run pushes in `--dry-run` mode
+    - **FR:release.preview.sync** (P2): A dry run MUST rebase onto current `main` before any dry-run push
+  - **FR:release.preview.clean** (P2): A dry run MUST leave no tag, release, version commit, or publish
+  - **FR:release.preview.tooling** (P2): A dry run MUST fail when a release tool is missing or the release API is unreachable
+- **FR:release.preview-gate** (P2): Every push to main that changes `release.yml`, `.github/scripts/**`, `scripts/e2e/**`, or `package.json` MUST run a dry run
 - **FR:release.secrets** (P2): Release MUST NOT fail when an e2e secret is missing
   - **FR:release.secrets.skip** (P2): Release MUST skip, with a warning, each e2e skill whose required token is not set
     > - @req FR:e2e-gate/gate.needs-based
@@ -60,7 +63,9 @@ Maintainer needs the validated tarball to be the published tarball so that nothi
 Maintainer needs the git side of a release to be repeatable so that a rerun after a partial failure finishes the job.
 
 - **FR:tag.create** (P1): Release MUST commit the release version, tag it, and create the GitHub release once validation passes
+  - **FR:tag.release-api** (P1): Release MUST create and publish the GitHub release through the REST API with `curl` and the workflow token
 - **FR:tag.rerun** (P1): Release MUST reuse an existing tag and GitHub release instead of failing on them
+  - **FR:tag.stale-local** (P1): Release MUST NOT fail on a local tag of the release version left in the runner workspace by an earlier run
 - **FR:tag.bump** (P1): Release MUST bump `package.json` to the next `-dev` version, skipping the bump when main is already past the release
 
 ### FR:npm: npm Publish
@@ -68,17 +73,22 @@ Maintainer needs the git side of a release to be repeatable so that a rerun afte
 Maintainer needs publishing to need no stored token so that nothing secret can leak from the repository.
 
 - **FR:npm.oidc** (P1): Publish MUST authenticate with npm trusted publishing, with no stored npm token
+  - **FR:npm.hosted-runner** (P1): Publish MUST run on a GitHub-hosted runner
+    > Rationale: npm provenance rejects self-hosted runners.
+    - **FR:npm.hosted-runner.preview** (P2): Release tests MUST fail when the publish job is not on a GitHub-hosted runner, with no registry write
 - **FR:npm.idempotent** (P1): Publish MUST skip publishing when the version is already on npm
 - **FR:npm.verify** (P1): Publish MUST fail when the package is absent from npm at the released version, retrying while the registry catches up
 - **FR:npm.smoke** (P1): Release MUST install the published version from npm in a clean directory and run `catalyst check`
 
 ### FR:listing: Marketplace Listing
 
-Maintainer needs the marketplace listing to follow the release so that plugin users see the new version.
+Maintainer needs the released plugin's marketplace entry and portable payload to follow the release so that plugin users see the new version.
 
-- **FR:listing.after-npm** (P1): Release MUST update the `xerilium/ai-plugins` listing only after the npm publish succeeds
+- **FR:listing.skip** (P3): Release MUST warn and skip the plugin's listing update when its token is missing
   > - @req FR:ai-plugin/plugin.marketplace
-- **FR:listing.skip** (P3): Release MUST warn and skip the listing update when its token is missing
+  > - @req FR:ai-plugin/plugin.listing
+- **FR:listing.guard** (P1): Release MUST fail the marketplace job when the tagged checkout's generator has no `--publish` mode
+  - **FR:listing.guard.message** (P1): The failure MUST name the tag and say that its generator predates listing publish
 
 ### Non-functional Requirements
 

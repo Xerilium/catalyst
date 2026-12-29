@@ -21,10 +21,11 @@ Let a maintainer build the exact package users install with one command, and let
 
 Maintainer needs one command to produce the publishable package so that local runs, CI, and releases all use the same build.
 
-- **FR:build.@script**: Interface: `scripts/build.ts`, run as `npm run build`
+- **FR:build.@script**: Interface: `scripts/build.ts`, run as `pnpm run build`
 - **FR:build.deps** (P1): Build MUST stop before any other step when dependencies are not installed
   - Example: a fresh worktree.
-  - **FR:build.deps.instruction** (P1): Build MUST tell the user to run `npm ci`
+  - **FR:build.deps.instruction** (P1): Build MUST tell the user to run `pnpm install --frozen-lockfile`
+  - **FR:build.deps.non-interactive** (P1): The repo pnpm config MUST let `pnpm install --frozen-lockfile` purge a stale `node_modules` without a TTY
 - **FR:build.clean** (P1): Build MUST remove the previous output before building
 - **FR:build.generate** (P1): Build MUST regenerate the registries, loader catalog, and playbook schema from source, and validate action conventions, before packing
 - **FR:build.compile** (P1): Build MUST compile TypeScript and resolve path aliases into `dist/`
@@ -34,6 +35,7 @@ Maintainer needs one command to produce the publishable package so that local ru
 - **FR:build.pack** (P1): Build MUST pack `dist/` into `dist/catalyst-latest.tgz`
 - **FR:build.local-install** (P2): Build MUST, unless told to skip, install the fresh package locally, run `catalyst init`, self-host the plugin, and inject feedback
   > - @req FR:ai-plugin/local.self-host
+  - **FR:build.local-install.unattended** (P1): Build MUST run `catalyst init` unattended
 - **FR:build.skip-install** (P1): Build MUST leave `node_modules` and project settings untouched when run with `--skip-install`
 - **FR:build.no-committed-output** (P1): Build MUST keep generated output out of version control
 

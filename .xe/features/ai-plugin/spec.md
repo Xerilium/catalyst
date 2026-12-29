@@ -33,10 +33,24 @@ Developer needs Catalyst delivered as an AI agent plugin so that any plugin-capa
 - **FR:plugin.npm** (P1): Release MUST publish the package to npm with no manual step
   - **FR:plugin.npm.verified** (P1): Release MUST fail when the package is absent from npm at the released version after publishing
 - **FR:plugin.min-version** (P1): Build MUST declare in the plugin manifest the minimum `@xerilium/catalyst` version the plugin's skills require, derived from the package version
-- **FR:plugin.marketplace** (P1): Release MUST publish a Claude Code marketplace listing for the plugin to the public `xerilium/ai-plugins` repository
-  - **FR:plugin.marketplace.name** (P2): Marketplace MUST be named `xerilium`
-  - **FR:plugin.marketplace.source** (P1): Release MUST source the listing from the `@xerilium/catalyst` package
-  - **FR:plugin.marketplace.version** (P1): Release MUST NOT declare a plugin version in the listing, leaving the plugin manifest as the only source
+- **FR:plugin.marketplace** (P1): Release MUST publish the plugin's entry in the Claude Code marketplace listing of the public `xerilium/ai-plugins` repository
+  - **FR:plugin.marketplace.name** (P2): Release MUST name a marketplace it creates `xerilium`
+  - **FR:plugin.marketplace.source** (P1): Release MUST source the entry from the `@xerilium/catalyst` package
+  - **FR:plugin.marketplace.version** (P1): Release MUST NOT declare a plugin version in the entry, leaving the plugin manifest as the only source
+  - **FR:plugin.marketplace.upsert** (P1): Release MUST upsert the entry by plugin name
+    - Other plugins' entries and the marketplace's name and owner stay as they are
+- **FR:plugin.listing** (P1): Release MUST publish the portable plugin payload to a folder named for the plugin in the public `xerilium/ai-plugins` repository
+  - Rationale: Agent Plugins defines no marketplace file. Clients install a plugin from a directory holding `plugin.json`. The repository holds every Xerilium plugin, one flat sibling folder each (`catalyst/`, later `catalyst-foo/`), never nested.
+  - **FR:plugin.listing.payload** (P1): Release MUST generate `plugin.json`, `skills/`, and `com.github.copilot/agents/` in the plugin's folder from the same templates as the npm package
+  - **FR:plugin.listing.version** (P1): Release MUST set the payload's `plugin.json` version to the released version
+  - **FR:plugin.listing.replace** (P2): Release MUST remove payload files the new release no longer generates from the plugin's folder only
+  - **FR:plugin.listing.scope** (P1): Release MUST NOT change any file outside the plugin's folder and the plugin's entry in the listing
+  - **FR:plugin.listing.name** (P1): Release MUST reject a plugin name that is not a single folder name
+  - **FR:plugin.listing.commit** (P1): Release MUST commit the repository with the message `Release {Plugin} v{version}` when the plugin's folder or entry changed
+  - **FR:plugin.listing.concurrent** (P2): Release MUST retry from a fresh clone when the push loses a race with another plugin's publish
+  - **FR:plugin.listing.readme** (P2): Release MUST write `README.md` in the plugin's folder with the plugin name, version, and install steps
+    - **FR:plugin.listing.readme.agent-plugins** (P2): README MUST give install steps for Agent Plugins clients
+    - **FR:plugin.listing.readme.claude** (P2): README MUST give install steps for Claude Code
 
 ### FR:skills: Workflow Skills
 
@@ -54,6 +68,7 @@ Developer needs Catalyst workflows available as skills in their AI platform so t
   - **FR:skills.transform.platform-portable** (P2): Build MUST replace `$$AI_PLATFORM$$` in portable skills with an instruction to use the running AI platform's name
 - **FR:skills.ensure** (P1): Build MUST prepend a package check to every skill whose body references the `@xerilium/catalyst` package
   - **FR:skills.ensure.allowed-tools** (P3): Build MUST let the package check run without a permission prompt in skills that restrict tools
+  - **FR:skills.ensure.in-repo** (P2): Package check MUST tell the agent to read `node_modules/@xerilium/catalyst/` paths from `src/resources/` when working in the Catalyst repo
   - **FR:skills.ensure.min-version** (P1): Build MUST make Claude skills run the bootstrap unconditionally, so a package that is installed but older than the declared minimum is caught
 
 ### FR:bootstrap: Package Bootstrap
@@ -75,6 +90,8 @@ AI Agent needs the project's Catalyst package installed before running a workflo
 - **FR:bootstrap.restore** (P1): Bootstrap MUST run the package manager's install command when `package.json` declares `@xerilium/catalyst`
 - **FR:bootstrap.add** (P1): Bootstrap MUST add `@xerilium/catalyst` as a dev dependency when `package.json` doesn't declare it
   - **FR:bootstrap.add.workspace-root** (P2): Bootstrap MUST pass the workspace-root flag when adding at a workspace root (pnpm `-w`, Yarn classic `-W`)
+- **FR:bootstrap.self** (P1): Bootstrap MUST NOT add `@xerilium/catalyst` to the project when the project's `package.json` name is `@xerilium/catalyst`
+  - **FR:bootstrap.self.stale** (P2): Bootstrap MUST tell the user to refresh the repo's own install or use another checkout's CLI when the Catalyst repo's installed package is missing or older than the declared minimum
 - **FR:bootstrap.corepack** (P3): Bootstrap SHOULD run pnpm or yarn through Corepack when the binary isn't on PATH
 - **FR:bootstrap.pnp** (P2): Bootstrap MUST skip installation in Yarn Plug'n'Play projects
 - **FR:bootstrap.failure** (P1): Bootstrap MUST exit non-zero when installation fails, is skipped, or the version check fails

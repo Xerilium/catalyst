@@ -15,6 +15,7 @@ import {
 import { runCommand } from '../../../../src/cli/commands/run';
 
 jest.mock('../../../../src/cli/commands/run');
+const { resolveDryRun: realResolveDryRun } = jest.requireActual('../../../../src/cli/commands/run');
 // Mock fs module
 jest.mock('fs');
 const mockFs = jest.mocked(fs);
@@ -280,6 +281,72 @@ steps: []
     // @req FR:cli-engine/cli.dynamic.positional
     it('adds no positional argument when no input is declared', async () => {
       expect(await run('steps: []\n', [])).toEqual([]);
+    });
+  });
+
+  describe('dry-run flag', () => {
+    const parse = async (yaml: string, argv: string[]) => {
+      mockFs.existsSync.mockReturnValue(true);
+      (mockFs.readdirSync as jest.Mock).mockReturnValue(['demo.yaml']);
+      mockFs.readFileSync.mockReturnValue(yaml);
+      const program = new Command();
+      program.exitOverride();
+      registerDynamicCommands(program);
+      await program.parseAsync(['node', 'catalyst', 'demo', ...argv]);
+      const calls = (runCommand as jest.Mock).mock.calls;
+      return {
+        command: program.commands.find((c) => c.name() === 'demo') as Command,
+        options: calls[calls.length - 1][1],
+      };
+    };
+
+    // @req FR:cli-engine/cli.dynamic.dry-run
+    it('registers --dry-run and passes it as the run option', async () => {
+      const { command, options } = await parse('steps: []\n', ['--dry-run']);
+
+      expect(command.options.map((o) => o.flags)).toContain('--dry-run');
+      expect(options.dryRun).toBe(true);
+    });
+
+    // @req FR:cli-engine/cli.dynamic.dry-run.alias
+    it('keeps --what-if as a hidden alias', async () => {
+      const { command, options } = await parse('steps: []\n', ['--what-if']);
+      const alias = command.options.find((o) => o.flags === '--what-if');
+
+      expect(alias?.hidden).toBe(true);
+      expect(options.whatIf).toBe(true);
+    });
+
+    // @req FR:cli-engine/cli.dynamic.dry-run
+    it('hands --dry-run to a playbook that declares a dry-run input', async () => {
+      const { command, options } = await parse('inputs:\n  - boolean: dry-run\n', ['--dry-run']);
+
+      expect(command.options.filter((o) => o.flags === '--dry-run')).toHaveLength(1);
+      expect(options.input).toEqual(['dry-run=true']);
+      expect(options.dryRun).toBeUndefined();
+    });
+  });
+
+  describe('resolveDryRun', () => {
+    // @req FR:cli-engine/run.dry-run
+    it('is on for --dry-run and quiet about it', () => {
+      const warn = jest.fn();
+
+      expect(realResolveDryRun({ dryRun: true }, warn)).toBe(true);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    // @req FR:cli-engine/run.dry-run.alias
+    it('is on for --what-if and warns that it is deprecated', () => {
+      const warn = jest.fn();
+
+      expect(realResolveDryRun({ whatIf: true }, warn)).toBe(true);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('--dry-run'));
+    });
+
+    // @req FR:cli-engine/run.dry-run
+    it('is off without either flag', () => {
+      expect(realResolveDryRun({}, jest.fn())).toBe(false);
     });
   });
 

@@ -1,5 +1,6 @@
 /**
  * @req FR:devops-build/build.deps
+ * @req FR:devops-build/build.deps.non-interactive
  */
 
 import { spawnSync } from 'child_process';
@@ -20,10 +21,10 @@ describe('build preflight (runs before tsx, dependency-free)', () => {
   });
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-  it('fails with the npm ci instruction when node_modules is missing', () => {
+  it('fails with the pnpm install instruction when node_modules is missing', () => {
     const r = run(dir);
     expect(r.status).not.toBe(0);
-    expect(r.stderr).toContain('npm ci');
+    expect(r.stderr).toContain('pnpm install --frozen-lockfile');
   });
 
   it('passes when the compiler is installed', () => {
@@ -35,5 +36,12 @@ describe('build preflight (runs before tsx, dependency-free)', () => {
   it('is wired as the prebuild hook so it runs before tsx', () => {
     const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8'));
     expect(pkg.scripts.prebuild).toBe('node scripts/build-preflight.cjs');
+  });
+});
+
+describe('non-interactive install', () => {
+  it('lets pnpm purge a stale node_modules without a TTY', () => {
+    const ws = fs.readFileSync(path.resolve(__dirname, '../../pnpm-workspace.yaml'), 'utf8');
+    expect(ws).toMatch(/^confirmModulesPurge: false$/m);
   });
 });

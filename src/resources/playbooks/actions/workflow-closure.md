@@ -39,11 +39,11 @@ Execute @node_modules/@xerilium/catalyst/playbooks/actions/auq.md to route exter
 Only delete files the user confirmed; never delete files outside the repository:
 
 - Context files noted during scope phase
-- The rollout plan (`.xe/rollouts/rollout-{rollout-id}.md`) — untracked scratch; `rm` it, never commit it
+- The rollout plan (`.xe/rollouts/rollout-{rollout-id}.md`) — it may live on the PR branch, but it must be removed before the PR merges unless its `keep_until` frontmatter date covers the merge. If git tracks it, remove it with `git rm` and commit the removal
 
 ### 4. Commit (if requested in Q1)
 
-‼️▶️ **MUST EXECUTE** @node_modules/@xerilium/catalyst/playbooks/actions/workflow-commit.md with `feature-id` = primary feature ID (or `init` / `blueprint`; omit when unclear), `files` = every path touched during rollout (NOT the rollout plan — it is untracked scratch), `description` summarizing what changed and why.
+‼️▶️ **MUST EXECUTE** @node_modules/@xerilium/catalyst/playbooks/actions/workflow-commit.md with `feature-id` = primary feature ID (or `init` / `blueprint`; omit when unclear), `files` = every path touched during rollout, plus the rollout plan when it is retained for queued runs or git tracks it (to commit its edits or removal), `description` summarizing what changed and why.
 
 ### 5. Create pull request (if requested or `autonomous` mode)
 
@@ -54,15 +54,15 @@ _If PR not approved and execution mode is not `autonomous`, skip this step._
    1. Run `git fetch origin`.
    2. Set `{default-branch}` to the output of `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`.
    3. Run `git log --oneline origin/{default-branch}..HEAD`.
-   4. Find the rollout commits by SHA. Rollout commits are the commits this session made, plus the commits that were on `xe/{rollout-id}` when the rollout resumed. Get the SHAs from the commit output and the branch history. Do not use the commit position, because foreign commits can be between rollout commits.
+   4. Find the rollout commits by SHA. Rollout commits are the commits this session made, plus the commits that were on `xe/{rollout-id}` when the rollout resumed, plus the commits that scope setup kept because an open PR has this branch as its head. Get the SHAs from the commit output and the branch history. Do not use the commit position, because foreign commits can be between rollout commits.
    5. If all listed commits are rollout commits, go to step 3.
    6. If you are not sure which commits are rollout commits, STOP and ask via AUQ.
    7. Write down the rollout commit SHAs. Reset the branch to `origin/{default-branch}`. Then cherry-pick only the rollout commits, in their initial order (`git cherry-pick <sha>...`).
    8. If a cherry-pick has a conflict, STOP and ask via AUQ.
    9. Run the tests again. Push with `git push --force-with-lease`.
    10. Never open a PR while foreign commits remain.
-3. If rollout is complete, delete rollout plan at `.xe/rollouts/rollout-{rollout-id}.md` (leave if incomplete)
-4. Create pull request into default branch
+3. If rollout is complete, delete rollout plan at `.xe/rollouts/rollout-{rollout-id}.md` and commit the removal when git tracks it (leave if incomplete: a retained rollout must be removed before the PR is marked ready, unless `keep_until` covers the merge)
+4. Create pull request into default branch, unless an open PR already has this branch as its head: then push to it, skip steps 5-8, and leave its title and body unchanged
 5. Set title using Conventional Commits: `{type}({feature-id}): {change-description}` — prefer repo PR naming guidelines if defined. Keep the title plain: NEVER add `🤖 [AI]` or `⚛️ [Catalyst]` to it; the marker belongs only in the PR body
    - For init/blueprint PRs, set `feature-id` to `init` or `blueprint`
    - For multi-feature PRs, use primary feature ID; if none, remove `({feature-id})`

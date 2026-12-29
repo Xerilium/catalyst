@@ -1,6 +1,6 @@
 // Decides the CI test job.
 //
-// `npm test` is red on main (see .github/known-test-failures.json), so "jest
+// `pnpm test` is red on main (see .github/known-test-failures.json), so "jest
 // exit code 0" is not a gate anybody could turn on today. This gates on which
 // tests fail instead: a failure already on the known list is tolerated, any
 // other failure fails the build. That blocks new breakage without demanding

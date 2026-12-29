@@ -159,7 +159,10 @@ describe('Atomic Write Utility', () => {
     });
 
     it('should throw error for invalid paths', async () => {
-      const filePath = '/invalid/path/that/does/not/exist/and/cannot/be/created.txt';
+      // A regular file as a parent dir fails for every user, root included
+      const notADir = path.join(testDir, 'not-a-dir');
+      await fs.writeFile(notADir, 'x');
+      const filePath = path.join(notADir, 'child.txt');
       const content = 'Content';
 
       await expect(atomicWrite(filePath, content)).rejects.toThrow();

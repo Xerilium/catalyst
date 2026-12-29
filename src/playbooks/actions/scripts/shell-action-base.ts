@@ -20,6 +20,7 @@ import type { PlaybookAction, PlaybookActionResult } from '../../types/action';
 import type { ShellResult } from './types';
 import type { CatalystError } from '@core/errors';
 import { LogManager } from '@core/logging';
+import { MAX_OUTPUT_BYTES } from '@core/limits';
 
 /**
  * Configuration interface for shell actions
@@ -230,7 +231,7 @@ export abstract class ShellActionBase<TConfig extends ShellConfig>
           env,
           timeout,
           shell,
-          maxBuffer: 10 * 1024 * 1024 // 10MB buffer for stdout/stderr
+          maxBuffer: MAX_OUTPUT_BYTES
         },
         (error, stdout, stderr) => {
           if (error) {
