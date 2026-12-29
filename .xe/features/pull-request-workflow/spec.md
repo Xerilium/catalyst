@@ -60,6 +60,8 @@ AI Agent needs to review a pull request for quality, correctness, and project al
     - **FR:review.analyze.depth.full** (P2): AI skill MUST give every other diff, and every diff over 300 changed lines, the full review
   - **FR:review.analyze.related** (P2): AI skill MUST flag rules that conflict for one case, in the changed feature and in features that depend on it
   - **FR:review.analyze.siblings** (P2): AI skill MUST check every sibling layer of the same rule when a PR closes a gap at one layer
+  - **FR:review.analyze.ui** (P1): AI skill MUST check each UI change for drift from the shared components and tokens
+    - **FR:review.analyze.ui.blocker** (P1): AI skill MUST report drift from a pattern with one build as a blocker
   - **FR:review.analyze.spec-form** (P1): Spec form — each added or changed FR has one requirement, an implementing actor, no inline FR references, stated conditions and defaults, and no rationale
 - **FR:review.classify** (P1): AI Agent MUST classify each finding into severity tiers
   - **FR:review.classify.blocker** (P1): Blocker — must fix before merge (bugs, security issues, breaking changes, data loss risks)

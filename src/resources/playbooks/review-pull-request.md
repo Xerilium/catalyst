@@ -70,6 +70,10 @@ Architecture fit, focused scope (no over-engineering), changelog for external ch
 
 **PR title:** Strip the `type(scope):` prefix. The rest meets the bar when it is accurate, clear, customer-ready, and says what an end user can now do and where. A squash merge makes the title a permanent changelog line. Below the bar → add a file-level finding on the main (or first) changed file that proposes a new title. Keep the type and scope unless the diff contradicts them. Never edit the title of a PR you review.
 
+#### UI consistency
+
+Applies to any diff that changes markup, styles, components, icons, or on-screen text. ▶️ **MUST EXECUTE** @node_modules/@xerilium/catalyst/playbooks/actions/ui-consistency.md with `mode: review` and `scope` set to the diff. Report each miss it lists. A pattern the design standard gives one build, and a `catalyst check` `ui.*` error, are 🚫 Blockers.
+
 #### Related requirements and sibling layers
 
 For each changed feature, run `npx catalyst deps {feature-id} --reverse` and flag any FRs that set incompatible rules for one case. When the PR closes a gap at one layer (UI, query, API), check every sibling layer of the same rule for the same gap, and report any bypass path as ⚠️ Should fix.

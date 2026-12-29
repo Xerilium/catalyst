@@ -12,6 +12,7 @@ Implement features to make tests pass, following spec for WHAT and plan for HOW,
 1. Implement features to make tests pass
    - Focus only on code required for this task (YAGNI)
    - Keep changes small and scoped to single responsibility
+   - When the change touches UI, ▶️ **MUST EXECUTE** @node_modules/@xerilium/catalyst/playbooks/actions/ui-consistency.md with `mode: build` before writing it and again before step 3
 2. Update existing implementation/tests if behavior changes
 3. Run formatting, linting, and tests per `.xe/engineering.md`
 4. Run `npx catalyst traceability {feature-id}` for each feature in scope – ALL tests must pass, traceability coverage must meet requirements
@@ -46,4 +47,5 @@ Implement features to make tests pass, following spec for WHAT and plan for HOW,
 
 - [ ] All tests passing
 - [ ] Traceability validated
+- [ ] UI changes follow `ui-consistency.md` (or the change has no UI)
 - [ ] Rollout plan tasks complete and checked off

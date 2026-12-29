@@ -42,6 +42,7 @@ Developer needs an architect to set and hold the technical design so that the sy
   - **FR:agent.value.balance** (P2): Architect MUST balance the quality targets against cost
   - **FR:agent.value.need** (P2): Architect MUST size each quality attribute to the level the product targets
   - **FR:agent.value.simple** (P2): Architect MUST choose the simplest design when two designs give equal value
+- **FR:agent.reuse** (P2): Architect MUST reject a second build of a shared component, hook, or helper
 - **FR:agent.review** (P1): Architect MUST review technical changes against the architecture and engineering principles
   - **FR:agent.review.findings** (P2): Architect MUST give each finding a location, the risk, and the fix, ordered by impact
   - **FR:agent.review.verdict** (P2): Architect MUST end each review with approve or request changes

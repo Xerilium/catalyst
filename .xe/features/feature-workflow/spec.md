@@ -232,6 +232,8 @@ Orchestrate reliable, token-efficient feature development from initial discovery
     > - @req FR:engineering-context/eng.principles
     - **FR:workflow.implement.boy-scout-log.format** (P2): AI Agent MUST format each entry as `- Boy Scout: {what} — {why}`
     - **FR:workflow.implement.boy-scout-log.before** (P2): AI Agent MUST log each fix before executing it
+- **FR:workflow.ui** (P1): AI Agent MUST run the UI consistency check on each UI change
+  - **FR:workflow.ui.timing** (P2): AI Agent MUST run it before it writes the code and before it opens the pull request
 - **FR:workflow.review** (P2): Feature workflow Review phase MUST compose the workflow-context closure actions (audit → review → closure → celebrate) with `pr-type: Feature`
   > - @req FR:workflow-context/audit
   > - @req FR:workflow-context/review

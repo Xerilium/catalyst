@@ -1,8 +1,6 @@
-/**
- * Types for the check rule registry.
- * @req FR:cli-check/registry.id
- * @req FR:cli-check/registry.output
- */
+/** Types for the check rule registry. */
+
+import type { CanonicalEntry } from './canonical';
 
 /** Configured severity for a rule. */
 export type Severity = 'error' | 'warning' | 'disable';
@@ -19,6 +17,8 @@ export interface Document {
   scopes?: string[];
   /** True when the pull request for the current branch is open and not a draft; set on pull request and rollout documents */
   pullRequestReady?: boolean;
+  /** Shared components and the patterns that mark an ad-hoc build of each; set on code documents so rules stay pure */
+  canonical?: CanonicalEntry[];
   /** Current UTC date, `YYYY-MM-DD`; set on rollout documents so rules stay pure */
   today?: string;
 }
@@ -45,7 +45,10 @@ export interface Finding {
 
 /** A check rule. Pure function of document content. */
 export interface Rule {
-  /** `{namespace}.{rule}` in lowercase kebab-case */
+  /**
+   * `{namespace}.{rule}` in lowercase kebab-case
+   * @req FR:cli-check/registry.id
+   */
   id: string;
   description: string;
   /** Kind of document the rule inspects */
@@ -55,7 +58,10 @@ export interface Rule {
    * @req FR:cli-check/registry.default
    */
   defaultSeverity?: 'error' | 'warning';
-  /** @req FR:cli-check/registry.pure */
+  /**
+   * @req FR:cli-check/registry.pure
+   * @req FR:cli-check/registry.output
+   */
   check(doc: Document): RawFinding[];
   /**
    * Corrected content for `doc`; unchanged content when nothing needs fixing.
