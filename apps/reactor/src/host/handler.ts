@@ -55,6 +55,8 @@ export interface Extras {
   revision?: () => number;
   /** Writes each click and each non-AI step to History. @req FR:reactor/sweep-driver/context.history.complete */
   history?: History;
+  /** After a Refresh read the list, the queue is rebuilt from it. @req FR:reactor/sweep-driver/queue.refresh */
+  refreshQueue?: () => Promise<void>;
   /** Creates the feedback issue. @req FR:reactor/app/host.feedback */
   feedback?: Feedback; /** Each repo's last and next check and the rate-limit budget. @req FR:reactor/github-connection/poll.view */ polling?: () => PollView; actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Autopilot route; a host without it answers 404 on it. */ autopilot?: AutopilotApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes; /** The first-run setup routes. @req FR:reactor/setup/first.@http */ setup?: DriverRoutes; /** The repos that moved or went. @req FR:reactor/github-connection/read.gone.readd */ repos?: import('./driver/routes').DriverRoutes; /** Reads one PR into the board, such as a PR an install opened. @req FR:reactor/app/host.install.refresh */ refreshPr?: (key: string) => Promise<boolean | void>; /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.block */ preflight?: () => Promise<{ ok: boolean; checks: { id: string; ok: boolean; optional?: boolean; reason: string }[] }> }
 
@@ -160,7 +162,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
     // The PRs in view: one poll of their repos, then the changed PRs in view first. @req FR:reactor/queue-feed/fresh.@http.refresh.view
     const view = ((await readBody(req).catch(() => undefined)) as { view?: unknown } | undefined)?.view;
     const keys = Array.isArray(view) ? view.filter((k): k is string => typeof k === 'string' && /^[\w.-]+\/[\w.-]+#\d+$/.test(k)) : undefined;
-    try { const r = await store.refreshed(keys?.length ? keys : undefined); end(); extras.history?.record({ key: 'refresh', kind: 'action', action: 'refresh', what: 'Refresh', outcome: 'done' }); json(res, 200, r); } catch (e) {
+    try { const r = await store.refreshed(keys?.length ? keys : undefined); await extras.refreshQueue?.().catch(() => undefined); end(); extras.history?.record({ key: 'refresh', kind: 'action', action: 'refresh', what: 'Refresh', outcome: 'done' }); json(res, 200, r); } catch (e) {
       end();
       extras.history?.record({ key: 'refresh', kind: 'action', action: 'refresh', what: 'Refresh', outcome: 'failed', cause: e instanceof Error ? e.message : 'Read failed.' });
       const reset = (e as { resetAt?: unknown }).resetAt;

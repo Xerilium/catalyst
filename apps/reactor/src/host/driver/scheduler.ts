@@ -98,7 +98,7 @@ export interface Scheduler {
   /** A new board read: sets the baseline of each mark that has none. @req FR:reactor/sweep-driver/auto.handled.baseline */
   observe?(): void;
   /** Forgets the parked, handled, and idle marks and the checks of the worklist; it keeps every request and run. @req FR:reactor/sweep-driver/queue.rebuild */
-  reset?(key?: string, o?: { keepHandled?: boolean }): void;
+  reset?(key?: string, o?: { keepHandled?: boolean; keepParked?: boolean }): void;
 }
 
 /** The id of the worklist item of a PR. */
@@ -267,7 +267,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       if (status === 'gaveup') marks.set(lc(key), { ...m, parked: updatedOf(key) ?? '', parkedAt: d.now(), level: m.parked !== undefined ? (m.level ?? 0) + 1 : 0, ...(error ? { error } : {}) });
       else { delete m.parked; delete m.parkedAt; delete m.level; delete m.error; marks.set(lc(key), m); }
     },
-    reset(key, o) { if (key) { marks.delete(lc(key)); checked.delete(lc(key)); if (!o?.keepHandled) { handled.delete(lc(key)); dirty = true; } return; } marks.clear(); if (!o?.keepHandled) { handled.clear(); dirty = true; } checked.clear(); keep(); },
+    reset(key, o) { if (key) { marks.delete(lc(key)); checked.delete(lc(key)); if (!o?.keepHandled) { handled.delete(lc(key)); dirty = true; } return; } if (o?.keepParked) { for (const [k, m] of marks) if (m.parked === undefined) marks.delete(k); else delete m.at; } else marks.clear(); if (!o?.keepHandled) { handled.clear(); dirty = true; } checked.clear(); keep(); },
     handled(key) { const prev = handled.get(lc(key)); const targeted = prev?.noop ? true : undefined; const nv = prev?.nv; const pre = seen.get(lc(key)); mark(lc(key), { end: d.now(), ran: true, ...(nv ? { nv } : {}), ...(pre ? { pre } : {}), ...(targeted ? { targeted } : {}) }); keep(); },
     observe() {
       const list = d.board();

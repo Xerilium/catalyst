@@ -128,6 +128,13 @@ describe('host', () => {
     expect(await res.json()).toMatchObject({ state: 'current', added: 0, changed: 0, removed: 0 });
     expect(n).toBe(2);
   });
+  // @req FR:reactor/sweep-driver/queue.refresh
+  it('rebuilds the queue after a Refresh read the list', async () => {
+    const order: string[] = [];
+    host = await startHost({ store: createStore({ read: async () => { order.push('read'); return golden; }, ttlMs: 60_000, now: Date.now }), port: 0, extras: { refreshQueue: async () => { order.push('queue'); } } });
+    await fetch(url(host, '/api/refresh'), { method: 'POST' });
+    expect(order).toEqual(['read', 'queue']);
+  });
   // @req FR:reactor/queue-feed/fresh.@http.refresh.view
   it('passes the PRs in view of a refresh to the store, and drops keys that are not PRs', async () => {
     const seen: (string[] | undefined)[] = [];

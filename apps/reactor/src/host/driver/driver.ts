@@ -2165,6 +2165,18 @@ export function createDriver(d: DriverDeps): Driver {
       emit();
       api.poke();
     },
+    /** A Refresh of the list queues what it finds and ends the short waits; a parked or gave-up PR stays. @req FR:reactor/sweep-driver/queue.refresh */
+    async refreshQueue() {
+      d.auto?.reset?.(undefined, { keepHandled: true, keepParked: true });
+      cancelledAt.clear();
+      failedAt.clear();
+      for (const r of resolves.values()) delete r.notBefore;
+      save();
+      refreshed = true;
+      await d.auto?.fill?.().catch(() => undefined);
+      emit();
+      api.poke();
+    },
     async rebuildQueue() {
       // The marks of what a run handled stay: clearing them would turn every quiet PR into work. @req FR:reactor/sweep-driver/queue.one
       d.auto?.reset?.(undefined, { keepHandled: true });

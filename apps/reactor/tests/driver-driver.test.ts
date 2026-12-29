@@ -4471,6 +4471,16 @@ describe('Auto-sweep finds, the queue runs', () => {
     await flush();
     expect(keys(r)).toEqual(['o/r#1', 'o/r#3']);
   });
+  // @req FR:reactor/sweep-driver/queue.refresh
+  it('queues found work on a Refresh of the list, with Auto-sweep off', async () => {
+    const auto = found();
+    const r = rig({ auto, status, values: { 'queue.agent.auto': 'false' } });
+    await r.driver.refreshQueue();
+    await flush();
+    await r.driver.tick();
+    await flush();
+    expect(keys(r)).toEqual(['o/r#1', 'o/r#3']);
+  });
   // @req FR:reactor/sweep-driver/queue.pause
   it('starts nothing at launch after a Pause, and starts the queue at launch otherwise', async () => {
     const first = rig();
