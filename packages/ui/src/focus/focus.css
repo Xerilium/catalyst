@@ -123,6 +123,8 @@
 .rx-fo-fail { color: var(--gen-color-status-error-fg); margin-inline-end: 4px; }
 .rx-fo-smore { align-self: flex-start; margin-block-start: -16px; margin-inline-start: -8px; margin-block-end: 24px; font-size: 13px; color: var(--gen-color-text-secondary); }
 .rx-cmdbar .rx-cbp.fui-Button, .rx-cmdbar .rx-cbp.fui-Button:hover, .rx-fsplit .rx-cbp.fui-Button { color: var(--gen-color-text-on-brand); }
+/* A disabled Focus reads like any disabled command: no fill, tertiary text. Fluent's disabled fill is near black on the dark bar. */
+.rx-cmdbar .rx-cbp.fui-Button:disabled, .rx-cmdbar .rx-cbp.fui-Button:disabled:hover, .rx-fsplit .rx-cbp.fui-Button:disabled, .rx-fsplit .rx-cbp.fui-Button:disabled:hover { background: transparent; color: var(--colorNeutralForegroundDisabled); border-color: transparent; }
 a.rx-fo-ref { color: inherit; text-decoration: none; }
 a.rx-fo-ref:hover { color: var(--gen-color-text-primary); text-decoration: underline; }
 .rx-fo-modew { display: inline-flex; align-items: center; gap: 4px; }

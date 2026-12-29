@@ -444,3 +444,9 @@ describe('the classes of Focus', () => {
     expect(twice).toEqual([]);
   });
 });
+
+/** @req FR:reactor/board-page/look.consistency */
+it('a disabled Focus command has no dark fill', () => {
+  const css = readFileSync(join(__dirname, '../src/focus/focus.css'), 'utf8');
+  expect(css).toMatch(/\.rx-cmdbar \.rx-cbp\.fui-Button:disabled[^{]*\{ background: transparent; color: var\(--colorNeutralForegroundDisabled\);/);
+});
