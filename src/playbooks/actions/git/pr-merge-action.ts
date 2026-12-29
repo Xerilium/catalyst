@@ -73,6 +73,15 @@ export function mergeRefusal(snap: PRSnapshot, sha?: string, codeOwnerWaived = f
     return { code: 'PullRequestHasUnresolvedThreads', message: `${open} review thread${open === 1 ? ' is' : 's are'} unresolved.` };
   }
 
+  // @req FR:playbook-actions-git/github-pr-merge.gates.comments
+  const held = snap.openComments.length;
+  if (held) {
+    return {
+      code: 'PullRequestHasOpenComments',
+      message: `${held === 1 ? '1 comment is open. Hide it' : `${held} comments are open. Hide each`} as Resolved once addressed: ${snap.openComments.join(', ')}`,
+    };
+  }
+
   // @req FR:playbook-actions-git/github-pr-merge.gates.merge-state
   if (snap.mergeable === 'CONFLICTING' || !CLEAN_STATES.includes(snap.mergeStateStatus)) {
     return {

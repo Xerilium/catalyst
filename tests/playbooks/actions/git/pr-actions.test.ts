@@ -38,15 +38,23 @@ const page = (hasNext: boolean, resolved: boolean) => JSON.stringify({
   } } } },
 });
 
+/** A page of a PR's top-level comments or reviews, as the open-comment queries return it */
+const talk = (field: 'comments' | 'reviews', nodes: object[] = [], next = '') => JSON.stringify({
+  data: { repository: { pullRequest: { [field]: { pageInfo: { hasNextPage: !!next, endCursor: next || null }, nodes } } } },
+});
+const talkQuery = (a: string) => (a.includes('query PRComments') ? 'comments' : a.includes('query PRReviews') ? 'reviews' : undefined);
+
 /** Top-level comments, reviews, and issue events, as the REST API lists them */
 interface Said { comments?: object[]; reviews?: object[]; events?: object[]; inline?: object[] }
+/** The nodes each open-comment query returns */
+interface Talk { comments?: object[]; reviews?: object[] }
 
 /** Answer `gh` as GitHub would for a PR; `extra` overrides a path's answer */
 /** Config that gates on GitHub checks, as most tests here expect */
 const REMOTE = JSON.stringify({ 'pull-requests': { merge: { checks: 'remote' } } });
 const LOCAL = JSON.stringify({ 'pull-requests': { merge: { checks: 'local' } } });
 
-const github = (opts: { view?: object; codeowners?: string | null; merge?: () => string; said?: Said; config?: string | null; headAt?: string } = {}) => {
+const github = (opts: { view?: object; codeowners?: string | null; merge?: () => string; said?: Said; config?: string | null; headAt?: string; talk?: Talk } = {}) => {
   gh.mockImplementation(((_: string, args: string[]) => {
     const a = args.join(' ');
     if (a.includes('contents/.xe/config/catalyst.json')) {
@@ -63,7 +71,9 @@ const github = (opts: { view?: object; codeowners?: string | null; merge?: () =>
     if (said) { return JSON.stringify([opts.said?.[said[1] as keyof Said] ?? []]); }
     if (a.includes('--json commits')) { return JSON.stringify({ commits: [{ messageHeadline: 'feat: A', authors: [{ name: 'Me', email: 'me@x.com' }] }] }); }
     if (a.startsWith('pr view')) { return JSON.stringify(opts.view ?? view); }
-    if (a.includes('graphql')) { return a.includes('endCursor=c1') ? page(false, true) : page(false, true); }
+    const field = talkQuery(a);
+    if (field) { return talk(field, opts.talk?.[field]); }
+    if (a.includes('graphql')) { return page(false, true); }
     if (a.includes('/files')) { return JSON.stringify([[{ filename: 'src/a.ts' }], [{ filename: 'b.md' }]]); }
     if (a.includes('contents/')) {
       if (opts.codeowners === null || opts.codeowners === undefined) { throw new Error('HTTP 404'); }
@@ -160,6 +170,8 @@ describe('GitHubPRGetAction', () => {
       const a = args.join(' ');
       if (a.startsWith('pr view')) { return JSON.stringify(view); }
       if (/\/(comments|reviews|events) /.test(a)) { return '[[]]'; }
+      const field = talkQuery(a);
+      if (field) { return talk(field); }
       if (a.includes('graphql')) { return a.includes('endCursor=c1') ? page(false, true) : page(true, false); }
       if (a.includes('/files')) { return JSON.stringify([[{ filename: 'src/a.ts' }], [{ filename: 'b.md' }]]); }
       if (a.includes('contents/.github/CODEOWNERS')) { return '*.ts @ts-owner'; }
@@ -193,6 +205,8 @@ describe('GitHubPRGetAction', () => {
     gh.mockImplementation(((_: string, args: string[]) => {
       const a = args.join(' ');
       if (a.startsWith('pr view')) { return JSON.stringify(view); }
+      const field = talkQuery(a);
+      if (field) { return talk(field); }
       if (a.includes('graphql')) {
         return JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [
           thread(false, ['rev', 'fix'], ['me', 'done']),
@@ -217,6 +231,8 @@ describe('GitHubPRGetAction', () => {
     gh.mockImplementation(((_: string, args: string[]) => {
       const a = args.join(' ');
       if (a.startsWith('pr view')) { return JSON.stringify(view); }
+      const field = talkQuery(a);
+      if (field) { return talk(field); }
       if (a.includes('graphql')) {
         return JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [
           { isResolved: false, comments: { totalCount: 101, nodes: [{ author: { login: 'me' }, body: 'done' }] } },
@@ -240,6 +256,88 @@ describe('GitHubPRGetAction', () => {
     expect((await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value).toMatchObject({ pendingCodeOwners: ['other'] });
   });
 
+  describe('openComments', () => {
+    const said = (url: string, body: string, over: object = {}) => ({
+      url, body, isMinimized: false, minimizedReason: null, author: { __typename: 'User', login: 'rev' }, ...over,
+    });
+    const open = async (nodes: Talk) => {
+      github({ talk: nodes });
+      return ((await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value as PRSnapshot).openComments;
+    };
+
+    // @req FR:playbook-actions-git/github-pr-get.open-comments
+    it('reports each human comment and review body that is not hidden', async () => {
+      expect(await open({
+        comments: [said('c1', 'please wait'), said('c2', 'me too', { author: { __typename: 'User', login: 'me' } })],
+        reviews: [said('r1', 'hold on', { state: 'COMMENTED' })],
+      })).toEqual(['c1', 'c2', 'r1']);
+    });
+
+    // @req FR:playbook-actions-git/github-pr-get.open-comments
+    it('closes a comment only when it is hidden as Resolved', async () => {
+      expect(await open({ comments: [
+        said('c1', 'fix', { isMinimized: true, minimizedReason: 'resolved' }),
+        said('c2', 'fix', { isMinimized: true, minimizedReason: 'RESOLVED' }),
+        said('c3', 'fix', { isMinimized: true, minimizedReason: 'outdated' }),
+      ] })).toEqual(['c3']);
+    });
+
+    // @req FR:playbook-actions-git/github-pr-get.open-comments
+    it('leaves out a review that is not published', async () => {
+      expect(await open({ reviews: [said('r1', 'draft note', { state: 'PENDING' })] })).toEqual([]);
+    });
+
+    // @req FR:playbook-actions-git/github-pr-get.open-comments.agent
+    it('leaves out agent comments, with or without a hidden marker above the prefix', async () => {
+      expect(await open({ comments: [
+        said('c1', '🤖 [AI] local CI passed'),
+        said('c2', '  ⚛️ [Catalyst][Claude] summary'),
+        said('c3', '<!-- reactor-context -->\n⚛️ [Catalyst][Reactor] context'),
+        said('c4', '<!-- a -->\n<!--\n b\n-->\n\n🤖 [AI] context'),
+        said('c5', '<!-- note -->\nplease wait'),
+        said('c6', 'please wait, see ⚛️ [Catalyst] above'),
+      ] })).toEqual(['c5', 'c6']);
+    });
+
+    // @req FR:playbook-actions-git/github-pr-get.open-comments.bot
+    it('leaves out bots, and counts a deleted user', async () => {
+      expect(await open({ comments: [
+        said('c1', 'deployed', { author: { __typename: 'Bot', login: 'vercel' } }),
+        said('c2', 'please wait', { author: null }),
+      ] })).toEqual(['c2']);
+    });
+
+    // @req FR:playbook-actions-git/github-pr-get.open-comments.empty
+    it('leaves out a comment with no visible text', async () => {
+      expect(await open({ reviews: [said('r1', '', { state: 'APPROVED' }), said('r2', ' <!-- x --> \n', { state: 'COMMENTED' })] })).toEqual([]);
+    });
+
+    // @req FR:playbook-actions-git/github-pr-get.open-comments.autopilot
+    it('leaves out a comment that only asks for Autopilot', async () => {
+      expect(await open({ comments: [
+        said('c1', '#autopilot \n'),
+        said('c2', '#AutoPilot'),
+        said('c3', '#autopilot\nbut wait for the spec'),
+        said('c4', '#needs-info'),
+      ] })).toEqual(['c3', 'c4']);
+    });
+
+    // @req FR:playbook-actions-git/github-pr-get.paginate
+    it('pages through every comment and review', async () => {
+      github();
+      const base = gh.getMockImplementation() as any;
+      gh.mockImplementation(((cmd: string, args: string[], o: object) => {
+        const a = args.join(' ');
+        const field = talkQuery(a);
+        if (!field) { return base(cmd, args, o); }
+        return a.includes('endCursor=n1') ? talk(field, [said(field + '2', 'wait')]) : talk(field, [said(field + '1', 'wait')], 'n1');
+      }) as any);
+      expect((await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value).toMatchObject({
+        openComments: ['comments1', 'comments2', 'reviews1', 'reviews2'],
+      });
+    });
+  });
+
   describe('hashCommands', () => {
     const me = { login: 'me', type: 'User' };
     const comment = (body: string, over: object = {}) => ({
@@ -249,6 +347,11 @@ describe('GitHubPRGetAction', () => {
       github({ said });
       return ((await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value as PRSnapshot).hashCommands;
     };
+
+    // @req FR:pull-request-workflow/reconcile.hash-commands.agent
+    it('ignores an agent comment that starts with a hidden marker', async () => {
+      expect(await commands({ comments: [comment('<!-- catalyst:comment -->\n⚛️ [Catalyst] add\n#autopilot')] })).toEqual({});
+    });
 
     // @req FR:playbook-actions-git/github-pr-get.hash-commands
     it("reports each user's latest PR comment or submitted review for each hash command", async () => {
@@ -814,7 +917,7 @@ describe('mergeRefusal', () => {
     number: 5, title: 'T', url: 'u', author: 'me', isDraft: false, state: 'OPEN', headSha: 'abc1234def', headRef: 'b', baseRef: 'main',
     labels: [], assignees: [], reviews: [], checks: [{ name: 'ci', state: 'pass' }], threads: [],
     changedFiles: ['a.ts'], codeOwners: [], codeOwned: false, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN',
-    reviewDecision: '', approved: false, reviewRequired: false, pendingCodeOwners: [], checksFailed: false, checksBlocking: [], checksPassed: true, threadsUnresolved: 0, threadsAwaitingAuthor: 0,
+    reviewDecision: '', approved: false, reviewRequired: false, pendingCodeOwners: [], checksFailed: false, checksBlocking: [], checksPassed: true, threadsUnresolved: 0, threadsAwaitingAuthor: 0, openComments: [],
     viewer: 'me', authoredByViewer: true, workflowToken: false, labeledBy: {}, codeOwnerApproved: true, codeOwnersConfigured: false, codeOwnedByOthers: false, changesRequested: false, hashCommands: {}, latestHashCommands: {}, authorCommentedAt: '', labelsRemovedAt: {}, readyAt: '', baseGone: false, headLongLived: false, sameRepository: true, skippedChecks: [],
     checkSource: 'remote', localCiUrl: '', loopReview: false, loopPassUrl: '',
     ...over,
@@ -863,6 +966,15 @@ describe('mergeRefusal', () => {
   it('requires every thread resolved', () => {
     expect(code({ threadsUnresolved: 1 })).toBe('PullRequestHasUnresolvedThreads');
     expect(mergeRefusal(snap({ threadsUnresolved: 2 }))?.message).toBe('2 review threads are unresolved.');
+  });
+
+  // @req FR:playbook-actions-git/github-pr-merge.gates.comments
+  it('refuses a PR with an open human comment and names it', () => {
+    expect(mergeRefusal(snap({ openComments: ['u1', 'u2'] }))).toEqual({
+      code: 'PullRequestHasOpenComments',
+      message: '2 comments are open. Hide each as Resolved once addressed: u1, u2',
+    });
+    expect(mergeRefusal(snap({ openComments: ['u1'] }))?.message).toBe('1 comment is open. Hide it as Resolved once addressed: u1');
   });
 
   // @req FR:playbook-actions-git/github-pr-merge.gates.merge-state
@@ -1035,7 +1147,7 @@ describe('merge policy additions', () => {
 
   // @req FR:playbook-actions-git/github-pr-merge.input
   it('skips the code-owner rule only when the caller says the waiver applied', () => {
-    const snap = { number: 5, state: 'OPEN', isDraft: false, headSha: 'abc1234', checks: [], codeOwners: ['x'], pendingCodeOwners: ['x'], codeOwnerApproved: false, changesRequested: false, threadsUnresolved: 0, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN' } as unknown as PRSnapshot;
+    const snap = { number: 5, state: 'OPEN', isDraft: false, headSha: 'abc1234', checks: [], codeOwners: ['x'], pendingCodeOwners: ['x'], codeOwnerApproved: false, changesRequested: false, threadsUnresolved: 0, openComments: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN' } as unknown as PRSnapshot;
     expect(mergeRefusal(snap)?.code).toBe('PullRequestNotCodeOwnerApproved');
     expect(mergeRefusal(snap, undefined, true)).toBeUndefined();
   });

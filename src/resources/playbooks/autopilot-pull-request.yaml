@@ -92,6 +92,7 @@ steps:
       && (!get('pr').reviewRequired || get('pr').approved)
       && (!get('pr').loopReview || !!get('pr').loopPassUrl)
       && get('pr').threadsUnresolved === 0
+      && get('pr').openComments.length === 0
       && !get('pr-labels').includes(get('labels').needsAttention) }}
 
   # The policy gates, in order: never-merge repos, code owners (or the waiver),
@@ -193,7 +194,12 @@ steps:
           - refused: ${{ get('pr').threadsUnresolved > 0 }}
             code: PullRequestHasUnresolvedThreads
             message: "${{ get('pr').threadsUnresolved === 1 ? 'PR has 1 unresolved review thread.' : 'PR has ' + get('pr').threadsUnresolved + ' unresolved review threads.' }}"
-          # Last, so a failed check or open thread is named first
+          # A top-level comment or review body has no resolve state, so a person's stays open until hidden as Resolved
+          # @req FR:pull-request-workflow/autopilot.gates.comments
+          - refused: ${{ get('pr').openComments.length > 0 }}
+            code: PullRequestHasOpenComments
+            message: "${{ (get('pr').openComments.length === 1 ? 'PR has 1 open comment. Hide it' : 'PR has ' + get('pr').openComments.length + ' open comments. Hide each') + ' as Resolved once addressed: ' + get('pr').openComments.join(', ') }}"
+          # Last, so a failed check, open thread, or open comment is named first
           # @req FR:pull-request-workflow/autopilot.gates.needs-attention
           - label: needsAttention
             code: PullRequestNeedsAttention
