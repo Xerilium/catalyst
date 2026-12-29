@@ -20,7 +20,8 @@ describe('where the commands are', () => {
   // @req FR:reactor/sweep-driver/status.menu
   it.each([
     ['running', view(), 'Running', ['Start sweep', 'Refresh', 'Refresh all', 'Pause', 'Finish current work, then stop', 'Stop and save', 'Settings']],
-    ['off', view({ enabled: false, state: 'off' }), 'Disabled', ['Start sweep', 'Refresh', 'Refresh all', 'Start', 'Settings']],
+    ['off', view({ enabled: false }), 'Disabled', ['Start sweep', 'Refresh', 'Refresh all', 'Start', 'Pause', 'Finish current work, then stop', 'Stop and save', 'Settings']],
+    ['off and paused', view({ enabled: false, state: 'paused' }), 'Disabled', ['Start sweep', 'Refresh', 'Refresh all', 'Start', 'Resume', 'Finish current work, then stop', 'Stop and save', 'Settings']],
   ])('lists the flyout commands while %s', async (_n, v, word, want) => {
     const user = userEvent.setup();
     const d = await page(drive(v));
@@ -35,7 +36,7 @@ describe('where the commands are', () => {
   // @req FR:reactor/sweep-driver/status.menu
   it.each([
     ['running', view(), 'Running', ['Start sweep', 'Refresh all', 'Pause', 'Finish current work, then stop', 'Stop and save']],
-    ['off', view({ enabled: false, state: 'off' }), 'Disabled', ['Start sweep', 'Refresh all', 'Start']],
+    ['off', view({ enabled: false }), 'Disabled', ['Start sweep', 'Refresh all', 'Start', 'Pause', 'Finish current work, then stop', 'Stop and save']],
   ])('lists the Settings commands while %s', async (_n, v, word, want) => {
     const user = userEvent.setup();
     history.replaceState(null, '', '#/settings');

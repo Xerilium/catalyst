@@ -258,7 +258,7 @@ function StateMenu({ driver, state, close, mark = true, list = false, onSettings
   const st = view ? statusOf(view) : undefined;
   const locked = !!st?.signIn;
   const noStart = locked || st?.setup === 'partial';
-  const resume = item('resume', <Play20Regular />, S.capResume, S.capResumeDesc, () => void driver.setPaused(false), (!!driver.resumeBlock && state === 'paused') || noStart);
+  const resume = item('resume', <Play20Regular />, S.capResume, S.capResumeDesc, () => void driver.setPaused(false), (!!driver.resumeBlock && view?.state === 'paused') || noStart);
   const pause = item('pause', <Pause20Regular />, S.capPause, S.capPauseDesc, () => void driver.setPaused(true));
   // While a sweep or a run works, the first choice ends nothing by force: it finishes what started, then stops. @req FR:reactor/sweep-driver/stop.finish
   const finish = item('finish', <Stop20Regular />, S.capStopFinish, S.capStopFinishDesc, () => void driver.stopFinish(), stopping);
@@ -284,7 +284,9 @@ function StateMenu({ driver, state, close, mark = true, list = false, onSettings
   );
   const settings = onSettings ? [item('settings', <Settings20Regular />, S.capSettings, S.capSettingsDesc, () => { close(); onSettings(); })] : [];
   // Work first, then the run state from the softest stop to the hardest, and Settings last. @req FR:reactor/sweep-driver/status.menu
-  const control = state === 'running' ? [pause, finish, stop] : state === 'paused' || state === 'stopping' ? [resume, finish, stop] : [start];
+  // The queue runs with Auto-sweep off too, so its controls stay while it can run. @req FR:reactor/sweep-driver/status.menu
+  const run = view?.state === 'paused' || state === 'stopping' ? [resume, finish, stop] : [pause, finish, stop];
+  const control = state !== 'off' ? run : [start, ...(view && view.state !== 'off' && !noStart ? run : [])];
   return menuOf([sweepItem, ...(list ? [refreshItem] : []), allItem, ...control, ...settings]);
 }
 
