@@ -74,10 +74,11 @@ describe('groups', () => {
     const p = other({ requested: ['owner'] });
     expect(groupOf(p, ctx({ reports: rep(p, { verdict: 'approve', state: 'x' }) }))).toBe('approval');
   });
+  const set = { version: 1, id: 's', summary: 'Which format stays?', questions: [{ id: 'a', header: 'Format', question: 'Which format stays?', options: [{ label: 'CSV' }, { label: 'JSON' }] }] };
   // @req FR:reactor/queue/groups.decision
   it('puts an escalated PR in Needs decision with its fields', () => {
     const p = other({ requested: ['owner'] });
-    const r = buildQueue([p], ctx({ reports: rep(p, { verdict: 'escalate', state: 'x', context: 'c', problem: 'The change drops the export format that two customers use.', proposal: 'q', ask: 'Which format stays?' }) }), none).rows[0]!;
+    const r = buildQueue([p], ctx({ reports: rep(p, { verdict: 'escalate', state: 'x', context: 'c', problem: 'The change drops the export format that two customers use.', proposal: 'q', ask: 'Which format stays?', question: set }) }), none).rows[0]!;
     expect(r.group).toBe('decision');
     expect(r.detail).toMatchObject({ context: 'c', problem: 'The change drops the export format that two customers use.', proposal: 'q', ask: 'Which format stays?' });
   });
@@ -89,10 +90,10 @@ describe('groups', () => {
     const old = buildQueue([p], ctx({ reports: new Map([[p.url.toLowerCase(), { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', ask: 'Fix it', headSha: 'old0000' }]]) }), none).rows[0]!;
     expect(old.detail?.ask).not.toBe('Fix it');
   });
-  // @req FR:reactor/queue/groups.decision.ack
-  it('puts a PR here when the owner asked to answer and no report exists', () => {
+  // @req FR:reactor/decisions/card.shape
+  it('makes no decision of a thread question with no options', () => {
     const t = [{ resolved: false, lastAuthor: 'owner', lastBody: '🤖 [AI] 🧭 Which store?', comments: [{ author: 'owner', body: '🤖 [AI] 🧭 Which store?' }] }];
-    expect(groupOf(pr({ threads: t }))).toBe('decision');
+    expect(groupOf(pr({ threads: t }))).not.toBe('decision');
   });
   // @req FR:reactor/queue/groups.decision.ai
   it('leaves a PR out of decision when a report can decide it', () => {
@@ -107,7 +108,7 @@ describe('groups', () => {
   it('keeps the decision context, problem, and proposal whole and caps its items', () => {
     const p = other({ requested: ['owner'] });
     const long = Array.from({ length: 30 }, (_, i) => `w${i}`).join(' ');
-    const d = buildQueue([p], ctx({ reports: rep(p, { verdict: 'escalate', state: 'x', ask: 'Which of the two formats stays?', context: long, problem: long, proposal: long, items: [long] }) }), none).rows[0]!.detail!;
+    const d = buildQueue([p], ctx({ reports: rep(p, { verdict: 'escalate', state: 'x', ask: 'Which of the two formats stays?', question: set, context: long, problem: long, proposal: long, items: [long] }) }), none).rows[0]!.detail!;
     for (const f of [d.context, d.problem, d.proposal]) expect(f).toBe(long);
     expect(d.items![0]!.replace('…', '').trim().split(/\s+/).length).toBeLessThanOrEqual(10);
   });

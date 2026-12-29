@@ -158,7 +158,7 @@ const forcedGroup = (g: string | undefined): GroupId | undefined => {
  * @req FR:reactor/queue/groups.others.draft
  * @req FR:reactor/queue/groups.paused
  * @req FR:reactor/queue/groups.decision
- * @req FR:reactor/queue/groups.decision.ack
+ * @req FR:reactor/decisions/card.shape
  * @req FR:reactor/queue/groups.decision.ai
  * @req FR:reactor/queue/groups.live
  * @req FR:reactor/queue/groups.changes
@@ -229,9 +229,6 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   // @req FR:reactor/decisions/quality.sweep
   if (escalated && !r?.answered) return cardOf({ question: r?.question, ask: r?.ask, proposal: r?.proposal, problem: r?.problem, context: r?.context }) ? 'decision' : 'unreviewed';
   const st = stateOf(pr, ctx);
-  const asks = st.source === 'rule' && st.owner === 'me' && !st.noAsk && !pr.checks.some((c) => c.state === 'action');
-  // An unanswered question of the AI in a thread of the PR is a decision; a label or a rule alone is not. @req FR:reactor/decisions/quality.thin
-  if (asks && !r?.answered && !r && isQuestion(st.blocker)) return 'decision';
   if (label(pr, 'Needs: Live test')) return liveOf(r);
   if (forced) return forced;
   // The owner's own live validation checklist puts the PR here with no label; the app never writes the label.
@@ -338,6 +335,8 @@ const linesOf = (pr: QueueFacts): number | undefined => (pr.files ? pr.files.red
 const sizeOf = (pr: QueueFacts) => (pr.files ? { added: pr.files.reduce((n, f) => n + f.additions, 0), deleted: pr.files.reduce((n, f) => n + f.deletions, 0), files: pr.files.length } : {});
 /** The reviews, comments, and thread comments read, so a reader tells a change from a new label. @req FR:reactor/queue/rows.fields.activity */
 const talkOf = (pr: QueueFacts): number => pr.reviews.length + (pr.comments?.length ?? 0) + (pr.threads ?? []).reduce((n, t) => n + Math.max(1, t.comments?.length ?? 0), 0);
+/** The newest comment of a person: a comment of Reactor or of an agent is no answer. @req FR:reactor/decisions/card.fresh */
+const saidAt = (pr: QueueFacts): string | undefined => [...(pr.comments ?? []), ...(pr.threads ?? []).flatMap((t) => t.comments ?? [])].filter((c) => c.at && !/^\s*(🤖|⚛|<!--)/u.test(c.body)).map((c) => c.at!).sort().at(-1);
 /** The labels the decision logic reads, normalized and sorted: the policy labels and any `Needs:` label. Release and importance labels only show. */
 export const labelKeyOf = (pr: QueueFacts, p: PrPolicy): string | undefined => {
   const read = [p.labels.autopilot, p.labels.paused, p.labels.wip].map(norm);
@@ -483,7 +482,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
     ...parseTitle(pr.title),
     ...some({
       draft: pr.draft && owned(pr, ctx) ? true : undefined, needsMe: isNeedsMe(group) ? true : undefined, tag: tag ? firstWords(tag, 3) : undefined,
-      author: same(pr.author, ctx.user) ? undefined : pr.author, lines: linesOf(pr), xeLines: xeLinesOf(pr), ...sizeOf(pr), blockers: blockersOf(pr, ctx.user), updatedAt: pr.updatedAt, headAt: pr.headAt, wip: label(pr, ctx.policy.labels.wip) || undefined, labelKey: labelKeyOf(pr, ctx.policy), ci: ciOf(pr.checks), decisionKind: r?.decisionKind, draftReview: pr.pendingReview ? true : undefined, authorReplied: authorReplied(pr, ctx.user) || undefined, wipAt: pr.wipAt, head: pr.headOid || undefined, talk: talkOf(pr),
+      author: same(pr.author, ctx.user) ? undefined : pr.author, lines: linesOf(pr), xeLines: xeLinesOf(pr), ...sizeOf(pr), blockers: blockersOf(pr, ctx.user), updatedAt: pr.updatedAt, headAt: pr.headAt, saidAt: saidAt(pr), wip: label(pr, ctx.policy.labels.wip) || undefined, labelKey: labelKeyOf(pr, ctx.policy), ci: ciOf(pr.checks), decisionKind: r?.decisionKind, draftReview: pr.pendingReview ? true : undefined, authorReplied: authorReplied(pr, ctx.user) || undefined, wipAt: pr.wipAt, head: pr.headOid || undefined, talk: talkOf(pr),
       emoji: ctx.policy.emoji?.[pr.repo.toLowerCase()] ?? ctx.policy.emoji?.[pr.repo.slice(0, pr.repo.indexOf('/')).toLowerCase()], agent: session?.url, agentTitle: session?.title,
       milestone: pr.milestone,
       verdict: r?.verdict, why: cut(r?.why ?? (group === 'fit' ? fitWhy(r) : owned(pr, ctx) && !autopilotIn(pr.repo, ctx) && !isAutopilot(pr, ctx.policy) ? NO_AUTOPILOT : undefined), 19), blocker,

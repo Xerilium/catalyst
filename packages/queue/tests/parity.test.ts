@@ -112,9 +112,10 @@ describe('sessions and tags', () => {
     const f = { records: { 'acme/app#7': { state: 's', sessions: [{ url: 'https://claude.ai/s/1', title: 'Fix it' }] } } };
     expect(parseReports(f).get('https://github.com/acme/app/pull/7')?.sessions).toEqual([{ url: 'https://claude.ai/s/1', title: 'Fix it' }]);
   });
+  const formats = { version: 1, id: 's', summary: 'Which format should stay?', questions: [{ id: 'a', header: 'Format', question: 'Which format should stay?', options: [{ label: 'CSV' }, { label: 'JSON' }] }] };
   const decide = (o: Record<string, unknown>, c: Partial<Parameters<typeof ctx>[0]> = {}) => {
     const p = other();
-    return row(p, ctx({ reports: rep(p, { verdict: 'escalate', ask: 'Which format should stay?', problem: 'The change drops the export format that two customers use.', ...o }), ...c })).detail!;
+    return row(p, ctx({ reports: rep(p, { verdict: 'escalate', ask: 'Which format should stay?', question: formats, problem: 'The change drops the export format that two customers use.', ...o }), ...c })).detail!;
   };
   // @req FR:reactor/queue/rows.tag
   // @req FR:reactor/queue/rows.tag.source
@@ -122,7 +123,7 @@ describe('sessions and tags', () => {
     expect(decide({ tag: 'Pick store' }).tag).toBe('Pick store');
     const p = other();
     const key = `acme/app#${p.number}`;
-    expect(row(p, ctx({ reports: rep(p, { verdict: 'escalate', ask: 'Which format should stay?', problem: 'The change drops the export format that two customers use.' }), tags: new Map([[key.toLowerCase(), 'Scope call']]) })).detail?.tag).toBe('Scope call');
+    expect(row(p, ctx({ reports: rep(p, { verdict: 'escalate', ask: 'Which format should stay?', question: formats, problem: 'The change drops the export format that two customers use.' }), tags: new Map([[key.toLowerCase(), 'Scope call']]) })).detail?.tag).toBe('Scope call');
     expect(decide({}).tag).toBe('Decide');
   });
   // @req FR:reactor/queue/rows.tag

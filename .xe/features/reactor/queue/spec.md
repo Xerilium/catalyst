@@ -104,7 +104,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
     - Queue MUST drop the ETA once a verdict exists
   - **FR:groups.review.sort** (P2): Queue MUST sort each of the three leaves by changed lines, fewest first
 - **FR:groups.decision** (P1): Needs decision: Queue MUST place a PR here when the report escalates it
-  - **FR:groups.decision.ack** (P1): Queue MUST also place a PR here when the owner asked to answer before a thread resolves
+  - ~~**FR:groups.decision.ack**~~: [deprecated: FR:reactor/decisions/card.shape] Queue MUST also place a PR here when the owner asked to answer before a thread resolves
   - **FR:groups.decision.fields** (P1): Row MUST carry context, problem, and proposal, each under 20 words
   - **FR:groups.decision.items** (P2): Row MUST carry the items of an unposted review, each under 10 words
   - **FR:groups.decision.ai** (P1): Queue MUST NOT place a PR here when the report can decide it

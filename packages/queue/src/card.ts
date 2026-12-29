@@ -5,6 +5,7 @@
  */
 import type { RowDetail } from './schema';
 import { prRef } from './prRef';
+import { CARD_OPTIONS } from './question';
 
 /** A word or a state that says nothing: it never stands alone as a title, a question, a cause, or a button. */
 // @req FR:reactor/decisions/quality.invariant
@@ -47,8 +48,7 @@ export function cardOf(d: Pick<RowDetail, 'question' | 'ask' | 'proposal' | 'pro
     options: q.options.filter((o) => !isBare(o.label)).slice(0, 4).map((o, i) => ({ label: o.label, action: i === 0 && set?.action && set.action !== 'chat' && set.action !== 'followup' ? (set.action === 'comment' ? 'reply' : set.action) : 'reply' })),
     allowText: q.allowOther !== false,
   }));
-  if (own.length) return { title: own[0]!.question, questions: own };
-  const asked = [d.ask, d.proposal].find(isQuestion);
-  if (!asked) return undefined;
-  return { title: clean(asked), questions: [{ question: clean(asked), context: contextOf(d.context, d.problem), options: [], allowText: true }] };
+  // A question with fewer than two options cannot be answered in one click: it is no card. @req FR:reactor/decisions/card.shape
+  const ready = own.filter((q) => q.options.length >= CARD_OPTIONS.min);
+  return ready.length ? { title: ready[0]!.question, questions: ready } : undefined;
 }

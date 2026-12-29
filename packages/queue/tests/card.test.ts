@@ -9,7 +9,7 @@ import { HEAD, ctx, pr } from './helpers';
 const bare = { owner: 'me', state: 'escalated', verdict: 'escalate', headSha: HEAD, ask: 'escalate', why: 'escalate', tag: 'escalate', proposal: 'escalate', problem: 'escalate' } as never;
 const reportFor = (p: ReturnType<typeof pr>, r: object = bare) => ctx({ reports: new Map([[p.url.toLowerCase(), r as never]]) });
 const thread = { resolved: false, lastAuthor: 'stranger', lastBody: 'x', comments: [{ author: 'stranger', body: 'Why is this needed here?' }] };
-const asked = { ...(bare as object), ask: 'Should the retry loop stop after five tries?', problem: 'The loop has no limit, so a bad upload could repeat forever.' };
+const asked = { ...(bare as object), ask: 'Should the retry loop stop after five tries?', question: { version: 1, id: 's', summary: 'x', questions: [{ id: 'a', header: 'Retry', question: 'Should the retry loop stop after five tries?', options: [{ label: 'Stop after five' }, { label: 'Keep trying' }] }] }, problem: 'The loop has no limit, so a bad upload could repeat forever.' };
 
 // @req FR:reactor/decisions/quality.thin
 describe('an escalation with no question', () => {
@@ -38,7 +38,7 @@ describe('the decision card', () => {
     expect(row.group).toBe('decision');
     const c = row.detail!.decision!;
     expect(c.title).toBe('Should the retry loop stop after five tries?');
-    expect(c.questions[0]).toMatchObject({ question: c.title, context: 'The loop has no limit, so a bad upload could repeat forever.', options: [], allowText: true });
+    expect(c.questions[0]).toMatchObject({ question: c.title, context: 'The loop has no limit, so a bad upload could repeat forever.', options: [{ label: 'Stop after five', action: 'reply' }, { label: 'Keep trying', action: 'reply' }], allowText: true });
     expect(row.reason).toBe(c.title);
   });
   it('has no generic fallback question', () => {

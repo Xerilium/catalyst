@@ -122,58 +122,6 @@
       }
     },
     {
-      "url": "https://github.com/acme/app/pull/11",
-      "repo": "acme/app",
-      "number": 11,
-      "title": "License question",
-      "action": "decide",
-      "group": "decision",
-      "collection": "Core",
-      "autopilotAvailable": true,
-      "labelActions": [],
-      "reason": "Which license do we ship?",
-      "minutes": 5,
-      "detail": {
-        "type": "other",
-        "subject": "License question",
-        "draft": true,
-        "needsMe": true,
-        "tag": "Decide",
-        "updatedAt": "2026-11-11T11:00:00Z",
-        "headAt": "2026-11-11T11:30:00Z",
-        "ci": "passing",
-        "head": "abc1234def",
-        "talk": 2,
-        "proposal": "Which license do we ship?",
-        "mine": true,
-        "decision": {
-          "title": "Which license do we ship?",
-          "questions": [
-            {
-              "question": "Which license do we ship?",
-              "context": "",
-              "options": [],
-              "allowText": true
-            }
-          ]
-        },
-        "latest": true,
-        "validActions": [
-          "snooze",
-          "pin",
-          "refresh",
-          "assist",
-          "sweep",
-          "review",
-          "autopilot",
-          "loop",
-          "loop-autopilot",
-          "ready"
-        ],
-        "doNext": "Answer the question"
-      }
-    },
-    {
       "url": "https://github.com/acme/app/pull/9",
       "repo": "acme/app",
       "number": 9,
@@ -375,6 +323,45 @@
           "done"
         ],
         "doNext": "Add Autopilot"
+      }
+    },
+    {
+      "url": "https://github.com/acme/app/pull/11",
+      "repo": "acme/app",
+      "number": 11,
+      "title": "License question",
+      "action": "autopilot",
+      "group": "autopilot-draft",
+      "collection": "Core",
+      "autopilotAvailable": true,
+      "labelActions": [],
+      "reason": "AI review clean. No open threads.",
+      "minutes": 1,
+      "detail": {
+        "type": "other",
+        "subject": "License question",
+        "draft": true,
+        "needsMe": true,
+        "updatedAt": "2026-11-11T11:00:00Z",
+        "headAt": "2026-11-11T11:30:00Z",
+        "ci": "passing",
+        "head": "abc1234def",
+        "talk": 2,
+        "mine": true,
+        "latest": true,
+        "validActions": [
+          "snooze",
+          "pin",
+          "refresh",
+          "assist",
+          "sweep",
+          "review",
+          "autopilot",
+          "loop",
+          "loop-autopilot",
+          "ready"
+        ],
+        "doNext": "Take it out of draft and add Autopilot"
       }
     },
     {

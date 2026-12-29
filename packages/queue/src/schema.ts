@@ -322,7 +322,7 @@ export interface RowDetail {
   blockers?: RowBlockers;
   updatedAt?: string; wipAt?: string;
   /** When the head commit was made, and whether the PR has the WIP label now. @req FR:reactor/queue/rows.fields.wip */
-  headAt?: string; wip?: boolean;
+  headAt?: string; /** The time of the newest comment or review of a person. @req FR:reactor/decisions/card.fresh */ saidAt?: string; wip?: boolean;
   /** Tori, the healer of Reactor, works on this PR: what she does now. @req FR:reactor/sweep-driver/gauge.popover.tori */
   tori?: { state: 'fixing' | 'watching'; since: string; what: string };
   /** The PR this one is stacked on, as `owner/repo#n`: merging that PR unblocks this one. @req FR:reactor/focus/order.score.unblock */
