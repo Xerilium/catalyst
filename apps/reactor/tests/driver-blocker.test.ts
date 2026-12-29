@@ -45,3 +45,24 @@ describe('the card of a blocked run', () => {
     expect(ctaAction('run-blocked', 'o/r#7', { blocker: { type: 'needs-owner', steps: ['x'] } })!.label).toBe('Retry');
   });
 });
+
+describe('a wait for another', () => {
+  // @req FR:reactor/sweep-driver/run.wait
+  it.each([
+    ['its own type', { type: 'waiting', steps: ['the CI checks'] }],
+    ['an owner step that is only a wait', { type: 'needs-owner', steps: ['Wait for the CI checks on ac68197 to finish and for a reviewer to re-review.'] }],
+    ['an unknown with only waits', { type: 'unknown', steps: ['Wait for CI', 'Await the review of another agent'] }],
+  ])('is no blocker: %s', (_n, v) => {
+    expect(parseBlocker(line(v), BLOCKER_MARKER)).toMatchObject({ type: 'waiting', steps: expect.any(Array) });
+  });
+  // @req FR:reactor/sweep-driver/run.wait
+  it.each([
+    ['another step of the owner', ['Wait for CI', 'Sign in to the portal']],
+    ['a wait then an act of the owner', ['Wait for CI, then approve the PR']],
+    ['a wait for the owner', ['Wait for your approval']],
+  ])('stays a blocker with %s', (_n, steps) => {
+    expect(parseBlocker(line({ type: 'needs-owner', steps }), BLOCKER_MARKER)!.type).toBe('needs-owner');
+  });
+  // @req FR:reactor/sweep-driver/run.wait
+  it('is told to each run', () => { expect(BLOCKER_NOTE).toContain('"waiting"'); });
+});

@@ -379,6 +379,9 @@ describe('cloud executor', () => {
     const b = cloudRig({ polls: [blocked] });
     expect(await b.ex.run(work(), b.ctx())).toEqual({ status: 'failed', error: 'The cloud session is blocked: The tests need a secret.', noRetry: true, offerLocal: true, blocker: { type: 'unknown', steps: [] } });
     expect(b.ex.state().sessions).toEqual([]);
+    const waits = comment('run9').replace(runLine('run9'), `${runLine('run9')} blocked: Wait for the CI checks.`);
+    const w = cloudRig({ polls: [waits] });
+    expect(await w.ex.run(work(), w.ctx())).toMatchObject({ status: 'done', waits: ['Wait for the CI checks'] });
   });
   // @req FR:reactor/sweep-driver/cloud.stop
   it('ends only the tracking on a stop and names the link', async () => {

@@ -565,7 +565,7 @@ describe('run loop', () => {
     expect(r.registry.active().length).toBeLessThanOrEqual(1);
     await flush();
     expect(r.registry.list().find((x) => x.status === 'failed')).toBeDefined();
-    r.driver.stop();
+    await r.driver.stop();
   });
   // @req FR:reactor/sweep-driver/run.tick
   // @req FR:reactor/sweep-driver/run.tick.single
@@ -586,7 +586,7 @@ describe('run loop', () => {
     await flush();
     expect(looks).toBeGreaterThanOrEqual(2);
     expect(looks).toBeLessThanOrEqual(6);
-    r.driver.stop();
+    await r.driver.stop();
   });
   // @req FR:reactor/sweep-driver/run.comment
   it('runs a saved comment as an assist with the comment as context and consumes it when done', async () => {
@@ -694,7 +694,7 @@ describe('capacity', () => {
     await flush();
     expect(r.treeCalls.at(-1)).toEqual([101]);
     expect(r.registry.active()[0]).toMatchObject({ cpu: 5, memMB: 100 });
-    r.driver.stop();
+    await r.driver.stop();
   });
   // @req FR:reactor/sweep-driver/governor.tree.fail
   it('shows a run with no figures when the tree is unreadable', async () => {
@@ -946,7 +946,7 @@ describe('timeout, retry, cancel', () => {
     const r = rig();
     const q = queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
-    r.driver.stop();
+    await r.driver.stop();
     await r.driver.idle();
     expect(r.registry.list()[0]!.status).toBe('cancelled');
     expect(r.dispatcher.reclaim(new Set())).toEqual([q.id]);
@@ -4232,5 +4232,44 @@ describe('a queued action of the owner while slots are free', () => {
     w.add('o/r#1');
     await r.driver.tick();
     expect(r.driver.snapshot().items).toEqual([]);
+  });
+});
+
+describe('a run that only waits for another', () => {
+  const rows = (talk: number, ci = 'pending') => ({ at: new Date(Date.now() + 86_400_000 * 3650).toISOString(), rows: [{ repo: 'o/r', number: 1, group: 'pending', detail: { head: 'h1', talk, ci } }] }) as never;
+  const ask = (r: ReturnType<typeof rig>) => r.dispatcher.dispatch({ key: 'o/r#1', kind: 'sweep', origin: 'owner', repoClass: 'catalyst', command: '/c sweep' });
+
+  // @req FR:reactor/sweep-driver/run.wait
+  it('ends done with no try and no failure, says what it waits for, keeps that over a restart, and drops it when the PR changes', async () => {
+    let now = rows(1);
+    const decisions = createDecisions();
+    const r = rig({ board: () => now, decisions });
+    ask(r);
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'done', waits: ['Wait for the CI checks and a re-review.'] });
+    await r.driver.idle();
+    await r.driver.tick();
+    expect(r.registry.list()[0]!.status).toBe('done');
+    expect(r.dispatcher.list()[0]!.status).toBe('done');
+    expect(decisions.list()).toEqual([]);
+    expect(r.driver.view().notices ?? []).toEqual([]);
+    const item = { key: 'o/r#1', place: { group: 'waiting-review', gate: 'the CI checks and a re-review' }, why: 'waits on the CI checks and a re-review' };
+    expect(r.driver.snapshot().items).toEqual([expect.objectContaining(item)]);
+    await r.driver.stop();
+    const again = rig({ board: () => now, dir: r.dir });
+    await again.driver.tick();
+    expect(again.driver.snapshot().items).toEqual([expect.objectContaining(item)]);
+    now = rows(2);
+    await again.driver.tick();
+    expect(again.driver.snapshot().items).toEqual([]);
+  });
+
+  // @req FR:reactor/sweep-driver/run.wait
+  it('closes the decision an earlier host raised for a wait', async () => {
+    const decisions = createDecisions();
+    decisions.raise({ key: 'o/r#1', kind: 'run-blocked', tag: 'Run blocked', ask: 'a', problem: 'p', proposal: 'q', blocker: { type: 'needs-owner', steps: ['Wait for CI'] } });
+    const r = rig({ decisions });
+    await r.driver.tick();
+    expect(decisions.list()).toEqual([]);
   });
 });

@@ -48,6 +48,7 @@ export interface QueueFacts {
   STARVE_MS: number;
   BACKOFF_MS: number;
   holdWhy: (key: string) => string;
+  gates: Map<string, { key: string; on: string }>;
   SNAPSHOT_ITEMS: number;
 }
 
@@ -75,7 +76,7 @@ function finishedOf(d: DriverDeps): QueueSnapshot['finished'] {
  * @req FR:reactor/sweep-driver/queued.subs
  */
 export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
-  const { d, clock, pending, autoItems, skipWhy, holdWhy, busy, blocked, failing, holding, sys, draining, paused, lastWhy, failedAt, repeats, inflight, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS } = f;
+  const { d, clock, pending, autoItems, skipWhy, holdWhy, gates, busy, blocked, failing, holding, sys, draining, paused, lastWhy, failedAt, repeats, inflight, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS } = f;
     const items: QueueItem[] = [];
     const sourceOf = (id: string): QueueItem['source'] => (id.startsWith('auto:') ? 'worklist' : id.startsWith('status:') ? 'status' : id.startsWith('comment:') ? 'comment' : id.startsWith('steps:') ? 'steps' : 'request');
     // The runs of Reactor, an AI session or a check, each in its subgroup. @req FR:reactor/sweep-driver/queued.subs
@@ -141,10 +142,17 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       const g = pinned.delete(`${r.repo}#${r.number}`.toLowerCase()) ? 'pinned' : r.group;
       if (g) groups[g] = (groups[g] ?? 0) + 1;
     }
+    // A PR whose run only waits for another says what it waits for, with the others that wait. @req FR:reactor/sweep-driver/run.wait
+    for (const r of rows) {
+      const g = gates.get(`${r.repo}#${r.number}`.toLowerCase());
+      if (!g || items.some((i) => i.key.toLowerCase() === g.key.toLowerCase())) continue;
+      items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why: `waits on ${g.on}`, place: { group: 'waiting-review', gate: g.on } });
+    }
     // A board row the sweep acts on, with no item of its own, says why not. @req FR:reactor/sweep-driver/snapshot.why
     for (const r of rows) {
       // An open Autopilot PR is placed by `place`, below: it has work, a named gate, or goes to the owner. @req FR:reactor/queue/groups.sweep
       if (d.auto?.place && isAutopilotRow(r) && d.auto.place(r)) continue;
+      if (gates.has(`${r.repo}#${r.number}`.toLowerCase())) continue;
       const why = d.auto?.explain?.(r);
       // A PR the next look will act on is not queued: the worklist is the queue, so Queued for AI is exactly what starts when a place is free. @req FR:reactor/sweep-driver/queue.one
       if (why && /^waits for/.test(why)) continue;

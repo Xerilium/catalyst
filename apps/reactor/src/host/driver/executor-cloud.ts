@@ -3,7 +3,7 @@
  * The CLI starts a cloud session with no prompt for input, but it has no command to read the status, the result, or to stop it.
  * So the session writes its report into the PR, and Reactor reads the PR with read-only `gh`.
  */
-import { UNKNOWN_BLOCKER, blockerLine, cloudBlockerNote, parseBlocker, type Blocker } from './blocker';
+import { UNKNOWN_BLOCKER, onlyWaits, blockerLine, cloudBlockerNote, parseBlocker, type Blocker } from './blocker';
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -556,7 +556,11 @@ export function createCloudExecutor({
   const outcomeOf = (repo: string, body: string, lineId: string): Outcome => {
     const st = statusOf(body, lineId);
     // A blocked session asks the owner; the owner may run the action on this Mac. @req FR:reactor/sweep-driver/cloud.track.blocked
-    if (st?.status === 'blocked') return failed(`The cloud session is blocked: ${st.reason.replace(/\.$/, '')}.`, { noRetry: true, offerLocal: true, blocker: parseBlocker(body, blockerLine(lineId.slice(runLine('').length))) ?? UNKNOWN_BLOCKER });
+    // A session that only waits for another did its work. @req FR:reactor/sweep-driver/run.wait
+    const typed = st?.status === 'blocked' ? parseBlocker(body, blockerLine(lineId.slice(runLine('').length))) : undefined;
+    const reason = st?.status === 'blocked' ? st.reason.replace(/\.$/, '') : '';
+    if (st?.status === 'blocked' && (typed?.type === 'waiting' || (!typed && onlyWaits([reason])))) return { status: 'done', report: reportOf(findResult([body], lineId) ?? body, lineId), waits: typed ? typed.steps : [reason] };
+    if (st?.status === 'blocked') return failed(`The cloud session is blocked: ${st.reason.replace(/\.$/, '')}.`, { noRetry: true, offerLocal: true, blocker: typed ?? UNKNOWN_BLOCKER });
     const report = reportOf(findResult([body], lineId) ?? body, lineId);
     const noCatalyst = catalystFix(repo, report);
     return noCatalyst ? failed(noCatalyst, { noRetry: true }) : { status: 'done', report };

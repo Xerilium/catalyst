@@ -144,6 +144,8 @@ export interface Outcome {
   offerLocal?: boolean;
   /** Why the run ended blocked, as the run said. @req FR:reactor/sweep-driver/run.blocker */
   blocker?: import('./blocker').Blocker;
+  /** What a run that ended well waits for: another acts next. @req FR:reactor/sweep-driver/run.wait */
+  waits?: string[];
   /** A problem the run went on despite, for a `warning` History note. @req FR:reactor/sweep-driver/severity */
   warning?: string;
   /** Set when the folder has no Catalyst of ours, so nothing ran: the run ends with no try and no park, and one error notice names the repo. @req FR:reactor/sweep-driver/status.deps.version */
@@ -480,11 +482,14 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       // A report that asks the owner to allow a step is a fault of Reactor: no question, no retry, and the doctor looks at it. @req FR:reactor/sweep-driver/run.refused.complaint
       let refusedC = refused0;
       // @req FR:reactor/sweep-driver/run.blocker
-      const blocker = st === 'done' && w.kind !== 'update-status' ? parseBlocker(report, BLOCKER_MARKER) : undefined;
+      const typed = st === 'done' && w.kind !== 'update-status' ? parseBlocker(report, BLOCKER_MARKER) : undefined;
+      // @req FR:reactor/sweep-driver/run.wait
+      const waits = typed?.type === 'waiting' ? typed.steps : undefined;
+      const blocker = waits ? undefined : typed;
       if (blocker) { st = 'failed'; retryable = false; noRetry = true; error = `The run could not finish${blocker.steps.length ? `: ${blocker.steps[0]!.replace(/\.$/, '')}.` : '.'}`; }
       if (st === 'done' && report && PERMISSION_COMPLAINT.test(report)) { st = 'failed'; retryable = false; noRetry = true; error = 'The AI session could not finish a step that Reactor does not allow.'; refusedC = [{ tool: 'Bash', target: (PERMISSION_COMPLAINT.exec(report)?.[0] ?? '').slice(0, 160) }]; }
-      const noMergeWhy = st === 'done' ? await finish(w) : undefined;
-      return { status: st, ...(noMergeWhy ? { noMerge: noMergeWhy } : {}), ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(refusedC ? { refused: refusedC } : {}), ...(blocker ? { blocker } : {}), ...(conflicts ? { conflicts } : {}), ...(noRetry ? { noRetry } : {}), ...(output ? { output } : {}), ...(detached ? { detached: true } : {}), ...(kept ? { kept: true } : {}) };
+      const noMergeWhy = st === 'done' && !waits ? await finish(w) : undefined;
+      return { status: st, ...(noMergeWhy ? { noMerge: noMergeWhy } : {}), ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(refusedC ? { refused: refusedC } : {}), ...(blocker ? { blocker } : {}), ...(waits ? { waits } : {}), ...(conflicts ? { conflicts } : {}), ...(noRetry ? { noRetry } : {}), ...(output ? { output } : {}), ...(detached ? { detached: true } : {}), ...(kept ? { kept: true } : {}) };
     },
     /** @req FR:reactor/sweep-driver/verify.same */
     verify: (signal) => go(VERIFY_WORK, VERIFY_PROMPT, { signal, spawned: () => undefined }, scratch, 1),
