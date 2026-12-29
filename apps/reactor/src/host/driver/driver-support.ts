@@ -147,3 +147,6 @@ export interface Trip { failures: number; error?: string; at: string }
 export interface Cause { reason: string; /** The kind, for the page. */ code?: NonNullable<ReturnType<typeof fatalCode>>; error?: string; at: string; until: number }
 
 export interface Entry { runId: string; key: string; runKind: RunKind; ac: AbortController; why?: 'timeout' | 'cancel' | 'shutdown'; request?: string; done: Promise<void>; /** The channel to the running agent, when it takes messages. @req FR:reactor/sweep-driver/live.send */ live?: LiveRun }
+
+/** A parked cause that the diff of the PR can hold, so an agent can fix it. @req FR:reactor/sweep-driver/park.install */
+export const INSTALL_FIXABLE = /(?:A package version|The package \S+(?: \S+)?) was not found in the registry|which the registry does not have|Could not install the dependencies|lock ?file is (?:out of date|not up to date)|ERR_PNPM_OUTDATED_LOCKFILE/i;

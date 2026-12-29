@@ -197,6 +197,8 @@ export interface CapacityBox { id: 'sessions' | 'servers' | 'cpu' | 'mem'; limit
  */
 export interface QueueItem {
   key: string;
+  /** Set when no run can move the item now; it counts as no queued work. @req FR:reactor/sweep-driver/queue.totals.blocked */
+  blocked?: { cause: string; unblock: string };
   /** An Updates row that merges the PR. */
   merge?: boolean;
   /** The gate that a Refreshing PR status row waits on. */

@@ -36,7 +36,7 @@ export interface QueueView {
   totals?: { inProgress: number; pending: number; total: number };
   counts: { running: number; runningAi: number; queuedRequests: number; worklist: number; parked: number; groups: Record<string, number> };
   hold?: string;
-  items: { key: string; kind: string; source: string; state: 'running' | 'waiting'; why?: string; /** The place in the processing order, 1 first; status checks and runs have none. */ rank?: number; origin?: 'asked' | 'auto'; autopilot?: boolean; approved?: boolean; /** The place in the line of waiting items. */ position?: { n: number; of: number }; /** The item waits for memory and the owner may start it anyway. */ startAnyway?: boolean }[];
+  items: { key: string; kind: string; source: string; state: 'running' | 'waiting'; why?: string; /** No run can move it now. @req FR:reactor/sweep-driver/queue.totals.blocked */ blocked?: { cause: string; unblock: string }; /** The place in the processing order, 1 first; status checks and runs have none. */ rank?: number; origin?: 'asked' | 'auto'; autopilot?: boolean; approved?: boolean; /** The place in the line of waiting items. */ position?: { n: number; of: number }; /** The item waits for memory and the owner may start it anyway. */ startAnyway?: boolean }[];
   /** The last runs that ended, newest first. Only an entry here marks a run as done, failed, or cancelled. */
   finished?: { key: string; kind: string; outcome: 'done' | 'failed' | 'cancelled'; reason?: string; told?: boolean; at: string }[];
   sweepActive: { key: string; reactorRun: boolean; agent?: string; wipAt?: string }[];

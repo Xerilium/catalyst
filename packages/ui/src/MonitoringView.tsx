@@ -554,19 +554,23 @@ function QueuedFlyout({ q, row, runs, now, onCancel, onClose }: { q: Queued | nu
 function QueuedSection({ items, rows, runs, now, waiting = 0, queue, totals, parked = [], onCancel }: { parked?: { key: string; error?: string }[]; /** The totals of the nav and the flyout. */ totals: { running: number; queued: number; parked: number }; /** The queue of the host: the reason each item waits, and the counts. */ queue?: DriverView['queue']; items: Queued[]; rows: QueueRow[]; runs: Run[]; now: number; /** The Auto-sweep worklist items that wait to start. */ waiting?: number; onCancel: (q: Queued) => void }) {
   const [open, setOpen] = useState<Queued | null>(null);
   // Parked PRs show here with a badge and the reason; running work lives in Sessions. @req FR:reactor/sweep-driver/monitor.queued.canonical
-  const parkedRows = parked.filter((p) => !items.some((q) => q.key.toLowerCase() === p.key.toLowerCase()));
+  // Blocked work is no queued work: it shows apart, with what unblocks it. @req FR:reactor/sweep-driver/queue.totals.blocked
+  const blocked = (queue?.items ?? []).filter((x) => x.blocked);
+  const isBlocked = (key: string) => blocked.some((x) => x.key.toLowerCase() === key.toLowerCase());
+  const queued = items.filter((q) => !isBlocked(q.key));
+  const parkedRows = [...blocked.map((x) => ({ key: x.key, why: `${x.blocked!.cause.replace(/\.$/, '')}. ${x.blocked!.unblock}.` })), ...parked.filter((p) => !isBlocked(p.key) && !items.some((q) => q.key.toLowerCase() === p.key.toLowerCase())).map((p) => ({ key: p.key, why: p.error ?? S.parkedChip }))];
   const whyOf = (q: Queued) => queue?.items.find((x) => x.key.toLowerCase() === q.key.toLowerCase() && (x.kind === q.kind || x.source === 'comment'))?.why ?? queue?.items.find((x) => x.key.toLowerCase() === q.key.toLowerCase())?.why;
   const rowOf = (key: string) => rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === key.toLowerCase());
   return (
     <section aria-labelledby="rx-queued">
       {/* The worklist of Auto-sweep is a count, not rows: it starts by itself. @req FR:reactor/sweep-driver/monitor.queued.auto */}
-      <Lab id="rx-queued" title={S.queuedTitle}><span className="rx-qauto">{[waiting > 0 ? t(waiting === 1 ? 'queuedAutoOne' : 'queuedAuto', { n: waiting }) : '', t('queueCounts', { queued: items.length + waiting, parked: parkedRows.length })].filter(Boolean).join(' · ')}</span></Lab>
+      <Lab id="rx-queued" title={S.queuedTitle}><span className="rx-qauto">{[waiting > 0 ? t(waiting === 1 ? 'queuedAutoOne' : 'queuedAuto', { n: waiting }) : '', t('queueCounts', { queued: queued.length + waiting, blocked: parkedRows.length })].filter(Boolean).join(' · ')}</span></Lab>
       <div className="rx-card rx-tbl rx-mtbl">
         <table>
           <thead><tr>{[S.queuedColItem, S.queuedColTitle, S.queuedColKind, S.queuedColAge, ...(queue ? [S.queuedColWhy] : [])].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
           <tbody>
-            {items.length + parkedRows.length === 0 && <tr><td colSpan={queue ? 5 : 4} className="rx-note">{S.listNone}</td></tr>}
-            {items.map((q) => {
+            {queued.length + parkedRows.length === 0 && <tr><td colSpan={queue ? 5 : 4} className="rx-note">{S.listNone}</td></tr>}
+            {queued.map((q) => {
               const row = rowOf(q.key);
               const kind = queuedKind(q);
               return (
@@ -585,9 +589,9 @@ function QueuedSection({ items, rows, runs, now, waiting = 0, queue, totals, par
                 <tr key={`parked|${p.key}`} className="rx-qrow" data-parked>
                   <th scope="row"><span className="rx-m">{prRef(p.key.replace(/#.*$/, ''), queuedNumber(p.key))}</span></th>
                   <td className="rx-cmd"><span className="rx-cut" title={row?.title}>{row ? row.title : S.queuedCardGone}</span></td>
-                  <td><span className="rx-qtag">{S.queuedParked}</span></td>
+                  <td><span className="rx-qtag">{S.queuedBlocked}</span></td>
                   <td>–</td>
-                  {queue && <td className="rx-why">{p.error ?? S.parkedChip}</td>}
+                  {queue && <td className="rx-why">{p.why}</td>}
                 </tr>
               );
             })}

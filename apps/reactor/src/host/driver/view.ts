@@ -11,7 +11,7 @@ import { BY_TEXT } from './activity';
 import type { Work } from './executor';
 import type { Clock, DriverDeps } from './driver';
 import type { QueueItem, QueueSnapshot } from './types';
-import { queueTotals } from './totals';
+import { queueTotals, blockedOf } from './totals';
 import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
 import { cpus, totalmem } from 'node:os';
 import { autoMs } from './scheduler';
@@ -206,7 +206,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
     }
     // The rows that go to Queued for AI count there, as the overlay places them. @req FR:reactor/queue/groups.sweep
     for (const i of items) {
-      const to = i.sub ? 'pending' : i.place?.group;
+      const to = i.sub ? (blockedOf(i.why) ? undefined : 'pending') : i.place?.group;
       if (!to || (i.state !== 'waiting' && i.state !== 'running')) continue;
       const row = rows.find((x) => `${x.repo}#${x.number}`.toLowerCase() === i.key.toLowerCase());
       const g0 = row?.group;
@@ -217,9 +217,11 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       const key = `${r.repo}#${r.number}`;
       return { key, reactorRun: active.some((x) => x.key.toLowerCase() === key.toLowerCase()), ...(r.detail?.agent ? { agent: r.detail.agent } : {}), ...(r.detail?.wipAt ? { wipAt: r.detail.wipAt } : {}) };
     });
+    // What no run can move now is blocked, not queued. @req FR:reactor/sweep-driver/queue.totals.blocked
+    for (const i of items) if (i.state === 'waiting') { const b = blockedOf(i.why); if (b) i.blocked = b; }
     const runs = [...inflight.values()];
     const subs = { running: 0, checking: 0, review: 0, update: 0, merge: 0, wip: 0 };
-    for (const i of items) if (i.sub) subs[i.sub]++;
+    for (const i of items) if (i.sub && !i.blocked) subs[i.sub]++;
     const limiter = limiterOf(global, repeats);
     return {
       at: new Date(clock.now()).toISOString(),

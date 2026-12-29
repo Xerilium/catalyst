@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { cliRunner, type LaunchSpec } from '../src/host/driver/runner';
-import { causeOf, botEditCause, BOT_AUTHOR, EDIT_CAUSE } from '../src/host/driver/errors';
+import { causeOf, BOT_AUTHOR, EDIT_CAUSE } from '../src/host/driver/errors';
 import { createStatusPlanner } from '../src/host/driver/status';
 import { GUARD_NOTE } from '../src/host/driver/guard';
 import type { Work } from '../src/host/driver/executor';
@@ -80,7 +80,6 @@ describe('a status update that cannot succeed', () => {
     expect(causeOf('  ↳ GitHub resource not found (GitHubPREditNotFound)', 'o/r')).toBe(EDIT_CAUSE);
     expect(BOT_AUTHOR.test('app/dependabot')).toBe(true);
     expect(BOT_AUTHOR.test('octocat')).toBe(false);
-    expect(botEditCause('app/dependabot')).toMatch(/cannot assign dependabot.*fault of Catalyst/);
   });
 
   // @req FR:reactor/sweep-driver/status.permanent

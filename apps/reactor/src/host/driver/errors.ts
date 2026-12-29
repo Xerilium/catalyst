@@ -72,8 +72,6 @@ export const PERMANENT_EDIT = /GitHubPREditNotFound/;
 export const EDIT_CAUSE = 'Catalyst could not edit the PR: GitHub did not find a label, person, or milestone it set. Check the labels of the repo.';
 /** A bot login, which GitHub assigns to no PR. */
 export const BOT_AUTHOR = /^app\/|\[bot\]$|^(?:dependabot|renovate|github-actions)$/i;
-/** The cause and the fix when the author is a bot: Catalyst assigns the author of a PR that needs attention. */
-export const botEditCause = (author: string) => `GitHub cannot assign ${author.replace(/^app\//, '')}, the bot that wrote this PR. This is a fault of Catalyst: its status update must skip bot authors.`;
 
 /** The scoped package a registry URL or an npm line names, with its version when the URL has one; never a token. */
 export function packageOf(out: string): string | undefined {

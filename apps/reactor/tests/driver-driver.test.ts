@@ -4371,3 +4371,53 @@ describe('a failed check on an Autopilot PR', () => {
     expect(t.calls).toEqual([]);
   });
 });
+
+describe('work that is stuck', () => {
+  const EDIT = 'Catalyst could not edit the PR: GitHub did not find a label, person, or milestone it set. Check the labels of the repo.';
+  const PIN = 'A package version was not found in the registry.';
+  const row = (detail: Record<string, unknown>) => ({ rows: [{ repo: 'o/r', number: 2, group: 'pending', detail: { head: 'h1', talk: 1, ...detail } }] }) as never;
+  const item = { id: 'auto:o/r#2', key: 'o/r#2', kind: 'sweep' as const, repoClass: 'catalyst' as const, at: '2026-12-17T10:00:00Z' };
+  const auto = { pending: () => [item], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => 'in the worklist' };
+  const fail = async (r: ReturnType<typeof rig>, error: string) => { await r.driver.tick(); await flush(); r.fx.started.at(-1)!.finish({ status: 'failed', error, retryable: false, noRetry: true }); await flush(); };
+
+  // @req FR:reactor/sweep-driver/status.permanent.bot
+  it('skips a status update that only fails to assign a bot', async () => {
+    const blocked: string[] = [];
+    const status = { pending: () => (blocked.length ? [] : [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status' as const, repoClass: 'catalyst' as const, at: 'x' }]), started: () => undefined, block: (k: string) => { blocked.push(k); } };
+    const r = rig({ status, board: () => row({ author: 'app/dependabot' }) });
+    r.driver.start();
+    await fail(r, EDIT);
+    expect(blocked).toEqual(['o/r#2']);
+    expect(r.driver.view().notes ?? []).not.toEqual(expect.arrayContaining([expect.objectContaining({ outcome: 'failed' })]));
+  });
+
+  // @req FR:reactor/sweep-driver/queue.totals.blocked
+  it('counts a parked item as blocked, not queued, and says what unblocks it', async () => {
+    const r = rig({ auto, board: () => row({ author: 'other' }) });
+    r.driver.start();
+    await fail(r, PIN);
+    await fail(r, PIN);
+    const q = r.driver.view().queue!;
+    expect(q.totals!.pending).toBe(0);
+    expect(q.items.filter((i) => i.key === 'o/r#2')).toEqual([expect.objectContaining({ blocked: { cause: PIN, unblock: 'A change to the PR starts it again' } })]);
+  });
+
+  // @req FR:reactor/sweep-driver/park.install
+  it.each([['of the owner', { mine: true }, true], ['on Autopilot', { autopilot: true }, true], ['of another', { author: 'other' }, false]])('runs one fix with no install for a PR %s', async (_n, detail, fixes) => {
+    const r = rig({ auto, board: () => row(detail) });
+    r.driver.start();
+    await fail(r, PIN);
+    await fail(r, PIN);
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(fixes ? 3 : 2);
+    if (!fixes) return;
+    expect(r.fx.started.at(-1)!.work).toMatchObject({ fixCatalyst: true, task: expect.stringContaining(PIN) });
+    // Once for the head: the same failure then stays parked.
+    r.fx.started.at(-1)!.finish({ status: 'failed', error: PIN, retryable: false, noRetry: true });
+    await flush();
+    await fail(r, PIN);
+    for (let n = 0; n < 3; n++) { r.clock.fire(61_000); await r.driver.tick(); await flush(); }
+    expect(r.fx.started.filter((x) => x.work.fixCatalyst)).toHaveLength(1);
+  });
+});

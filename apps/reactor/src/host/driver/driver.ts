@@ -21,11 +21,11 @@ import { reportBlockers } from '@xerilium/catalyst-queue/blocked';
 import { NoticeLog, OUTCOME } from './resolved';
 import { groupOfNotice, type NoticeGroup } from './notice-group';
 import { noticeRuleProblem, prNotice } from './notice-text';
-import { errorLine, BOT_AUTHOR, botEditCause, EDIT_CAUSE } from './errors';
+import { errorLine, BOT_AUTHOR, EDIT_CAUSE } from './errors';
 import type { Decisions } from '../decisions';
 import { parseSteps } from './steps';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
-import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK, stalePinTask } from './safety';
+import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK, stalePinTask, brokenInstallTask } from './safety';
 import { filesText } from './prep';
 import { approvedClean, type DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { chatAnswers } from '../chat/ask-decision';
@@ -49,7 +49,7 @@ import { activityOf } from './activity';
 import { onlyWaits, waitsFor } from './blocker';
 import { activityOf as rowActivity } from './handled';
 import { OWNER_ORIGINS, type EndedBy } from '../dispatch';
-import { UPDATE_REVIEW_RATIO, UPDATE_TIERS, STARVE_MS, STATUS_LIMIT_MS, runKind, TICK_MS, whenOf, isAiRun, KEEP_CLEANED, SAMPLE_MS, SNAPSHOT_MS, SNAPSHOT_ITEMS, HEARTBEAT_MS, KEEP_NOTES, MERGE_MS, CLOUD_BACKEND, SAVE_WAIT_MS, TOP_ON_ASK, INVENTORY_MS, fatalCode, fatalReason, MAX_OFFERS, promptText, BACKOFF_MS, MAX_RESOLVES, breakerNotice, PERSISTENT, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, RESOLVE_REST_MS, outcomeOf, aiActionsOf, promptChoices, promptId, STOP_REASON, sentence, clip, type Trip, type Cause, type Entry } from './driver-support';
+import { UPDATE_REVIEW_RATIO, UPDATE_TIERS, STARVE_MS, STATUS_LIMIT_MS, runKind, TICK_MS, whenOf, isAiRun, KEEP_CLEANED, SAMPLE_MS, SNAPSHOT_MS, SNAPSHOT_ITEMS, HEARTBEAT_MS, KEEP_NOTES, MERGE_MS, CLOUD_BACKEND, SAVE_WAIT_MS, TOP_ON_ASK, INVENTORY_MS, fatalCode, fatalReason, MAX_OFFERS, promptText, BACKOFF_MS, MAX_RESOLVES, breakerNotice, PERSISTENT, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, RESOLVE_REST_MS, INSTALL_FIXABLE, outcomeOf, aiActionsOf, promptChoices, promptId, STOP_REASON, sentence, clip, type Trip, type Cause, type Entry } from './driver-support';
 import { LOOK_RETRY_MS, MERGE_RETRY_MS, RERUN_RETRY_MS, RERUN_WAIT_MS } from '../limits';
 import { plainIfRaw } from '../plain';
 export { RECHECK_MS };
@@ -126,6 +126,8 @@ export function createDriver(d: DriverDeps): Driver {
   /** What each PR waits for, and what the board showed after the run. @req FR:reactor/sweep-driver/run.wait */
   /** The rerun of the failed jobs of each PR, by the head it was made for. */
   const ciReruns = new Map<string, { head: string; urls: string[]; names: string; at: number; released?: boolean; refusedAt?: number }>();
+  /** The head each PR got its one install fix for. */
+  const installFixes = new Map<string, string>();
   const gates = new Map<string, { key: string; on: string; at: number; fp?: string }>();
   const waitOn = (key: string, steps: string[]) => { gates.set(key.toLowerCase(), { key, on: waitsFor(steps), at: clock.now() }); };
   // True from stop() to the next start(), so a run that ends at shutdown starts no other. @req FR:reactor/sweep-driver/run.stop
@@ -180,6 +182,7 @@ export function createDriver(d: DriverDeps): Driver {
     if (Array.isArray(j.cleaned)) cleaned = (j.cleaned as Cleanup[]).filter((c) => c && typeof c.at === 'string' && typeof c.key === 'string' && typeof c.kind === 'string' && typeof c.reason === 'string').slice(-KEEP_CLEANED);
     paused = j.paused === true;
     if (Array.isArray(j.away)) known = new Set((j.away as unknown[]).map(String));
+    for (const [k, v] of Object.entries((j as { installFixes?: Record<string, unknown> }).installFixes ?? {})) if (typeof v === 'string') installFixes.set(k, v);
     for (const [k, v] of Object.entries((j as { ciReruns?: Record<string, unknown> }).ciReruns ?? {})) { const x = v as { head?: unknown; urls?: unknown; at?: unknown }; if (typeof x?.head === 'string' && Array.isArray(x.urls) && typeof x.at === 'number') ciReruns.set(k, v as never); }
     if (Array.isArray(j.gates)) for (const g of j.gates as { key?: unknown; on?: unknown; at?: unknown; fp?: unknown }[]) if (typeof g?.key === 'string' && typeof g.on === 'string' && typeof g.at === 'number') gates.set(g.key.toLowerCase(), { key: g.key, on: g.on, at: g.at, ...(typeof g.fp === 'string' ? { fp: g.fp } : {}) });
     if (paused && typeof j.why === 'string') why = j.why;
@@ -193,7 +196,7 @@ export function createDriver(d: DriverDeps): Driver {
   // A run an older build left counts too, so a request that failed in a loop is not tried again.
   for (const r of d.registry.list()) if (r.request && isFailed(r) && (tries.get(r.request) ?? 0) < r.attempt) tries.set(r.request, r.attempt);
   const saver = createSaver(file);
-  const save = () => { try { saver.save({ paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(ciReruns.size ? { ciReruns: Object.fromEntries(ciReruns) } : {}), ...(halted.size ? { stopped: [...halted] } : {}), ...(known ? { away: [...known] } : {}), ...(gates.size ? { gates: [...gates.values()] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}), ...(cancelledAt.size ? { waits: [...cancelledAt].map(([id, w]) => ({ id, until: w.until, n: w.n })) } : {}), ...([...repeats].some(([, p]) => p.parked) ? { parks: [...repeats].filter(([, p]) => p.parked).map(([id, p]) => ({ id, ...p })) } : {}), ...(botWait.size ? { botWait: [...botWait].map(([k, b]) => ({ k, entry: b.entry, label: b.label, bot: b.bot, until: b.until })) } : {}) }); } catch { /* the flag lives until restart */ } };
+  const save = () => { try { saver.save({ paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(ciReruns.size ? { ciReruns: Object.fromEntries(ciReruns) } : {}), ...(installFixes.size ? { installFixes: Object.fromEntries(installFixes) } : {}), ...(halted.size ? { stopped: [...halted] } : {}), ...(known ? { away: [...known] } : {}), ...(gates.size ? { gates: [...gates.values()] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}), ...(cancelledAt.size ? { waits: [...cancelledAt].map(([id, w]) => ({ id, until: w.until, n: w.n })) } : {}), ...([...repeats].some(([, p]) => p.parked) ? { parks: [...repeats].filter(([, p]) => p.parked).map(([id, p]) => ({ id, ...p })) } : {}), ...(botWait.size ? { botWait: [...botWait].map(([k, b]) => ({ k, entry: b.entry, label: b.label, bot: b.bot, until: b.until })) } : {}) }); } catch { /* the flag lives until restart */ } };
   saveWaits = () => save();
   /** Writes what waits in the files, at stop. @req NFR:reactor/sweep-driver/writes */
   const flushFiles = () => { saver.flush(); d.registry.flush?.(); };
@@ -339,6 +342,8 @@ export function createDriver(d: DriverDeps): Driver {
     // A sweep waits while CI runs the failed jobs again. @req FR:reactor/sweep-driver/checks.rerun.hold
     const ci = !asksOwner(r) && r.kind !== 'update-status' ? rerunWhy(r.key) : undefined;
     if (ci) return ci;
+    // Only the fix runs while the install of the PR is broken.
+    if (!r.id.startsWith('rerun:') && reruns.get(r.key.toLowerCase())?.id.startsWith('rerun:install:')) return 'waiting for the install fix';
     const n = tries.get(r.id) ?? 0;
     if (draftHeld({ key: r.key, origin: r.origin })) return 'waiting for your draft review';
     if (n >= limit()) return `gave up after ${n} ${n === 1 ? 'try' : 'tries'}`;
@@ -352,6 +357,29 @@ export function createDriver(d: DriverDeps): Driver {
   type Rows = import('@xerilium/catalyst-queue/schema').QueueRow;
   const failedOf = (r: Rows) => (r.detail?.blockers?.checks ?? []).filter((c) => c.state === 'fail');
   const boardRow = (k: string) => d.board?.()?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k);
+  const botAuthored = (key: string) => BOT_AUTHOR.test(boardRow(key.toLowerCase())?.detail?.author ?? '');
+  /**
+   * A sweep parked on a broken install becomes one run with no install that fixes it; a bot park of an older host goes.
+   * @req FR:reactor/sweep-driver/park.install
+   */
+  const unstick = () => {
+    for (const [id, p] of repeats) {
+      if (!p.parked) continue;
+      if (p.src === 'status' || p.kind === 'update-status') {
+        if (botAuthored(p.key) && /^(Catalyst could not edit the PR|GitHub cannot assign)/.test(p.error)) { repeats.delete(id); d.status?.block?.(p.key); save(); }
+        continue;
+      }
+      const k = p.key.toLowerCase();
+      const r = boardRow(k);
+      const x = r?.detail;
+      if (paused || !enabled() || p.kind !== 'sweep' || !x?.head || !(x.mine || x.autopilot) || !INSTALL_FIXABLE.test(p.error) || installFixes.get(k) === x.head) continue;
+      installFixes.set(k, x.head);
+      repeats.delete(id);
+      reruns.set(k, { id: `rerun:install:${p.key}`, key: p.key, kind: 'sweep', repoClass: 'catalyst', fixCatalyst: true, decision: true, task: brokenInstallTask(p.error), at: new Date(clock.now()).toISOString() });
+      record({ key: p.key, kind: 'check', action: 'install', what: 'Fix the install', outcome: 'done', cause: p.error });
+      save();
+    }
+  };
   /** Why a PR waits on CI: its rerun is not over, and nothing else blocks it. @req FR:reactor/sweep-driver/checks.rerun.hold */
   const rerunWhy = (key: string): string | undefined => {
     const k = key.toLowerCase();
@@ -919,11 +947,7 @@ export function createDriver(d: DriverDeps): Driver {
     // With no error text, the first error line of the output says why. @req FR:reactor/sweep-driver/status.history.plain
     error ||= errorLine(output);
     // An edit GitHub cannot find fails again until the PR changes: say the cause, and run no more of it. @req FR:reactor/sweep-driver/status.permanent
-    if (error === EDIT_CAUSE) {
-      const author = d.board?.()?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === w.key.toLowerCase())?.detail?.author;
-      if (author && BOT_AUTHOR.test(author)) error = botEditCause(author);
-      d.status?.block?.(w.key);
-    }
+    if (error === EDIT_CAUSE) d.status?.block?.(w.key);
     // With no network every PR fails the same way: the one network notice says it, and no PR gets a note. @req FR:reactor/sweep-driver/notice.network
     if (NETWORK_ERROR.test(`${error ?? ''} ${output ?? ''}`)) { netAt = clock.now(); runNotices.delete(id); log('driver.network', { key: w.key }); return; }
     // The notice names the PR by its friendly name, says the first error line, and opens the log for the rest. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
@@ -1105,6 +1129,12 @@ export function createDriver(d: DriverDeps): Driver {
     } finally { stopTimer(); }
     // A run let go at quit keeps working: the registry keeps it active, and the next host adopts it. @req FR:reactor/sweep-driver/run.survive
     if (detached && e.why === 'shutdown') { log('driver.detached', { key: w.key, request: w.id, run: e.runId }); return; }
+    // An older Catalyst assigns the bot that wrote the PR, which GitHub refuses: nothing is lost. @req FR:reactor/sweep-driver/status.permanent.bot
+    if (w.kind === 'update-status' && status === 'failed' && error === EDIT_CAUSE && botAuthored(w.key)) {
+      d.status?.block?.(w.key);
+      record({ key: w.key, kind: 'check', action: 'update-status', what: 'Status update skipped: GitHub assigns no bot', outcome: 'done' });
+      status = 'done'; error = undefined;
+    }
     if (w.kind === 'update-status' && status !== 'done' && status !== 'cancelled') statusFailed(w, error, output);
     // The label goes before the run counts as handled, so its removal is no change of the PR. @req FR:reactor/sweep-driver/wip.end
     await wipOff(e.runId);
@@ -1491,6 +1521,7 @@ export function createDriver(d: DriverDeps): Driver {
     if (!stopped) handOffs();
     if (!stopped && !draining) mergeReadyPrs();
     if (!stopped && !draining) rerunChecks();
+    if (!stopped && !draining) unstick();
     if (!stopped) await tidyQueue().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) }));
     // A request the owner asks for runs at once, whatever Auto-sweep says; Pause holds only the background sweeps. @req FR:reactor/sweep-driver/run.now
     // A quit when done starts nothing new. @req FR:reactor/sweep-driver/run.stop.quit.done
