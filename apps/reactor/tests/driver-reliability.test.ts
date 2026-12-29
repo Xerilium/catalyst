@@ -7,7 +7,6 @@ import type { QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { cliRunner, type LaunchSpec } from '../src/host/driver/runner';
 import { causeOf, botEditCause, BOT_AUTHOR, EDIT_CAUSE } from '../src/host/driver/errors';
 import { createStatusPlanner } from '../src/host/driver/status';
-import { mayMergeOf } from '../src/host/driver/safety';
 import { GUARD_NOTE } from '../src/host/driver/guard';
 import type { Work } from '../src/host/driver/executor';
 
@@ -69,17 +68,6 @@ describe('a step Reactor does itself never fails a run', () => {
   it('tells a run before it starts not to try them', () => {
     expect(GUARD_NOTE).toMatch(/label/);
     expect(GUARD_NOTE).toMatch(/workflow/);
-  });
-});
-
-describe('the owner asked for Autopilot', () => {
-  const rows = [{ repo: 'o/r', number: 5, detail: {} }];
-  // @req FR:reactor/sweep-driver/merge.label.owner
-  it('lets the merge step read the PR though the board is older than the label', () => {
-    expect(mayMergeOf(rows, [], 'o/r#5')).toBe(false);
-    expect(mayMergeOf(rows, [{ key: 'O/R#5', origin: 'autopilot' }], 'o/r#5')).toBe(true);
-    expect(mayMergeOf(rows, [{ key: 'o/r#5', then: 'autopilot' }], 'o/r#5')).toBe(true);
-    expect(mayMergeOf(rows, [{ key: 'o/r#6', origin: 'autopilot' }], 'o/r#5')).toBe(false);
   });
 });
 

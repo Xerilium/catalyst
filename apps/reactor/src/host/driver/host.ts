@@ -88,7 +88,7 @@ import { createChatRoutes } from '../chat/routes';
 import { realSdk } from '../chat/sdk';
 import { MOCK_LONG_SESSION, MOCK_PR_SESSION, mockSdk } from '../chat/mock';
 import { createSampler } from './sampler';
-import { ghFacts, mayMergeOf, readLists, type Proc } from './safety';
+import { ghFacts, readLists, type Proc } from './safety';
 import { createWorktrees, worktreeCapGB } from './worktree';
 import { githubMeter } from '../github-meter';
 import { GUARD_NOTE, installHook } from './guard';
@@ -216,7 +216,6 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
         facts: ghFacts(gh),
         holders: async () => [(await store.get()).user, values()['queue.agent.chief'] ?? ''].filter(Boolean),
         autopilotLabel: autopilotLabelOf(env, appDir),
-        mayMerge: (key) => mayMergeOf(board?.rows ?? [], dispatcher.list(), key),
         run: proc,
         log: write,
       }),

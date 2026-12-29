@@ -213,13 +213,12 @@ describe('PR facts reader', () => {
   });
 });
 
-describe('merge with the board label', () => {
-  // @req FR:reactor/sweep-driver/merge.label.board
-  it('reads nothing and attempts nothing for a PR the board shows with no Autopilot label, and logs a skip, not a refusal', async () => {
-    const reads: string[] = []; const log: string[] = []; const ran: string[] = [];
-    const r = await mergeStep({ key: 'o/r#7' }, { facts: async (k) => { reads.push(k); return facts(); }, holders: () => ['owner'], autopilotLabel: 'Autopilot', mayMerge: () => false, run: async (c) => { ran.push(c); return { code: 0, out: '' }; }, log: (e) => log.push(e), env: {} });
-    expect(r.merged).toBe(false);
-    expect(reads).toEqual([]);
+describe('merge with the Autopilot label', () => {
+  // @req FR:reactor/sweep-driver/merge.label.fresh
+  it('takes the label from the fresh read, and logs a skip, not a refusal, for a PR without it', async () => {
+    const log: string[] = []; const ran: string[] = [];
+    const r = await mergeStep({ key: 'o/r#7' }, { facts: async () => ({ ...facts(), labels: [] }), holders: () => ['owner'], autopilotLabel: 'Autopilot', run: async (c) => { ran.push(c); return { code: 0, out: '' }; }, log: (e) => log.push(e), env: {} });
+    expect(r).toMatchObject({ merged: false, off: true });
     expect(ran).toEqual([]);
     expect(log).toEqual(['merge.skipped']);
   });

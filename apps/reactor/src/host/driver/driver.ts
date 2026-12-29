@@ -50,7 +50,7 @@ import { onlyWaits, waitsFor } from './blocker';
 import { activityOf as rowActivity } from './handled';
 import { OWNER_ORIGINS, type EndedBy } from '../dispatch';
 import { UPDATE_REVIEW_RATIO, UPDATE_TIERS, STARVE_MS, STATUS_LIMIT_MS, runKind, TICK_MS, whenOf, isAiRun, KEEP_CLEANED, SAMPLE_MS, SNAPSHOT_MS, SNAPSHOT_ITEMS, HEARTBEAT_MS, KEEP_NOTES, MERGE_MS, CLOUD_BACKEND, SAVE_WAIT_MS, TOP_ON_ASK, INVENTORY_MS, fatalCode, fatalReason, MAX_OFFERS, promptText, BACKOFF_MS, MAX_RESOLVES, breakerNotice, PERSISTENT, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, RESOLVE_REST_MS, outcomeOf, aiActionsOf, promptChoices, promptId, STOP_REASON, sentence, clip, type Trip, type Cause, type Entry } from './driver-support';
-import { LOOK_RETRY_MS } from '../limits';
+import { LOOK_RETRY_MS, MERGE_RETRY_MS } from '../limits';
 import { plainIfRaw } from '../plain';
 export { RECHECK_MS };
 export { UPDATE_REVIEW_RATIO, STARVE_MS, STATUS_LIMIT_MS, whenOf, HEARTBEAT_MS, fatalCode, fatalReason, promptText, BACKOFF_MS, outcomeOf, aiActionsOf, promptChoices, promptId };
@@ -306,7 +306,9 @@ export function createDriver(d: DriverDeps): Driver {
   const holding = () => !!sys && clock.now() < sys.until;
   const state = (): DriverState => (!enabled() ? 'off' : paused ? 'paused' : stopped || blocked() || failing().length || unproved() || holding() || d.governor.held() ? 'waiting' : 'running');
   const keyOf = (key: string, kind: RunKind) => `${key.toLowerCase()}|${kind}`;
-  const busy = (key: string) => [...inflight.values()].some((e) => e.key.toLowerCase() === key.toLowerCase());
+  /** The PR the merge step works on now. */
+  let merging: string | undefined;
+  const busy = (key: string) => merging === key.toLowerCase() || [...inflight.values()].some((e) => e.key.toLowerCase() === key.toLowerCase());
 
   const autoItems = (): Work[] => timedOp('driver.auto.pending', () => d.auto?.pending() ?? []);
   const isAuto = (id: string) => id.startsWith('auto:');
@@ -795,6 +797,60 @@ export function createDriver(d: DriverDeps): Driver {
     runNotices.set(`merge:${repo.toLowerCase()}`, { id: `merge:${repo.toLowerCase()}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text, details: { explain: text }, fix: 'Add Catalyst to the repo, or merge on GitHub.', action: { label: 'Open details', open: 'details' } });
     record({ key, kind: 'check', action: 'merge' as never, what: 'Merge', outcome: 'failed', cause: why });
   };
+  /** Each ready PR the merge step looked at: what the board showed, when, and why it did not merge. */
+  const merges = new Map<string, { fp: string; at: number; why?: string; ran?: boolean }>();
+  const mergeFp = (r: import('@xerilium/catalyst-queue/schema').QueueRow) => JSON.stringify([rowActivity(r) ?? '', r.detail?.ci ?? '', r.detail?.mergeState ?? '', r.detail?.applied ?? []]);
+  /** An open PR of the owner that is on Autopilot and that nothing holds. @req FR:reactor/sweep-driver/merge.ready */
+  const readyToMerge = (r: import('@xerilium/catalyst-queue/schema').QueueRow): boolean => {
+    const x = r.detail;
+    return !!x?.mine && (!!x.autopilot || !!x.applied?.includes('autopilot')) && !x.draft && !x.draftReview && !x.assignee && x.mergeState === 'CLEAN' && x.ci !== 'pending' && x.ci !== 'failing' && !x.waitingReview && !x.blockers?.threads && !x.blockers?.changes && !x.blockers?.conflict && !x.blockers?.checks;
+  };
+  /** The PR says why it did not merge, once in the History for each reason. @req FR:reactor/sweep-driver/merge.waits */
+  const mergeWaiting = (key: string, why: string) => {
+    const k = key.toLowerCase();
+    const was = merges.get(k);
+    const row = d.board?.()?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k);
+    merges.set(k, { ...was, fp: row ? mergeFp(row) : '', at: clock.now(), why });
+    if (was?.why !== why) record({ key, kind: 'check', action: 'merge' as never, what: `Merge waits: ${why}`, outcome: 'done' });
+    emit();
+  };
+  /**
+   * One ready PR at a time gets the merge step, with no AI: when it changes, and else every 30 minutes.
+   * @req FR:reactor/sweep-driver/merge.ready
+   * @req FR:reactor/sweep-driver/merge.ready.retry
+   */
+  const mergeReadyPrs = () => {
+    if (merging || paused || !enabled()) return;
+    const ex = d.executors.find((x) => x.merge);
+    const b = d.board?.();
+    if (!ex || !b) return;
+    // A PR that is gone, or off Autopilot, waits on no merge.
+    for (const k of merges.keys()) {
+      const r = b.rows.find((x) => `${x.repo}#${x.number}`.toLowerCase() === k);
+      if (!r || !(r.detail?.autopilot || r.detail?.applied?.includes('autopilot'))) merges.delete(k);
+    }
+    const row = b.rows.find((r) => {
+      const k = `${r.repo}#${r.number}`.toLowerCase();
+      if (!readyToMerge(r) || busy(k)) return false;
+      const m = merges.get(k);
+      return !m || m.fp !== mergeFp(r) || clock.now() - m.at >= MERGE_RETRY_MS;
+    });
+    if (!row) return;
+    const key = `${row.repo}#${row.number}`;
+    const k = key.toLowerCase();
+    merging = k;
+    merges.set(k, { ...merges.get(k), fp: mergeFp(row), at: clock.now() });
+    void ex.merge!({ id: `merge:${key}`, key, kind: 'sweep', repoClass: 'catalyst', at: new Date(clock.now()).toISOString() })
+      .then((r) => {
+        if (!r || r.off) return;
+        if (r.missing) return mergeBlocked(key, r.missing);
+        // The board drops a merged PR at its next read; only a PR still here at the next try is said to wait.
+        if (r.merged && !merges.get(k)?.ran) { merges.set(k, { ...merges.get(k)!, ran: true }); return; }
+        mergeWaiting(key, r.merged ? 'Catalyst ran and left the PR open.' : r.reason ?? 'The merge step did not finish.');
+      })
+      .catch((x: unknown) => log('driver.failure', { key, error: x instanceof Error ? x.message : String(x) }))
+      .finally(() => { merging = undefined; api.poke(); });
+  };
   const statusFailed = (w: Work, error?: string, output?: string) => {
     const id = `status:${w.key}`;
     details.delete(id);
@@ -986,6 +1042,7 @@ export function createDriver(d: DriverDeps): Driver {
       if (out.sessionId) d.registry.update(e.runId, { sessionId: out.sessionId });
       if (status === 'done') after(w, out);
       if (out.noMerge) mergeBlocked(w.key, out.noMerge);
+      if (out.mergeWaits) mergeWaiting(w.key, out.mergeWaits);
       if (!out.detached) await loopEnded(w, e.why, status, out.report, error);
     } finally { stopTimer(); }
     // A run let go at quit keeps working: the registry keeps it active, and the next host adopts it. @req FR:reactor/sweep-driver/run.survive
@@ -1296,7 +1353,7 @@ export function createDriver(d: DriverDeps): Driver {
     return q;
   };
   const buildQueueNow = (): import('./types').QueueSnapshot => buildQueueSnapshot({
-    d, clock, pending, autoItems, skipWhy, holdWhy, gates, busy, blocked, failing, holding, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS, lastWhy, failedAt, repeats, inflight, told: toldKeys,
+    d, clock, pending, autoItems, skipWhy, holdWhy, gates, merges, busy, blocked, failing, holding, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS, lastWhy, failedAt, repeats, inflight, told: toldKeys,
     get sys() { return sys; }, get draining() { return draining; }, get paused() { return paused; },
   });
   /** Writes the queue to the log as one line. @req FR:reactor/sweep-driver/snapshot.log */
@@ -1374,6 +1431,7 @@ export function createDriver(d: DriverDeps): Driver {
     // A hold ends on evidence: a run that passes, or the end of the wait with nothing queued to prove it, so the notice never outlives its cause. @req FR:reactor/sweep-driver/breaker.clear
     if (sys && !holding() && !inflight.size && !stopped && !pending().length) { log('driver.unhold', { reason: sys.reason, why: 'expired' }); sys = undefined; emit(); }
     if (!stopped) handOffs();
+    if (!stopped && !draining) mergeReadyPrs();
     if (!stopped) await tidyQueue().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) }));
     // A request the owner asks for runs at once, whatever Auto-sweep says; Pause holds only the background sweeps. @req FR:reactor/sweep-driver/run.now
     // A quit when done starts nothing new. @req FR:reactor/sweep-driver/run.stop.quit.done
@@ -1521,6 +1579,7 @@ export function createDriver(d: DriverDeps): Driver {
     begin(key) {
       const other = chatSeam.busyBy(key);
       if (other) return { ok: false, busyBy: other };
+      if (merging === key.toLowerCase()) return { ok: false, busyBy: { runId: '', action: 'Merge' } };
       if ([...inflight.values()].some((x) => sameKey(x.key, key))) return { ok: false, busyBy: { runId: '', action: 'Chat' } };
       const title = d.titleOf?.(key);
       const run = d.registry.start({ key, kind: 'chat', backend: 'sdk', ...(title ? { title } : {}) });

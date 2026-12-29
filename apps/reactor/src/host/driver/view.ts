@@ -49,6 +49,7 @@ export interface QueueFacts {
   BACKOFF_MS: number;
   holdWhy: (key: string) => string;
   gates: Map<string, { key: string; on: string }>;
+  merges: Map<string, { why?: string }>;
   SNAPSHOT_ITEMS: number;
 }
 
@@ -76,7 +77,7 @@ function finishedOf(d: DriverDeps): QueueSnapshot['finished'] {
  * @req FR:reactor/sweep-driver/queued.subs
  */
 export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
-  const { d, clock, pending, autoItems, skipWhy, holdWhy, gates, busy, blocked, failing, holding, sys, draining, paused, lastWhy, failedAt, repeats, inflight, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS } = f;
+  const { d, clock, pending, autoItems, skipWhy, holdWhy, gates, merges, busy, blocked, failing, holding, sys, draining, paused, lastWhy, failedAt, repeats, inflight, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS } = f;
     const items: QueueItem[] = [];
     const sourceOf = (id: string): QueueItem['source'] => (id.startsWith('auto:') ? 'worklist' : id.startsWith('status:') ? 'status' : id.startsWith('comment:') ? 'comment' : id.startsWith('steps:') ? 'steps' : 'request');
     // The runs of Reactor, an AI session or a check, each in its subgroup. @req FR:reactor/sweep-driver/queued.subs
@@ -141,6 +142,12 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
     for (const r of rows) {
       const g = pinned.delete(`${r.repo}#${r.number}`.toLowerCase()) ? 'pinned' : r.group;
       if (g) groups[g] = (groups[g] ?? 0) + 1;
+    }
+    // A ready PR that did not merge says why. @req FR:reactor/sweep-driver/merge.waits
+    for (const r of rows) {
+      const why = merges.get(`${r.repo}#${r.number}`.toLowerCase())?.why;
+      if (!why || items.some((i) => i.key.toLowerCase() === `${r.repo}#${r.number}`.toLowerCase())) continue;
+      items.push({ key: `${r.repo}#${r.number}`, kind: 'sweep', source: 'board', state: 'waiting', why: `Merge waits: ${why}`, sub: 'update', merge: true });
     }
     // A PR whose run only waits for another says what it waits for, with the others that wait. @req FR:reactor/sweep-driver/run.wait
     for (const r of rows) {

@@ -298,3 +298,6 @@ export const HOST_STOP_MS = 1500;
 /** The wait before the first look at repos that moved or went, and the time between looks. @req FR:reactor/github-connection/read.moved */
 export const REPO_WATCH_FIRST_MS = 30_000;
 export const REPO_WATCH_EVERY_MS = 30 * 60_000;
+
+/** A ready Autopilot PR that did not merge is tried again after this long. @req FR:reactor/sweep-driver/merge.ready.retry */
+export const MERGE_RETRY_MS = 30 * 60_000;

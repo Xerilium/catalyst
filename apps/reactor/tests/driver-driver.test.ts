@@ -4273,3 +4273,56 @@ describe('a run that only waits for another', () => {
     expect(decisions.list()).toEqual([]);
   });
 });
+
+describe('a ready Autopilot PR', () => {
+  const rows = (detail: Record<string, unknown> = {}) => ({ at: '2026-12-17T10:00:00Z', rows: [{ repo: 'o/r', number: 8, group: 'pending', detail: { mine: true, applied: ['autopilot'], mergeState: 'CLEAN', ci: 'passing', head: 'h1', talk: 1, ...detail } }] }) as never;
+  const merger = (result: () => { merged: boolean; reason?: string; off?: boolean }) => {
+    const calls: string[] = [];
+    const fx = fakeExecutor();
+    return { calls, ex: { ...fx.ex, merge: async (w: Work) => { calls.push(w.key); return result(); } } as SweepExecutor };
+  };
+  const settle = async (r: ReturnType<typeof rig>) => { await r.driver.tick(); await flush(); await r.driver.tick(); await flush(); };
+
+  // @req FR:reactor/sweep-driver/merge.ready
+  // @req FR:reactor/sweep-driver/merge.waits
+  // @req FR:reactor/sweep-driver/merge.ready.retry
+  it('is merged by the step with no AI, shows why it waits, and is tried again on a change or after 30 minutes', async () => {
+    let now = rows();
+    const m = merger(() => ({ merged: false, reason: 'The checks are pending.' }));
+    const r = rig({ board: () => now, executors: [m.ex] });
+    await settle(r);
+    expect(m.calls).toEqual(['o/r#8']);
+    expect(r.driver.snapshot().items).toEqual([expect.objectContaining({ key: 'o/r#8', why: 'Merge waits: The checks are pending.' })]);
+    await settle(r);
+    expect(m.calls).toHaveLength(1);
+    now = rows({ talk: 2 });
+    await settle(r);
+    expect(m.calls).toHaveLength(2);
+    r.clock.fire(31 * 60_000);
+    await settle(r);
+    expect(m.calls).toHaveLength(3);
+  });
+
+  // @req FR:reactor/sweep-driver/merge.ready
+  it.each([
+    ['no Autopilot label', { applied: [] }],
+    ['another author', { mine: false }],
+    ['a draft', { draft: true }],
+    ['open threads', { blockers: { threads: { count: 1 } } }],
+    ['running checks', { ci: 'pending' }],
+  ])('is not tried with %s', async (_n, detail) => {
+    const m = merger(() => ({ merged: true }));
+    const r = rig({ board: () => rows(detail), executors: [m.ex] });
+    await settle(r);
+    expect(m.calls).toEqual([]);
+  });
+
+  // @req FR:reactor/sweep-driver/merge.ready
+  it('waits while Auto-sweep is paused', async () => {
+    const m = merger(() => ({ merged: true }));
+    const r = rig({ board: () => rows(), executors: [m.ex] });
+    r.driver.pause();
+    await settle(r);
+    expect(m.calls).toEqual([]);
+  });
+});

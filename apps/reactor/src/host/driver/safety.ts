@@ -160,30 +160,19 @@ export function holdOf(f: PrFacts, holders: string[]): string | undefined {
   return undefined;
 }
 
+/** What the step did; `off` for a PR that is not on Autopilot. */
+export interface MergeResult { merged: boolean; reason?: string; off?: boolean }
 export type Proc = (cmd: string, args: string[], env: NodeJS.ProcessEnv) => Promise<{ code: number; out: string }>;
 export interface MergeDeps {
   facts(key: string): Promise<PrFacts>;
   /** The logins whose comment can hold a merge: the owner and the chief of staff. */
   holders(): string[] | Promise<string[]>;
   autopilotLabel: string;
-  /** False when the last board read shows the PR with no Autopilot label: no read of the PR and no attempt follow. @req FR:reactor/sweep-driver/merge.label.board */
-  mayMerge?: (key: string) => boolean;
   run: Proc;
   log(event: string, fields: Record<string, unknown>): void;
   env: NodeJS.ProcessEnv;
   /** A folder of the PR with the install of the repo done, and a run in it; the step runs `catalyst` there. @req FR:reactor/sweep-driver/status.deps */
   inRepo?: () => Promise<{ run: Proc; cmd: (args: string[]) => [string, string[]]; cleanup(): Promise<void> } | { error: string }>;
-}
-
-/**
- * Whether the board lets the merge step look at a PR. The Autopilot the owner asked for counts before the board reads the label.
- * @req FR:reactor/sweep-driver/merge.label.board
- * @req FR:reactor/sweep-driver/merge.label.owner
- */
-export function mayMergeOf(rows: readonly { repo: string; number: number; detail?: { autopilot?: unknown } }[], requests: readonly { key: string; origin?: string; then?: string }[], key: string): boolean {
-  const k = key.toLowerCase();
-  const r = rows.find((x) => `${x.repo}#${x.number}`.toLowerCase() === k);
-  return !r || !!r.detail?.autopilot || requests.some((q) => q.key.toLowerCase() === k && (q.origin === 'autopilot' || q.then === 'autopilot'));
 }
 
 /**
@@ -197,13 +186,12 @@ export function mayMergeOf(rows: readonly { repo: string; number: number; detail
  * @req FR:reactor/sweep-driver/merge.audit
  * @req FR:reactor/sweep-driver/status.deps
  */
-export async function mergeStep(o: { key: string; request?: string }, d: MergeDeps): Promise<{ merged: boolean; reason?: string }> {
+export async function mergeStep(o: { key: string; request?: string }, d: MergeDeps): Promise<MergeResult> {
   const base = { key: o.key, ...(o.request ? { request: o.request } : {}) };
   const refuse = (reason: string) => { d.log('merge.refused', { ...base, reason }); return { merged: false, reason }; };
-  // A PR that the board shows with no Autopilot label never reaches the read or the step. @req FR:reactor/sweep-driver/merge.label.board
-  if (d.mayMerge && !d.mayMerge(o.key)) { d.log('merge.skipped', { ...base, reason: 'no Autopilot label on the board' }); return { merged: false, reason: 'The PR does not have the Autopilot label.' }; }
   const f = await d.facts(o.key);
-  if (!f.labels.some((l) => l.toLowerCase() === d.autopilotLabel.toLowerCase())) return refuse(`The PR does not have the ${d.autopilotLabel} label.`);
+  // The fresh read decides, never the board. @req FR:reactor/sweep-driver/merge.label.fresh
+  if (!f.labels.some((l) => l.toLowerCase() === d.autopilotLabel.toLowerCase())) { d.log('merge.skipped', { ...base, reason: 'no Autopilot label' }); return { merged: false, off: true, reason: `The PR does not have the ${d.autopilotLabel} label.` }; }
   if (f.draft) return refuse('The PR is a draft.');
   if (f.gates !== 'green') return refuse(f.gates === 'none' ? 'The PR has no checks.' : `The checks are ${f.gates}.`);
   const hold = holdOf(f, await d.holders());

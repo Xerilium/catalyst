@@ -80,8 +80,12 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
 - **FR:merge** (P1): Host MUST merge a PR only with `npx catalyst pr {number}` at the end of a sweep run: no `gh pr merge`, no merge through the GitHub API, and no merge playbook run on its own
   > - @req FR:reactor/queue-feed/private.write
   - **FR:merge.autopilot** (P1): Host MUST allow that step only for a PR with the Autopilot label
-  - **FR:merge.label.board** (P1): Host MUST NOT read a PR or attempt a merge when the last board read shows the PR with no Autopilot label, and MUST log a skip, never a refusal
-  - **FR:merge.label.owner** (P0): Host MUST attempt the step for a PR whose Autopilot the owner asked for (a request with the Autopilot origin or a chained Autopilot), even when the last board read is older than the label; the fresh read of the PR still decides
+  - ~~**FR:merge.label.board**~~: [deprecated: FR:merge.label.fresh] Host MUST NOT read a PR when the last board read shows no Autopilot label
+  - ~~**FR:merge.label.owner**~~: [deprecated: FR:merge.label.fresh] Host MUST attempt the step for a PR whose Autopilot the owner asked for
+  - **FR:merge.label.fresh** (P0): Host MUST decide the Autopilot label from the fresh read of the PR, never from the board, and MUST log a skip, not a refusal, for a PR without it
+  - **FR:merge.ready** (P0): While Auto-sweep is on and not paused, Host MUST run the step, with no AI, for each PR of the owner that the board shows with Autopilot, a clean merge state, and no blocker or draft, one at a time, with no other run on that PR
+  - **FR:merge.ready.retry** (P0): Host MUST try such a PR again when it changes, and else every 30 minutes, until it leaves the board
+  - **FR:merge.waits** (P1): A step that does not merge MUST show its reason on the PR as `Merge waits: {reason}` and write it once to History
   - **FR:merge.gates** (P1): Host MUST allow that step only when every gate is green and the PR is not a draft
   - **FR:merge.hold** (P1): Host MUST check for a hold right before that step: a comment of the owner or the chief of staff that asks to wait, or a hold label
   - **FR:merge.install** (P2): Host MUST set `NODE_AUTH_TOKEN` from `gh auth token` for that step when the install fails without it
