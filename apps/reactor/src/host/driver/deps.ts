@@ -241,7 +241,7 @@ export function createDeps({ own = ownCatalyst, exists = existsSync, platform = 
           if (need) {
             const [hc, ha] = catalystCmd(pm, ['--help']);
             const h = await exec(hc, ha, { cwd: dir, env, ...(signal ? { signal } : {}) }).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) }));
-            if (!new RegExp(`^\\s+${need}(\\s|$)`, 'm').test(h.out)) return { ok: false, error: `Catalyst ${have} in ${repo} has no ${need} command. Upgrade Catalyst in the repo. Reactor did not run.`, details: `\`${[hc, ...ha].join(' ')}\` lists no ${need} command.`, output: h.out, catalyst: 'old' };
+            if (!new RegExp(`^\\s+${need}(\\s|$)`, 'm').test(h.out)) return { ok: false, error: `Catalyst ${have} in ${repo} has no ${need} command. Reactor did not run.`, details: `\`${[hc, ...ha].join(' ')}\` lists no ${need} command.`, output: h.out, catalyst: 'old' };
           }
           valid.set(dir, at); trim(valid, MAX_DIRS); return ok;
         }

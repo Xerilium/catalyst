@@ -122,6 +122,7 @@ describe('ui executor', () => {
     ['declares no Catalyst, with a leftover bin in node_modules', false, undefined, 'node /reactor/catalyst.js pr 5'],
     ['declares a Catalyst with no pr command', true, 'old' as const, 'node /reactor/catalyst.js pr 5'],
     ['declares a Catalyst that is not installed', true, 'missing' as const, 'node /reactor/catalyst.js pr 5'],
+    ['has another package as catalyst', true, 'wrong' as const, 'node /reactor/catalyst.js pr 5'],
     ['has its own Catalyst', true, undefined, 'npx --no catalyst pr 5'],
   ])('merges a repo that %s with the right Catalyst', async (_n, declares, broken, ran) => {
     const calls: string[] = [];
@@ -907,16 +908,49 @@ describe('Catalyst of the repo before any command or session', () => {
     const t = tree('0.4.1');
     const old = async (cmd: string, args: string[]) => { t.calls.push([cmd, ...args].join(' ')); return args[0] === 'install' ? { code: 0, out: '' } : args.includes('--version') ? { code: 0, out: '0.4.1' } : args.includes('--help') ? { code: 0, out: 'Commands:\n  init  Set up' } : { code: 1, out: "error: too many arguments. Expected 0 arguments but got 2." }; };
     const res = await exec([fakeRunner('cli').r], { deps: t.deps, exec: old }).run(work({ kind: 'update-status', key: 'o/r#918' }), ctx().c);
-    expect(res).toMatchObject({ status: 'failed', retryable: false, noCatalyst: { kind: 'old' } });
+    expect(res).toMatchObject({ status: 'failed', retryable: false, error: expect.stringContaining('Reactor\'s own Catalyst is not available. Update or reinstall Reactor.') });
+    expect(res).not.toHaveProperty('noCatalyst');
     expect(t.calls.some((c) => c.endsWith('catalyst pr 918'))).toBe(false);
   });
   /** @req FR:reactor/sweep-driver/status.enobufs */
-  it('says the repo needs Catalyst 0.4.2 or later when catalyst pr overflows the output buffer, with no raw error as the message', async () => {
+  it('with no Catalyst of Reactor, says Catalyst 0.4.2 or later is needed when catalyst pr overflows the output buffer, with no raw error as the message', async () => {
     const t = tree('0.4.1');
     const run = async (cmd: string, args: string[]) => args.includes('pr') ? { code: 1, out: 'ERROR: spawnSync gh ENOBUFS' } : t.run(cmd, args);
     const res = await exec([fakeRunner('cli').r], { deps: t.deps, exec: run }).run(work({ kind: 'update-status', key: 'o/r#1240' }), ctx().c);
-    expect(res).toMatchObject({ status: 'failed', retryable: false, error: expect.stringContaining('Catalyst 0.4.2 or later'), noCatalyst: { kind: 'old', need: '0.4.2' } });
+    expect(res).toMatchObject({ status: 'failed', retryable: false, error: expect.stringContaining('Catalyst 0.4.2 or later') });
+    expect(res).not.toHaveProperty('noCatalyst');
     expect(res.error).not.toContain('ENOBUFS');
+  });
+  /** @req FR:reactor/sweep-driver/status.deps.own */
+  it.each([
+    ['declares no Catalyst', false, '0.4.1', '0.4.1', 'Commands:\n  pr  Update a PR', 0],
+    ['declares one that is not installed', true, undefined, '0.4.1', 'Commands:\n  pr  Update a PR', 1],
+    ['has one with no pr command', true, '0.4.1', '0.4.1', 'Commands:\n  init  Set up', 1],
+    ['has another package as catalyst', true, '0.4.1', '1.3.0', 'Commands:\n  pr  Update a PR', 1],
+  ])('runs catalyst pr of Reactor for a repo that %s, with no notice', async (_n, declares, version, says, help, installs) => {
+    const t = tree(says, { version });
+    const run = async (cmd: string, args: string[]) => (args.includes('--help') ? { code: 0, out: help } : t.run(cmd, args));
+    const res = await exec([fakeRunner('cli').r], { deps: t.deps, exec: run, declares: () => declares, bundled: () => ({ bin: '/reactor/catalyst.js' }) }).run(work({ kind: 'update-status', key: 'o/r#918' }), ctx().c);
+    expect(res).toMatchObject({ status: 'done' });
+    expect(res).not.toHaveProperty('noCatalyst');
+    expect(t.calls.at(-1)).toBe('node /reactor/catalyst.js pr 918');
+    expect(t.calls.filter((c) => c.startsWith('pnpm install'))).toHaveLength(installs);
+  });
+  /** @req FR:reactor/sweep-driver/status.enobufs */
+  it('runs catalyst pr again with the one of Reactor when the one of the repo overflows the output buffer', async () => {
+    const t = tree('0.4.1');
+    const run = async (cmd: string, args: string[]) => (cmd === 'pnpm' && args.includes('pr') ? { code: 1, out: 'ERROR: spawnSync gh ENOBUFS' } : t.run(cmd, args));
+    const res = await exec([fakeRunner('cli').r], { deps: t.deps, exec: run, declares: () => true, bundled: () => ({ bin: '/reactor/catalyst.js' }) }).run(work({ kind: 'update-status', key: 'o/r#1240' }), ctx().c);
+    expect(res).toMatchObject({ status: 'done' });
+    expect(t.calls.at(-1)).toBe('node /reactor/catalyst.js pr 1240');
+  });
+  /** @req FR:reactor/sweep-driver/status.deps.own */
+  it('starts a session in a repo with no installed Catalyst when Reactor has its own', async () => {
+    const t = tree('0.4.1', { version: undefined });
+    const c = fakeRunner('cli', { result: { ok: true } });
+    const res = await exec([c.r], { deps: t.deps, exec: t.run, bundled: () => ({ bin: '/reactor/catalyst.js' }) }).run(work({ kind: 'review' }), ctx().c);
+    expect(res).toMatchObject({ status: 'done' });
+    expect(c.specs).toHaveLength(1);
   });
   /** @req FR:reactor/sweep-driver/status.deps.version */
   it('installs, then checks the version, then runs catalyst pr, for a status update', async () => {
@@ -927,15 +961,15 @@ describe('Catalyst of the repo before any command or session', () => {
   });
   /** @req FR:reactor/sweep-driver/status.deps.version */
   it('runs no catalyst pr and no session when another package answers or no copy is installed', async () => {
-    for (const [says, version, kind] of [['1.3.0', '0.4.1', 'wrong'], ['0.4.1', undefined, 'missing']] as const) {
+    for (const [says, version, why] of [['1.3.0', '0.4.1', 'comes from another package'], ['0.4.1', undefined, 'is not installed']] as const) {
       const t = tree(says, { version });
       const c = fakeRunner('cli', { result: { ok: true } });
       const st = await exec([c.r], { deps: t.deps, exec: t.run }).run(work({ kind: 'update-status', key: 'o/r#918' }), ctx().c);
-      expect(st).toMatchObject({ status: 'failed', retryable: false, noCatalyst: { kind } });
+      expect(st).toMatchObject({ status: 'failed', retryable: false, error: expect.stringContaining(why) });
       expect(t.calls.some((x) => x.endsWith('pr 918'))).toBe(false);
       const t2 = tree(says, { version });
       const rev = await exec([c.r], { deps: t2.deps, exec: t2.run }).run(work({ kind: 'review' }), ctx().c);
-      expect(rev).toMatchObject({ status: 'failed', noCatalyst: { kind } });
+      expect(rev).toMatchObject({ status: 'failed', error: expect.stringContaining(why) });
       expect(c.specs).toHaveLength(0);
     }
   });

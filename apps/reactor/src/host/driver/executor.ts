@@ -298,6 +298,10 @@ export const RESOLVE_TOOLS: readonly string[] = ['Bash(git rebase:*)', 'Bash(git
 export const PERMISSION_COMPLAINT = /(?:\b(?:allow|grant|permit|enable)\b[^.\n]{0,40}\b(?:gh|git|npx|bash|command|tool|permission)|(?:is|are|was|were)\s+(?:blocked|denied)\b[^.\n]{0,30}\bhere\b|(?:blocked|denied|refused)\s+by\s+(?:the\s+)?permission|\bpermission\s+(?:was\s+)?denied)/i;
 export const WORKTREE_TOOLS: readonly string[] = ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 
+/** A `catalyst` whose `gh` output overflows its buffer. */
+const ENOBUFS = /ENOBUFS|ERR_CHILD_PROCESS_STDIO_MAXBUFFER/;
+const NO_OWN = "Reactor's own Catalyst is not available. Update or reinstall Reactor.";
+
 /**
  * @req FR:reactor/sweep-driver/run.backend
  * @req FR:reactor/sweep-driver/run.backend.fallback
@@ -314,6 +318,8 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
     if (!r.ok && !a[4]?.aborted) history?.({ key: a[1], kind: 'check', action: 'install', what: 'Install', outcome: 'failed', cause: r.error });
     return r;
   };
+  /** The `catalyst` of Reactor, for any folder whose copy cannot run `pr`. @req FR:reactor/sweep-driver/status.deps.own */
+  const shippedCmd = (bin: string) => (args: string[]): [string, string[]] => ['node', [bin, ...args]];
   // The signed-in user and the default branch of a repo are read once in 10 minutes, not at each run: one GitHub call fewer each. An empty answer is not kept. @req FR:reactor/sweep-driver/github.calls
   const memo = new Map<string, { at: number; v: string }>();
   const once = async (key: string, read: () => Promise<string>): Promise<string> => {
@@ -417,8 +423,12 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
             ctx.phase?.('install');
             const ready = await ensure(wt.dir, repoOfKey(w.key), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal, undefined, () => isOwned(w, wt!.dir, ctx.signal));
             if (ctx.signal.aborted) return { status: 'cancelled' };
-            if (!ready.ok && ready.catalyst) return { status: 'failed', error: ready.error, retryable: false, noCatalyst: { kind: ready.catalyst, ...(ready.details ? { details: ready.details } : {}) } };
-            if (!ready.ok) return { status: 'failed', error: ready.error, retryable: false, ...(ready.output ? { output: redact(ready.output) } : {}) };
+            // A repo with no installed Catalyst runs its session all the same: Reactor has its own. @req FR:reactor/sweep-driver/status.deps.own
+            const shipped = bundled();
+            const covered = !ready.ok && ready.catalyst === 'missing' && !!shipped && 'bin' in shipped;
+            if (!ready.ok && ready.catalyst === 'missing' && !covered) return { status: 'failed', error: `${ready.error} ${shipped && 'error' in shipped ? shipped.error : NO_OWN}`, retryable: false };
+            if (!ready.ok && !covered && ready.catalyst) return { status: 'failed', error: ready.error, retryable: false, noCatalyst: { kind: ready.catalyst, ...(ready.details ? { details: ready.details } : {}) } };
+            if (!ready.ok && !covered) return { status: 'failed', error: ready.error, retryable: false, ...(ready.output ? { output: redact(ready.output) } : {}) };
             if (ready.ok && ready.note) log('deps.version-note', { key: w.key, note: ready.note });
           }
           const hook = settings();
@@ -527,22 +537,38 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       // A status update only reads the state: it never rebases, so a conflict is no failure of it. @req FR:reactor/sweep-driver/status.run
       // A branch that pins a Catalyst with no `pr` command gets no status update; this is no failure. @req FR:reactor/sweep-driver/prep.oldpin
       const stop = await prep(w, wt.dir, ctx.signal, true);
-      if (stop?.oldPin) return { status: 'done', skipped: `The branch pins Catalyst ${stop.oldPin}, which has no pr command (0.4 or later has it).` };
-      ctx.phase?.('install');
-      const ready = await ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal, 'pr', () => isOwned(w, wt.dir, ctx.signal));
-      if (ctx.signal.aborted) return { status: 'cancelled' };
-      if (!ready.ok) {
-        const output = redact(ready.output);
-        log('status.failed', { key: w.key, step: 'install', output });
-        return { status: 'failed', error: ready.error, retryable: false, ...(ready.catalyst ? { noCatalyst: { kind: ready.catalyst, ...(ready.details ? { details: ready.details } : {}) } } : {}), ...(output ? { output } : {}) };
+      // A repo whose copy cannot run `pr` gets the one of Reactor, with the config of the repo: no repo change. @req FR:reactor/sweep-driver/status.deps.own
+      const shipped = bundled();
+      const own = shipped && 'bin' in shipped ? shipped.bin : undefined;
+      if (stop?.oldPin && !own) return { status: 'done', skipped: `The branch pins Catalyst ${stop.oldPin}, which has no pr command (0.4 or later has it).` };
+      // A repo that declares none needs no install.
+      let run: ((args: string[]) => [string, string[]]) | undefined = own && (stop?.oldPin || (!declares(wt.dir) && !ownCatalyst(wt.dir))) ? shippedCmd(own) : undefined;
+      if (!run) {
+        ctx.phase?.('install');
+        const ready = await ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal, 'pr', () => isOwned(w, wt.dir, ctx.signal));
+        if (ctx.signal.aborted) return { status: 'cancelled' };
+        if (ready.ok) {
+          if (ready.note) log('deps.version-note', { key: w.key, note: ready.note });
+          // The copy of the repo, with no download. @req FR:reactor/sweep-driver/status.deps
+          run = ready.cmd;
+        } else if (own) run = shippedCmd(own);
+        else {
+          const output = redact(ready.output);
+          log('status.failed', { key: w.key, step: 'install', output });
+          return { status: 'failed', error: ready.catalyst ? `${ready.error} ${shipped && 'error' in shipped ? shipped.error : NO_OWN}` : ready.error, retryable: false, ...(output ? { output } : {}) };
+        }
       }
-      if (ready.note) log('deps.version-note', { key: w.key, note: ready.note });
-      // The copy of the repo, with no download. @req FR:reactor/sweep-driver/status.deps
-      const [cmd, args] = ready.cmd(['pr', n]);
+      let [cmd, args] = run(['pr', n]);
       // @req FR:reactor/sweep-driver/registry.record.command
       ctx.spawned({ backend: 'command', command: `catalyst pr ${n}`, ranWith: redact([cmd, ...args].join(' '))!, ranArgs: [cmd, ...args].map((a) => redact(a) ?? a) });
       ctx.phase?.('run');
-      const r = await exec(cmd, args, { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
+      let r = await exec(cmd, args, { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
+      // A copy that overflows on a large PR cannot run `pr` either. @req FR:reactor/sweep-driver/status.enobufs
+      if (!ctx.signal.aborted && own && args[0] !== own && ENOBUFS.test(r.out)) {
+        [cmd, args] = shippedCmd(own)(['pr', n]);
+        ctx.spawned({ backend: 'command', command: `catalyst pr ${n}`, ranWith: redact([cmd, ...args].join(' '))!, ranArgs: [cmd, ...args].map((a) => redact(a) ?? a) });
+        r = await exec(cmd, args, { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
+      }
       if (ctx.signal.aborted) return { status: 'cancelled' };
       const tail = r.out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);
       if (r.code === 0) return { status: 'done', exitCode: 0, ...(tail ? { report: tail } : {}) };
@@ -550,7 +576,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       const output = redact(r.out);
       log('status.failed', { key: w.key, code: r.code, crashed: crashed(r.out), argv: redact([cmd, ...args].join(' ')), output });
       // A large PR overflows the gh output buffer of Catalyst 0.4.1 and older (ENOBUFS); 0.4.2 reads up to 64 MB. @req FR:reactor/sweep-driver/status.enobufs
-      if (/ENOBUFS|ERR_CHILD_PROCESS_STDIO_MAXBUFFER/.test(r.out)) return { status: 'failed', exitCode: r.code, error: `Catalyst ${NEED_BUFFER} or later is needed to read ${w.key}.`, retryable: false, noCatalyst: { kind: 'old', need: NEED_BUFFER, details: detailLine(r.out) ?? 'ENOBUFS' }, ...(output ? { output } : {}) };
+      if (ENOBUFS.test(r.out)) return { status: 'failed', exitCode: r.code, error: `Catalyst ${NEED_BUFFER} or later is needed to read ${w.key}. ${shipped && 'error' in shipped ? shipped.error : NO_OWN}`, retryable: false, ...(output ? { output } : {}) };
       // The cause only when the output shows it; the raw lines stay in the details. @req FR:reactor/sweep-driver/cause
       return { status: 'failed', exitCode: r.code, error: causeOf(r.out, w.key.slice(0, w.key.indexOf('#'))) ?? `catalyst pr ${n} did not finish.`, retryable: false, ...(output ? { output } : {}) };
     } finally { await wt.cleanup().catch(() => undefined); }
@@ -574,17 +600,23 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
     // The step runs `catalyst` in a worktree of the PR after the install of the repo. @req FR:reactor/sweep-driver/status.deps
     const inRepo = exec ? async () => {
       const wt = await worktrees.prepare(w, folderId(w));
-      const run = (cmd: string, args: string[], e: NodeJS.ProcessEnv) => exec(cmd, args, { cwd: wt.dir, env: e, signal: new AbortController().signal });
+      const direct = (cmd: string, args: string[], e: NodeJS.ProcessEnv) => exec(cmd, args, { cwd: wt.dir, env: e, signal: new AbortController().signal });
       // A repo with no Catalyst of its own gets the one of Reactor, in this worktree, with no install. @req FR:reactor/sweep-driver/merge.bundled @req FR:reactor/sweep-driver/merge.bundled.clean
       const shipped = bundled();
+      // A copy that overflows on a large PR is run again as the one of Reactor. @req FR:reactor/sweep-driver/status.enobufs
+      const run: typeof direct = async (cmd, args, e) => {
+        const r = await direct(cmd, args, e);
+        const at = args.indexOf('pr');
+        return shipped && 'bin' in shipped && at >= 0 && args[0] !== shipped.bin && ENOBUFS.test(r.out) ? direct('node', [shipped.bin, ...args.slice(at)], e) : r;
+      };
       const withShipped = async () => {
         if (!shipped) return undefined;
         if ('error' in shipped) { await wt.cleanup().catch(() => undefined); return { error: shipped.error }; }
-        return { run, cmd: (args: string[]): [string, string[]] => ['node', [shipped.bin, ...args]], cleanup: () => wt.cleanup() };
+        return { run, cmd: shippedCmd(shipped.bin), cleanup: () => wt.cleanup() };
       };
       if (shipped && !declares(wt.dir) && !ownCatalyst(wt.dir)) return (await withShipped())!;
       const ready = await ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: new AbortController().signal }), runEnv(env), undefined, 'pr', () => isOwned(w, wt.dir, new AbortController().signal));
-      if (!ready.ok && (ready.catalyst === 'missing' || ready.catalyst === 'old')) { const other = await withShipped(); if (other) return other; }
+      if (!ready.ok) { const other = await withShipped(); if (other) return other; }
       if (!ready.ok) { await wt.cleanup().catch(() => undefined); if (/is not installed in/.test(ready.error)) missing = ready.error; return { error: ready.error }; }
       return { run, cmd: ready.cmd, cleanup: () => wt.cleanup() };
     } : undefined;

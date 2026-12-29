@@ -13,7 +13,7 @@ describe('a Catalyst that has no pr command', () => {
   // @req FR:reactor/sweep-driver/status.deps.command
   it('refuses to run a command the installed Catalyst does not list, and names its version and the command', async () => {
     const r = await mk().ensure('/a', 'o/a', ex('Commands:\n  init  Set up\n  run   Run a playbook'), {}, undefined, 'pr');
-    expect(r).toMatchObject({ ok: false, catalyst: 'old', error: 'Catalyst 0.4.1 in o/a has no pr command. Upgrade Catalyst in the repo. Reactor did not run.' });
+    expect(r).toMatchObject({ ok: false, catalyst: 'old', error: 'Catalyst 0.4.1 in o/a has no pr command. Reactor did not run.' });
   });
   // @req FR:reactor/sweep-driver/status.deps.command
   it('runs when the help lists the command, and asks for no help when no command is needed', async () => {
