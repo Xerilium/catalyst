@@ -112,6 +112,8 @@ export function createDriver(d: DriverDeps): Driver {
   let paused = false;
   // A Refresh with Auto-sweep off finds work once, until the queue is empty. @req FR:reactor/sweep-driver/queue.refresh
   let refreshed = false;
+  // The PRs in view at the last Start sweep go first. @req FR:reactor/sweep-driver/sweep.now.front
+  let front = new Set<string>();
   const finding = () => refreshed || enabled();
   // The tries of each open request, kept across restarts. @req FR:reactor/sweep-driver/run.retry.count
   // The reason an older build of the driver saved with its pause; cleared at start. @req FR:reactor/sweep-driver/breaker.migrate
@@ -507,7 +509,9 @@ export function createDriver(d: DriverDeps): Driver {
     for (const r of requests) if (r.status === 'queued') { const why = skipWhy(r) ?? (held.has(r.key.toLowerCase()) ? holdWhy(r.key) : undefined); if (why) trail(r.id, 'held', why); }
     // A request the owner made goes before the worklist, then the oldest; a resolve run and its rerun go first. @req FR:reactor/sweep-driver/quick.cap
     // A suggested task starts after the work of an open PR that waits. @req FR:reactor/followups/start.cap.order
-    return [...inOrder(free), ...(d.followups?.pending() ?? [])];
+    const ordered = inOrder(free);
+    const first = (w: Work) => (front.has(w.key.toLowerCase()) ? 0 : 1);
+    return [...ordered.sort((a, b) => first(a) - first(b)), ...(d.followups?.pending() ?? [])];
   };
 
   /**
@@ -1588,7 +1592,7 @@ export function createDriver(d: DriverDeps): Driver {
       // One run per PR at a time, of any kind. @req FR:reactor/sweep-driver/run.claim.once
       backlogNow = all.length;
       const w = all.find((x) => !held.has(x.id) && !busy(x.key));
-      if (!w) { if (!all.length && !inflight.size && !merging) refreshed = false; waiting(() => waitClasses(all, held, why), () => all.length); return; }
+      if (!w) { if (!all.length && !inflight.size && !merging) { refreshed = false; front = new Set(); } waiting(() => waitClasses(all, held, why), () => all.length); return; }
       // The owner accepted that no live test is needed: no AI, the host settles it. @req FR:reactor/sweep-driver/live.steps.none
       if (w.ack) {
         if (d.dispatcher.claim(w.id)) { const r = d.steps?.get(w.key); if (r) d.steps!.put(w.key, { ...r, accepted: true }); d.decisions?.clear(w.key); d.dispatcher.finish(w.id, 'done'); record({ key: w.key, kind: 'action', action: 'live', what: 'No live test needed', outcome: 'done' }); emit(); }
@@ -1728,6 +1732,14 @@ export function createDriver(d: DriverDeps): Driver {
     subscribe: (fn) => api.subscribe(fn),
   };
 
+  /** Ends the short waits; a parked or gave-up PR stays. */
+  const clearShortWaits = () => {
+    d.auto?.reset?.(undefined, { keepHandled: true, keepParked: true });
+    cancelledAt.clear();
+    failedAt.clear();
+    for (const r of resolves.values()) delete r.notBefore;
+    save();
+  };
   const api: Driver = {
     chat: chatSeam,
     start() {
@@ -2167,11 +2179,7 @@ export function createDriver(d: DriverDeps): Driver {
     },
     /** A Refresh of the list queues what it finds and ends the short waits; a parked or gave-up PR stays. @req FR:reactor/sweep-driver/queue.refresh */
     async refreshQueue() {
-      d.auto?.reset?.(undefined, { keepHandled: true, keepParked: true });
-      cancelledAt.clear();
-      failedAt.clear();
-      for (const r of resolves.values()) delete r.notBefore;
-      save();
+      clearShortWaits();
       refreshed = true;
       await d.auto?.fill?.().catch(() => undefined);
       emit();
@@ -2206,9 +2214,12 @@ export function createDriver(d: DriverDeps): Driver {
     },
     startAnyway() { override = { left: pending().length, at: clock.now() }; api.poke(); },
     onPass(fn) { passFn = fn; },
-    async sweepNow() {
-      // With Auto-sweep off this is Run once. @req FR:reactor/sweep-driver/sweep.now
+    async sweepNow(view) {
+      // Start sweep works with Auto-sweep off, and stays within the limits. @req FR:reactor/sweep-driver/sweep.now @req FR:reactor/sweep-driver/sweep.now.limits
       if (paused || draining) return false;
+      clearShortWaits();
+      refreshed = true;
+      front = new Set((view ?? []).map((k) => k.toLowerCase()));
       // The sweep shows as running from the click, and the answer does not wait for it. @req FR:reactor/sweep-driver/sweep.state
       const id = ++sweepId;
       sweeping = true;
@@ -2225,7 +2236,6 @@ export function createDriver(d: DriverDeps): Driver {
           await d.auto?.runNow?.();
           passed();
           if (!live()) return;
-          override = { left: pending().length, at: clock.now() };
           const last = d.auto?.sweep?.().last;
           const work = pending().length + d.registry.active().filter(isAiRun).length;
           sweepPhase = { kind: 'found', text: `Found ${last?.changed ?? 0} PRs, ${last?.queued ?? work} queued` }; emit();

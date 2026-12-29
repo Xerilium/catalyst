@@ -162,7 +162,9 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
       }
       if (path === '/api/driver/sweep-now') {
         if (method !== 'POST') { no(res); return true; }
-        if (!await driver.sweepNow()) { json(res, 409, { message: 'Auto-sweep is off or paused.' }); return true; }
+        // The PRs in view go to the front. @req FR:reactor/sweep-driver/sweep.now.front
+        const keys = (await body(req).catch(() => ({} as Record<string, unknown>))).view;
+        if (!await driver.sweepNow(Array.isArray(keys) ? keys.filter((k): k is string => typeof k === 'string') : undefined)) { json(res, 409, { message: 'The queue is paused.' }); return true; }
         json(res, 200, driver.view());
         return true;
       }

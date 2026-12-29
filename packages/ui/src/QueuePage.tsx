@@ -991,6 +991,17 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   };
 
   retryRef.current = () => void refresh();
+  // Start sweep reads first, then the PRs in view go to the front. @req FR:reactor/sweep-driver/sweep.now.front
+  const startSweep = async () => { await refresh(); await driver?.sweepNow(shown.map((x) => `${x.repo}#${x.number}`)); };
+  const asked = useRef({ refresh, startSweep });
+  asked.current = { refresh, startSweep };
+  useEffect(() => {
+    const again = (e: Event) => void asked.current.refresh((e as CustomEvent<{ every?: boolean }>).detail?.every);
+    const sweep = () => void asked.current.startSweep();
+    window.addEventListener('rx-refresh', again);
+    window.addEventListener('rx-start-sweep', sweep);
+    return () => { window.removeEventListener('rx-refresh', again); window.removeEventListener('rx-start-sweep', sweep); };
+  }, []);
   // The menu commands of the shell, and Cmd+, or Ctrl+, for Settings: @req FR:reactor/board-page/keys.settings
   const cmd = useRef<(c: string) => void>(undefined);
   cmd.current = (c) => {
@@ -1117,7 +1128,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       focus={list && list.rows.length > 0 ? { count: focusCount, on: !!focus, onLeave: chrome?.exit ?? (() => leaveFocus()), items: [], onView: askFocus } : undefined}
       due={!focus && ship?.dueOn ? dueChip(ship.dueOn, now()) : undefined}
       focusBar={focus && chrome ? { ...(chrome.ship?.due ? { due: chrome.ship.due } : {}), sub: chrome.ship ? t('focusCleared', { n: chrome.ship.n, m: chrome.ship.m }) : chrome.m === 1 ? t('focusPos1', { n: chrome.n }) : t('focusPos', { n: chrome.n, m: chrome.m }), time: chrome.minutes > 0 && !chrome.ship ? timeLeft(chrome.minutes) : '', keys: chrome.keys, exit: chrome.exit, commands: <FocusCommands chrome={chrome} /> } : undefined}
-      refresh={list ? { onClick: () => void refresh(), onAll: () => void refresh(true), busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), panel: refreshPanel, stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined, age: t('staleAge', { age: ageText(ageMs) }) } : undefined}
+      refresh={list ? { onClick: () => void refresh(), onAll: () => void refresh(true), onSweep: driver ? () => void startSweep() : undefined, busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), panel: refreshPanel, stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined, age: t('staleAge', { age: ageText(ageMs) }) } : undefined}
       pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} tray={toolsInRail ? undefined : <NotifyTray place="top" blocked={hostUi.blocked} />}
       tools={toolsInRail ? undefined : { sweep: capacity && <CapacityGauge place="top" driver={capacity.driver} rows={all} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={openSettings} onSweepSettings={capacity.onSweepSettings} onFocusPr={capacity.onFocusPr} />, onChat: host.chat ? toggleTori : undefined, onFeedback: host.createIssue ? () => setFeedback(true) : undefined, onSettings: openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined, settingsOn: settingsOpen }} {...extra} />
   );

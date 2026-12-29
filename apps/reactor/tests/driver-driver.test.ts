@@ -2780,25 +2780,28 @@ describe('setup block, quota and Run now override', () => {
     queue(on, 'o/r#1', 'review');
     expect(on.driver.view().aiQueued).toBeUndefined();
   });
-  // @req FR:reactor/sweep-driver/run.now.override
-  it('starts the queued items on Run now although the session limit is reached, and not the ones queued later', async () => {
+  // @req FR:reactor/sweep-driver/sweep.now.limits
+  it('never starts over a limit on Start sweep', async () => {
     const r = rig({ values: { 'queue.agent.maxSessions': '1' } });
     queue(r, 'o/r#1', 'review');
     await r.driver.tick();
     queue(r, 'o/r#2', 'review');
-    queue(r, 'o/r#3', 'review');
-    await r.driver.tick();
-    await flush();
-    expect(r.fx.started).toHaveLength(1);
     expect(await r.driver.sweepNow()).toBe(true);
     await flush();
     await r.driver.tick();
     await flush();
-    expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#1', 'o/r#2', 'o/r#3']);
-    queue(r, 'o/r#4', 'review');
+    expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#1']);
+  });
+  // @req FR:reactor/sweep-driver/sweep.now.front
+  it('starts the PRs in view first on Start sweep, with Auto-sweep off', async () => {
+    const r = rig({ values: { 'queue.agent.auto': 'false', 'queue.agent.maxSessions': '1' } });
+    queue(r, 'o/r#1', 'review');
+    queue(r, 'o/r#2', 'review');
+    await r.driver.sweepNow(['o/r#2']);
+    await flush();
     await r.driver.tick();
     await flush();
-    expect(r.fx.started).toHaveLength(3);
+    expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#2']);
   });
 });
 

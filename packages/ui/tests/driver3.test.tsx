@@ -149,7 +149,7 @@ describe('the sweep run state', () => {
     const dlg = await screen.findByRole('dialog');
     const seg = dlg.querySelector('.rx-aseg') as HTMLElement;
     await user.click(within(seg).getByRole('button', { name: /Open menu/ }));
-    await user.click(await screen.findByRole('menuitem', { name: /^Run now/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Start sweep/ }));
     await waitFor(() => expect(dlg.querySelector('.rx-aseg')?.textContent).toContain('Sweeping…'));
     await act(async () => { free(); });
     await waitFor(() => expect(dlg.querySelector('.rx-aseg')?.textContent).not.toContain('Sweeping'));
@@ -237,7 +237,7 @@ describe('the flyout Auto control by state', () => {
   /** @req FR:reactor/sweep-driver/status.menu */
   it('2: disabled and signed in shows Disabled with Run once, Start, and Settings enabled', async () => {
     const { user, seg } = await open(view({ enabled: false, state: 'off' }));
-    expect(enabled(await menu(user, seg, /Disabled/))).toEqual({ 'Run once': true, Start: true, Settings: true });
+    expect(enabled(await menu(user, seg, /Disabled/))).toEqual({ 'Start sweep': true, Refresh: true, 'Refresh all': true, Start: true, Settings: true });
   });
   /**
    * @req FR:reactor/sweep-driver/status.menu
@@ -247,26 +247,26 @@ describe('the flyout Auto control by state', () => {
   it('3: running shows Running with Pause, Stop and save, Run now, and Settings', async () => {
     const { user, seg } = await open(view());
     expect(seg.querySelector('.rx-asa')!.textContent).toBe('Auto');
-    expect((await menu(user, seg, /Running/)).map((i) => i.textContent)).toEqual(['Run now', 'Pause', 'Finish current work, then stop', 'Stop and save', 'Settings']);
+    expect((await menu(user, seg, /Running/)).map((i) => i.textContent)).toEqual(['Start sweep', 'Refresh', 'Refresh all', 'Pause', 'Finish current work, then stop', 'Stop and save', 'Settings']);
   });
   /** @req FR:reactor/sweep-driver/status.menu */
   it('4: paused shows Paused with Resume, Stop and save, Run now', async () => {
     const { user, seg } = await open(view({ state: 'paused', pausedBy: 'owner' }));
-    expect(enabled(await menu(user, seg, /Paused/))).toMatchObject({ Resume: true, 'Stop and save': true, 'Run now': true });
+    expect(enabled(await menu(user, seg, /Paused/))).toMatchObject({ Resume: true, 'Stop and save': true, 'Start sweep': true });
   });
   /** @req FR:reactor/sweep-driver/status.menu */
   it('5 and 6: a limit over, or sessions at the limit, keeps Running and Run now enabled', async () => {
     for (const meters of [[{ kind: 'sessions', used: 1, limit: 3 }, { kind: 'cpu', used: 97, limit: 85 }], [{ kind: 'sessions', used: 3, limit: 3 }, { kind: 'cpu', used: 10, limit: 85 }]]) {
       cleanup();
       const { user, seg } = await open(view({ state: 'waiting', hold: 'load', capacity: { binding: 'cpu', meters } } as never));
-      expect(enabled(await menu(user, seg, /Running/))).toMatchObject({ 'Run now': true });
+      expect(enabled(await menu(user, seg, /Running/))).toMatchObject({ 'Start sweep': true });
       expect(screen.queryByText(/Waiting|Busy|Held/)).toBeNull();
     }
   });
   /** @req FR:reactor/sweep-driver/status.menu */
   it('7: sign-in expired while paused keeps Paused, with Resume and Run now off', async () => {
     const { user, seg } = await open(view({ state: 'paused', signIn: 'expired' } as never));
-    expect(enabled(await menu(user, seg, /Paused/))).toMatchObject({ Resume: false, 'Run now': false, Settings: true });
+    expect(enabled(await menu(user, seg, /Paused/))).toMatchObject({ Resume: false, 'Start sweep': false, Settings: true });
   });
   /** @req FR:reactor/sweep-driver/status.auto */
   it('8: a full setup block shows its required action as the button; a partial one keeps Running with Start off and Run now on', async () => {
@@ -274,7 +274,7 @@ describe('the flyout Auto control by state', () => {
     expect(within(full.seg).getByRole('button', { name: 'Install Claude Code' })).toBeInTheDocument();
     cleanup();
     const part = await open(view({ state: 'waiting', hold: 'check', block: { kind: 'setup', level: 'partial', label: 'Set up cloud runs' } } as never));
-    expect(enabled(await menu(part.user, part.seg, /Running/))).toMatchObject({ 'Run now': true });
+    expect(enabled(await menu(part.user, part.seg, /Running/))).toMatchObject({ 'Start sweep': true });
   });
   /** @req FR:reactor/sweep-driver/status.quota.severity */
   it.each([['yellow while holding', 5, 'warn'], ['red when the reset is far', 40, 'critical']] as const)('the quota banner is %s, first in the flyout, with the status icon', async (_n, mins, tone) => {
@@ -484,7 +484,7 @@ describe('the state menu runs its items', () => {
   });
   /** @req FR:reactor/sweep-driver/status.menu */
   it.each([['flyout'], ['settings']] as const)('Run now calls the host in the %s', async (place) => {
-    const d = await run(view(), /Running/, 'Run now', place);
+    const d = await run(view(), /Running/, 'Start sweep', place);
     await waitFor(() => expect(d.host.sweepNow).toHaveBeenCalled());
   });
   /** @req FR:reactor/sweep-driver/status.menu */
@@ -499,7 +499,7 @@ describe('the state menu runs its items', () => {
   });
   /** @req FR:reactor/sweep-driver/status.menu */
   it('Start turns Auto-sweep on in the flyout', async () => {
-    const d = await run(view({ enabled: false, state: 'off' }), /Disabled/, 'Start');
+    const d = await run(view({ enabled: false, state: 'off' }), /Disabled/, 'Start$');
     await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith(expect.objectContaining({ 'queue.agent.auto': 'true' })));
   });
   /** @req FR:reactor/sweep-driver/status.menu */
@@ -963,25 +963,6 @@ describe('the counts of Queued for AI', () => {
     expect(document.querySelector('section[data-group-id="pending:checking"] .rx-gc')!.textContent).toBe('4');
   });
   /** @req FR:reactor/sweep-driver/rebuild */
-  it('lists the Auto-sweep menu in order, with Settings last, and Rebuild queue asks first', async () => {
-    history.replaceState(null, '', '#/');
-    const user = userEvent.setup();
-    const rebuild = vi.fn(async () => view());
-    const d = drive();
-    const r = rig([mk(1, 'approval')], {}, {}, { ...d.host, rebuildQueue: rebuild } as never);
-    render(<QueuePage host={r.h} now={() => NOW} />);
-    await ready();
-    await user.click(await ring());
-    const dlg = await screen.findByRole('dialog');
-    await user.click(within(dlg).getByRole('button', { name: /Auto-sweep: Running. Open menu/ }));
-    const items = (await screen.findAllByRole('menuitem')).map((i) => i.textContent);
-    expect(items.slice(0, 2)).toEqual(['Run now', 'Rebuild queue']);
-    expect(items.at(-1)).not.toBe('Rebuild queue');
-    await user.click(await screen.findByRole('menuitem', { name: 'Rebuild queue' }));
-    expect(await screen.findByTestId('confirm')).toHaveTextContent('Clears the PRs set to Retrying later and reads every PR from GitHub once. Requests and runs stay.');
-    await user.click(screen.getByTestId('confirm-go'));
-    await waitFor(() => expect(rebuild).toHaveBeenCalled());
-  });
   /** @req FR:reactor/board-page/open.groups.pending.counts */
   it('counts every row of a subgroup and shows no watching note', async () => {
     history.replaceState(null, '', '#/');

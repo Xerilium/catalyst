@@ -193,7 +193,7 @@ export function httpHost(): ReactorHost {
     async stopFinish() { const res = await fetch('/api/driver/stop-finish', { method: 'POST' }); if (!res.ok) await fail(res); return (await res.json()) as DriverView; },
     async stopAndSave() { const res = await fetch('/api/driver/stop-save', { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },
     /** @req FR:reactor/sweep-driver/stop.all.force */
-    async sweepNow() { const res = await fetch('/api/driver/sweep-now', { method: 'POST' }); if (!res.ok) await fail(res); return (await res.json()) as DriverView; },
+    async sweepNow(view) { const res = await fetch('/api/driver/sweep-now', { method: 'POST', body: JSON.stringify(view ? { view } : {}) }); if (!res.ok) await fail(res); return (await res.json()) as DriverView; },
     async rebuildQueue() { const res = await fetch('/api/driver/rebuild-queue', { method: 'POST' }); if (!res.ok) await fail(res); return (await res.json()) as DriverView; },
     async stopServer(pid) { const res = await fetch('/api/driver/server/stop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid }) }); return (await res.json().catch(() => ({ ok: false, reason: 'No answer.' }))) as { ok: boolean; reason?: string }; },
     async forceStop() { const res = await fetch('/api/driver/force-stop', { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },

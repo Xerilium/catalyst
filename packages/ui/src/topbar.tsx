@@ -60,7 +60,7 @@ interface Props {
   /** Shows the nav when it is hidden; the command bar holds the Filters command. @req FR:reactor/board-page/look.header.filters */
   filters?: () => void;
   tray?: ReactNode;
-  refresh?: { onClick: () => void; /** Refresh all: reads every PR again and starts nothing. @req FR:reactor/board-page/look.header.refresh.every */ onAll?: () => void; busy: boolean; tip: string; stale?: string; /** The updated time, always, such as `Updated 3 min ago`. */ age?: string; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
+  refresh?: { onClick: () => void; /** Refresh all: reads every PR again and starts nothing. @req FR:reactor/board-page/look.header.refresh.every */ onAll?: () => void; /** Start sweep. @req FR:reactor/sweep-driver/sweep.now */ onSweep?: () => void; busy: boolean; tip: string; stale?: string; /** The updated time, always, such as `Updated 3 min ago`. */ age?: string; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
   pane?: { on: boolean; toggle: () => void };
   /** The Focus split button, next to Refresh list. @req FR:reactor/focus/enter.button */
   focus?: {
@@ -184,7 +184,7 @@ export function TopBar(p: Props) {
                 {p.refresh.onAll && (
                   <Menu>
                     <MenuTrigger disableButtonEnhancement><Button appearance="subtle" className="rx-cb rx-cbm" icon={<ChevronDown16Regular />} aria-label={S.refreshMore} title={S.refreshMore} /></MenuTrigger>
-                    <MenuPopover className="rx-menu"><MenuList><MenuItem icon={<ArrowClockwise24Regular />} onClick={p.refresh.onClick}>{S.refreshList}</MenuItem><MenuItem icon={<ArrowSync24Regular />} onClick={p.refresh.onAll}>{S.refreshAll}</MenuItem></MenuList></MenuPopover>
+                    <MenuPopover className="rx-menu"><MenuList><MenuItem icon={<ArrowClockwise24Regular />} onClick={p.refresh.onClick}>{S.refreshList}</MenuItem><MenuItem icon={<ArrowSync24Regular />} onClick={p.refresh.onAll}>{S.refreshAll}</MenuItem>{p.refresh.onSweep && <MenuItem icon={<Play16Regular />} onClick={p.refresh.onSweep}>{S.capStartSweep}</MenuItem>}</MenuList></MenuPopover>
                   </Menu>
                 )}
               </span>

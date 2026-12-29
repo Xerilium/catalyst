@@ -43,8 +43,8 @@ describe('the Sweep flyout layout', () => {
     expect(seg.textContent).toContain('Auto');
     await user.click(within(seg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
     const items = await screen.findAllByRole('menuitem');
-    expect(items.map((i) => i.textContent)).toEqual(['Run now', 'Pause', 'Finish current work, then stop', 'Stop and save', 'Settings']);
-    await user.click(items[2]!);
+    expect(items.map((i) => i.textContent)).toEqual(['Start sweep', 'Refresh', 'Refresh all', 'Pause', 'Finish current work, then stop', 'Stop and save', 'Settings']);
+    await user.click(items[4]!);
     expect(d.host.driver).toHaveBeenCalled();
   });
 
@@ -59,7 +59,7 @@ describe('the Sweep flyout layout', () => {
     expect(seg.querySelector('.rx-pie')).toBeNull();
     expect(seg.getAttribute('data-state')).toBe('off');
     await user.click(within(seg).getByRole('button', { name: /Disabled/ }));
-    expect((await screen.findAllByRole('menuitem')).map((i) => i.textContent)).toEqual(['Run once', 'Start', 'Settings']);
+    expect((await screen.findAllByRole('menuitem')).map((i) => i.textContent)).toEqual(['Start sweep', 'Refresh', 'Refresh all', 'Start', 'Settings']);
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.order @req FR:reactor/sweep-driver/gauge.popover.servers @req FR:reactor/sweep-driver/gauge.popover.checks */
@@ -212,7 +212,9 @@ describe('the capacity gauge', () => {
     expect(within(dlg).queryByRole('button', { name: /Force stop/ })).toBeNull();
     await user.click(within(dlg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
     expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual([
-      'Run now',
+      'Start sweep',
+      'Refresh',
+      'Refresh all',
       'Pause',
       'Finish current work, then stop',
       'Stop and save',
@@ -257,8 +259,8 @@ describe('the capacity gauge', () => {
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
     await user.click(within(dlg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
-    expect(await screen.findAllByRole('menuitem')).toHaveLength(5);
-    expect(screen.getByRole('menuitem', { name: /^Run now/ })).not.toHaveAttribute('aria-disabled', 'true');
+    expect(await screen.findAllByRole('menuitem')).toHaveLength(7);
+    expect(screen.getByRole('menuitem', { name: /^Start sweep/ })).not.toHaveAttribute('aria-disabled', 'true');
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.kpi */

@@ -367,7 +367,7 @@ describe('why auto-sweep does not run', () => {
     const calls = d.host.driver.mock.calls.length;
     await user.click(within(p).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
     expect(screen.queryByRole('menuitem', { name: /^Resume/ })).toBeNull();
-    await user.click(await screen.findByRole('menuitem', { name: /^Run now/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Start sweep/ }));
     await waitFor(() => expect(d.host.sweepNow).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(d.host.driver.mock.calls.length).toBeGreaterThan(calls));
   });

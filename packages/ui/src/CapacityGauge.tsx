@@ -243,7 +243,7 @@ function CauseButton({ cause, onAction }: { cause: Cause; onAction?: (a: CauseAc
 }
 
 // @req FR:reactor/sweep-driver/status.defaults.state
-function StateMenu({ driver, state, close, mark = true, onSettings, onCause }: { driver: Driver; state: FState; close: () => void; /** False in the flyout, where the color of the control says the state. */ mark?: boolean; /** Runs the action of the cause. */ onCause?: (a: CauseAction) => void; /** Opens Settings > Sweep from the menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSettings?: () => void }) {
+function StateMenu({ driver, state, close, mark = true, list = false, onSettings, onCause, onStart }: { /** How the row turns Auto-sweep on; else the switch turns at once. */ onStart?: () => void; /** A PR list is in view, so Refresh has its set. */ list?: boolean; driver: Driver; state: FState; close: () => void; /** False in the flyout, where the color of the control says the state. */ mark?: boolean; /** Runs the action of the cause. */ onCause?: (a: CauseAction) => void; /** Opens Settings > Sweep from the menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSettings?: () => void }) {
   const { view } = driver;
   const word = state === 'off' ? S.capDisabled : S[WORD[state]];
   const why = view && state !== 'off' ? causesOf(view)[0] : undefined;
@@ -263,10 +263,12 @@ function StateMenu({ driver, state, close, mark = true, onSettings, onCause }: {
   // While a sweep or a run works, the first choice ends nothing by force: it finishes what started, then stops. @req FR:reactor/sweep-driver/stop.finish
   const finish = item('finish', <Stop20Regular />, S.capStopFinish, S.capStopFinishDesc, () => void driver.stopFinish(), stopping);
   const stop = item('stop', <Stop20Regular />, S.capStopSave, S.capStopSaveDesc, () => void driver.stopAndSave(), stopping);
-  const start = item('start', <Play20Regular />, S.capStart, S.capStartDesc, () => void driver.setEnabled(true), noStart);
-  const check = item('check', <ArrowSync20Regular />, state === 'off' ? S.capRunOnce : S.capRunNow, S.capRunNowDesc, () => void driver.sweepNow(), locked);
-  // Rebuild queue asks first: it clears the marks and reads every PR once. @req FR:reactor/sweep-driver/rebuild
-  const rebuild = driver.rebuildQueue ? [item('rebuild', <ArrowClockwise20Regular />, S.capRebuild, S.capRebuildDesc, () => { void (async () => { const ask = { message: S.capRebuild, detail: S.capRebuildAsk, confirm: S.capRebuild, cancel: S.approveCancel }; const ok = await askConfirm(ask); if (ok) await driver.rebuildQueue!(); })(); }, locked)] : [];
+  const start = item('start', <Play20Regular />, S.capStart, S.capStartDesc, () => { if (onStart) onStart(); else void driver.setEnabled(true); }, noStart);
+  // The list reads again, then queues what it finds. @req FR:reactor/sweep-driver/status.menu
+  const ask = (name: string, detail?: object) => window.dispatchEvent(new CustomEvent(name, { detail }));
+  const sweepItem = item('sweep', <Play20Regular />, S.capStartSweep, S.capStartSweepDesc, () => ask('rx-start-sweep'), locked);
+  const refreshItem = item('refresh', <ArrowClockwise20Regular />, S.refreshList, S.capRefreshDesc, () => ask('rx-refresh', { every: false }));
+  const allItem = item('refresh-all', <ArrowSync20Regular />, S.refreshAll, S.capRefreshAllDesc, () => ask('rx-refresh', { every: true }));
   const root = useFlyoutRoot();
   const menuOf = (list: ReactElement[]) => (
     <>
@@ -283,7 +285,7 @@ function StateMenu({ driver, state, close, mark = true, onSettings, onCause }: {
   const settings = onSettings ? [item('settings', <Settings20Regular />, S.capSettings, S.capSettingsDesc, () => { close(); onSettings(); })] : [];
   // Work first, then the run state from the softest stop to the hardest, and Settings last. @req FR:reactor/sweep-driver/status.menu
   const control = state === 'running' ? [pause, finish, stop] : state === 'paused' || state === 'stopping' ? [resume, finish, stop] : [start];
-  return menuOf([check, ...rebuild, ...control, ...settings]);
+  return menuOf([sweepItem, ...(list ? [refreshItem] : []), allItem, ...control, ...settings]);
 }
 
 /** A filled pie of the share left, with no numbers. @req FR:reactor/sweep-driver/gauge.popover.pie */
@@ -328,7 +330,7 @@ function AutoSeg({ driver, state, onSettings, onCause }: { driver: Driver; state
         ? <Button className="rx-asb" size="small" appearance="primary" data-appearance="primary" disabled={!!view?.signingIn} icon={view?.signingIn ? <Spinner size="extra-tiny" /> : undefined} onClick={() => void driver.setPaused(false)}>{S.capSignIn}</Button>
         : setupBtn
           ? <Button className="rx-asb" size="small" appearance="primary" data-appearance="primary" onClick={() => onSettings?.()}>{view?.block?.label ?? S.capSetupLink}</Button>
-          : <StateMenu driver={driver} state={state === 'off' ? 'off' : state} close={() => undefined} mark={false} onSettings={onSettings} onCause={onCause} />}
+          : <StateMenu driver={driver} state={state === 'off' ? 'off' : state} close={() => undefined} mark={false} list onSettings={onSettings} onCause={onCause} />}
     </div>
   );
 }
@@ -398,16 +400,14 @@ function Servers({ list, ctx, driver, onOpen, onMonitoring }: { /** The host ser
  * The Auto-sweep row: its name at the start and its state, as a button with a menu, at the end. The flyout and Settings show it.
  * @req FR:reactor/sweep-driver/gauge.popover.state
  */
-export function AutoSweepRow({ driver, onSetup, onCause, inline = false }: { driver: Driver; /** Runs the action of the cause. */ onCause?: (a: CauseAction) => void; /** What the owner may do while it is off. */ onSetup?: () => void; /** The control alone, for a group header. */ inline?: boolean }) {
+export function AutoSweepRow({ driver, onSetup, onCause, inline = false }: { driver: Driver; /** Turns it on after its checks. */ onSetup?: () => void; /** Runs the action of the cause. */ onCause?: (a: CauseAction) => void; /** The control alone, for a group header. */ inline?: boolean }) {
   const { view } = driver;
   if (!view) return null;
   const state = stateOf(view, driver.stopping);
   return (
     <div className={inline ? 'rx-capr rx-capgh' : 'rx-capr'}>
       {!inline && <span className="rx-capt">{S.capAutoRow}</span>}
-      {state === 'off'
-        ? <span className="rx-capoff"><span className="rx-m" role="status">{S.capDisabled}</span>{onSetup && <Button size="small" appearance="subtle" onClick={onSetup}>{S.capStart}</Button>}</span>
-        : <StateMenu driver={driver} state={state} close={() => undefined} mark={false} onCause={onCause} />}
+      <StateMenu driver={driver} state={state} close={() => undefined} mark={false} onCause={onCause} onStart={onSetup} />
     </div>
   );
 }

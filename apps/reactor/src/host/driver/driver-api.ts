@@ -217,7 +217,7 @@ export interface Driver {
   /** Calls `fn` after each pass of the sweep: the worklist fill of Auto-sweep, and a manual sweep. @req FR:reactor/tori/run.sweep */
   onPass(fn: () => void | Promise<void>): void;
   /** Reads every repo and runs a look now; false while Auto-sweep is off or paused. @req FR:reactor/sweep-driver/sweep.now */
-  sweepNow(): Promise<boolean>;
+  sweepNow(view?: string[]): Promise<boolean>;
   /** Pauses and ends the sweep step; running work finishes and nothing is lost. @req FR:reactor/sweep-driver/stop.finish */
   stopFinish(): void;
   /** Clears the cooldown and the park of the work of a PR, so it may start again. @req FR:reactor/sweep-driver/doctor.fix.set */

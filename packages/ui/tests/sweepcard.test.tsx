@@ -108,8 +108,7 @@ describe('the AI platform row of the Sweep card', () => {
       cleanup();
     }
     const card = await show(r.h, driver(r.h as never, { ...VIEW, enabled: false, state: 'off' }));
-    expect(within(auto(card)).getByRole('status')).toHaveTextContent('Disabled');
-    expect(within(auto(card)).getByRole('button', { name: 'Start' })).toBeInTheDocument();
+    expect(within(auto(card)).getByRole('button', { name: 'Auto-sweep: Disabled. Open menu' })).toBeInTheDocument();
   });
   /** @req FR:reactor/sweep-driver/settings.card.runin */
   // @req FR:reactor/sweep-driver/settings.options.group
@@ -209,7 +208,7 @@ describe('the AI platform row of the Sweep card', () => {
     const d = driver(r.h as never, VIEW);
     const card = await show(r.h, d);
     const items = await menu(user, card);
-    expect(items.map((i) => i.textContent)).toEqual(['Run now', 'Pause', 'Finish current work, then stop', 'Stop and save']);
+    expect(items.map((i) => i.textContent)).toEqual(['Start sweep', 'Refresh all', 'Pause', 'Finish current work, then stop', 'Stop and save']);
     for (const i of items) expect(i.querySelector('svg')).not.toBeNull();
     await user.click(screen.getByRole('menuitem', { name: /^Pause/ }));
     expect(d.setPaused).toHaveBeenCalledWith(true);
@@ -236,11 +235,13 @@ describe('the AI platform row of the Sweep card', () => {
     let out: Preflight = { ok: false, checks: [{ id: 'auth', ok: false, reason: 'Sign in to Claude Code.' }] };
     const r = rig({ preflight: vi.fn(async () => out) });
     const card = await show(r.h, driver(r.h as never, { ...VIEW, enabled: false, state: 'off' }));
-    await user.click(within(auto(card)).getByRole('button', { name: 'Start' }));
+    await user.click(within(auto(card)).getByRole('button', { name: /Disabled/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Start' }));
     expect(await within(card).findByText(/^Cannot turn on: /)).toBeInTheDocument();
     expect(r.puts).not.toContainEqual({ 'queue.agent.auto': 'true' });
     out = { ok: true, checks: [] };
-    await user.click(within(auto(card)).getByRole('button', { name: 'Start' }));
+    await user.click(within(auto(card)).getByRole('button', { name: /Disabled/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Start' }));
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.auto': 'true' }));
   });
   /**
