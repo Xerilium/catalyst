@@ -146,6 +146,7 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.consult.large** (P3): When 8+ items, start with a summary round per tier before drilling down
   - **FR:update.consult.escalate** (P2): AI Agent MUST escalate an item that meets an escalation criterion instead of implementing it
     > - @req FR:ai-autonomy/escalate.decision
+    - **FR:update.consult.escalate.standalone** (P3): AI Agent MUST ask about the escalation in the Phase 4 AUQ when update runs on its own
 - **FR:update.execute** (P1): AI Agent MUST implement approved changes and post threaded responses
   - **FR:update.execute.implement** (P1): Implement approved changes following project conventions
   - **FR:update.execute.pushback** (P1): If AI disagrees with feedback, push back firmly once with reasoning and include force-accept instructions for override

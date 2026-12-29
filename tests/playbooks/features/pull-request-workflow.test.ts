@@ -423,6 +423,14 @@ describe("Pull Request Workflow", () => {
       );
     });
 
+    /** @req FR:pull-request-workflow/update.consult.escalate.standalone */
+    it("should ask about an escalation in the Phase 4 AUQ when update runs on its own", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /when update runs on its own, ask in this phase's AUQ/,
+      );
+    });
+
     /** @req FR:pull-request-workflow/update.validate.mutation */
     it("should mutation-verify each fix that adds or changes a test", async () => {
       const content = await readFile(playbookPath, "utf-8");
