@@ -36,6 +36,11 @@ describe('ui.hardcoded-color', () => {
     expect(run('ui.hardcoded-color', 'src/a.css', css)).toEqual([]);
   });
 
+  // @req FR:cli-check/ui.color
+  it('ignores digit-only issue references like #123', () => {
+    expect(run('ui.hardcoded-color', 'src/a.css', '/* x */\nSee #123 and #404\n')).toEqual([]);
+  });
+
   // @req FR:cli-check/ui.color.tokens
   it('allows literals in a custom property definition and in token or theme files', () => {
     expect(run('ui.hardcoded-color', 'src/a.css', ':root {\n  --brand: #0f6cbd;\n}\n')).toEqual([]);

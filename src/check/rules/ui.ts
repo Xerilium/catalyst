@@ -24,7 +24,7 @@ const numbered = (content: string): { line: number; text: string }[] =>
 /** @req FR:cli-check/ui.output */
 const finding = (line: number, text: string): RawFinding => ({ line, text: text.trim().slice(0, 100) });
 
-const HEX = /(?<![\w&/#-])(?<!(?:href|to)=\{?["'])(?<!(?:querySelector(?:All)?|closest|matches)\(\s*["'`])(?<!url\()#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{4}|[0-9a-f]{3})(?![\w-])/i;
+const HEX = /(?<![\w&/#-])(?<!(?:href|to)=\{?["'])(?<!(?:querySelector(?:All)?|closest|matches)\(\s*["'`])(?<!url\()#(?!(?!(\d)\1+(?![\w-]))\d{3,4}(?![\w-]))(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{4}|[0-9a-f]{3})(?![\w-])/i;
 const FUNCTIONAL = /\b(?:rgba?|hsla?)\(\s*[\d.]/i;
 const TOKEN_DEFINITION = /^\s*--[\w-]+\s*:/;
 /** @req FR:cli-check/ui.color.tokens */
