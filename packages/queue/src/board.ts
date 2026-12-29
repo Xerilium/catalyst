@@ -5,7 +5,7 @@ import { FLAG_KINDS, GROUP_ORDER, LEGACY_GROUP_ID, flagOfLabel, isNeedsMe, type 
 import { cardOf, isBare, isQuestion } from './card';
 import { cleanText } from './clean';
 import { parseComment, severityLine, type Severity } from './marker';
-import { approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, handedTo, owned, same, stateOf, withOther, type RuleCtx } from './rules';
+import { specLinesOf, approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, handedTo, owned, same, stateOf, withOther, type RuleCtx } from './rules';
 import { words } from './strings';
 import { placeOf } from './need';
 import { prExcluded } from './exclude';
@@ -553,4 +553,15 @@ export function groupKey(group: GroupId, pr: QueueFacts, d: RowDetail, s: SavedF
     }
     default: return [t(pr.createdAt)];
   }
+}
+
+const TEST_FILE = /(^|\/)(tests?|__tests__|e2e)\/|\.(test|spec)\.[cm]?[jt]sx?$|Tests?\.(cs|ps1)$/;
+/** The facts of a PR in words: the changed spec and code lines, and its tests. @req FR:reactor/focus/layout.question.plain.autopilot.draft */
+export function factsLine(pr: QueueFacts): string {
+  const spec = specLinesOf(pr);
+  if (spec === null) return '';
+  const code = (pr.files ?? []).reduce((n, f) => n + (f.additions || 0) + (f.deletions || 0), 0) - spec;
+  const ci = ciOf(pr.checks);
+  const tests = !(pr.files ?? []).some((f) => TEST_FILE.test(f.path)) ? 'No tests.' : ci === 'passing' ? 'Tests included and passing.' : ci === 'failing' ? 'Tests included, checks failing.' : 'Tests included.';
+  return `${spec} spec lines, ${code} code lines. ${tests}`;
 }

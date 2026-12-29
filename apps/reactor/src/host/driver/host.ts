@@ -8,6 +8,7 @@ import { createDesktopBridge } from '../agents-bridge';
 import { mockSessionTools } from '../agents-mock';
 import { repoOfClone } from '../agents-repo';
 import { claudeComplete } from '../tori/complete';
+import { createTldr } from '../tldr';
 import { setStateLog } from '../atomic';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { approxMB, createMemory, type AppMetric } from './memory';
@@ -661,6 +662,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   });
   setToriSource(() => toriHost.tori.fixing());
   // The agents of the owner, reached only through the session tools. The adapter of the session tools is injected; with none, the list is empty. @req FR:reactor/releases/agents.list.private
+  // The line of a draft PR in Focus. The mock asks no AI. @req FR:reactor/focus/layout.question.plain.autopilot.draft
+  const tldr = createTldr({ facts: () => store.facts?.() ?? [], ...(mock ? {} : { complete: claudeComplete(process.env) }), model: () => briefModel(values()), file: mock ? reactorPath('mock', 'tldr.json') : reactorPath('tldr.json') });
   const agents = createAgents({
     ...(mock ? {} : { file: reactorPath('agents.json') }), tools: sessionTools ?? (mock ? mockSessionTools() : createDesktopBridge({ env: process.env, exec: execTool, values, log: (e, f) => log.write(e, f) })),
     raise: (n) => driver.raise({ id: n.id, text: n.text, kind: 'warning', explain: 'Approve it in Claude Desktop, and the agent reads it.', ...(n.action ? { action: n.action } : {}) }), clear: (id) => driver.clearNotice(id),
@@ -675,7 +678,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     // One entry for each collection; the other settings keep one entry each. @req FR:reactor/sweep-driver/config.history.collection
     settingsChanged: (c) => { launch.changed(c.map((x) => x.key)); const { notes, rest } = collectionNotes(c, collections, collectionNames); for (const n of notes) driver.note(n); for (const x of rest) driver.note(configNote(x)); },
     bindSettings: (put) => { putSettings = put; },
-    routes: both(createAgentRoutes(agents), both(toriHost.routes, both(createFollowupRoutes(followups, () => driver.poke()), both(chatRoutes, both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } }, signIn)))))), preflight,
+    routes: both(tldr.routes, both(createAgentRoutes(agents), both(toriHost.routes, both(createFollowupRoutes(followups, () => driver.poke()), both(chatRoutes, both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } }, signIn))))))), preflight,
     start() {
       // A stall of the main loop over 200 ms goes to the log. @req NFR:reactor/sweep-driver/perf.stall
       if (!mock) {

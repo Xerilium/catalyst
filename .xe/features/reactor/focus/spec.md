@@ -207,7 +207,7 @@ Project Maintainer needs the card in a fixed order, so that the eye lands on the
   - **FR:layout.question.fit** (P0): Options MUST fit the width of the card
   - **FR:layout.question.plain** (P1): Card MUST say the action in plain words as its heading when the PR has no question
     - **FR:layout.question.plain.autopilot** (P1): A card whose primary button turns on Autopilot MUST say in one line what Autopilot does
-      - **FR:layout.question.plain.autopilot.draft** (P1): The card of a draft PR of the owner MUST be headed `Review and autopilot`, then one line: an AI summary of what the PR does, the changed spec and code lines, and whether tests are included and passing
+      - **FR:layout.question.plain.autopilot.draft** (P1): The card of a draft PR of the owner MUST be headed `Review and Autopilot`, then one line: an AI summary of what the PR does, the changed spec and code lines, and whether tests are included and passing
         - **FR:layout.question.plain.autopilot.draft.cache** (P1): Host MUST write the summary once for each head commit with the cheapest model, and the card MUST show the facts alone when AI is unavailable
         - **FR:layout.question.plain.autopilot.draft.author** (P0): A card MUST offer Autopilot only on a PR of the owner and Approve only on a PR of someone else
   - **FR:layout.question.none** (P0): Card MUST NOT show `No recommendation yet`

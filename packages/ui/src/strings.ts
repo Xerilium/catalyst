@@ -488,6 +488,7 @@ export const EN = {
   focusAutoNote: 'Last card, {{pr}}: {{what}}',
   focusWaitsOn: 'Waiting on {{pr}}',
   ivMore: 'More context',
+  focusReviewPilot: 'Review and Autopilot',
   focusAutopilotDoes: 'AI fixes comments, checks, and conflicts until this PR can merge.',
   focusAutoFail: 'The action did not go through, so this step is back.',
   focusUpdated: 'Updated',

@@ -78,6 +78,8 @@ export interface FocusProps {
   agent?: QueueHost['focus'];
   /** Gets what the top bar and the command bar show while Focus is on. @req FR:reactor/focus/view.header */
   onChrome?: (c: FocusChrome | undefined) => void;
+  /** The one line of a draft PR. @req FR:reactor/focus/layout.question.plain.autopilot.draft */
+  tldr?: (key: string) => Promise<string | undefined>;
   /** The presence of the agent and its chat, drawn inline in the card. @req FR:reactor/focus/layout.agent */
   renderAgent?: (r: QueueRow) => ReactNode;
   /** Gets the state of the walkthrough each time it changes. @req FR:reactor/focus/enter.resume */
@@ -147,7 +149,7 @@ export interface FocusProps {
 /** The milestone name with the repo alias cut off its front; the ref to the left names the repo. @req FR:reactor/focus/layout.context.state */
 const unAliased = (name: string, repo: string): string => { const a = repoName(repo); return name.toLowerCase().startsWith(a.toLowerCase() + " ") ? name.slice(a.length + 1) : name; };
 
-export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onExit, onClearScope, onFix, onAgent, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate }: FocusProps) {
+export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onExit, onClearScope, onFix, onAgent, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate, tldr }: FocusProps) {
   const [mode, setMode] = useState<FocusMode>(mode0);
   const [boxMinutes, setBox] = useState<number | undefined>(box0);
   const [done, setDone] = useState<string[]>(saved?.done ?? []);
@@ -552,9 +554,16 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   const body = brief || rec;
   const dec = row && !q ? decisionOf(row) : undefined;
   const preparing = false;
+  // A draft PR of the owner takes one line about the PR in place of general words. @req FR:reactor/focus/layout.question.plain.autopilot.draft
+  const draftPilot = !!row && !q && !dec && primary?.kind === 'autopilot' && !!row.detail?.draft && !!row.detail?.mine;
+  const [lines, setLines] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!draftPilot || !key || lines[key] !== undefined || !tldr) return;
+    void tldr(key).then((x) => setLines((l) => ({ ...l, [key]: x ?? '' })), () => undefined);
+  }, [draftPilot, key, tldr]); // eslint-disable-line react-hooks/exhaustive-deps
   const manual = false;
   const verdict = row && !q && !preparing ? verdictOf(row) : undefined;
-  const heading = preparing ? S.focusPreparing : manual ? S.focusPlainReview : verdict === 'approve' ? S.focusVerdictApprove : verdict === 'request-changes' ? S.focusVerdictChanges : verdict === 'discuss' ? S.focusVerdictDiscuss : plain(extra.doNext || (primary ? plainAction(primary) : ''));
+  const heading = draftPilot ? S.focusReviewPilot : preparing ? S.focusPreparing : manual ? S.focusPlainReview : verdict === 'approve' ? S.focusVerdictApprove : verdict === 'request-changes' ? S.focusVerdictChanges : verdict === 'discuss' ? S.focusVerdictDiscuss : plain(extra.doNext || (primary ? plainAction(primary) : ''));
   const concerns = (row?.detail?.concerns ?? []).map(plain).filter(Boolean);
   const concernsMore = Math.max(0, (row?.detail?.concernsTotal ?? concerns.length) - 3);
   const sz = row?.detail?.size;
@@ -751,9 +760,10 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
               <>
                   {preparing ? <div className="rx-fo-prep" role="status" aria-busy="true"><Spinner size="tiny" /><h3 className="rx-fo-h3" data-testid="focus-ask">{heading}</h3></div> : <h3 className="rx-fo-h3" data-testid="focus-ask" title={heading}>{heading}</h3>}
                   {/* @req FR:reactor/focus/layout.question.plain.autopilot */}
-                  {primary?.kind === 'autopilot' && <p className="rx-fo-brief" data-testid="focus-does">{S.focusAutopilotDoes}</p>}
-                  {!preparing && brief && <p className="rx-fo-brief" data-testid="focus-brief">{brief}</p>}
-                  {!preparing && !brief && rec && <p className="rx-fo-brief" data-testid="focus-rec" title={rec}>{rec}</p>}
+                  {draftPilot && key && lines[key] && <p className="rx-fo-brief" data-testid="focus-tldr">{lines[key]}</p>}
+                  {primary?.kind === 'autopilot' && !draftPilot && <p className="rx-fo-brief" data-testid="focus-does">{S.focusAutopilotDoes}</p>}
+                  {!preparing && !draftPilot && brief && <p className="rx-fo-brief" data-testid="focus-brief">{brief}</p>}
+                  {!preparing && !draftPilot && !brief && rec && <p className="rx-fo-brief" data-testid="focus-rec" title={rec}>{rec}</p>}
                   {!preparing && concerns.length > 0 && (
                     <ul className="rx-fo-concerns" data-testid="focus-concerns" aria-label={S.focusConcerns}>{concerns.slice(0, 3).map((c) => <li key={c}>{c}</li>)}</ul>
                   )}

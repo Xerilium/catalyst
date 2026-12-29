@@ -289,6 +289,11 @@ export function httpHost(): ReactorHost {
       if (!res.ok) await fail(res);
       return (await res.json()) as never;
     },
+    /** The one line of a draft PR in Focus. @req FR:reactor/focus/layout.question.plain.autopilot.draft */
+    async tldr(key: string) {
+      const res = await fetch(`/api/driver/tldr?key=${encodeURIComponent(key)}`);
+      return res.ok ? ((await res.json()) as { text?: string }).text : undefined;
+    },
     /** The follow-ups and their actions. @req FR:reactor/followups/list */
     async followups() {
       const res = await fetch('/api/driver/followups');

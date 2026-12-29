@@ -261,6 +261,8 @@ export interface QueueHost {
   /** Changes the role or the scopes of one agent and answers it. @req FR:reactor/releases/agents.role.store */
   agentSet?(id: string, change: { role?: AgentRole; scopes?: AgentScope[] }): Promise<AgentInfo>;
   /** The follow-ups: separate work a session found or the owner named. @req FR:reactor/followups/list */
+  /** The one line of a draft PR: what it does and its facts. @req FR:reactor/focus/layout.question.plain.autopilot.draft */
+  tldr?(key: string): Promise<string | undefined>;
   followups?(): Promise<import('@xerilium/catalyst-queue/followups').Followup[]>;
   /** Starts, dismisses, or edits one follow-up; rejects with the host's plain message. @req FR:reactor/followups/list.start */
   followupAct?(id: string, act: 'start' | 'dismiss' | 'edit', body?: { brief?: string }): Promise<void>;
