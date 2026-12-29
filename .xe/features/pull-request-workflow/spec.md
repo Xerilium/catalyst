@@ -197,7 +197,7 @@ AI Agent needs to iterate review and update cycles without supervision so that a
   - **FR:loop.setup.uncommitted** (P1): Command MUST stop before the first round if uncommitted changes exist; the loop MUST NOT discard user work
   - **FR:loop.setup.pending-review** (P2): Command MUST check for an unsubmitted review owned by the executing account before the first round and ask the user how to proceed, per FR:update.research.pending-review
     - **FR:loop.setup.pending-review.clear** (P1): Command MUST offer only submit, discard, or stop for a pending review
-- **FR:loop.skip-merge** (P1): Playbook MUST run `npx catalyst pr {pr-number} --skip-merge` to sync labels, never plain `catalyst pr`
+- **FR:loop.skip-merge** (P1): Playbook MUST run `npx catalyst pr {pr-number} --skip-merge` to sync labels while the loop continues
   > - @req FR:reconcile.skip-merge
 - **FR:loop.mode** (P2): [deferred] Command MUST always run autonomously; when the project config sets a different mode for `pr-loop`, command MUST say the setting is ignored and continue
   > - @req FR:workflow-context/execution-modes.default
@@ -229,7 +229,7 @@ AI Agent needs to iterate review and update cycles without supervision so that a
   > - @req FR:sweep.input
 - **FR:loop.label** (P1): Command MUST remove the Needs PR Loop label unless the loop ended blocked
   > - @req FR:repo-labels/catalog.needs-pr-loop
-  - **FR:loop.label.reconcile** (P1): Command MUST run `catalyst pr --skip-merge` after it removes the label
+  - **FR:loop.label.reconcile** (P1): Command MUST run plain `catalyst pr`, without `--skip-merge`, after it removes the label
 - **FR:loop.output** (P1): Terminal summary — TLDR, not verbose:
   - Per-round findings by severity with resolution
   - Aggregate totals: feedback applied, bugs fixed, improvements made
