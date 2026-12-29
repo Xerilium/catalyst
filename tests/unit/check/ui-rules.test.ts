@@ -184,7 +184,7 @@ describe('catalyst check ui rules', () => {
     fs.writeFileSync(path.join(root, 'src/a.css'), '.rx-toast { color: #fff; }\n');
     execFileSync('git', ['init', '-q'], { cwd: root });
     execFileSync('git', ['add', '-A'], { cwd: root });
-    const result = await runChecks({ root, patterns: ['ui.*'] });
+    const result = await runChecks({ root, patterns: ['ui.*'] }).finally(() => fs.rmSync(root, { recursive: true, force: true }));
     expect(result.findings.map((f) => [f.rule, f.severity]).sort()).toEqual([
       ['ui.canonical', 'warning'],
       ['ui.hardcoded-color', 'error'],

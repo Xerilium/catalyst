@@ -24,11 +24,11 @@ const numbered = (content: string): { line: number; text: string }[] =>
 /** @req FR:cli-check/ui.output */
 const finding = (line: number, text: string): RawFinding => ({ line, text: text.trim().slice(0, 100) });
 
-const HEX = /(?<![\w&/#-])(?<!href=["'])(?<!url\()#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{4}|[0-9a-f]{3})(?![\w-])/i;
+const HEX = /(?<![\w&/#-])(?<!(?:href|to)=\{?["'])(?<!(?:querySelector(?:All)?|closest|matches)\(\s*["'`])(?<!url\()#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{4}|[0-9a-f]{3})(?![\w-])/i;
 const FUNCTIONAL = /\b(?:rgba?|hsla?)\(\s*[\d.]/i;
 const TOKEN_DEFINITION = /^\s*--[\w-]+\s*:/;
 /** @req FR:cli-check/ui.color.tokens */
-const TOKEN_FILE = /(?:token|theme)[^/]*$/i;
+const TOKEN_FILE = /(?:^|\/)(?:tokens?|themes?)(?:\/|\.[^/]+$)|[.-](?:tokens?|theme)\.[^/]+$/i;
 const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*|<!--)/;
 
 function hardcodedColor({ path, content }: Document): RawFinding[] {
@@ -69,8 +69,10 @@ function tagEnd(src: string, from: number): number {
 
 /** True when the closest tooltip before `at` is still open. */
 function insideTooltip(src: string, at: number): boolean {
-  const before = src.slice(Math.max(0, at - 600), at);
-  return before.lastIndexOf('<Tooltip') > before.lastIndexOf('</Tooltip>');
+  const before = src.slice(0, at);
+  const opens = (before.match(/<Tooltip(?![\w])/g) ?? []).length;
+  const closes = (before.match(/<\/Tooltip>/g) ?? []).length;
+  return opens > closes;
 }
 
 function iconButtonLabel({ path, content }: Document): RawFinding[] {
@@ -80,7 +82,7 @@ function iconButtonLabel({ path, content }: Document): RawFinding[] {
     const end = tagEnd(content, m.index);
     if (end < 0 || content[end - 1] !== '/') {continue;}
     const tag = content.slice(m.index, end + 1);
-    if (!/\bicon\s*=/.test(tag) || LABELED.test(tag) || tag.includes(ALLOW) || insideTooltip(content, m.index)) {continue;}
+    if (!/(?<![\w-])icon\s*=/.test(tag) || LABELED.test(tag) || tag.includes(ALLOW) || insideTooltip(content, m.index)) {continue;}
     found.push(finding(content.slice(0, m.index).split('\n').length, m[0]));
   }
   return found;

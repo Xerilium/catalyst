@@ -181,7 +181,7 @@ Developer or AI Agent needs UI drift caught mechanically so that new UI reuses s
 - **FR:ui.allow** (P3): UI rules MUST skip a line that carries `ui-allow`
 - **FR:ui.color** (P1): Rule `ui.hardcoded-color` MUST flag a hex, `rgb()`, or `hsl()` color literal that is not in a token definition
   - **FR:ui.color.tokens** (P2): Rule `ui.hardcoded-color` MUST allow a literal in a custom property definition or a token file
-    - A token file has `token` or `theme` in its name.
+    - A token file has a stem of `token(s)` or `theme`, or sits in a `token(s)` or `theme` folder.
   - **FR:ui.color.severity** (P2): Rule `ui.hardcoded-color` MUST declare `error` as its default severity
 - **FR:ui.glyph** (P2): Rule `ui.glyph-icon` MUST flag a string or element whose whole content is one text glyph or emoji
   - A glyph is an arrow, shape, dingbat, symbol, or emoji used as an icon, such as `▾`, `⚠`, `✓`, or `×`.
