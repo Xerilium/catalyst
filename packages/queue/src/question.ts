@@ -6,7 +6,7 @@
  */
 
 // @req FR:reactor/decisions/$option
-export interface QuestionOption { label: string; description?: string; recommended?: boolean; consequence?: string; /** Why the AI recommends it; set on the recommended option only. */ why?: string }
+export interface QuestionOption { /** The place in the block of the agent, when the card moved the option. */ index?: number; label: string; description?: string; recommended?: boolean; consequence?: string; /** Why the AI recommends it; set on the recommended option only. */ why?: string }
 // @req FR:reactor/decisions/$question
 export interface Question { /** The PR the question is about, when known. @req FR:reactor/decisions/format.driver */ pr?: number; /** The reader was not sure of the text: the original shows, and no option is preselected. @req FR:reactor/decisions/legacy.confidence */ unsure?: boolean; id: string; header: string; question: string; context?: string; options: QuestionOption[]; multiSelect?: boolean; allowOther?: boolean; links?: { label: string; url: string }[] }
 // @req FR:reactor/decisions/$answer
@@ -73,7 +73,8 @@ export function parseBlock(report: string | undefined): { questions: Question[] 
     n++;
     const pr = Number.isInteger(q?.pr) && (q.pr as number) > 0 ? (q.pr as number) : undefined;
     const id = str(q?.id).trim() || `${pr ?? 'q'}-${n}`;
-    const question = cutWord(str(q?.question), LIMITS.question);
+    // A question is never cut. @req FR:reactor/decisions/format.input.question
+    const question = str(q?.question).trim();
     const opts = Array.isArray(q?.options) ? (q.options as Record<string, unknown>[]) : [];
     if (!id || seen.has(id) || !question || opts.length < LIMITS.optionsMin) return { bad: 'A question lacks an id, a text, or two options.' };
     seen.add(id);
@@ -219,6 +220,30 @@ export function questionSetOf(key: string, report: string | undefined, run?: str
   return { set: { version: 1, id, summary: t.summary, questions: [q], legacy: true, state: 'open', ...(!p || !p.confident ? { original: t.rest } : {}), ...(run ? { run } : {}) }, ...(block ? { bad: block.bad } : {}) };
 }
 
+/** How many options a card holds. @req FR:reactor/decisions/card.shape */
+export const CARD_OPTIONS = { min: 2, max: 4 } as const;
+
+/**
+ * The set as a card shows it: the recommended option first with its reason, free text, and one context. Undefined when the set has another shape, so it never shows.
+ * @req FR:reactor/decisions/card.shape
+ */
+export function askCard(set: QuestionSet | undefined): QuestionSet | undefined {
+  if (!set?.questions.length) return undefined;
+  const questions: Question[] = [];
+  for (const q of set.questions) {
+    const rec = q.options.findIndex((o) => o.recommended);
+    const first = q.options[rec];
+    if (!q.question.trim() || q.unsure || q.options.length < CARD_OPTIONS.min || q.options.length > CARD_OPTIONS.max || !first || !(first.why ?? first.description ?? first.consequence)?.trim()) return undefined;
+    const options = q.options.map((o, i) => ({ ...o, index: o.index ?? i }));
+    const context = q.context?.trim() || (set.summary.trim() !== q.question.trim() ? set.summary.trim() : '');
+    questions.push({ ...q, ...(context ? { context } : {}), options: [options[rec]!, ...options.filter((_, i) => i !== rec)], allowOther: true });
+  }
+  return { ...set, questions };
+}
+
+/** What a run is told, so a question for the owner comes back as a card. @req FR:reactor/decisions/card.shape */
+export const QUESTION_FORMAT = 'Ask only when the owner must choose or approve something you cannot settle yourself. Then end your report with one line `REACTOR-QUESTION: {one-line summary}` and a fenced block that starts ```json reactor-question and holds {"version":1,"questions":[{"id":"q1","header":"Two words","question":"The whole question?","context":"One short line.","options":[{"label":"At most 8 words","description":"Why you recommend it","recommended":true,"consequence":"What happens"},{"label":"...","consequence":"..."}]}]}. Give 2 to 4 options, the recommended one first with its reason.';
+
 /** Why the answers do not fit the set, or undefined. @req FR:reactor/decisions/submit.validate */
 export function answerProblem(set: QuestionSet, answers: Answer[]): string | undefined {
   for (const q of set.questions) {
@@ -244,7 +269,8 @@ export function answerBlock(set: QuestionSet, answers: Answer[]): string {
     if (!a) continue;
     const pr = q.pr;
     for (const label of a.options) {
-      const i = q.options.findIndex((o) => o.label === label);
+      const at = q.options.findIndex((o) => o.label === label);
+      const i = at >= 0 ? q.options[at]!.index ?? at : at;
       out.push(i >= 0 ? { ...(pr ? { pr } : {}), id: q.id, option: i } : { ...(pr ? { pr } : {}), id: q.id, text: label });
     }
     if (a.other?.trim()) out.push({ ...(pr ? { pr } : {}), id: q.id, text: a.other.trim() });

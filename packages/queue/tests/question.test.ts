@@ -29,12 +29,12 @@ describe('question block', () => {
     expect(r.bad).toMatch(/version/);
     expect(parseBlock('```json reactor-question\n{nope\n```')).toEqual({ bad: 'The block is not valid JSON.' });
   });
-  // @req FR:reactor/decisions/format.parse.cut
-  it('cuts a long text at a word with no ellipsis, and keeps every question', () => {
+  // @req FR:reactor/decisions/format.input.question
+  it('never cuts a question, and keeps every question', () => {
     const q = { ...good.questions[0]!, id: 'x', question: 'word '.repeat(100) };
     const r = parseBlock(block({ version: 1, questions: [1, 2, 3, 4, 5].map((i) => ({ ...q, id: `q${i}` })) }));
     expect('questions' in r!).toBe(true);
-    if ('questions' in r!) { expect(r.questions).toHaveLength(5); expect(r.questions[0]!.question.length).toBeLessThanOrEqual(300); expect(r.questions[0]!.question).not.toMatch(/…/); }
+    if ('questions' in r!) { expect(r.questions).toHaveLength(5); expect(r.questions[0]!.question).toBe('word '.repeat(100).trim()); }
   });
   // @req FR:reactor/decisions/format.input.flags
   // @req FR:reactor/decisions/format.input.question

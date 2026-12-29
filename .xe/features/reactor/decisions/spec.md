@@ -21,6 +21,23 @@ Let the owner answer the question of an AI session in the place where it shows, 
 
 ## Scenarios
 
+### FR:card: One form for every decision
+
+Project Maintainer needs every card to be answerable in one click so that no decision needs a hunt for a message box.
+
+- **FR:card.only** (P0): A card MUST exist only when the owner must choose or approve something AI cannot; work AI can do MUST be queued, never shown
+- **FR:card.shape** (P0): Every card MUST have one question shown in full, one short context line, two to four options with the recommended one first and its reason, and free text; a set of another shape MUST NOT show
+  - **FR:card.shape.one** (P1): Several questions MUST show one at a time
+- **FR:card.click** (P0): One pointer click on an option of a single-choice question MUST answer it and resume the work; a key MUST only select
+- **FR:card.where** (P0): The expanded PR row, Focus, and the chat of the PR MUST show the same card and answer it the same way
+- **FR:card.restate** (P0): A question or blocker of another shape MUST get one automatic run per PR that restates it, with no card until it has the shape; if that run fails to give the shape, Host MUST write one History entry and one notice, and show no card
+- **FR:card.run** (P0): A finished run of any kind that ends with a `REACTOR-QUESTION` MUST raise a card or a restate run
+- **FR:card.fresh** (P1): When a commit or a comment of someone lands after a question, Host MUST take the card off and restate it, so an answered question never shows and no one is blamed
+- **FR:card.retired** (P0): Host MUST NOT raise, and MUST drop at load, a card for an old, wrong, or missing Catalyst, a Catalyst build, a skipped live test, a stale pin, or a comment with no result
+  - **FR:card.retired.own** (P0): Host MUST run its own Catalyst when the one of the repo cannot run, with no change to the repo
+  - **FR:card.retired.work** (P1): Host MUST queue the AI run for a stale pin and for a comment with no result
+  - **FR:card.retired.live** (P1): Host MUST accept by itself that a PR needs no live test
+
 ### FR:format: Ask a structured question
 
 AI session needs to end its report with a question in a fixed machine format so that Reactor shows the question with full context and options, not as one truncated line.
@@ -30,8 +47,8 @@ AI session needs to end its report with a question in a fixed machine format so 
   - **FR:format.@line.summary** (P1): The line MUST hold a one-line plain summary, which is the ask tag source and the fallback for a block that fails to read
 - **FR:format.@json** (P1): Interface: the JSON of the block, `FR:$question-set`
 - **FR:format.input** (P1): Question set (@req FR:$question-set) — `version` 1 and one to four questions
-  - **FR:format.input.question** (P1): Each question MUST hold an `id` that is unique in the set, a `header` of at most 24 characters, a `question` of at most 300 characters, and `context` as Markdown of at most 6000 characters
-  - **FR:format.input.options** (P1): Each question MUST hold two to six options with a `label` of at most 60 characters, a one-sentence `description`, a `recommended` flag, and a one-sentence `consequence`
+  - **FR:format.input.question** (P1): Each question MUST hold an `id` that is unique in the set, a `header` of at most 24 characters, a `question` of never cut, and `context` as Markdown of at most 6000 characters
+  - **FR:format.input.options** (P1): Each question MUST hold two to four options with a `label` of at most 60 characters, a one-sentence `description`, a `recommended` flag, and a one-sentence `consequence`
   - **FR:format.input.flags** (P1): Each question MAY set `multiSelect` and `allowOther`, which default to `false` and `true`
   - **FR:format.input.links** (P2): Each question MAY hold `links` of `label` and `url`, and Host MUST keep only `https` links
 - **FR:format.parse** (P1): Host MUST read the block of the final report of each finished run into one question set of its PR
@@ -156,17 +173,17 @@ Project Maintainer needs a question with no block, such as one of an older run, 
   - **FR:legacy.options.orphan** (P2): Host MUST drop a short fragment with no end mark, such as `whole branch;`, from the question text
   - **FR:legacy.confidence** (P1): Host MUST keep the original text and mark the question not sure when it dropped a fragment or found unbalanced options, and the page MUST then show the text in a collapsed `Original text`, preselect no option, and offer `Ask the AI to restate`
 - **FR:structured** (P1): Host MUST raise every question for the owner as a structured set with the question, the context, the options with a label and a consequence, and the recommended option, and MUST NOT write the options as prose in the problem text; a decision that has none MUST get a set from its text when the text holds two or more options, including a decision kept by an earlier build
-- **FR:structured.actions** (P1): Host MUST give every decision that has its own action (a Catalyst fix, a cloud run that stopped, no live test, a registry credential), every escalated or parked PR, and every suggested task that waits a structured set whose options are the actions with their consequences, and choosing an option MUST have the effect the action had before
-- **FR:quality** (P1): Host MUST check each decision before it shows: a concrete question that ends with a question mark and names the PR, a cause with evidence (thread snippets, failing check names, the held reason), and at least two buttons that each start with a verb; a bare token (`escalate`, `ok`) or a state (`Nothing changed`) fails
-  - **FR:quality.repair** (P1): Host MUST repair a decision that fails the check from its own facts (a question, the two plain actions `Open the PR` and `Run Assist on it`, a button text that is an action) at raise and at load, keeping its answered state; the repair uses no AI
+- ~~**FR:structured.actions**~~: [deprecated: FR:card.only] (P1): Host MUST give every decision that has its own action (a Catalyst fix, a cloud run that stopped, no live test, a registry credential), every escalated or parked PR, and every suggested task that waits a structured set whose options are the actions with their consequences, and choosing an option MUST have the effect the action had before
+- ~~**FR:quality**~~: [deprecated: FR:card.shape] (P1): Host MUST check each decision before it shows: a concrete question that ends with a question mark and names the PR, a cause with evidence (thread snippets, failing check names, the held reason), and at least two buttons that each start with a verb; a bare token (`escalate`, `ok`) or a state (`Nothing changed`) fails
+  - ~~**FR:quality.repair**~~: [deprecated: FR:card.restate] (P1): Host MUST repair a decision that fails the check from its own facts (a question, the two plain actions `Open the PR` and `Run Assist on it`, a button text that is an action) at raise and at load, keeping its answered state; the repair uses no AI
     > - @req FR:reactor/actions/dispatch.assist
-  - **FR:quality.audit** (P2): Host MUST count the decisions by kind and by what fails the check
+  - ~~**FR:quality.audit**~~: [deprecated: FR:card.restate] (P2): Host MUST count the decisions by kind and by what fails the check
   - **FR:quality.card** (P1): A decision card MUST exist only when the agent returned a specific question that no action of Reactor resolves. One function MUST be the only source of its text. It MUST NOT build a generic question, and a bare word, such as the verdict escalate, MUST never be card text.
   - **FR:quality.thin** (P1): An escalation with no specific question MUST NOT be a decision. The PR goes to Not reviewed with the reason "The AI review gave no reason. It needs a clearer review."
   - **FR:quality.invariant** (P1): No row title, reason, or card line on the board MUST match the list of bare words.
   - **FR:quality.card.shape** (P1): Each card MUST carry `detail.decision = {title, questions: [{question, context, options: [{label, action}], allowText}]}`. The title is the first question. The context explains it. An option action is `open`, `assist`, `settings`, or `reply`; a reply goes to the agent. With no option, the card offers a text box. A card MUST carry every question of the agent, with no cap.
   - **FR:quality.sweep** (P1): Open threads, failing checks, requested changes, conflicts, and a held label are sweep work and MUST NOT raise a decision. An approved PR with passing checks and no open thread merges through the product path on Autopilot, and otherwise waits on the owner label.
-  - **FR:structured.actions.assist** (P1): The first option of a Catalyst, cloud, or live test decision MUST run Assist on the PR; the second MUST be `Give the AI an instruction`, which sends the text of the owner to the AI only and posts nothing to the PR
+  - ~~**FR:structured.actions.assist**~~: [deprecated: FR:card.retired] (P1): The first option of a Catalyst, cloud, or live test decision MUST run Assist on the PR; the second MUST be `Give the AI an instruction`, which sends the text of the owner to the AI only and posts nothing to the PR
   - ~~**FR:structured.actions.settings**~~: [deprecated: FR:structured.actions.button] The first option of a registry credential decision opened Settings
   - **FR:structured.actions.button** (P1): A registry credential row and a stale pin row are fixed by a button alone, so Host MUST give them no structured set and no reply box, and MUST NOT repair their text to add actions
   - **FR:structured.actions.reply** (P1): An escalated or parked PR MUST offer `Reply to the AI`, which saves the text of the owner as the comment of the PR, and `I will handle it myself`, which stops the ask until the PR changes
@@ -226,9 +243,9 @@ Project Maintainer needs to move through every pending question in order so that
 - **FR:$question** (P1): **`Question`**
   - `id` (string) — Unique in the set
   - `header` (string) — At most 24 characters
-  - `question` (string) — At most 300 characters
+  - `question` (string) — Never cut
   - `context` (string, optional) — Markdown, at most 6000 characters
-  - `options` (Option[]) — Two to six
+  - `options` (Option[]) — Two to four
   - `multiSelect` (boolean) — Default `false`
   - `allowOther` (boolean) — Default `true`
   - `links` (object[], optional) — `label` and `url`
