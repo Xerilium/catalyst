@@ -71,7 +71,6 @@ AI Agent needs to review a pull request for quality, correctness, and project al
   - **FR:review.classify.escalate** (P2): AI Agent MUST word a finding as a question for the author when its fix meets an escalation criterion
     > - @req FR:ai-autonomy/escalate.decision
     - **FR:review.classify.escalate.sweep** (P2): AI Agent MUST report the escalation instead of posting a PR comment when the sweep runs the review
-      > - @req FR:pull-request-workflow/sweep.autonomy.report-only
 - **FR:review.mode** (P2): Command MUST accept an execution mode from the request or project config
   > - @req FR:workflow-context/execution-modes.default
   - **FR:review.mode.unset** (P2): [deferred] When no mode is set, AI Agent MUST consult the user on every finding before posting, as in interactive mode
