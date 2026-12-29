@@ -18,7 +18,7 @@ const facts = [
   pr({ ...R('acme/app', 7), title: 'Needs a call', draft: true, labels: ['Needs: Attention'] }),
   pr({ ...R('acme/app', 11), title: 'License question', draft: true, comments: [{ author: 'owner', body: '🤖 [AI] 🧭 Which license do we ship?' }] }),
   pr({ ...R('acme/app', 8), title: 'Draft with broken CI', draft: true, checks: [{ name: 'ci', state: 'fail' }] }),
-  pr({ ...R('acme/app', 9), title: 'Live check first', body: '## Live validation\n- [ ] Open the page' }),
+  pr({ ...R('acme/app', 9), title: 'Live check first', labels: ['Needs: Live test'], body: '## Live validation\n- [ ] Open the page' }),
   pr({ ...R('acme/app', 10), title: 'Review comments ready', author: 'dev', requested: ['owner'], pendingReview: { url: 'u', body: 'Looks good', comments: [{ path: 'a.ts', body: 'nit' }] } }),
 ];
 const c = ctx({ policy: { collections: [{ name: 'Core', match: ['acme'] }] } });

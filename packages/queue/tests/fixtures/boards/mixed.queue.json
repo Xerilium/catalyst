@@ -130,7 +130,9 @@
       "group": "live",
       "collection": "Core",
       "autopilotAvailable": true,
-      "labelActions": [],
+      "labelActions": [
+        "live"
+      ],
       "reason": "Live test needed.",
       "minutes": 10,
       "detail": {
@@ -139,6 +141,7 @@
         "needsMe": true,
         "updatedAt": "2026-11-11T11:00:00Z",
         "headAt": "2026-11-11T11:30:00Z",
+        "labelKey": "needs: live test",
         "ci": "passing",
         "head": "abc1234def",
         "talk": 1,
@@ -146,7 +149,13 @@
           "steps": [],
           "done": false
         },
+        "flags": [
+          "live"
+        ],
         "mine": true,
+        "applied": [
+          "live"
+        ],
         "latest": true,
         "validActions": [
           "snooze",

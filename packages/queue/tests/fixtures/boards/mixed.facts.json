@@ -347,7 +347,9 @@
       "headOid": "abc1234def",
       "headAt": "2026-11-11T11:30:00Z",
       "body": "## Live validation\n- [ ] Open the page",
-      "labels": [],
+      "labels": [
+        "Needs: Live test"
+      ],
       "assignees": [],
       "requested": [],
       "mergeable": "MERGEABLE",

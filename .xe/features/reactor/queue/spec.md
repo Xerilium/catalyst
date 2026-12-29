@@ -51,7 +51,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - Queued for AI, when the owner set an action or comment (`FR:groups.pending`)
   - Paused
   - Needs decision
-  - Needs live test, by label or by the owner's own live validation checklist (`FR:groups.live.checklist`)
+  - Needs live test, by label only (`FR:groups.live.label`)
   - The remaining groups, by who wrote the PR
 - **FR:groups.tree** (P1): Queue MUST place every PR in one leaf group, and MUST define each leaf under one parent or alone, in this order, and this list is the only statement of the approved groups; no group, sub-group, or title outside it exists, and a change to it needs the owner's approval:
   - Pinned
@@ -109,7 +109,8 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.decision.items** (P2): Row MUST carry the items of an unposted review, each under 10 words
   - **FR:groups.decision.ai** (P1): Queue MUST NOT place a PR here when the report can decide it
 - **FR:groups.live** (P1): Needs live test: Queue MUST place a PR with the label `Needs: Live test` here
-  - **FR:groups.live.checklist** (P1): Queue MUST also place the owner's non-draft PR here when its description has a live validation heading with a checklist, with no label; the app never writes the label
+  - **FR:groups.live.label** (P0): A PR MUST need a live test only when it carries the live test label. No heading, list, or report MUST put a PR in this group, offer its live test, or hold its merge
+  - ~~**FR:groups.live.checklist**~~: [deprecated: FR:groups.live.label] Queue MUST also place the owner's non-draft PR here when its description has a live validation heading with a checklist, with no label; the app never writes the label
   - **FR:groups.live.server** (P2): Row MUST carry the link of a running server when the report names one
   - **FR:groups.live.steps** (P2): Row MUST carry the test steps whole, never cut, each as markdown: a brief step, then sub-bullets for its context
   - **FR:groups.live.sort** (P2): Queue MUST sort this group by running server first, then fewest changed lines

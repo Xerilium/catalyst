@@ -1016,7 +1016,7 @@ export const EN = {
   gdesc_decision: 'The AI cannot decide, or you asked to answer first; you decide.',
   gdesc_live: 'A live test waits for a free server or cannot start; see the row.',
   'gdesc_live-active': 'Reactor runs a dev server for this PR; you test it.',
-  'gdesc_grp-live': 'A label or your test checklist asks for a live test; you test it.',
+  'gdesc_grp-live': 'The live test label asks for a live test; you test it.',
   'gdesc_autopilot-approved': 'Others approved it. Turn on Autopilot.',
   'gdesc_autopilot-attention': 'Your PR has a thread, failed check, or conflict; fix it or add Autopilot.',
   gdesc_autopilot: 'Your PR waits for review and is not on Autopilot. Turn on Autopilot.',

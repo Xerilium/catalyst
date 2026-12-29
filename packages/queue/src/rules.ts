@@ -1,6 +1,7 @@
 /**
  * Pure PR rules: group, state, next action, score, and order. No I/O. Policy comes in through the context.
  */
+import { flagOfLabel } from './schema';
 import type { Action, CiState, FlagKind, PrCheck, PrComment, QueueFacts, PrReport, PrState, PrThread } from './schema';
 import { entryMatches, type PrPolicy } from './policy';
 import { isAgentText } from './policy';
@@ -241,9 +242,8 @@ export function collectionOf(repo: string, policy: PrPolicy): string {
 const isSpecPath = (p: string) => p.startsWith('.xe/') || /(^|\/)spec\.md$/.test(p) || (p.startsWith('docs/') && /\.md$/i.test(p));
 export const specLinesOf = (pr: QueueFacts): number | null => (pr.files ? pr.files.filter((f) => isSpecPath(f.path)).reduce((n, f) => n + (f.additions || 0) + (f.deletions || 0), 0) : null);
 
-/** Labels or body that ask for live validation. */
-export const awaitsLive = (pr: QueueFacts): boolean =>
-  /^\s{0,3}#{1,6}\s.*(live )?validat/im.test(pr.body ?? '') && /^\s*(?:\d+[.)]|[-*+])\s+/m.test(pr.body ?? '');
+/** True when the PR carries the live test label: nothing in its body asks for a live test. @req FR:reactor/queue/groups.live.label */
+export const awaitsLive = (pr: QueueFacts): boolean => pr.labels.some((l) => flagOfLabel(l) === 'live');
 
 /** The owner's own words in a thread that ask an agent to wait, or undefined. One reading for the state and the action. */
 function holdText(t: PrThread, ctx: RuleCtx): string | undefined {

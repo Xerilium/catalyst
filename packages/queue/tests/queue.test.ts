@@ -61,19 +61,6 @@ describe('gate', () => {
     expect(l.rows).toHaveLength(1);
     expect(l.rows[0]).toMatchObject({ group: 'autopilot', action: 'autopilot', minutes: 1 });
   });
-  // @req FR:reactor/queue/groups.live.checklist
-  it('puts the own PR with a live validation checklist and no label in Needs live test', () => {
-    const p = pr({ body: '## Live validation\n- [ ] Open it' });
-    const l = buildQueue([p], ctx());
-    expect(l.rows[0]).toMatchObject({ group: 'live', action: 'validate' });
-    expect(l).not.toHaveProperty('pendingLive');
-  });
-  // @req FR:reactor/queue/groups.live.checklist
-  it('leaves a draft or another person\'s PR with a checklist where it was', () => {
-    const body = '## Live validation\n- [ ] Open it';
-    expect(buildQueue([pr({ body, draft: true })], ctx()).rows[0]?.group).not.toBe('live');
-    expect(buildQueue([pr({ body, author: 'dev', requested: ['owner'] })], ctx()).rows[0]?.group).not.toBe('live');
-  });
   // @req FR:reactor/queue/hidden.unread
   it('counts a PR whose head read failed apart from other hidden PRs', () => {
     const l = buildQueue([pr({ author: 'dev', draft: true }), pr({ author: 'dev', unread: true, headOid: '' })], ctx());

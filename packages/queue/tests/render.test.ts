@@ -34,7 +34,7 @@ describe('renderMd', () => {
     expect(renderMd(buildQueue([pr({ author: 'dev', draft: true })], ctx()))).not.toContain('could not be read');
   });
   it('lists a live validation PR as a row, not a footer line', () => {
-    const p = pr({ body: '## Live validation\n- [ ] Open it' });
+    const p = pr({ labels: ['Needs: Live test'] });
     expect(renderMd(buildQueue([p], ctx()))).toContain(`[${p.number}](${p.url})`);
   });
   it('is the same text on every call', () => {

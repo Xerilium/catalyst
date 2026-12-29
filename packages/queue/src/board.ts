@@ -28,7 +28,7 @@ export function flagsOf(pr: QueueFacts): FlagKind[] | undefined {
  * @req FR:reactor/queue/rows.fields.livetest
  */
 export function liveTestOf(pr: QueueFacts, r: PrReport | undefined): { steps: string[]; summary?: string; done?: boolean } | undefined {
-  if (!flagsOf(pr)?.includes('live') && !awaitsLive(pr)) return undefined;
+  if (!awaitsLive(pr)) return undefined;
   const plain = (s: string) => s.replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/gm, '').replace(/[*_`]/g, '').replace(/\s*\n\s*/g, ' ').trim();
   const steps = (r?.steps ?? []).map(plain).filter(Boolean);
   const lines = (pr.body ?? '').split('\n');
@@ -229,10 +229,9 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   // @req FR:reactor/decisions/quality.sweep
   if (escalated && !r?.answered) return cardOf({ question: r?.question, ask: r?.ask, proposal: r?.proposal, problem: r?.problem, context: r?.context }) ? 'decision' : 'unreviewed';
   const st = stateOf(pr, ctx);
-  if (label(pr, 'Needs: Live test')) return liveOf(r);
-  if (forced) return forced;
-  // The owner's own live validation checklist puts the PR here with no label; the app never writes the label.
-  if (mine && !pr.draft && awaitsLive(pr)) return liveOf(r);
+  // The label alone asks for a live test: a report cannot. @req FR:reactor/queue/groups.live.label
+  if (awaitsLive(pr)) return liveOf(r);
+  if (forced && forced !== 'live' && forced !== 'live-active') return forced;
   // A PR with the WIP label waits for its author. @req FR:reactor/queue/groups.wip.others
   const wip = label(pr, p.labels.wip);
   if (!mine) {

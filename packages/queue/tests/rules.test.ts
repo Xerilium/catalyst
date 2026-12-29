@@ -115,8 +115,8 @@ describe('nextActionOf', () => {
   it('a pending review with comments: publish', () => {
     expect(nextActionOf(pr({ author: 'dev', pendingReview: { url: 'u', body: '', comments: [{ path: 'a', body: 'x' }] } }), ctx(), 'waiting')).toBe('publish');
   });
-  it('a validation checklist on own PR: validate', () => {
-    expect(nextActionOf(pr({ body: '## Live validation\n- [ ] Open it' }), ctx(), 'pending')).toBe('validate');
+  it('the live test label on own PR: validate', () => {
+    expect(nextActionOf(pr({ labels: ['Needs: Live test'] }), ctx(), 'pending')).toBe('validate');
   });
 });
 
