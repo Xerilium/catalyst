@@ -3,6 +3,7 @@ id: pull-request-workflow
 title: Pull Request Workflow
 description: AI-assisted PR review, update, and autonomous loop workflows with severity-classified findings and threaded response posting.
 dependencies:
+  - ai-autonomy
   - ai-plugin
   - config-settings
   - context-storage
@@ -67,6 +68,9 @@ AI Agent needs to review a pull request for quality, correctness, and project al
   - **FR:review.classify.should-fix** (P2): Should fix — strong recommendation (style violations, missing tests, incomplete docs, maintainability concerns)
   - **FR:review.classify.suggestion** (P3): Suggestion — nice to have (alternative approaches, minor improvements, optional optimizations)
   - **FR:review.classify.verify** (P1): AI Agent MUST verify each finding against the real code and drop any it cannot reproduce
+  - **FR:review.classify.escalate** (P2): AI Agent MUST word a finding as a question for the author when its fix meets an escalation criterion
+    > - @req FR:ai-autonomy/escalate.decision
+    - **FR:review.classify.escalate.sweep** (P2): AI Agent MUST report the escalation instead of posting a PR comment when the sweep runs the review
 - **FR:review.mode** (P2): Command MUST accept an execution mode from the request or project config
   > - @req FR:workflow-context/execution-modes.default
   - **FR:review.mode.unset** (P2): [deferred] When no mode is set, AI Agent MUST consult the user on every finding before posting, as in interactive mode
@@ -140,6 +144,9 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.consult.escalation** (P3): Escalation paths: "Need more context" provides additional detail then re-presents decision; "Defer to Q&A" pauses AUQ for freeform conversation
   - **FR:update.consult.small** (P3): When 4 or fewer total items, present all directly in a single AUQ call
   - **FR:update.consult.large** (P3): When 8+ items, start with a summary round per tier before drilling down
+  - **FR:update.consult.escalate** (P2): AI Agent MUST escalate an item that meets an escalation criterion instead of implementing it
+    > - @req FR:ai-autonomy/escalate.decision
+    - **FR:update.consult.escalate.standalone** (P3): AI Agent MUST ask about the escalation in the Phase 4 AUQ when update runs on its own
 - **FR:update.execute** (P1): AI Agent MUST implement approved changes and post threaded responses
   - **FR:update.execute.implement** (P1): Implement approved changes following project conventions
   - **FR:update.execute.pushback** (P1): If AI disagrees with feedback, push back firmly once with reasoning and include force-accept instructions for override
@@ -207,6 +214,8 @@ AI Agent needs to iterate review and update cycles without supervision so that a
   - **FR:loop.round.update** (P1): Command MUST run the update step in the primary agent so round history accumulates for the final summary
   - **FR:loop.round.autonomy** (P1): Command MUST autonomously apply only non-controversial fixes and changes that improve quality or usability
   - **FR:loop.round.flag** (P1): Command MUST leave a comment describing the risk and flag for user review when a recommendation is controversial or its correctness is unclear, rather than applying it
+  - **FR:loop.round.escalate** (P1): Command MUST flag for the end-of-loop consultation, rather than apply, an item that meets an escalation criterion
+    > - @req FR:ai-autonomy/escalate.decision
   - **FR:loop.round.record** (P2): Command MUST record per-round findings by severity, changes applied, and flagged items
 - **FR:loop.exit** (P1): Command MUST stop iterating when any exit condition is met
   - **FR:loop.exit.resolved** (P1): Command MUST stop when a review round finds no blockers and no material should-fix findings
@@ -323,11 +332,12 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
   - **FR:sweep.thread.gate** (P1): Command MUST NOT resolve or fix a thread whose root comment carries 🔒
     - **FR:sweep.thread.gate.respond** (P2): Command MUST respond to a 🔒 thread that asks something actionable and leave it unresolved
 - **FR:sweep.autonomy** (P1): Command MUST apply only non-controversial fixes
-  - **FR:sweep.autonomy.escalate** (P1): Command MUST escalate scope changes and design forks instead of guessing
-    - **FR:sweep.autonomy.escalate.scope-creep** (P2): Command MUST escalate once a review keeps widening a partly done set of changes instead of absorbing each batch
-    - **FR:sweep.autonomy.escalate.customer** (P1): Command MUST escalate changes that affect customers or system reliability
-    - **FR:sweep.autonomy.escalate.interface** (P1): Command MUST escalate changes to a user interface, user experience, or public API
-    - **FR:sweep.autonomy.escalate.risk** (P1): Command MUST escalate changes to security or legal posture
+  - **FR:sweep.autonomy.escalate** (P1): Command MUST escalate every decision that AI autonomy requires escalating instead of guessing
+    > - @req FR:ai-autonomy/escalate.decision
+    - ~~**FR:sweep.autonomy.escalate.scope-creep**~~: [deprecated: FR:ai-autonomy/escalate.decision.scope-creep] Command MUST escalate once a review keeps widening a partly done set of changes instead of absorbing each batch
+    - ~~**FR:sweep.autonomy.escalate.customer**~~: [deprecated: FR:ai-autonomy/escalate.decision.customer] Command MUST escalate changes that affect customers or system reliability
+    - ~~**FR:sweep.autonomy.escalate.interface**~~: [deprecated: FR:ai-autonomy/escalate.decision.interface] Command MUST escalate changes to a user interface, user experience, or public API
+    - ~~**FR:sweep.autonomy.escalate.risk**~~: [deprecated: FR:ai-autonomy/escalate.decision.risk] Command MUST escalate changes to security or legal posture
   - **FR:sweep.autonomy.report-only** (P1): Command MUST NOT post an escalation as a PR comment
     - **FR:sweep.autonomy.report-only.hand-back** (P2): Command MUST mark with 🧭 a reply on an authored PR that hands a question back to the user
   - **FR:sweep.autonomy.ask** (P1): Command MUST ask the user about every escalation through AUQ once all other work is done, in every execution mode

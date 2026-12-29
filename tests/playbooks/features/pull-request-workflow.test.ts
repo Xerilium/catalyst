@@ -24,6 +24,22 @@ describe("Pull Request Workflow", () => {
   describe("review-pull-request.md playbook", () => {
     const playbookPath = join(PLAYBOOKS_DIR, "review-pull-request.md");
 
+    /** @req FR:pull-request-workflow/review.classify.escalate */
+    it("should word a finding that meets an escalation criterion as a question", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /meets an escalation criterion in @node_modules\/@xerilium\/catalyst\/playbooks\/actions\/escalation\.md, word it as a question for the author/,
+      );
+    });
+
+    /** @req FR:pull-request-workflow/review.classify.escalate.sweep */
+    it("should report an escalation instead of commenting when the sweep runs the review", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /When the sweep runs the review, report the escalation instead and post no PR comment for it/,
+      );
+    });
+
     /** @req FR:pull-request-workflow/review.classify.blocker.reproduce */
     it("should reproduce each blocker before the verdict", async () => {
       const content = await readFile(playbookPath, "utf-8");
@@ -397,6 +413,22 @@ describe("Pull Request Workflow", () => {
       expect(content).toMatch(/checkpoint-review[^\n]*spec-review/);
       expect(content).toMatch(/\/catalyst:rollout \{rollout-id\}/);
       expect(content).toMatch(/Re-run the previous phase/);
+    });
+
+    /** @req FR:pull-request-workflow/update.consult.escalate */
+    it("should escalate items that meet an escalation criterion", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /check it against @node_modules\/@xerilium\/catalyst\/playbooks\/actions\/escalation\.md\. Escalate a match instead of applying it/,
+      );
+    });
+
+    /** @req FR:pull-request-workflow/update.consult.escalate.standalone */
+    it("should ask about an escalation in the Phase 4 AUQ when update runs on its own", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /when update runs on its own, ask in this phase's AUQ/,
+      );
     });
 
     /** @req FR:pull-request-workflow/update.validate.mutation */
@@ -929,6 +961,14 @@ describe("Pull Request Workflow", () => {
       const content = await readFile(playbookPath, "utf-8");
       expect(content).toMatch(/controversial|unclear|uncertain/i);
       expect(content).toMatch(/flag/i);
+    });
+
+    /** @req FR:pull-request-workflow/loop.round.escalate */
+    it("should flag items that meet an escalation criterion instead of applying them", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /meets an escalation criterion; flag it in the ledger for the end-of-loop AUQ/,
+      );
     });
 
     // @req FR:pull-request-workflow/loop.round.record — cannot be automated: runtime AI behavior (accumulate per-round findings)
@@ -1510,32 +1550,8 @@ describe("Pull Request Workflow", () => {
 
     /** @req FR:pull-request-workflow/sweep.autonomy.escalate */
     it(
-      "should escalate scope and design changes",
-      matches(/changes scope or design/),
-    );
-
-    /** @req FR:pull-request-workflow/sweep.autonomy.escalate.scope-creep */
-    it(
-      "should escalate widening scope once",
-      matches(/Escalate once when a review keeps widening/),
-    );
-
-    /** @req FR:pull-request-workflow/sweep.autonomy.escalate.customer */
-    it(
-      "should escalate customer and reliability impact",
-      matches(/affects customers or system reliability/),
-    );
-
-    /** @req FR:pull-request-workflow/sweep.autonomy.escalate.interface */
-    it(
-      "should escalate UI, UX, and API changes",
-      matches(/user interface, user experience, or public API/),
-    );
-
-    /** @req FR:pull-request-workflow/sweep.autonomy.escalate.risk */
-    it(
-      "should escalate security and legal changes",
-      matches(/security or legal posture/),
+      "should escalate through the shared escalation criteria",
+      matches(/Escalate instead of applying anything that meets a criterion in @node_modules\/@xerilium\/catalyst\/playbooks\/actions\/escalation\.md/),
     );
 
     /** @req FR:pull-request-workflow/sweep.autonomy.report-only */

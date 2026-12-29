@@ -116,6 +116,8 @@ For each thread or annotation requiring a response, read relevant source files a
 
 ### Phase 4: User Consultation
 
+Before you implement any item, check it against @node_modules/@xerilium/catalyst/playbooks/actions/escalation.md. Escalate a match instead of applying it; the calling playbook decides where it goes, and when update runs on its own, ask in this phase's AUQ.
+
 Execute @node_modules/@xerilium/catalyst/playbooks/actions/auq.md to present classified PR feedback for approval — use tier emoji and `[Q{n}/{total}]` prefix; pack up to 4 questions per call.
 
 **Group semantically first (by type / root issue from Phase 3), then fit each group to the comprehension budget.** The two axes compose — semantic grouping keeps related feedback in one coherent decision; the budget decides how much each item needs and when a group is too big for one option. Never let the budget dissolve a coherent group into one-item-per-question.

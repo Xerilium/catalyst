@@ -61,6 +61,7 @@ Run it **autonomously**: bypass the update workflow's Phase 4 user-consultation 
 
 - **Non-controversial fixes, and changes that improve quality or usability** — apply without prompting (routine fixes, clear bugs, targeted improvements)
 - **Controversial recommendations, or ones whose correctness is unclear** — do NOT apply. Post a reply describing the risk, and flag the item in the ledger for end-of-loop review. Deferring is the default whenever the AI is uncertain — never guess and apply.
+- **Escalations** — do NOT apply an item that meets an escalation criterion; flag it in the ledger for the end-of-loop AUQ (Phase 4), not this round's AUQ
 - **Commit and push** — proceed without the update workflow's Phase 7 approval gate, since the loop caller has authorized unsupervised operation for this PR branch
 
 Validation is not optional: tests MUST pass before the round closes. If tests fail and cannot be fixed, exit via `blocked`.
