@@ -1,7 +1,4 @@
-/**
- * Canonical component entries from `.xe/config/catalyst.json`, key `check.canonical`.
- * @req FR:cli-check/ui.canonical.input
- */
+/** Canonical component entries from `.xe/config/catalyst.json`, key `check.canonical`. */
 
 import { CatalystError } from '../core/errors';
 
@@ -17,6 +14,7 @@ export interface CanonicalEntry {
 
 /**
  * Validate `check.canonical` and return its entries.
+ * @req FR:cli-check/ui.canonical.input
  * @req FR:cli-check/ui.canonical.invalid
  */
 export function loadCanonical(config: Record<string, unknown>): CanonicalEntry[] {

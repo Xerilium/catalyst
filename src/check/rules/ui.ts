@@ -5,7 +5,7 @@
 
 import type { Document, RawFinding, Rule } from '../types';
 
-const MARKUP = /\.(?:css|scss|sass|less|tsx|jsx|vue|svelte|html)$/i;
+const MARKUP = /\.(?:css|scss|sass|less|styl|pcss|tsx|jsx|vue|svelte|astro|html|htm|xaml|cshtml|razor)$/i;
 const TEST_PATH = /(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\.[^/]+$/i;
 /** @req FR:cli-check/ui.allow */
 const ALLOW = 'ui-allow';

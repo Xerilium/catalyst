@@ -35,13 +35,12 @@ Send each handoff to the agent that owns it. When you cannot start that agent, l
 
 ## Reuse before you build
 
-Before you write UI, run `playbooks/actions/ui-consistency.md` with `mode: build`.
+Lean toward reuse in all code, not only UI. Search for an existing function, module, or component before you write a new one. Extend it; never copy it.
 
-- Read the canonical components table in `.xe/standards/design.md`. Reuse the shared component for each pattern. Extend it; never copy it.
-- Take every color, radius, and space from a token. Use the project's icon set, never a text glyph. Give each icon-only button a tooltip.
-- Never reuse another component's class to borrow its layout.
-- Run `npx catalyst check --rules "ui.*"` and fix each finding at its cause.
-- Send a pattern with no shared component to the `creative-director` agent, to add to the table.
+- Run `npx catalyst check` and fix each finding at its cause. It checks every rule, not only UI.
+- Before you write UI, also run `playbooks/actions/ui-consistency.md` with `mode: build`.
+- Take every UI color, radius, and space from a token. Use the project's icon set, never a text glyph.
+- Send a UI pattern with no shared component to the `creative-director` agent, to add to the canonical components table in `.xe/standards/design.md`.
 
 ## Code comments
 

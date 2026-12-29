@@ -63,6 +63,8 @@ Developer needs a creative director to set and hold the creative direction for e
   - **FR:agent.consistency.inventory** (P1): Creative director MUST keep a canonical components table in the design standard
     - The table lists each pattern, its one shared component, and what to never build by hand.
   - **FR:agent.consistency.review** (P1): Creative director MUST report each duplicate pattern, hard-coded value, glyph icon, and unlabeled icon button as a finding
+  - **FR:agent.consistency.enforce** (P1): Consistency checks MUST run at three points
+    - The engineer runs them before and after it writes UI. The pull request review and the feature-complete step run them as a gate. `catalyst check` runs them in CI.
   - **FR:agent.consistency.guard** (P2): Creative director MUST add each fixed drift pattern to the canonical components table and the `check.canonical` setting
     > - @req FR:config-settings/$config-check
 - **FR:agent.decide** (P2): Creative director MUST give one recommendation per decision, unless the decision depends on information it does not have

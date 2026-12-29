@@ -43,7 +43,7 @@ describe('agent instructions', () => {
   it('tell the engineer to reuse shared components, read the table, and run the ui checks', () => {
     const engineer = read('ai-plugin/agents/engineer.md');
     expect(engineer).toContain('canonical components table');
-    expect(engineer).toContain('ui.*');
+    expect(engineer).toContain('npx catalyst check');
     expect(engineer).toContain('`creative-director`');
   });
 

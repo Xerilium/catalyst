@@ -2,7 +2,7 @@
 
 Keep new UI on the project's shared components and tokens. Builders run this before and after they write UI. Reviewers run it as a gate.
 
-‼️ Write for **Plain Language**: like a human explaining it to a teammate
+‼️ Write for **Plain Language**: Like a human explaining it to a teammate
 
 ## Inputs
 
@@ -11,7 +11,7 @@ Keep new UI on the project's shared components and tokens. Builders run this bef
 
 ## Instructions
 
-Skip when the change touches no UI: no markup, styles, components, icons, or copy shown on screen.
+Skip when the change touches no UI: No markup, styles, components, icons, or copy shown on screen.
 
 ### 1. Read the inventory
 
@@ -35,14 +35,14 @@ Skip when the change touches no UI: no markup, styles, components, icons, or cop
 
 Check each item against the diff and the rendered result. Report each miss with the file and line (or screen), the shared component to use, and the fix.
 
-- **Duplicate:** a second build of a pattern the canonical table already covers (popover, menu, toast, segmented control, chevron or disclosure, count chip, empty state, banner, KPI, list row)
-- **Inline help:** a description in the layout where the shared info balloon belongs
-- **Hard-coded value:** a color, radius, or spacing outside the tokens. Include slider, track, and background colors that differ from the shared control.
-- **Glyph icon:** a text character or emoji used as an icon, such as a bare triangle for a warning
-- **Unlabeled icon button:** no accessible name, or no tooltip
-- **Borrowed class:** a class from another component used for layout, so the new element stretches or inherits its rules
-- **Neighbor mismatch:** sizes, states, or motion that differ from the same pattern elsewhere on screen
-- **Unrecorded variant:** a new component or variant with no canonical table entry and no written reason
+- **Duplicate:** A second build of a pattern the canonical table already covers (popover, menu, toast, segmented control, chevron or disclosure, count chip, empty state, banner, KPI, list row)
+- **Inline help:** A description in the layout where the shared info balloon belongs
+- **Hard-coded value:** A color, radius, or spacing outside the tokens. Include slider, track, and background colors that differ from the shared control.
+- **Glyph icon:** A text character or emoji used as an icon, such as a bare triangle for a warning
+- **Unlabeled icon button:** No accessible name, or no tooltip
+- **Borrowed class:** A class from another component used for layout, so the new element stretches or inherits its rules
+- **Neighbor mismatch:** Sizes, states, or motion that differ from the same pattern elsewhere on screen
+- **Unrecorded variant:** A new component or variant with no canonical table entry and no written reason
 
 Classify a duplicate, a hard-coded value, a glyph icon, and an unlabeled icon button as **Should fix** at least. Classify as **Blocker** when the project's design standard says the pattern has one build, or when `catalyst check` reports an `error`.
 

@@ -1,8 +1,4 @@
-/**
- * Types for the check rule registry.
- * @req FR:cli-check/registry.id
- * @req FR:cli-check/registry.output
- */
+/** Types for the check rule registry. */
 
 import type { CanonicalEntry } from './canonical';
 
@@ -49,7 +45,10 @@ export interface Finding {
 
 /** A check rule. Pure function of document content. */
 export interface Rule {
-  /** `{namespace}.{rule}` in lowercase kebab-case */
+  /**
+   * `{namespace}.{rule}` in lowercase kebab-case
+   * @req FR:cli-check/registry.id
+   */
   id: string;
   description: string;
   /** Kind of document the rule inspects */
@@ -59,7 +58,10 @@ export interface Rule {
    * @req FR:cli-check/registry.default
    */
   defaultSeverity?: 'error' | 'warning';
-  /** @req FR:cli-check/registry.pure */
+  /**
+   * @req FR:cli-check/registry.pure
+   * @req FR:cli-check/registry.output
+   */
   check(doc: Document): RawFinding[];
   /**
    * Corrected content for `doc`; unchanged content when nothing needs fixing.

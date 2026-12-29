@@ -174,7 +174,8 @@ Developer or AI Agent needs the pull request title checked so that titles stay m
 
 Developer or AI Agent needs UI drift caught mechanically so that new UI reuses shared components and design tokens instead of ad-hoc builds.
 
-- **FR:ui.input** (P2): Code files with extension `css`, `scss`, `less`, `sass`, `tsx`, `jsx`, `vue`, `svelte`, or `html`
+- **FR:ui.input** (P2): Code files that hold markup or styles, matched by extension: `css`, `scss`, `sass`, `less`, `styl`, `pcss`, `tsx`, `jsx`, `vue`, `svelte`, `astro`, `html`, `htm`, `xaml`, `cshtml`, or `razor`
+  - The list lives in one pattern in the UI rule file. Update the pattern and this list together.
   - Rule `ui.canonical` reads every code file.
 - **FR:ui.tests** (P2): UI rules MUST skip test files
 - **FR:ui.allow** (P3): UI rules MUST skip a line that carries `ui-allow`
