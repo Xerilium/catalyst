@@ -115,7 +115,7 @@ export class GitHubPRCommentAction extends GitHubActionBase<GitHubPRCommentConfi
     const comments = [
       ...(config.path !== undefined ? [{ path: config.path, line: config.line as number, body: config.body }] : []),
       ...(config.comments ?? []),
-    ].map((c) => ({ path: c.path, line: c.line, side: 'RIGHT', body: this.mark(c.body, config) }));
+    ].map((c) => ({ path: c.path, line: c.line, side: 'RIGHT', body: this.mark(c.body, { ...config, type: ('type' in c && c.type) || config.type, severity: ('severity' in c && c.severity) || config.severity }) }));
     const payload: Record<string, unknown> = { event: 'COMMENT', comments };
     if (config.path === undefined && config.body?.trim()) payload.body = this.mark(config.body, config);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'catalyst-review-'));
