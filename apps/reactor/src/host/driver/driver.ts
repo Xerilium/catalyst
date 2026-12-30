@@ -2253,6 +2253,8 @@ export function createDriver(d: DriverDeps): Driver {
       failedAt.clear();
       gaveUp.clear();
       repeats.clear();
+      // The owner asked: a ready PR gets the merge step now, changed or not. @req FR:reactor/sweep-driver/merge.ready.refresh
+      merges.clear();
       save();
       for (const r of resolves.values()) delete r.notBefore;
       await d.readBoard?.().catch(() => undefined);
