@@ -487,12 +487,12 @@ describe('states', () => {
     await user.click(screen.getAllByRole('button', { name: REFRESH }).at(-1)!);
     expect(r.h.act).toHaveBeenCalledWith({ type: 'refresh' });
   });
-  /** @req FR:reactor/board-page/settings.first */
-  it('offers Add a GitHub account and Add a repo on a first run, and opens Settings', async () => {
+  /** @req FR:reactor/board-page/open.empty.first */
+  it('offers Add repos on a first run, and opens Settings', async () => {
     const user = userEvent.setup();
     const r = shell({ status: async () => ({ ownOnly: true }) }, rig([]));
     render(<QueuePage host={r.h} now={() => NOW} />);
-    await user.click(await screen.findByRole('button', { name: 'Add a GitHub account' }));
+    await user.click(await screen.findByRole('button', { name: 'Add repos' }));
     expect(await screen.findByRole('main', { name: 'Settings' })).toBeInTheDocument();
   });
   /**

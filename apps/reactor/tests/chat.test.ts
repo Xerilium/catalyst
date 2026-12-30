@@ -19,7 +19,7 @@ const say = (text: string, session = 's-new'): SdkMessage[] => [
 ];
 async function* yieldAll(list: SdkMessage[]): AsyncGenerator<SdkMessage> { for (const m of list) yield m; }
 
-function rig(o: { idleMs?: number; act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; activity?: (key: string, since?: string) => import('../src/host/driver/activity').ActivityEvent[]; subscribeActivity?: (fn: () => void) => () => void; notes?: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[]; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; sessions?: { sessionId: string; cwd?: string; at: string }[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
+function rig(o: { idleMs?: number; act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; activity?: (key: string, since?: string) => import('../src/host/driver/activity').ActivityEvent[]; subscribeActivity?: (fn: () => void) => () => void; notes?: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[]; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; sessions?: { sessionId: string; cwd?: string; at: string }[]; agents?: import('../src/host/chat/types').AgentPort; trusted?: boolean } = {}) {
   const calls: { prompt: string | AsyncIterable<unknown>; o: SdkOptions }[] = [];
   const streamed: { text: string; priority?: string }[] = [];
   const interrupts = { n: 0 };
@@ -53,6 +53,7 @@ function rig(o: { idleMs?: number; act?: import('../src/host/chat/types').ToriAc
   const made: string[] = [];
   const desktops: string[] = [];
   const chat = createChat({
+    trusted: async () => o.trusted ?? true,
     sdk, driver, onAsk: (e) => { asked.push(e as never); }, log: (event, fields) => { logged.push({ event, ...(fields ? { fields } : {}) }); },
     folder: { exists: (dir: string) => (dir === '/checkouts/other' ? true : o.exists ?? true), make: async (k, n) => { made.push(`${k}:${n ?? ''}`); return '/work/new'; }, root: () => '/work' },
     ...(o.terse === false ? { terse: () => false } : {}),
@@ -1455,5 +1456,20 @@ describe('the one call of Tori', () => {
     expect(peak).toBe(1);
     expect(order).toEqual(['a', 'b', 'c']);
     expect(all.map((x) => x.status)).toEqual(['fulfilled', 'rejected', 'fulfilled']);
+  });
+});
+
+describe('a chat on a PR the owner did not write', () => {
+  // @req FR:reactor/chat/guard.untrusted
+  it('starts the agent as untrusted, and refuses a package manager', async () => {
+    for (const trusted of [false, true]) {
+      const r = rig({ trusted });
+      const v = await open(r);
+      await r.chat.send(v.chatId, { text: 'Hi' });
+      await settle(r, v.chatId);
+      const o = r.calls[0]!.o;
+      expect(o.untrusted ?? false).toBe(!trusted);
+      expect(!!(await o.preToolUse('Bash', { command: 'npm install' }))).toBe(!trusted);
+    }
   });
 });

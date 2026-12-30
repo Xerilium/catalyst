@@ -83,6 +83,8 @@ export const NATIVE_FRESH_MS = 10 * 60_000;
 export const SCAN_TIMEOUT_MS = 20_000;
 /** A measured value is kept this long before a scan runs again. */
 export const SCAN_FRESH_MS = 10 * 60_000;
+/** A child of a folder too big for one scan is measured again after this long, or when it changes. @req FR:reactor/sweep-driver/monitor.storage.scan.children */
+export const SCAN_CHILD_FRESH_MS = 24 * 60 * 60_000;
 
 // driver/doctor.ts
 /** One doctor session per signature in this time. @req FR:reactor/sweep-driver/doctor.bound */
@@ -299,6 +301,8 @@ export const REPO_WATCH_EVERY_MS = 30 * 60_000;
 
 /** A ready Autopilot PR that did not merge is tried again after this long. @req FR:reactor/sweep-driver/merge.ready.retry */
 export const MERGE_RETRY_MS = 30 * 60_000;
+/** The longest wait after the same refusal on the same head, again and again. @req FR:reactor/sweep-driver/merge.ready.retry.backoff */
+export const MERGE_RETRY_MAX_MS = 4 * 60 * 60_000;
 
 /** An automatic sweep waits this long for the rerun of a failed check. @req FR:reactor/sweep-driver/checks.rerun.hold */
 export const RERUN_WAIT_MS = 30 * 60_000;

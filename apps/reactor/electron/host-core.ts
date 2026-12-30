@@ -24,7 +24,7 @@ import { withReactorWork } from '../src/host/reactor-work';
 import { adoptedStore, createBotAssigner, createHandoffPruner } from '../src/host/adopted';
 import { pinStore, withPins } from '../src/host/pins';
 import { createDispatcher, dispatchFile } from '../src/host/dispatch';
-import { importPolicy, migrateLegacy } from '../src/host/userdir';
+import { claimSchema, importPolicy, migrateLegacy } from '../src/host/userdir';
 import { createLog } from '../src/host/log';
 import { createHostDriver } from '../src/host/driver/host';
 import { guardProcess } from '../src/host/process-guard';
@@ -51,6 +51,8 @@ export interface ShellHooks {
 }
 
 export async function buildHost(hooks: ShellHooks) {
+  // Nothing writes to the data of a newer Reactor. @req FR:reactor/release/keep.newer
+  if (!claimSchema({ app: CATALYST_VERSION })) throw new Error('This data is from a newer Reactor.');
   // Files an earlier build kept in the old folder move to the Reactor folder once. @req FR:reactor/queue-feed/fresh.userdir.migrate
   const moved: [string, Record<string, unknown>][] = [];
   migrateLegacy({ log: (e, fields) => moved.push([e, fields]) });
@@ -76,8 +78,8 @@ export async function buildHost(hooks: ShellHooks) {
   const assignBots = createBotAssigner({ act: (key, body) => actions.act(key, body) });
   const pruneHandoffs = createHandoffPruner({ store: adoptedStore(process.env), state: (key) => actions.prInfo(key) });
   relist = () => { void store.relist().catch(() => undefined); };
-  actions.resume();
-  const sweep = createHostDriver({ appDir: hooks.appDir, env: process.env, actions, store, log, metrics: hooks.metrics, kindOf: hooks.kindOf, ...(hooks.readPage ? { readPage: hooks.readPage } : {}) });
+  // Unfinished intents run only once this host holds the driver lock. @req FR:reactor/actions/intent.resume.locked
+  const sweep = createHostDriver({ appDir: hooks.appDir, env: process.env, onLock: () => actions.resume(), actions, store, log, metrics: hooks.metrics, kindOf: hooks.kindOf, ...(hooks.readPage ? { readPage: hooks.readPage } : {}) });
   history.bind((e) => sweep.driver.record(e), () => sweep.driver.quick());
   actions.bind({ release: (key) => sweep.driver.release(key) });
   const policy = createPolicy({ appDir: hooks.appDir, env: process.env, store, changed: (c) => sweep.settingsChanged(c) });
@@ -109,6 +111,6 @@ export async function buildHost(hooks: ShellHooks) {
   setInterval(() => void repoWatch.check().catch(() => undefined), REPO_WATCH_EVERY_MS).unref();
   let overlayRev = 0;
   sweep.driver.subscribe(() => { overlayRev++; });
-  const host = await startHost({ store, extras: { retryMerge: (key, before) => sweep.driver.retryMerge(key, before), rowPrint: (key) => sweep.driver.rowPrint(key), revision: () => overlayRev, overlay: (l) => { const pins = pinStore(process.env); for (const key of pins.prune(l)) sweep.driver.record({ key, kind: 'action', action: 'unpin', what: 'Unpinned: PR merged or closed', outcome: 'done' }); assignBots(l); void pruneHandoffs(l).then((keys) => { for (const key of keys) sweep.driver.record({ key, kind: 'action', action: 'assign-back', what: 'Hand-off ended: The PR is no longer with the other person', outcome: 'done' }); }); return withPins(withReactorWork(l, sweep.driver.work()), pins); }, actions, history, log, policy, polling: () => store.polling(), driver: sweep.routes, preflight: sweep.preflight, refreshQueue: () => sweep.driver.refreshQueue(), account: createAccount({ env: process.env, store }), setup: createSetupRoutes(setup), repos: createRepoRoutes(repoWatch), catalyst: catalystApi, commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env, names: () => policy.get().values['queue.names'] }), refreshPr: (key) => store.refreshPr(key), autopilot: store.autopilot, stateFile: stateFile() }, staticDir: join(hooks.appDir, '..', 'renderer'), secret: hooks.secret, ...(hooks.port ? { port: hooks.port } : {}) });
+  const host = await startHost({ store, extras: { retryMerge: (key, before) => sweep.driver.retryMerge(key, before), rowPrint: (key) => sweep.driver.rowPrint(key), revision: () => overlayRev, overlay: (l) => { const pins = pinStore(process.env); for (const key of pins.prune(l)) sweep.driver.record({ key, kind: 'action', action: 'unpin', what: 'Unpinned: PR merged or closed', outcome: 'done' }); assignBots(l); void pruneHandoffs(l).then((keys) => { for (const key of keys) sweep.driver.record({ key, kind: 'action', action: 'assign-back', what: 'Hand-off ended: The PR is no longer with the other person', outcome: 'done' }); }); return withPins(withReactorWork(l, sweep.driver.work()), pins); }, actions, history, log, policy, polling: () => store.polling(), driver: sweep.routes, preflight: sweep.preflight, refreshQueue: () => sweep.driver.refreshQueue(), account: createAccount({ env: process.env, store }), setup: createSetupRoutes(setup), repos: createRepoRoutes(repoWatch), catalyst: catalystApi, commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env, names: () => policy.get().values['queue.names'] }), refreshPr: (key) => store.refreshPr(key), autopilot: store.autopilot, stateFile: stateFile() }, staticDir: join(hooks.appDir, '..', 'renderer'), secret: hooks.secret, ...(hooks.port ? { port: hooks.port, reuse: true } : {}) });
   return { host, store, sweep, log, history };
 }

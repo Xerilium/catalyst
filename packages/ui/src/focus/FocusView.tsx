@@ -2,12 +2,12 @@
  * Focus: the PRs that wait on the owner, one card at a time, in an explained order.
  * @req FR:reactor/focus/enter.@page
  */
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Labels } from '../Label';
 import type { ActionKind, FocusOutcome, FocusSaved, FocusScope, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { cardTitle, isBare } from '@xerilium/catalyst-queue/card';
 import { focusKey, focusQueue, waitsOnOwner, type FocusCommand, type FocusMode, type FocusSnapshot } from '@xerilium/catalyst-queue/focus';
-import { Button, Spinner, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, ChevronRight16Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular } from '../genesis';
+import { Button, Spinner, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, ChevronRight16Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Dismiss16Regular } from '../genesis';
 import type { QueueHost } from '../host';
 import { Callout } from '../callout';
 import type { InterviewItem } from '../interview';
@@ -34,13 +34,13 @@ import { isFollowupRow } from '../FollowupsGroup';
 import { plain, plainItem } from './plain';
 import { SignpostIcon } from './SignpostIcon';
 import { activeDelta, backText, nextMonday, spentText, summaryCase } from './summary';
+import { HeldNotice } from './HeldNotice';
+import { useHoldStore, type HoldStore } from './holds';
 import './focus.css';
 import { errorText } from '../errorText';
 
 /** How long an action waits before the host gets it. @req FR:reactor/focus/undo.hold */
-export const HOLD_MS = 8000;
 // @req FR:reactor/focus/undo.back.many
-const MAX_HELD = 5;
 /** The time `Add more time` adds to a box. */
 const MORE_MINUTES = 15;
 // @req FR:reactor/focus/batch.choose.box
@@ -50,7 +50,6 @@ const BOXES = [5, 10, 15, 30, 60];
 const oneLine = (text: string): string => text.split(/\r?\n/).find((l) => l.trim())?.replace(/\s+/g, ' ').trim() ?? '';
 
 const SUM_ROWS = 5;
-interface Held { key: string; row: QueueRow; label: string; kind: ActionKind; timer: ReturnType<typeof setTimeout>; at: number; mins: number }
 
 export interface FocusProps {
   /** Asks the owner to accept the cost of a Loop; resolves false on Cancel. @req FR:reactor/actions/loop.cost */
@@ -68,6 +67,8 @@ export interface FocusProps {
   /** Loads the PR of the current card in the pane. */
   onShow: (r: QueueRow | undefined) => void;
   onExit: (last?: QueueRow) => void;
+  /** The held actions, kept by the page so that leaving Focus keeps them. @req FR:reactor/focus/undo.hold.keep */
+  holds?: HoldStore;
   onClearScope?: () => void;
   mode?: FocusMode; boxMinutes?: number;
   /** The walkthrough to continue: the saved state of the same scope. @req FR:reactor/focus/enter.resume.card */
@@ -149,16 +150,24 @@ export interface FocusProps {
 /** The milestone name with the repo alias cut off its front; the ref to the left names the repo. @req FR:reactor/focus/layout.context.state */
 const unAliased = (name: string, repo: string): string => { const a = repoName(repo); return name.toLowerCase().startsWith(a.toLowerCase() + " ") ? name.slice(a.length + 1) : name; };
 
-export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onExit, onClearScope, onFix, onAgent, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate, tldr }: FocusProps) {
+export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onExit, onClearScope, onFix, onAgent, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate, tldr, holds: shared }: FocusProps) {
+  // A view with no owner of the holds keeps its own, and sends them when it ends.
+  const own = useHoldStore();
+  const holds = shared ?? own;
+  const held = useSyncExternalStore(holds.subscribe, holds.held);
+  const failures = useSyncExternalStore(holds.subscribe, holds.failed);
+  /** The keys of the actions still held when the view starts, so a return does not ask for them again. @req FR:reactor/focus/undo.hold.keep */
+  const [kept] = useState(() => holds.held());
   const [mode, setMode] = useState<FocusMode>(mode0);
   const [boxMinutes, setBox] = useState<number | undefined>(box0);
-  const [done, setDone] = useState<string[]>(saved?.done ?? []);
+  const [done, setDone] = useState<string[]>(() => [...new Set([...(saved?.done ?? []), ...kept.map((h) => h.key)])]);
   const [skipped, setSkipped] = useState<string[]>(saved?.skipped ?? []);
-  const [snoozed, setSnoozed] = useState<string[]>(saved?.snoozed ?? []);
+  const [snoozed, setSnoozed] = useState<string[]>(() => [...new Set([...(saved?.snoozed ?? []), ...kept.filter((h) => h.kind === 'snooze').map((h) => h.key)])]);
   const [pinned, setPinned] = useState<string[]>(saved?.pinned ?? []);
   const [used, setUsed] = useState(saved?.usedMin ?? 0);
-  const [held, setHeld] = useState<Held[]>([]);
-  const [msg, setMsg] = useState('');
+  /** The alert line: the cause, and how to try the failed action again. @req FR:reactor/focus/states.action */
+  const [alert, setAlert] = useState<{ text: string; again?: () => void } | undefined>();
+  const setMsg = (text: string, again?: () => void) => setAlert(text ? { text, ...(again ? { again } : {}) } : undefined);
   const closeHelp = () => { dialogClosed.current = true; setTimeout(() => { dialogClosed.current = false; }, 0); setHelp(false); };
   const uid = useId();
   /** When the dialog last closed: the Esc that closed it must not also leave Focus. */
@@ -187,8 +196,6 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   const acts = useRef(new Map<string, { kind: ActionKind }>());
   const [showAll, setShowAll] = useState<Record<string, boolean>>({});
   const root = useRef<HTMLDivElement>(null);
-  const heldRef = useRef<Held[]>([]);
-  heldRef.current = held;
   const seen = useRef(new Map<string, QueueRow>());
   const sumRef = useRef<{ enter: () => void } | undefined>(undefined);
   const head = useRef<HTMLHeadingElement>(null);
@@ -299,9 +306,6 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   }, []);
   // The keyboard focus moves to the title of a new card, never to a button, so a stray Enter or Space does nothing. @req FR:reactor/focus/a11y.focus.title
   useEffect(() => { root.current?.querySelector<HTMLElement>('[data-testid=focus-title]')?.focus(); }, [key, mode, boxMinutes]);
-  // Held actions go out when Focus ends. @req FR:reactor/focus/undo.hold.send
-  useEffect(() => () => { for (const h of heldRef.current) { clearTimeout(h.timer); void fire(h); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
   const advance = (extra: Partial<typeof opts> = {}) => {
     const q = rebuild({ ...opts, ...extra });
     setCur(0);
@@ -311,18 +315,29 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     const res = await act(h.row, h.kind);
     if (res && typeof res === 'object' && 'failed' in res) throw new Error(String((res as { failed: string }).failed));
   };
-  /** A send that failed stays in the report, marked. @req FR:reactor/focus/progress.summary.failed */
+  /** A send that failed stays in the report, marked, with a way to send it again. @req FR:reactor/focus/progress.summary.failed */
   // @req FR:reactor/focus/undo.error
-  const failed = (k: string, label: string, e: unknown) => { setOutcomes((o) => ({ ...o, [k]: { ...(o[k] ?? { label }), failed: true } })); setMsg(errorText(e)); };
+  const failed = (h: { key: string; row: QueueRow; kind: ActionKind; label: string }, message: string) => {
+    setOutcomes((o) => ({ ...o, [h.key]: { ...(o[h.key] ?? { label: h.label }), failed: true } }));
+    setMsg(message, () => send(h));
+  };
+  const send = (h: { key: string; row: QueueRow; kind: ActionKind; label: string }) => {
+    setOutcomes((o) => ({ ...o, [h.key]: { ...(o[h.key] ?? { label: h.label }), failed: false } }));
+    fire(h).catch((e) => failed(h, errorText(e)));
+  };
+  // A send can fail while the owner is away, so the view reads the failures of the store. @req FR:reactor/focus/undo.hold.keep
+  useEffect(() => {
+    if (!failures.length) return;
+    for (const f of failures) { acts.current.set(f.key, { kind: f.kind }); seen.current.set(f.key, f.row); failed(f, f.message); }
+    holds.clearFailed();
+  }, [failures]); // eslint-disable-line react-hooks/exhaustive-deps
   const hold = (r: QueueRow, kind: ActionKind, label: string, answer?: string) => {
     const k = focusKey(r);
     acts.current.set(k, { kind });
     setOutcomes((o) => ({ ...o, [k]: { label, ...(answer ? { answer } : {}), ...(kind === 'snooze' ? { until: new Date(nextMonday(now)).toISOString() } : {}), title: plain(cardTitle(r)) } }));
     // A snooze moves the PR out of the walkthrough, but costs no effort of the owner.
     const mins = kind === 'snooze' ? 0 : byKey.get(k)?.minutes ?? 0;
-    const send = () => { setHeld((h) => h.filter((x) => x.key !== k)); fire({ row: r, kind }).catch((e) => failed(k, label, e)); };
-    const timer = setTimeout(send, HOLD_MS);
-    setHeld((h) => [...h.slice(-(MAX_HELD - 1)), { key: k, row: r, label, kind, timer, at: Date.now(), mins }]);
+    holds.add({ key: k, row: r, label, kind, mins }, () => fire({ row: r, kind }));
     const nextDone = [...done, k];
     setDone(nextDone);
     setUsed(used + mins);
@@ -330,12 +345,10 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     advance({ done: nextDone, usedMin: used + mins });
   };
   const undo = (which?: string) => {
-    const h = which ? heldRef.current.find((x) => x.key === which) : heldRef.current.at(-1);
+    const h = holds.cancel(which);
     if (!h) return;
     if (h.key !== key) backTo.current = h.key;
     setHistory((x) => x.filter((k) => k !== h.key));
-    clearTimeout(h.timer);
-    setHeld((x) => x.filter((y) => y !== h));
     const d = done.filter((x) => x !== h.key);
     setDone(d);
     setUsed(Math.max(0, used - h.mins));
@@ -344,7 +357,6 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     setOrder([h.key, ...q.map((c) => c.key).filter((k) => k !== h.key)]);
     setCur(0);
   };
-  const sendNow = () => { const all = heldRef.current; heldRef.current = []; for (const h of all) { clearTimeout(h.timer); fire(h).catch((e) => failed(h.key, h.label, e)); } setHeld([]); };
   /** The card leaves this pass: the walk goes on, and the end of the queue shows the summary. @req FR:reactor/focus/layout.skip.end */
   // Skip on a question of a chat declines it in the chat. @req FR:reactor/chat/ask.decision
   const decisions = useDecisions();
@@ -369,7 +381,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     setHistory((h) => h.slice(0, -1));
     const r = rows.find((x) => focusKey(x) === k) ?? seen.current.get(k);
     const pr = r ? `${repoName(r.repo)} ${r.number}` : k;
-    const h = heldRef.current.find((x) => x.key === k);
+    const h = holds.held().find((x) => x.key === k);
     if (h) { undo(k); setHistory((x) => x.filter((y) => y !== k)); setBackNote({ text: t('focusBackCancelled', { action: h.label }), at: k }); return; }
     const stays = (why: 'focusBackSent' | 'focusBackGone') => { setBackNote({ text: t(why, { pr }), at: key }); if (r) open(r.url); };
     const sent = done.includes(k) && !auto[k];
@@ -390,7 +402,8 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     // @req FR:reactor/focus/states.action
     // @req FR:reactor/focus/states.action.stay
     // @req FR:reactor/focus/card.advance.none
-    try { res = await onFix?.(row); } catch (e) { setMsg(errorText(e)); return; }
+    try { res = await onFix?.(row); } catch (e) { setMsg(errorText(e), () => void doFix()); return; }
+    setMsg('');
     // A button that only goes to a page leaves the card: it clears when the cause clears. @req FR:reactor/focus/review.fix.stay
     if (res === 'navigated') return;
     setOutcomes((o) => ({ ...o, [key]: { label: 'Done', title: plain(cardTitle(row)) } }));
@@ -450,7 +463,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     else if (c.type === 'next') move(1);
     else if (c.type === 'prev') move(-1);
     else if (c.type === 'undo') undo();
-    else if (c.type === 'exit') { sendNow(); onExit(row); }
+    else if (c.type === 'exit') onExit(row);
     else if (c.type === 'run') {
       const id = c.action ?? primary?.id;
       if (id === 'skip') skip(); else if (id === 'later' || id === 'snooze') snooze(); else if (id === 'undo') undo();
@@ -473,7 +486,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       // Esc closes the popover first, then leaves. An open menu takes Esc to close itself. @req FR:reactor/focus/keys.exit
       if (e.key === 'Escape') {
         if (typing || el?.closest('.fui-DialogSurface, [role=menu]') || el?.getAttribute('aria-expanded') === 'true') return;
-        e.preventDefault(); if (helpRef.current || dialogClosed.current) { closeHelp(); return; } sendNow(); onExit(row); return;
+        e.preventDefault(); if (helpRef.current || dialogClosed.current) { closeHelp(); return; } onExit(row); return;
       }
       // Only a key with Cmd or Ctrl acts, and never from a text field. @req FR:reactor/focus/keys.mod
       const id = focusKeyId({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey });
@@ -510,9 +523,6 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     if (finished || empty) saveRef.current?.({ on: false, ...choice, skipped: [], snoozed: [], done: [], pinned: [], usedMin: 0, startedAt: at, spentMs: 0, savedAt: at });
     else saveRef.current?.({ on: true, ...(scopeOf ? { scope: scopeOf } : {}), ...choice, ...(key ? { current: key } : {}), skipped, snoozed, done, pinned, usedMin: used, startedAt: startedAt.current, spentMs: spentMs.current, savedAt: at, outcomes });
   }, [key, mode, boxMinutes, skipped, snoozed, done, pinned, used, finished, empty, outcomes]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A closing page sends the held actions at once. @req FR:reactor/focus/undo.hold.send
-  useEffect(() => { const bye = () => sendNow(); window.addEventListener('pagehide', bye); return () => window.removeEventListener('pagehide', bye); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
   const g = row ? (row.detail?.pinned && row.detail.pinnedFrom ? row.detail.pinnedFrom : row.group) : undefined;
   // `Pending review` says nothing about one PR. @req FR:reactor/focus/layout.context.review
   const groupName = g === 'autopilot' && !row?.detail?.approved ? S.focusFactNotApproved : g ? plain(groupTitle(g)) : '';
@@ -532,8 +542,8 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   }, [counts, choice]);
   // @req FR:reactor/focus/view.commands.over
   const hasProgress = done.length + skipped.length + snoozed.length > 0;
-  const api = useRef({ pick, startOver, exit: () => { sendNow(); onExit(row); }, keys: () => setHelp(true) });
-  api.current = { pick, startOver, exit: () => { sendNow(); onExit(row); }, keys: () => setHelp(true) };
+  const api = useRef({ pick, startOver, exit: () => onExit(row), keys: () => setHelp(true) });
+  api.current = { pick, startOver, exit: () => onExit(row), keys: () => setHelp(true) };
   // @req FR:reactor/focus/queue.scope.label
   // @req FR:reactor/focus/progress.line.values
   // @req FR:reactor/focus/view.header.sub
@@ -623,7 +633,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     const r0 = seen.current.get(k); const a0 = acts.current.get(k);
     if (!r0 || !a0) return;
     setOutcomes((o) => ({ ...o, [k]: { ...(o[k] as FocusOutcome), failed: false } }));
-    fire({ row: r0, ...a0 }).catch(() => setOutcomes((o) => ({ ...o, [k]: { ...(o[k] as FocusOutcome), failed: true } })));
+    fire({ row: r0, ...a0 }).catch((e) => failed({ key: k, row: r0, kind: a0.kind, label: outcomes[k]?.label ?? '' }, errorText(e)));
   };
   const failedKeys = sumKeys.moved.filter((k) => outcomes[k]?.failed);
   const heldKeys = new Set(held.map((h) => h.key));
@@ -687,16 +697,16 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       {/* @req FR:reactor/focus/a11y.region */}
       {/* @req FR:reactor/focus/a11y.announce */}
       <p className="rx-fo-live" role="status" aria-live="polite">{row ? t('focusLive', { title: cardTitle(row), why: card?.why ?? '', n: done.length + cur + 1, total }) : ''}</p>
-      {/* One line for the newest held action, so the card does not move down with each step. @req FR:reactor/focus/undo.hold.one */}
-      {held.slice(-1).map((h) => (
-        <Callout key={h.key} tone="info" className="rx-fo-held">
-          <span className="rx-sbt">{t('focusHeld', { action: h.label, pr: `${repoName(h.row.repo)} ${h.row.number}`, s: Math.round(HOLD_MS / 1000) })}{held.length > 1 ? ` ${t('focusHeldMore', { n: held.length - 1 })}` : ''}</span>
-          <Button size="small" appearance="secondary" data-testid="focus-held-undo" onClick={() => undo()}>{S.focusUndo}</Button>
-          <Button size="small" appearance="subtle" data-testid="focus-send-now" onClick={sendNow}>{S.focusSendNow}</Button>
-        </Callout>
-      ))}
       {backNote && backNote.at === key && <Callout tone="info" data-testid="focus-back-note"><span className="rx-sbt" role="status">{backNote.text}</span></Callout>}
-      {msg && <Callout tone="critical"><span className="rx-sbt">{msg}</span></Callout>}
+      {alert && (
+        <Callout tone="critical">
+          <span className="rx-sbt">{alert.text}</span>
+          {/* @req FR:reactor/focus/states.action.retry */}
+          {alert.again && <Button size="small" appearance="secondary" onClick={() => { const again = alert.again!; setAlert(undefined); again(); }}>{S.focusTryAgain}</Button>}
+          {/* @req FR:reactor/focus/states.action.dismiss */}
+          <Button size="small" appearance="subtle" icon={<Dismiss16Regular />} aria-label={S.focusDismiss} title={S.focusDismiss} onClick={() => setAlert(undefined)} />
+        </Callout>
+      )}
       {ship && info && (finished || (empty && done.length === 0)) && (() => {
         // @req FR:reactor/focus/path.blocked
         const kind = finishOf(info);
@@ -792,6 +802,8 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           )}
         </article>
       )}
+      {/* Last in the view, so it lies over the bottom and moves nothing. @req FR:reactor/focus/undo.hold.notice.overlay */}
+      <HeldNotice holds={holds} onUndo={() => undo()} />
     </div>
   );
 }

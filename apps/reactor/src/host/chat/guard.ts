@@ -36,8 +36,8 @@ const FILE_TOOLS = new Set(['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'
  * @req FR:reactor/chat/guard.deny.secret
  * @req FR:reactor/chat/guard.hook
  */
-export function hardRule(tool: string, input: Record<string, unknown>, scripts: (name: string) => string | undefined = () => undefined): string | undefined {
-  if (tool === 'Bash' && typeof input.command === 'string') return checkCommand(input.command, scripts)?.replace(/^A run MUST/, 'A chat MUST') ?? secretCommand(input.command);
+export function hardRule(tool: string, input: Record<string, unknown>, scripts: (name: string) => string | undefined = () => undefined, untrusted = false): string | undefined {
+  if (tool === 'Bash' && typeof input.command === 'string') return checkCommand(input.command, scripts, 0, undefined, undefined, untrusted)?.replace(/^A run MUST/, 'A chat MUST') ?? secretCommand(input.command);
   if (FILE_TOOLS.has(tool)) {
     const f = input.file_path ?? input.notebook_path;
     if (typeof f === 'string' && secretPath(f)) return 'A chat MUST NOT read, print, or write a secret.';
@@ -170,7 +170,7 @@ export function startedSessions(messages: { tool?: { name: string }; result?: st
 
 // @req FR:reactor/chat/guard.ordinary
 // @req FR:reactor/chat/guard.push
-export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: string; plan?: boolean; scripts?: (name: string) => string | undefined; started?: Set<string>; owner?: string; ownPr?: boolean }): string | undefined {
+export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: string; plan?: boolean; scripts?: (name: string) => string | undefined; started?: Set<string>; owner?: string; ownPr?: boolean; /** The PR is not of the owner. @req FR:reactor/chat/guard.untrusted */ untrusted?: boolean }): string | undefined {
   const scripts = o.scripts ?? (() => undefined);
   // The whole command, so a heredoc stays with the command that reads it. @req FR:reactor/sweep-driver/switch.publish
   if (tool === 'Bash' && typeof input.command === 'string') {
@@ -183,6 +183,9 @@ export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: 
   if (o.plan && (WRITE_TOOLS.has(tool) || (tool === 'Bash' && typeof input.command === 'string' && changesPr(tool, input)))) return 'Plan mode is on, so a chat makes no change.';
   if (tool === 'Bash' && typeof input.command === 'string') {
     // Catalyst enforces its own gates, so every `catalyst` command runs; the raw git and gh steps stay under the owner rules.
+    // The whole command, because the split below hides a pipe and a catalyst command hides its line. @req FR:reactor/sweep-driver/switch.never.owner-only @req FR:reactor/chat/guard.untrusted
+    const whole = checkCommand(input.command, scripts, 0, undefined, undefined, o.untrusted);
+    if (whole && /pipe text into a shell|package manager/.test(whole)) return whole.replace(/^A run MUST/, 'A chat MUST');
     const subs = subcommands(input.command);
     const mine = (s: string) => /^(?:npx\s+(?:-y\s+)?|pnpm\s+(?:exec\s+)?|pnpx\s+)?(?:@xerilium\/)?catalyst(?:\s|$)/.test(s);
     for (const sub of subs.some(mine) ? subs.filter((s) => !mine(s)) : [dropHeredocs(input.command), ...subs]) {

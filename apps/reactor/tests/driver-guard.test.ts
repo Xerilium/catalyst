@@ -67,7 +67,7 @@ describe('agent guard', () => {
     const file = join(dir, 'hooks', 'guard.cjs');
     const settings = JSON.parse(installHook(file)) as { hooks: { PreToolUse: { matcher: string; hooks: { command: string }[] }[] } };
     expect(settings.hooks.PreToolUse[0]!.matcher).toBe('Bash|Edit|Write|MultiEdit|NotebookEdit');
-    expect(settings.hooks.PreToolUse[0]!.hooks[0]!.command).toBe(`node ${JSON.stringify(file)}`);
+    expect(settings.hooks.PreToolUse[0]!.hooks[0]!.command).toBe(`node ${JSON.stringify(file)} || exit 2`);
     expect(hookSettings(file)).toBe(JSON.stringify(settings));
     // @req FR:reactor/chat/parity.settings.style
     expect((settings as { outputStyle?: string }).outputStyle).toBe('default');

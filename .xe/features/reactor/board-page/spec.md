@@ -126,6 +126,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.shown.total** (P3): N MUST count every in-scope PR
   - **FR:open.shown.count** (P3): n MUST count the rows the list shows under the filters, the view, and the search, and MUST NOT count a pinned or snoozed row
 - **FR:open.empty** (P2): Page MUST say nothing waits on the owner when the queue has no rows
+  - **FR:open.empty.first** (P2): When no account and no repo is set, Page MUST show the first-run title alone with one `Add repos` button that opens Settings
 - **FR:open.none** (P3): Page MUST say `No PRs match.` when the filters hide every row
   - **FR:open.none.chips** (P3): Page MUST show one removable chip for each active filter beside that line
   - **FR:open.none.clear** (P3): Page MUST offer a `Clear filters` button that drops every filter
@@ -142,6 +143,7 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
 - **FR:details.toggle** (P1): Page MUST toggle a row's details on a click anywhere on the row
   - **FR:details.toggle.controls** (P1): Page MUST leave a click on a link, the action select, or the chevron button to that control
   - **FR:details.toggle.none** (P2): Page MUST show no chevron for a row with no details
+    - **FR:details.toggle.none.open** (P1): Page MUST open the PR on a click on a row with no details
   - **FR:details.toggle.inside** (P2): Page MUST NOT toggle on a click inside open details, or on a click that ends a text selection
 - **FR:details.content** (P1): Details MUST show the fields the group carries, in this order:
   - The failure of a saved action that did not run
@@ -360,7 +362,8 @@ Project Maintainer needs each Needs decision row to show one clear action so tha
   - **FR:cta.one.followup** (P1): A suggested task row MUST show `Review` as its primary button
 - **FR:cta.details** (P1): Page MUST show every other action of the row, such as `Start`, `Dismiss`, `Reply`, and `I will handle it myself`, in the details of the row and in the PR strip, and MUST NOT show them in the row
   - **FR:cta.details.same** (P1): The details and the strip MUST run each action with the same effect as before
-- **FR:cta.group** (P1): Page MUST show the row button `Answer` only on hover, focus, or selection of the row
+- **FR:cta.answer** (P1): Page MUST show the row button `Answer` at all times, with no hover, focus, or selection
+- ~~**FR:cta.group**~~: [deprecated: FR:cta.answer] (P1): Page MUST show the row button `Answer` only on hover, focus, or selection of the row
   - **FR:cta.group.none** (P1): Page MUST NOT show a text button in a group header, as the Focus icon starts Focus on the group
 - **FR:cta.split** (P1): Page MUST show the Focus split button in the command bar, next to `Refresh`
 - **FR:cta.clutter** (P2): Page MUST show no more than one button and the action select in a row of the group
@@ -453,13 +456,16 @@ Project Maintainer needs to see what the page is doing so that a slow or failed 
     - **FR:state.loading.step.poll** (P2): Page MUST ask the host for the step once a second while it loads
   - **FR:state.loading.own** (P1): Page MUST say that only the owner's own repos are read, when the host reports it
     - **FR:state.loading.own.how** (P1): Page MUST say in that line how to add owners
-    - **FR:state.loading.own.states** (P1): Page MUST show that line in the loading, error, and empty states
+    - ~~**FR:state.loading.own.states**~~: [deprecated: FR:state.loading.own.screens] (P1): Page MUST show that line in the loading, error, and empty states
+    - **FR:state.loading.own.screens** (P1): Page MUST show that line in the loading, error, and empty states, and MUST NOT show it on the first-run screen (`FR:open.empty.first`)
 - **FR:state.limit** (P1): Page MUST show a banner when the queue carries a rate limit time
   - **FR:state.limit.place** (P3): Page MUST put the banner under the header
   - **FR:state.limit.text** (P1): Banner MUST read `GitHub rate limit reached. Reads resume at HH:MM.`
   - **FR:state.limit.queue** (P1): Page MUST keep showing the queue below the banner
 - **FR:state.error** (P2): Page MUST show the host's error message when the read fails
   - **FR:state.error.retry** (P2): Page MUST offer a retry button beside the message
+  - **FR:state.error.keep** (P1): Page MUST keep the loaded board when a later read fails, and MUST show the failure as the notice of `FR:state.refresh.error`, whose `Retry` reads again
+    - **FR:state.error.keep.clear** (P1): Page MUST clear that notice when a read succeeds
   - **FR:state.crash** (P1): A render error in a panel (the rail, the chat, Settings, Focus, the setup dialog) MUST show a plain card in that panel with `Try again`, and leave the rest of the window working. A failure of the whole page MUST show the same card with `Reload` too. The card MUST NOT show the error text.
 - **FR:state.live** (P2): Page MUST re-read the queue when the host signals a change
   - **FR:state.live.quiet** (P2): Page MUST draw nothing when a re-read gives the same list apart from its read time, MUST NOT read actions and banners again then unless an action is pending, and MUST redraw for age labels once a minute

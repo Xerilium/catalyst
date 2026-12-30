@@ -510,6 +510,8 @@ export interface RowProps {
  * @req FR:reactor/board-page/open.rows.cap
  * @req FR:reactor/board-page/details.toggle
  * @req FR:reactor/board-page/details.toggle.controls
+ * @req FR:reactor/board-page/details.toggle.none.open
+ * @req FR:reactor/board-page/cta.answer
  * @req FR:reactor/board-page/details.toggle.inside
  * @req FR:reactor/board-page/act.open
  * @req FR:reactor/board-page/look.names
@@ -536,9 +538,9 @@ function BoardRowView({ row, group, now, open, active, tabbable, viewed, expande
   const repo = repoName(row.repo);
   const agentName = d?.agentTitle ? t('agentTitle', { title: d.agentTitle }) : S.agent;
   const onRow = (e: MouseEvent) => {
-    if (!more || (e.target as Element).closest('a, button, select, input, textarea, [role=menu], [data-cell=action], .rx-dt, .rx-cm')) return;
+    if ((e.target as Element).closest('a, button, select, input, textarea, [role=menu], [data-cell=action], .rx-dt, .rx-cm')) return;
     if (window.getSelection()?.toString()) return;
-    onToggle();
+    if (more) onToggle(); else open(row.url);
   };
   return (
     <li className="rx-row" data-group={group} data-key={`${row.repo}#${row.number}`} tabIndex={tabbable ? 0 : -1} data-more={more || undefined} data-open={(more && expanded) || undefined} data-active={active || undefined} data-draft={d?.draft || undefined}

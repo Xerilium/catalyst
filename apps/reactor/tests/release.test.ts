@@ -49,7 +49,7 @@ describe('installers', () => {
   });
   // @req FR:reactor/sweep-driver/cloud.setup.pack
   it('unpacks the node-pty prebuilds from the archive, so the terminal of the cloud setup runs', () => {
-    expect(builderConfig({}).asarUnpack).toEqual(['dist/node_modules/node-pty/prebuilds/**']);
+    expect(builderConfig({}).asarUnpack).toContain('dist/node_modules/node-pty/prebuilds/**');
   });
 
   // @req FR:reactor/app/install.signed

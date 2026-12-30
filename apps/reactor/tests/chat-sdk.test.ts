@@ -18,7 +18,7 @@ describe('the SDK edge', () => {
     expect(JSON.stringify(Object.keys(seen!))).not.toMatch(/key|token/i);
     expect(seen!.settingSources).toContain('user');
     // @req FR:reactor/chat/parity.settings.style
-    expect(seen!.settings).toEqual({ outputStyle: 'default' });
+    expect(seen!.settings).toEqual({ outputStyle: 'default', disableAllHooks: false });
     expect(seen!.env).toEqual({ PATH: '/bin' });
   });
 });

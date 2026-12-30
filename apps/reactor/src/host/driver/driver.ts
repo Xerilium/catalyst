@@ -51,7 +51,7 @@ import { activityOf as rowActivity } from './handled';
 import { commandFor } from '@xerilium/catalyst-queue/write';
 import { OWNER_ORIGINS, type EndedBy } from '../dispatch';
 import { UPDATE_REVIEW_RATIO, UPDATE_TIERS, STARVE_MS, STATUS_LIMIT_MS, runKind, TICK_MS, whenOf, isAiRun, KEEP_CLEANED, SAMPLE_MS, SNAPSHOT_MS, SNAPSHOT_ITEMS, HEARTBEAT_MS, KEEP_NOTES, MERGE_MS, CLOUD_BACKEND, SAVE_WAIT_MS, TOP_ON_ASK, INVENTORY_MS, fatalCode, fatalReason, MAX_OFFERS, promptText, BACKOFF_MS, MAX_RESOLVES, breakerNotice, PERSISTENT, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, RESOLVE_REST_MS, INSTALL_FIXABLE, outcomeOf, aiActionsOf, promptChoices, promptId, STOP_REASON, sentence, clip, type Trip, type Cause, type Entry } from './driver-support';
-import { LOOK_RETRY_MS, MERGE_RETRY_MS, RERUN_RETRY_MS, RERUN_WAIT_MS } from '../limits';
+import { LOOK_RETRY_MS, MERGE_RETRY_MAX_MS, MERGE_RETRY_MS, RERUN_RETRY_MS, RERUN_WAIT_MS } from '../limits';
 import { plainIfRaw } from '../plain';
 export { RECHECK_MS };
 export { UPDATE_REVIEW_RATIO, STARVE_MS, STATUS_LIMIT_MS, whenOf, HEARTBEAT_MS, fatalCode, fatalReason, promptText, BACKOFF_MS, outcomeOf, aiActionsOf, promptChoices, promptId };
@@ -134,7 +134,7 @@ export function createDriver(d: DriverDeps): Driver {
   /** What each PR waits for, and what the board showed after the run. @req FR:reactor/sweep-driver/run.wait */
   /** The rerun of the failed jobs of each PR, by the head it was made for. */
   const ciReruns = new Map<string, { head: string; urls: string[]; names: string; at: number; released?: boolean; refusedAt?: number }>();
-  /** The head each PR got its one install fix for. */
+  /** The one-time marks of each PR: the head of an install, loop, or thread fix, and the time of the comment a sweep tried to read. */
   const installFixes = new Map<string, string>();
   const gates = new Map<string, { key: string; on: string; at: number; fp?: string }>();
   const waitOn = (key: string, steps: string[]) => { gates.set(key.toLowerCase(), { key, on: waitsFor(steps), at: clock.now() }); };
@@ -506,7 +506,8 @@ export function createDriver(d: DriverDeps): Driver {
       // Automatic work never starts on a PR with another person. @req FR:reactor/sweep-driver/handoff.hold
       if (away.has(w.key.toLowerCase()) && (isAuto(w.id) || w.id.startsWith('status:') || autoAsk.has(w.id))) return false;
       if (repeatHeld(w)) return false;
-      if (!/^(resolve|rerun):/.test(w.id) && !w.decision && w.queued !== 'ask' && held.has(w.key.toLowerCase())) return false;
+      // A comment sweep is automatic work, so an open question holds it too. @req FR:reactor/sweep-driver/merge.read.sweep.once
+      if (!/^(resolve:|rerun:(?!read:))/.test(w.id) && !w.decision && w.queued !== 'ask' && held.has(w.key.toLowerCase())) return false;
       const c = cancelledAt.get(w.id);
       if (c && clock.now() < c.until) { if (!c.logged) { c.logged = true; log('driver.loop', { key: w.key, request: w.id, times: c.n, waitMs: c.until - clock.now() }); } return false; }
       return true;
@@ -705,6 +706,9 @@ export function createDriver(d: DriverDeps): Driver {
       return;
     }
     repeatSeen(w, e.runId, status, error, e.why);
+    // One sweep for each comment time, however it ends; a hold or a quit ran nothing, so it does not count. @req FR:reactor/sweep-driver/merge.read.sweep.once
+    const read = /^rerun:read:.*:(\d+)$/.exec(w.id)?.[1];
+    if (read && e.why !== 'shutdown' && (status !== 'cancelled' || e.why === 'cancel')) { installFixes.set(`read:${w.key.toLowerCase()}`, read); save(); }
     // A status update has no request, no retry, and no part in the breaker. @req FR:reactor/sweep-driver/status.cooldown
     if (w.id.startsWith('status:')) {
       d.registry.finish(e.runId, status, { ...(clip(error) ? { error: clip(error)! } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
@@ -956,7 +960,7 @@ export function createDriver(d: DriverDeps): Driver {
     record({ key, kind: 'check', action: 'merge' as never, what: 'Merge', outcome: 'failed', cause: why });
   };
   /** Each ready PR the merge step looked at: what the board showed, when, and why it did not merge. */
-  const merges = new Map<string, { fp: string; at: number; why?: string; ran?: boolean }>();
+  const merges = new Map<string, { fp: string; at: number; why?: string; ran?: boolean; refused?: string; again?: number }>();
   const mergeFp = (r: import('@xerilium/catalyst-queue/schema').QueueRow) => JSON.stringify([rowActivity(r) ?? '', r.detail?.head ?? '', r.detail?.ci ?? '', r.detail?.mergeState ?? '', r.detail?.applied ?? []]);
   /** A cost prefilter only: it must never skip a PR that `catalyst pr` would merge. @req FR:reactor/sweep-driver/merge.ready @req FR:reactor/sweep-driver/merge.ready.prefilter */
   /** Why the prefilter gives a PR no merge step; undefined when it gets one. */
@@ -1002,13 +1006,17 @@ export function createDriver(d: DriverDeps): Driver {
     }
     const said = running ? `${why} Reactor watches it and merges when it passes.` : why;
     if (running) merges.set(k, { ...merges.get(k)!, why: said });
+    // How often the PR, with no change, got the same refusal in a row. @req FR:reactor/sweep-driver/merge.ready.retry.backoff
+    const refused = merges.get(k)!.fp;
+    merges.set(k, { ...merges.get(k)!, refused, again: was?.why === said && was.refused === refused ? (was.again ?? 0) + 1 : 0 });
     if (was?.why !== said) record({ key, kind: 'check', action: 'merge' as never, what: `Merge waits: ${said}`, outcome: 'done' });
     emit();
   };
   /**
-   * One ready PR at a time gets the merge step, with no AI: when it changes, and else every 30 minutes.
+   * One ready PR at a time gets the merge step, with no AI: when it changes, and else after 30 minutes, doubled for each same refusal with no change.
    * @req FR:reactor/sweep-driver/merge.ready
    * @req FR:reactor/sweep-driver/merge.ready.retry
+   * @req FR:reactor/sweep-driver/merge.ready.retry.backoff
    */
   const mergeReadyPrs = () => {
     if (merging || paused) return;
@@ -1025,7 +1033,7 @@ export function createDriver(d: DriverDeps): Driver {
       // A takeover is the owner's own click, so it merges with Auto-sweep off. @req FR:reactor/sweep-driver/merge.ready.takeover
       if (!(finding() || r.detail?.takenOver || askedMerge.has(k)) || !readyToMerge(r) || busy(k)) return false;
       const m = merges.get(k);
-      return !m || m.fp !== mergeFp(r) || clock.now() - m.at >= MERGE_RETRY_MS;
+      return !m || m.fp !== mergeFp(r) || clock.now() - m.at >= Math.min(MERGE_RETRY_MS * 2 ** (m.again ?? 0), MERGE_RETRY_MAX_MS);
     });
     if (!row) return;
     const key = `${row.repo}#${row.number}`;
@@ -1038,7 +1046,7 @@ export function createDriver(d: DriverDeps): Driver {
         if (!r || r.off) return;
         if (r.missing) return mergeBlocked(key, r.missing);
         // The normal sweep reads the comment first; each comment queues one. @req FR:reactor/sweep-driver/merge.read.sweep
-        if (r.unread) reruns.set(k, { id: `rerun:read:${key}:${r.unread}`, key, kind: 'sweep', repoClass: 'catalyst', command: commandFor('sweep', 'catalyst', row.repo, row.number, {}), at: new Date(clock.now()).toISOString() });
+        if (r.unread && installFixes.get(`read:${k}`) !== String(r.unread)) reruns.set(k, { id: `rerun:read:${key}:${r.unread}`, key, kind: 'sweep', repoClass: 'catalyst', command: commandFor('sweep', 'catalyst', row.repo, row.number, {}), at: new Date(clock.now()).toISOString() });
         // A missing pr-loop is work AI can do, once for each head. @req FR:reactor/sweep-driver/merge.waits.loop
         const head = row.detail?.head ?? '';
         if (!r.merged && /pr-loop|PR loop/.test(r.reason ?? '') && installFixes.get(`loop:${k}`) !== head) {

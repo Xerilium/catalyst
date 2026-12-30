@@ -60,7 +60,7 @@ describe('entry points', () => {
     await user.click(within(parent.querySelector('.rx-gt') as HTMLElement).getByRole('button', { name: 'Focus these' }));
     expect(prog()).toMatch(/1 of 2/);
   });
-  // @req FR:reactor/board-page/cta.group
+  // @req FR:reactor/board-page/cta.answer
   it('gives Needs review no text button in its header and none in its rows', async () => {
     const r = [mk(1, 'review', {}, { action: 'signoff', minutes: 2 }), mk(2, 'review', {}, { action: 'signoff', minutes: 2 })];
     await show(rig(r, { open: { review: true } } as never));
@@ -68,8 +68,9 @@ describe('entry points', () => {
     expect(within(sec).queryByRole('button', { name: 'Review next' })).toBeNull();
     expect(sec.querySelectorAll('.rx-row .rx-next-cta, .rx-row [class*=primary]')).toHaveLength(0);
   });
-  it('keeps the quiet Answer of a row hidden until hover, focus, or selection', () => {
-    expect(css).toMatch(/li:not\(:hover\):not\(:focus-within\):not\(\[aria-selected=true\]\) \.rx-answer \{ opacity: 0; \}/);
+  // @req FR:reactor/board-page/cta.answer
+  it('shows the quiet Answer of a row at all times', () => {
+    expect(css).not.toMatch(/\.rx-answer \{ opacity: 0; \}/);
   });
 });
 
@@ -145,11 +146,14 @@ describe('leave and resume', () => {
     expect(card()).toHaveTextContent('Subject 1');
     await waitFor(() => expect(last(saves)).toMatchObject({ skipped: [], pinned: [], done: [] }));
   });
-  // @req FR:reactor/focus/undo.hold.send
-  it('sends a held action once when the owner leaves', async () => {
+  // @req FR:reactor/focus/undo.hold.keep
+  // @req FR:reactor/focus/undo.hold.now
+  it('sends a held action once when the owner leaves and then picks Send now', async () => {
     const { user, setAction } = await start();
     await user.keyboard('{Control>}{Enter}{/Control}');
     await user.keyboard('{Escape}');
+    expect(setAction).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId('focus-send-now'));
     await vi.waitFor(() => expect(setAction).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 50));
     expect(setAction).toHaveBeenCalledTimes(1);

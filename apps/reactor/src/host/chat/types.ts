@@ -133,6 +133,8 @@ export interface ToriActs {
 }
 
 export interface SdkOptions {
+  /** The PR is not of the owner. @req FR:reactor/chat/guard.untrusted */
+  untrusted?: boolean;
   cwd: string;
   resume?: string;
   model?: string;
@@ -183,6 +185,8 @@ export interface ChatDeps {
   /** The signed-in owner, and whether they wrote a PR, for the publish rules. @req FR:reactor/sweep-driver/switch.publish.owner */
   owner?: () => string | undefined;
   ownPr?: (key: string) => boolean;
+  /** True when the owner wrote the PR in the repo itself; absent or any doubt, the chat is untrusted. @req FR:reactor/chat/guard.untrusted */
+  trusted?: (key: string) => Promise<boolean>;
   /** The agents of the owner; absent, the chat opens none. */
   agents?: AgentPort;
   sdk: AgentSdk;

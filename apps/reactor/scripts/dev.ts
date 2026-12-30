@@ -14,7 +14,7 @@ import { createCatalyst } from '../src/host/catalyst';
 import { createCommands } from '../src/host/commands';
 import { createInstall } from '../src/host/install';
 import { CATALYST_VERSION } from '../src/version';
-import { importPolicy, migrateLegacy } from '../src/host/userdir';
+import { claimSchema, importPolicy, migrateLegacy } from '../src/host/userdir';
 import { createLog } from '../src/host/log';
 import { createHostDriver } from '../src/host/driver/host';
 import { quitGuard } from '../electron/quit';
@@ -23,6 +23,8 @@ import { quitGuard } from '../electron/quit';
 const mockHome = process.env.REACTOR_MOCK_RUNNER === '1' && !process.env.REACTOR_DIR;
 if (mockHome) process.env.REACTOR_DIR = join(tmpdir(), 'reactor-mock');
 const appDir = fileURLToPath(new URL('..', import.meta.url));
+// Nothing writes to the data of a newer Reactor. @req FR:reactor/release/keep.newer
+if (!claimSchema({ app: CATALYST_VERSION })) { console.error('This data is from a newer Reactor.'); process.exit(1); }
 // Files an earlier build kept in the old folder move to the Reactor folder once. @req FR:reactor/queue-feed/fresh.userdir.migrate
 const moved: [string, Record<string, unknown>][] = [];
 if (!mockHome) migrateLegacy({ log: (e, fields) => moved.push([e, fields]) });

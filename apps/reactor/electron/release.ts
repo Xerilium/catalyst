@@ -6,6 +6,9 @@ import type { Configuration } from 'electron-builder';
 
 export type Platform = 'mac' | 'windows' | 'linux';
 
+/** Where releases are published. */
+export const FEED = { owner: 'Xerilium', repo: 'catalyst' };
+
 /** Env inputs each platform needs to sign its installer. Linux packages are not signed. */
 const SIGNING: Record<Platform, string[]> = {
   mac: ['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID'],
@@ -35,11 +38,12 @@ export function assertSigning(platform: Platform, env: NodeJS.ProcessEnv): void 
 
 /**
  * The electron-builder configuration.
- * The app is bundled by esbuild, so no node_modules ship with it, apart from the copy of `node-pty` the build puts in `dist/node_modules`.
+ * The app is bundled by esbuild, so no node_modules ship with it, apart from the copies of `node-pty` and the Claude Agent SDK the build puts in `dist/node_modules`.
  * @req FR:reactor/app/install.@installer
  * @req FR:reactor/app/install.standalone
  * @req FR:reactor/app/host.icon
  * @req FR:reactor/sweep-driver/cloud.setup.pack
+ * @req FR:reactor/release/proof.sdk
  */
 export function builderConfig(env: NodeJS.ProcessEnv): Configuration {
   const signMac = isRelease(env);
@@ -50,10 +54,11 @@ export function builderConfig(env: NodeJS.ProcessEnv): Configuration {
     files: ['dist/**', 'package.json', '!dist/**/*.map', '!node_modules/**'],
     asar: true,
     // A native module and its helper cannot run from the archive. @req FR:reactor/sweep-driver/cloud.setup.pack
-    asarUnpack: ['dist/node_modules/node-pty/prebuilds/**'],
+    // The SDK ships as files too. @req FR:reactor/release/proof.sdk
+    asarUnpack: ['dist/node_modules/node-pty/prebuilds/**', 'dist/node_modules/@anthropic-ai/claude-agent-sdk/**'],
     npmRebuild: false,
     // Reactor tags never take a CLI tag. @req FR:reactor/app/install.update.feed
-    publish: { provider: 'github', owner: 'Xerilium', repo: 'catalyst', releaseType: 'release', tagNamePrefix: 'reactor-v' },
+    publish: { provider: 'github', ...FEED, releaseType: 'release', tagNamePrefix: 'reactor-v' },
     // The app never runs as plain Node or takes Node flags, and loads only its checked archive. @req FR:reactor/app/install.fuses
     electronFuses: { runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false, enableEmbeddedAsarIntegrityValidation: true, onlyLoadAppFromAsar: true, enableCookieEncryption: true },
     // @req FR:reactor/app/install.@installer.mac

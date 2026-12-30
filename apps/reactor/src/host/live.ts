@@ -25,6 +25,8 @@ export interface LiveDeps {
   body: (repo: string, n: number) => Promise<string | undefined>;
   /** A worktree at the head of the PR. */
   prepare: (key: string) => Promise<{ dir: string; cleanup(): Promise<void> }>;
+  /** True when the owner wrote the PR in the repo itself; absent, every PR counts as the owner's. @req FR:reactor/sweep-driver/switch.untrusted.install */
+  trusted?: (key: string) => Promise<boolean>;
   /** The files of the worktree: the text of a file, or undefined. */
   read: (dir: string, file: string) => string | undefined;
   /** The install of the repo's own dependencies. */
@@ -154,6 +156,8 @@ export function createLive(d: LiveDeps): Live {
       else { d.steps.want(key); state.set(k, { key, state: 'queued', note: `Reactor is writing the test steps of ${label} before it starts the server.` }); return; }
     }
     state.set(k, { key, state: 'starting', startedAt: (d.now?.() ?? new Date()).toISOString(), ...(head ? { head } : {}), ...(steps.length ? { steps } : { noTestPlan: true }) });
+    // A live server runs the code of the PR, so only a PR of the owner gets one. @req FR:reactor/sweep-driver/switch.untrusted.install
+    if (d.trusted && !(await d.trusted(key).catch(() => false))) { state.set(k, { ...state.get(k)!, state: 'blocked', note: `Reactor does not run the code of ${label}, because you did not write it. Test this PR yourself.` }); return; }
     const tree = await d.prepare(key).catch(() => undefined);
     if (!tree) { state.set(k, { ...state.get(k)!, state: 'blocked', note: `Reactor could not check out ${label}.` }); return; }
     procs.set(k, { proc: { onOutput: () => undefined, onExit: () => undefined, kill: async () => undefined }, cleanup: tree.cleanup });

@@ -1,12 +1,14 @@
 /**
  * The size of Reactor's own folders, measured with `du` under four rules: one scan at a time, a hard time limit that kills the child, the last good value kept, and no scan on the owner's wait.
+ * A folder too big for one scan is measured child by child.
  * @req FR:reactor/sweep-driver/monitor.storage.scan
+ * @req FR:reactor/sweep-driver/monitor.storage.scan.children
  */
 import { execFile, type ChildProcess } from 'node:child_process';
 import { execSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { sep } from 'node:path';
-import { SCAN_TIMEOUT_MS, SCAN_FRESH_MS } from '../limits';
+import { existsSync, lstatSync, readdirSync } from 'node:fs';
+import { join, sep } from 'node:path';
+import { SCAN_CHILD_FRESH_MS, SCAN_TIMEOUT_MS, SCAN_FRESH_MS } from '../limits';
 import { PS_LOOKUP_MS } from '../limits';
 export { SCAN_TIMEOUT_MS, SCAN_FRESH_MS };
 
@@ -41,32 +43,72 @@ export function createDiskMeter(d: DiskDeps = {}) {
   const now = d.now ?? Date.now;
   const timeoutMs = d.timeoutMs ?? SCAN_TIMEOUT_MS;
   const fresh = d.freshMs ?? SCAN_FRESH_MS;
-  const values = new Map<string, { kb: number; at: number }>();
+  /** `mtime` is set for a child of a big folder. */
+  const values = new Map<string, { kb: number; at: number; mtime?: number }>();
   const live = new Set<ChildProcess>();
   /** The one scan in flight; a later scan waits for it. */
   let lane: Promise<unknown> = Promise.resolve();
   const inflight = new Map<string, Promise<number>>();
+  /** The folders that one scan cannot finish. */
+  const big = new Set<string>();
+  let stopped = false;
+
+  /** One `du` in its turn; it throws at the time limit. */
+  const measure = (dirs: string[]): Promise<number> => {
+    const p = lane.then(async () => sumKB(await du(dirs, timeoutMs, (c) => { live.add(c); c.once('exit', () => live.delete(c)); })));
+    lane = p.catch(() => undefined);
+    return p;
+  };
+  const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+  const whole = async (key: string, dirs: string[]): Promise<number> => {
+    const t0 = now();
+    try {
+      const kb = await measure(dirs);
+      values.set(key, { kb, at: now() });
+      d.log?.('driver.disk', { ms: now() - t0, dirs: dirs.length, outcome: 'done' });
+      return kb;
+    } catch (e) {
+      // The last good value stays. With no value yet, an unknown size counts as 0.
+      // A single folder is then scanned child by child. No scan runs again before the fresh time, so a slow folder is never scanned over and over.
+      const prev = values.get(key);
+      const split = dirs.length === 1 && !big.has(key) && childrenOf(key).length > 0;
+      if (split) big.add(key);
+      values.set(key, { kb: prev?.kb ?? 0, at: now() });
+      d.log?.('driver.disk', { ms: now() - t0, dirs: dirs.length, outcome: 'failed', error: why(e) });
+      return prev?.kb ?? 0;
+    }
+  };
+
+  const childrenOf = (dir: string): string[] => { try { return readdirSync(dir).sort().map((n) => join(dir, n)); } catch { return []; } };
+
+  /** Each child is one scan, so other scans take their turn between them. The total is kept only when the pass is over, so no caller sees a part of it. */
+  // @req FR:reactor/sweep-driver/monitor.storage.scan.children
+  const perChild = async (dir: string): Promise<number> => {
+    const t0 = now();
+    let total = 0, failed = 0;
+    const names = childrenOf(dir);
+    for (const p of names) {
+      if (stopped) return values.get(dir)?.kb ?? 0;
+      let mtime: number;
+      try { mtime = lstatSync(p).mtimeMs; } catch { continue; }
+      const v = values.get(p);
+      // A child that did not change is not measured again for a day.
+      if (v && v.mtime === mtime && now() - v.at < SCAN_CHILD_FRESH_MS) { total += v.kb; continue; }
+      let kb = v?.kb ?? 0;
+      try { kb = await measure([p]); } catch { failed++; }
+      values.set(p, { kb, at: now(), mtime });
+      total += kb;
+    }
+    values.set(dir, { kb: total, at: now() });
+    d.log?.('driver.disk', { ms: now() - t0, dirs: 1, children: names.length, ...(failed ? { failed } : {}), outcome: 'done' });
+    return total;
+  };
 
   const scan = (key: string, dirs: string[]): Promise<number> => {
     const have = inflight.get(key);
     if (have) return have;
-    const p = lane.then(async () => {
-      const t0 = now();
-      try {
-        const kb = sumKB(await du(dirs, timeoutMs, (c) => { live.add(c); c.once('exit', () => live.delete(c)); }));
-        values.set(key, { kb, at: now() });
-        d.log?.('driver.disk', { ms: now() - t0, dirs: dirs.length, outcome: 'done' });
-        return kb;
-      } catch (e) {
-        // The last good value stays; the next call tries again after the fresh time.
-        // With no value yet, an unknown size counts as 0, and the next scan waits for the fresh time, so a slow folder is never scanned over and over.
-        const prev = values.get(key);
-        values.set(key, { kb: prev?.kb ?? 0, at: now() });
-        d.log?.('driver.disk', { ms: now() - t0, dirs: dirs.length, outcome: 'failed', error: e instanceof Error ? e.message : String(e) });
-        return prev?.kb ?? 0;
-      } finally { inflight.delete(key); }
-    });
-    lane = p.catch(() => undefined);
+    const p = (big.has(key) ? perChild(key) : whole(key, dirs)).finally(() => inflight.delete(key));
     inflight.set(key, p);
     return p;
   };
@@ -85,7 +127,7 @@ export function createDiskMeter(d: DiskDeps = {}) {
       return Promise.race([first, new Promise<number>((res) => { const h = setTimeout(() => res(0), d.waitMs ?? 2000); h.unref?.(); void first.then(() => clearTimeout(h), () => clearTimeout(h)); })]);
     },
     /** Kills each scan still running: the host calls it at exit, so no `du` outlives the app. */
-    killAll(): number { let n = 0; for (const c of live) { try { c.kill('SIGKILL'); n++; } catch { /* gone */ } } live.clear(); return n; },
+    killAll(): number { stopped = true; let n = 0; for (const c of live) { try { c.kill('SIGKILL'); n++; } catch { /* gone */ } } live.clear(); return n; },
     running: () => live.size,
   };
 }

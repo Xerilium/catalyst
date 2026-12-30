@@ -40,6 +40,8 @@ import { DecisionsProvider } from './decisionPanel';
 import { InterviewContext, type InterviewItem } from './interview';
 import { isNeedsMe } from '@xerilium/catalyst-queue/schema';
 import { FocusView } from './focus/FocusView';
+import { HeldNotice } from './focus/HeldNotice';
+import { useHoldStore } from './focus/holds';
 import type { FocusChrome } from './focus/chrome';
 import { PreFocus } from './focus/PreFocus';
 import { servedRows } from './focus/preset';
@@ -107,7 +109,7 @@ function LoadingNote({ status, onSettings }: { status: LoadStatus; onSettings?: 
  * Says that only the owner's own repos are read, and how to add owners, in the loading, error, and empty states.
  * @req FR:reactor/board-page/state.loading.own
  * @req FR:reactor/board-page/state.loading.own.how
- * @req FR:reactor/board-page/state.loading.own.states
+ * @req FR:reactor/board-page/state.loading.own.screens
  */
 function OwnNote({ status, onSettings }: { status: LoadStatus; onSettings?: () => void }) {
   if (!status.ownOnly) return null;
@@ -208,7 +210,7 @@ function LimitBanner({ until }: { until: string }) {
  * The state shown when the queue has no rows: nothing waits, or (first run) no owner and no repo is set.
  * @req FR:reactor/board-page/open.empty
  * @req FR:reactor/board-page/look.states.empty
- * @req FR:reactor/board-page/settings.first
+ * @req FR:reactor/board-page/open.empty.first
  */
 function EmptyNote({ first, onRefresh, onSettings }: { first: boolean; onRefresh: () => void; onSettings?: () => void }) {
   if (first) {
@@ -216,8 +218,7 @@ function EmptyNote({ first, onRefresh, onSettings }: { first: boolean; onRefresh
       <div className="rx-hero">
         <TaskListSquareLtr24Regular className="rx-big" />
         <h2>{S.firstTitle}</h2>
-        <p>{S.firstHint}</p>
-        {onSettings && <div className="rx-acts"><Button appearance="primary" onClick={onSettings}>{S.sFirstOwner}</Button><Button onClick={onSettings}>{S.sFirstRepo}</Button></div>}
+        {onSettings && <div className="rx-acts"><Button appearance="primary" onClick={onSettings}>{S.sFirstRepos}</Button></div>}
       </div>
     );
   }
@@ -455,10 +456,22 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const loadRef = useRef<() => Promise<unknown>>(async () => undefined);
   useEffect(() => { if (queueAt && lastAt.current && queueAt !== lastAt.current) void loadRef.current(); lastAt.current = queueAt; }, [queueAt]);
   const lastList = useRef<QueueList | undefined>(undefined);
+  const readFailed = useRef(false);
+  const clearRefreshError = useRef<() => void>(() => undefined);
+  clearRefreshError.current = () => notifyApi?.clearKey('refresh-error');
   const load = useCallback(async (quiet = false): Promise<QueueList | undefined> => {
     let next: QueueList;
     try { next = await host.queue(); setState((p) => (p.phase === 'ready' && sameList(p.list, next) ? p : { phase: 'ready', list: next })); }
-    catch (e) { setState({ phase: 'error', message: errorText(e) }); return undefined; }
+    catch (e) {
+      // With a board on screen, a failed read is a notice, never a lost board. @req FR:reactor/board-page/state.error.keep
+      if (!lastList.current) { setState({ phase: 'error', message: errorText(e) }); return undefined; }
+      const reset = (e as { resetAt?: unknown }).resetAt;
+      readFailed.current = true;
+      setNote({ text: typeof reset === 'string' ? t('refreshLimited', { time: timeText(reset) }) : t('refreshFailed', { message: errorText(e) }), error: true });
+      return undefined;
+    }
+    // @req FR:reactor/board-page/state.error.keep.clear
+    if (readFailed.current) { readFailed.current = false; setNote(undefined); clearRefreshError.current(); }
     // A read that changed nothing leaves the actions and banners as they are. @req FR:reactor/board-page/state.live.quiet
     const unchanged = quiet && !!lastList.current && sameList(lastList.current, next) && !pendingRef.current;
     lastList.current = next;
@@ -671,6 +684,17 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     document.addEventListener('keydown', esc);
     return () => document.removeEventListener('keydown', esc);
   }, []);
+  // The holds live with the page, so leaving Focus keeps them. @req FR:reactor/focus/undo.hold.keep
+  const holds = useHoldStore();
+  /** Undo from the board: the action goes, and its card is the current one on the return. @req FR:reactor/focus/undo.hold.keep.undo */
+  const undoHeld = () => {
+    const h = holds.cancel();
+    const k = psRef.current.focus;
+    if (!h || !k) return;
+    const without = (keys: string[]) => keys.filter((x) => x !== h.key);
+    const { [h.key]: _gone, ...outcomes } = (k as FocusSaved).outcomes ?? {};
+    patch({ focus: { ...k, current: h.key, done: without(k.done), snoozed: without(k.snoozed), usedMin: Math.max(0, k.usedMin - h.mins), savedAt: new Date(now()).toISOString(), ...{ outcomes } } });
+  };
   const leaveFocus = (last?: QueueRow) => {
     if (scope) { closeScope(); return; }
     setFocus(undefined);
@@ -1000,7 +1024,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     } finally { setRefreshing(false); }
   };
 
-  retryRef.current = () => void refresh();
+  // After a failed read, Retry reads the list again. @req FR:reactor/board-page/state.error.keep
+  retryRef.current = () => void (readFailed.current ? load() : refresh());
   // Start sweep reads first, then the PRs in view go to the front. @req FR:reactor/sweep-driver/sweep.now.front
   const startSweep = async () => { await refresh(); await driver?.sweepNow(shown.map((x) => `${x.repo}#${x.number}`)); };
   const asked = useRef({ refresh, startSweep });
@@ -1096,9 +1121,11 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    */
   /** The draft the owner sends in the chat, from the decision panel. @req FR:reactor/decisions/panel.discuss */
   const discuss = host.chat ? (key: string, draft: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (r) { setChatDraft(draft); requestChat(r); } } : undefined;
+  // Outside Focus, the page shows the Undo notice of the held actions; Focus shows its own. @req FR:reactor/focus/undo.hold.keep.notice
+  const held = focus && !settingsOpen && !monitoringOpen ? null : <HeldNotice holds={holds} onUndo={undoHeld} />;
   const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => <AgentChat.Provider value={host.chat ? { open: openAgent, host: host.chat } : null}><DecisionsProvider act={actSet} post={(p, b) => host.post ? host.post(p, b) : Promise.resolve({})} {...(discuss ? { discuss } : {})} onChange={() => void load()}><InterviewContext.Provider value={{ start: startInterview, has: (k) => boardRows.some((r) => keyOf(r).toLowerCase() === k.toLowerCase() && askOpen(r)) }}><FollowupsContext.Provider value={followups}><ReportContext.Provider value={report}>{pane.wrap(
     <div className="rx-page" data-platform={platform} data-focusing={focus ? '' : undefined}>
-      <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}>{settingsOpen || monitoringOpen ? <div className="rx-bd">{body}</div> : <main className="rx-bd" aria-label={S.title}>{body}</main>}</ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
+      <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}>{settingsOpen || monitoringOpen ? <div className="rx-bd">{body}{held}</div> : <main className="rx-bd" aria-label={S.title}>{body}{held}</main>}</ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
       {hostUi.dialog}
       <ConfirmHost />
@@ -1233,9 +1260,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       <Banners banners={banners} open={open} />
       {pre && <PreFocus key={preBoxList.map((b) => `${b.id}:${b.rows.length}`).join('|')} boxes={preBoxList} cards={cardsOf} onClose={() => setPre(false)} onStart={(rows) => { setPre(false); startFocus({ keys: rows.map(keyOf), all: true }); }} />}
       {scope && <div className="rx-scope"><Button size="small" appearance="secondary" shape="circular" data-testid="scope-chip" title={S.scopeBack} onClick={closeScope} icon={<Dismiss16Regular aria-hidden />} iconPosition="after">{scope === 'decisions' ? (scoped.length === 1 ? S.scopeDecision1 : t('scopeDecisions', { n: scoped.length })) : (scoped.length === 1 ? S.scopeTask1 : t('scopeTasks', { n: scoped.length }))}</Button></div>}
-      {focus ? <PanelBoundary><FocusView key={JSON.stringify(focus)} {...(host.tldr ? { tldr: (k: string) => host.tldr!(k) } : {})} onFix={runFix} onAgent={askLoop} {...(ship && !scope ? { ship } : {})} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(!scope && resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} {...(scope ? { mode: 'all' as const } : { mode: ps.focus?.mode, boxMinutes: ps.focus?.boxMinutes, onSave: (k: FocusSaved) => patch({ focus: k }) })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind, undefined, true))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => (scope ? closeScope() : setFocus({}))} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} /></PanelBoundary>
+      {focus ? <PanelBoundary><FocusView key={JSON.stringify(focus)} {...(host.tldr ? { tldr: (k: string) => host.tldr!(k) } : {})} onFix={runFix} onAgent={askLoop} {...(ship && !scope ? { ship } : {})} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(!scope && resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} {...(scope ? { mode: 'all' as const } : { mode: ps.focus?.mode, boxMinutes: ps.focus?.boxMinutes, onSave: (k: FocusSaved) => patch({ focus: k }) })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind, undefined, true))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} holds={holds} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => (scope ? closeScope() : setFocus({}))} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} /></PanelBoundary>
       : scope ? <section className="rx-groups" data-testid="scope-list" aria-label={S.fuCount.replace('{{n}} ', '')}><ul className="rx-rows">{scoped.filter(isFollowupRow).map((r) => <FollowupRowItem key={r.followup.id} row={r} open={open} />)}</ul></section>
-      : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
+      : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} />{!first && <OwnNote status={status} onSettings={openSettings} />}</> : (
         <>
           <div className="rx-groups" data-release={oneRelease ? true : undefined}>
             {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}

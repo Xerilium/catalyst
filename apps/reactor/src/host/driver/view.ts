@@ -246,7 +246,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
 }
 
 /** The words of the first fix, by check. @req FR:reactor/sweep-driver/ai.view.reason */
-export const FIX: Partial<Record<Preflight['checks'][number]['id'], string>> = { claude: 'Install Claude Code', auth: 'Sign in to Claude Code', limits: 'Fix the Auto-sweep limits', cloud: 'Set up cloud runs' };
+export const FIX: Partial<Record<Preflight['checks'][number]['id'], string>> = { claude: 'Install Claude Code', auth: 'Sign in to Claude Code', node: 'Install Node.js', limits: 'Fix the Auto-sweep limits', cloud: 'Set up cloud runs' };
 
 /** The error of an AI test that is about the sign-in, and the part of it that says it ran out. @req FR:reactor/sweep-driver/signin.notice */
 export const SIGNIN_ERROR = /not (logged|signed) in|\/login|oauth|session expired|token (has )?expired|could not be refreshed|unauthorized|authentication/i;

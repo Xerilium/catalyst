@@ -38,7 +38,7 @@ export const CSP = "default-src 'self'; font-src 'self' data:; style-src 'self' 
 /** A plain answer for a request the host could not serve. */
 const answer500 = (res: ServerResponse): void => { res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end('Reactor could not read that page. Try again in a moment.'); };
 
-export async function startHost({ store, port = 0, staticDir, extras, secret }: { store: Store; port?: number; staticDir?: string; /** The saved actions and page state; without it those routes answer 404. */ extras?: Extras; /** The secret of this launch; with it, each API request needs the cookie. A test host leaves it out. */ secret?: string }): Promise<RunningHost> {
+export async function startHost({ store, port = 0, reuse = false, staticDir, extras, secret }: { store: Store; port?: number; /** The port is the one of the last start: while it is taken, a free one is used. */ reuse?: boolean; staticDir?: string; /** The saved actions and page state; without it those routes answer 404. */ extras?: Extras; /** The secret of this launch; with it, each API request needs the cookie. A test host leaves it out. */ secret?: string }): Promise<RunningHost> {
   let own = new Set<string>();
   const server = createServer((req, res) => {
     // A handler that throws answers 500 too. @req FR:reactor/queue-feed/private.answer
@@ -77,7 +77,12 @@ export async function startHost({ store, port = 0, staticDir, extras, secret }: 
   };
   // `127.0.0.1` binds loopback only. @req FR:reactor/queue-feed/private.loopback
   // @req FR:reactor/release/trust.calls.loopback
-  await new Promise<void>((ok) => server.listen(port, '127.0.0.1', ok));
+  const listen = (on: number) => new Promise<void>((ok, no) => {
+    server.once('error', no);
+    server.listen(on, '127.0.0.1', () => { server.off('error', no); ok(); });
+  });
+  // @req FR:reactor/app/host.port
+  await listen(port).catch((e) => { if (!reuse) throw e; return listen(0); });
   const bound = (server.address() as { port: number }).port;
   own = new Set([`127.0.0.1:${bound}`, `localhost:${bound}`]);
   const origin = `http://127.0.0.1:${bound}`;

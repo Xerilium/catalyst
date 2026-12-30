@@ -52,9 +52,10 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
             abortController: o.abort,
             env: o.env as Record<string, string | undefined>,
             // The user, project, and local settings give the CLAUDE.md, the skills, and the commands the Code tab has.
-            settingSources: ['user', 'project', 'local'],
+            // A PR of another person gets the user settings only, and no MCP server from a file. @req FR:reactor/chat/guard.untrusted
+            ...(o.untrusted ? { settingSources: ['user' as const], strictMcpConfig: true } : { settingSources: ['user' as const, 'project' as const, 'local' as const] }),
             // An output style of the owner adds a reminder that an agent can repeat as its reply. @req FR:reactor/chat/parity.settings.style
-            settings: { outputStyle: 'default' },
+            settings: { outputStyle: 'default', disableAllHooks: false },
             systemPrompt: { type: 'preset', preset: 'claude_code', append: o.appendSystemPrompt },
             // The tool that starts a session in another repo; it asks the owner like any other tool. @req FR:reactor/chat/kinds.spawn
             mcpServers: {

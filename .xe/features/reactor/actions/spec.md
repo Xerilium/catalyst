@@ -47,6 +47,7 @@ Project Maintainer needs to pick an action on a PR so that it happens now, with 
 - **FR:intent** (P1): Host MUST write the intent of each action to a durable journal under `~/.xe/reactor/` before it does anything else, answer at once with `pending` and the intent id, and run the action from the journal
   - **FR:intent.journal** (P1): A local action, a snooze, MUST run before the answer; a request that is no action MUST fail as before with nothing journaled
   - **FR:intent.resume** (P1): At start, Host MUST resume each intent that did not end, and MUST NOT do one twice that an earlier run did
+  - **FR:intent.resume.locked** (P0): Host MUST resume intents only once it holds the driver lock, and MUST skip one the journal on disk no longer holds as unfinished, so two hosts never send the same write
   - **FR:intent.pending** (P1): Host MUST list the intents in flight and the failed ones of the last 10 minutes, with their plain cause, in `GET /api/actions` as `pending`, and on each row as `intents`, so a reloaded page shows the rows as pending
   - **FR:intent.context** (P1): The answer of an action that runs in the background MUST say what it works on: the action and the PR by its friendly name, as in `Working on it: approving Premiere 5.`
   - **FR:intent.effect** (P1): Host MUST show the effect of an intent in flight on the board at once: a flag it adds or removes shows or goes on the row, with no wait for the next read

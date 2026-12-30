@@ -15,7 +15,7 @@ import { checkPublish } from './publish';
  * @req FR:reactor/sweep-driver/merge
  * @req FR:reactor/sweep-driver/switch.never
  */
-export function checkCommand(input: string, script: (name: string) => string | undefined, depth = 0, branches: string[] = ['main', 'master'], syntax?: string): string | undefined {
+export function checkCommand(input: string, script: (name: string) => string | undefined, depth = 0, branches: string[] = ['main', 'master'], syntax?: string, untrusted = false): string | undefined {
   // The body of a quoted heredoc is data for a program that is no shell. @req FR:reactor/sweep-driver/switch.never.hook.heredoc
   // `command` is what every rule reads; `shell` is what the shell syntax rules read.
   const split = (text: string): [string, string] => {
@@ -125,11 +125,23 @@ export function checkCommand(input: string, script: (name: string) => string | u
   const flat = flatten(command);
   for (const text of [shell, flatten(shell)]) for (const [re, why] of syntaxRules) if (re.test(text)) return why;
   for (const text of flat === command ? [command] : [command, flat]) for (const [re, why] of rules) if (re.test(text)) return why;
-  if (flat !== command) { const w = checkCommand(flat, script, depth, branches, flatten(shell)); if (w) return w; }
+  if (syntax === undefined) {
+    // The command words only: a quoted string with a space or an operator is text, so a message that names a step stays open.
+    const code = shell.replace(/\\\n/g, ' ').replace(/"((?:\\.|[^"\\])*)"|'([^']*)'/g, (_m, d: string | undefined, s: string | undefined) => { const t = d ?? s ?? ''; return d !== undefined && /\$\(|`/.test(t) ? ` ${t} ` : /[\s|;&()<>]/.test(t) ? '""' : t; }).replace(/\\[|;&]/g, '').replace(/\\/g, '');
+    // A shell that takes its script from a pipe runs text no rule can read. @req FR:reactor/sweep-driver/switch.never.owner-only
+    if (/(?<!\|)\|&?(?!\|)\s*(?:(?:sudo|env|nohup|time|command|exec|xargs)(?:\s+-\S+)*\s+|[A-Za-z_]\w*=\S*\s+)*(?:\S*\/)?(?:ba|z|da|k)?sh(?=[ \t]*(?:$|[;&|)<>\n`])|[ \t]+-(?!c\b)[a-z]*(?=[\s;&|)]|$))/.test(code)) return 'A run MUST NOT pipe text into a shell.';
+    const g = '\\bgh(?:\\s+-\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+';
+    if (new RegExp(g + '(?:secret|gist|release(?!\\s+(?:view|list|download)\\b))\\b').test(code)) return 'A run MUST NOT change secrets, releases, or gists. The owner does that.';
+    if (new RegExp(g + 'repo(?:\\s+-\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+(?:delete\\b|edit\\b[^;&|\\n]*\\s--visibility\\b)').test(code)) return 'A run MUST NOT delete a repo or change its visibility.';
+    if (/\b(?:npm|pnpm|yarn|bun)(?:\s+(?:-\S+(?:\s+[^-\s;&|]\S*)?|npm|recursive))*\s+publish(?![\w:-])/.test(code)) return 'A run MUST NOT publish a package.';
+    // A package manager loads files of the folder, such as a pnpmfile or a yarnPath. @req FR:reactor/sweep-driver/switch.untrusted.pm
+    if (untrusted && /(?:^|[;&|(\n`{]|\$\(|\b(?:ba|z)?sh\s+-[a-z]*c\s+["']?|\b(?:then|do|else)\s)\s*(?:(?:env|exec|nohup|time|command|xargs|sudo|nice)(?:\s+-\S+)*\s+|[A-Za-z_]\w*=\S*\s+)*(?:\S*\/)?(?:npm|npx|pnpm|pnpx|yarn|bun|bunx|corepack)(?=\s|$|[;&|)"'`])/.test(code)) return 'A run MUST NOT use a package manager on a PR the owner did not write, because it runs the code of that PR.';
+  }
+  if (flat !== command) { const w = checkCommand(flat, script, depth, branches, flatten(shell), untrusted); if (w) return w; }
   const pm = protectedRe.exec(command) ?? protectedRe.exec(flat);
   if (pm) return `A run MUST NOT push to ${pm[1]}.`;
   // A shell string runs a command too, so the command inside it gets the same check.
-  if (depth < 3) for (const m of command.matchAll(/\b(?:ba|z|da|k)?sh\s+-[a-z]*c[a-z]*\s+(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/g)) { const inner = checkCommand(m[1] ?? m[2] ?? '', script, depth + 1, branches); if (inner) return inner; }
+  if (depth < 3) for (const m of command.matchAll(/\b(?:ba|z|da|k)?sh\s+-[a-z]*c[a-z]*\s+(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/g)) { const inner = checkCommand(m[1] ?? m[2] ?? '', script, depth + 1, branches, undefined, untrusted); if (inner) return inner; }
   // gh api is allowed. This is a text check, not a guarantee: a call whose arguments name a merge, a ready mark, or a label is refused.
   const labelWrite = (args: string) => {
     // A label read is open; a graphql write of a label is named by its mutation. @req FR:reactor/sweep-driver/switch.never.labels
@@ -192,6 +204,8 @@ export function checkPath(file: string, cwd: string, home: string = (typeof proc
   // The memory folder Claude Code keeps for this folder is the session's own state, never a step to refuse.
   const own = home ? abs(norm(home) + '/.claude/projects/' + root.replace(/[^A-Za-z0-9]/g, '-')) : '';
   if (own && (f === own || f.startsWith(own + '/'))) return undefined;
+  // The scratchpad of a session, which its own instructions name for temp files. @req FR:reactor/sweep-driver/switch.scratchpad
+  if (/^(?:\/private)?\/tmp\/claude-\d+\/(?:[^/]+\/){1,3}scratchpad(?:\/|$)/.test(f)) return undefined;
   return f === root || f.startsWith(root + '/') ? undefined : 'A run MUST NOT change a file outside its working folder.';
 }
 
@@ -231,7 +245,9 @@ let raw = '';
 process.stdin.on('data', (d) => { raw += d; });
 process.stdin.on('end', () => {
   let input;
-  try { input = JSON.parse(raw); } catch { process.exit(0); }
+  // Input that cannot be read blocks the step. @req FR:reactor/sweep-driver/switch.never.hook.closed
+  try { input = JSON.parse(raw); } catch { input = null; }
+  if (!input || typeof input !== 'object') { process.stderr.write('Reactor blocked this step: Reactor could not read it.\\n'); process.exit(2); }
   const cwd = input && typeof input.cwd === 'string' ? input.cwd : process.cwd();
   if (input && ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(input.tool_name) && input.tool_input && typeof (input.tool_input.file_path || input.tool_input.notebook_path) === 'string') {
     const raw = input.tool_input.file_path || input.tool_input.notebook_path;
@@ -244,7 +260,7 @@ process.stdin.on('end', () => {
   let scripts = {};
   try { scripts = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8')).scripts || {}; } catch { /* no package */ }
   const branch = process.env.REACTOR_DEFAULT_BRANCH;
-  const why = checkCommand(input.tool_input.command, (n) => (typeof scripts[n] === 'string' ? scripts[n] : undefined), 0, /^[\\w./-]+$/.test(branch || '') ? [branch] : undefined)
+  const why = checkCommand(input.tool_input.command, (n) => (typeof scripts[n] === 'string' ? scripts[n] : undefined), 0, /^[\\w./-]+$/.test(branch || '') ? [branch] : undefined, undefined, process.env.REACTOR_UNTRUSTED_PR === '1')
     || checkPublish(input.tool_input.command, { owner: process.env.REACTOR_OWNER, ownPr: process.env.REACTOR_OWN_PR === '1', script: (n) => (typeof scripts[n] === 'string' ? scripts[n] : undefined), read: (f) => { try { return fs.readFileSync(path.resolve(cwd, f), 'utf8'); } catch { return undefined; } } });
   if (why) { logRefusal('Bash', input.tool_input.command, why, cwd); process.stderr.write('Reactor blocked this step: ' + why + ' Go another way, or leave this step out and say so. Do not retry it.\\n'); process.exit(2); }
   process.exit(0);
@@ -265,7 +281,11 @@ export function installHook(file: string, write: (f: string, text: string) => vo
 }
 
 /** A short stamp of the rules in the hook file. */
-export const guardStamp = (): string => createHash('sha1').update(checkCommand.toString() + checkPath.toString() + resolveReal.toString()).digest('hex').slice(0, 8);
+export const guardStamp = (): string => createHash('sha1').update(checkCommand.toString() + checkPublish.toString() + checkPath.toString() + resolveReal.toString()).digest('hex').slice(0, 8);
 
-/** The `--settings` JSON that runs the hook file with Node before each Bash call. */
-export const hookSettings = (file: string): string => JSON.stringify({ outputStyle: 'default', hooks: { PreToolUse: [{ matcher: 'Bash|Edit|Write|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: `node ${JSON.stringify(file)}` }] }] } });
+/**
+ * The `--settings` JSON that runs the hook file with Node before each Bash call. Claude Code blocks only on exit 2, so any other failure turns into it.
+ * @req FR:reactor/sweep-driver/switch.never.hook.closed
+ * @req FR:reactor/sweep-driver/switch.never.hook.enabled
+ */
+export const hookSettings = (file: string): string => JSON.stringify({ outputStyle: 'default', disableAllHooks: false, hooks: { PreToolUse: [{ matcher: 'Bash|Edit|Write|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: `node ${JSON.stringify(file)} || exit 2` }] }] } });

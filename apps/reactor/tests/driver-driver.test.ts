@@ -4548,6 +4548,91 @@ describe('a ready Autopilot PR', () => {
     expect(r.driver.snapshot().items).toContainEqual(expect.objectContaining({ key: 'o/r#8' }));
   });
 
+  // @req FR:reactor/sweep-driver/merge.read.sweep.once
+  it.each([
+    ['fails', { status: 'failed', error: 'It asked a question.' }],
+    ['gives up', { status: 'failed', error: 'It asked a question.', noRetry: true }],
+  ] as const)('queues no second sweep for the same comment when the first %s', async (_n, out) => {
+    const m = merger(() => ({ merged: false, unread: 200, reason: 'A comment waits for AI to read it.' }));
+    const r = rig({ board: () => rows(), executors: [m.ex] });
+    await settle(r);
+    await settle(r);
+    m.started[0]!.finish(out as never);
+    await flush();
+    for (let i = 0; i < 3; i++) { r.clock.fire(5 * 60 * 60_000); await settle(r); }
+    expect(m.calls.length).toBeGreaterThan(1);
+    expect(m.started).toHaveLength(1);
+  });
+  // @req FR:reactor/sweep-driver/merge.read.sweep.once
+  it('queues one more sweep for a newer comment, and remembers the old one across a restart', async () => {
+    let unread = 200;
+    const m = merger(() => ({ merged: false, unread, reason: 'A comment waits for AI to read it.' }));
+    const r = rig({ board: () => rows(), executors: [m.ex] });
+    await settle(r);
+    await settle(r);
+    m.started[0]!.finish({ status: 'failed', error: 'x', noRetry: true });
+    await flush();
+    await r.driver.stop();
+    const m2 = merger(() => ({ merged: false, unread, reason: 'A comment waits for AI to read it.' }));
+    const again = rig({ dir: r.dir, board: () => rows(), executors: [m2.ex] });
+    await settle(again);
+    await settle(again);
+    expect(m2.calls).toHaveLength(1);
+    expect(m2.started).toHaveLength(0);
+    unread = 300;
+    again.clock.fire(5 * 60 * 60_000);
+    await settle(again);
+    await settle(again);
+    expect(m2.started).toHaveLength(1);
+  });
+  // @req FR:reactor/sweep-driver/merge.read.sweep.once
+  it('queues no second sweep for a comment whose sweep the owner stopped', async () => {
+    const m = merger(() => ({ merged: false, unread: 200, reason: 'A comment waits for AI to read it.' }));
+    const r = rig({ board: () => rows(), executors: [m.ex] });
+    await settle(r);
+    await settle(r);
+    r.driver.cancel(r.registry.active()[0]!.id);
+    await flush();
+    r.clock.fire(5 * 60 * 60_000);
+    await settle(r);
+    expect(m.started).toHaveLength(1);
+  });
+  // @req FR:reactor/sweep-driver/merge.read.sweep.once
+  it('holds the comment sweep while a question on the PR is open', async () => {
+    const decisions = createDecisions();
+    decisions.raise({ key: 'o/r#8', kind: 'ai-question', tag: 'Decide', ask: 'Which?', problem: 'p', proposal: '' });
+    const m = merger(() => ({ merged: false, unread: 200, reason: 'A comment waits for AI to read it.' }));
+    const r = rig({ board: () => rows(), executors: [m.ex], decisions });
+    await settle(r);
+    await settle(r);
+    expect(m.calls).toHaveLength(1);
+    expect(m.started.map((p) => p.work.id)).not.toContain('rerun:read:o/r#8:200');
+  });
+
+  // @req FR:reactor/sweep-driver/merge.ready.retry.backoff
+  it('doubles the wait for the same refusal with no change, up to 4 hours', async () => {
+    let now = rows({ ci: 'failing', head: 'a' });
+    let reason = 'PR has a failed or running check: CI / Test (failed).';
+    const m = merger(() => ({ merged: false, reason }));
+    const r = rig({ board: () => now, executors: [m.ex] });
+    const after = async (min: number) => { r.clock.fire(min * 60_000); await settle(r); return m.calls.length; };
+    await settle(r);
+    expect(await after(31)).toBe(2);
+    expect(await after(31)).toBe(2);
+    expect(await after(30)).toBe(3);
+    expect(await after(121)).toBe(4);
+    expect(await after(241)).toBe(5);
+    expect(await after(241)).toBe(6);
+    // A change of the PR, or another refusal, starts again at 30 minutes.
+    now = rows({ ci: 'failing', head: 'b' });
+    await settle(r);
+    expect(m.calls).toHaveLength(7);
+    expect(await after(31)).toBe(8);
+    reason = 'PR needs a review.';
+    expect(await after(61)).toBe(9);
+    expect(await after(31)).toBe(10);
+  });
+
   // @req FR:reactor/sweep-driver/merge.ready
   it('waits while Auto-sweep is paused', async () => {
     const m = merger(() => ({ merged: true }));

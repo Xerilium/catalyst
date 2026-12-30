@@ -75,13 +75,14 @@ describe('Focus', () => {
     await act(async () => { vi.advanceTimersByTime(9000); });
     expect(setAction).not.toHaveBeenCalled();
   });
-  // @req FR:reactor/focus/undo.hold.send
-  it('sends a held action when the owner leaves Focus', async () => {
+  // @req FR:reactor/focus/undo.hold.keep
+  it('keeps a held action when the owner leaves Focus', async () => {
     const { user, setAction } = await start();
     await user.click(fbtn());
     await user.keyboard('{Control>}{Enter}{/Control}');
     await user.keyboard('{Escape}');
-    await vi.waitFor(() => expect(setAction).toHaveBeenCalled());
+    expect(screen.getByTestId('focus-held-undo')).toBeInTheDocument();
+    expect(setAction).not.toHaveBeenCalled();
   });
   // @req FR:reactor/focus/order.steer.skip
   it('moves a skipped card to the end of the walkthrough', async () => {

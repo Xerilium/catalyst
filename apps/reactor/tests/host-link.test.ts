@@ -118,3 +118,12 @@ describe('the host code', () => {
     expect(bad).toEqual([]);
   });
 });
+
+describe('the first start of the isolated host', () => {
+  // @req FR:reactor/app/host.port
+  it('asks the host for the port of the last start', async () => {
+    const h = fakeHost();
+    await isolatedLink({ spawn: () => h.child, secret: 'S', port: 51234, log: vi.fn(), metrics: () => ({ metrics: [], kinds: {} }), restart: () => undefined, every: () => () => undefined });
+    expect(h.seen.init?.port).toBe(51234);
+  });
+});

@@ -9,6 +9,10 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, po
 import { autoUpdater } from 'electron-updater';
 import { flushLazy } from '../src/host/atomic';
 import { buildHost } from './host-core';
+import { guardNewerData } from './newer';
+import { readPort, savePort } from './port';
+import { FEED } from './release';
+import { claimSchema } from '../src/host/userdir';
 import { inProcessLink, isolatedLink, type HostLink } from './host-link';
 import { refusal } from '../src/host/webread';
 import { shouldOffer, updateSkip } from './update';
@@ -124,14 +128,14 @@ function keepState(win: BrowserWindow) {
 }
 
 /** The host is in this process, or with `REACTOR_HOST=isolated` in its own process, so a stall of the host never freezes the window. @req FR:reactor/app/host.isolated */
-async function openHost(): Promise<{ link: HostLink; log: ReturnType<typeof createLog> }> {
+async function openHost(port: number | undefined): Promise<{ link: HostLink; log: ReturnType<typeof createLog> }> {
   const secret = randomBytes(32).toString('hex');
   if (process.env.REACTOR_HOST === 'isolated') {
     const log = createLog();
     guardProcess(process, (e, f) => log.write(e, f));
     const reader = createPageReader();
     const link = await isolatedLink({
-      secret, log: (e, f) => log.write(e, f),
+      secret, ...(port ? { port } : {}), log: (e, f) => log.write(e, f),
       spawn: () => {
         const p = utilityProcess.fork(join(__dirname, 'host-process.cjs'), [], { serviceName: 'Reactor host', stdio: 'pipe' });
         p.stderr?.on('data', (b: Buffer) => log.write('host.stderr', { text: String(b).slice(0, 2000) }));
@@ -145,7 +149,7 @@ async function openHost(): Promise<{ link: HostLink; log: ReturnType<typeof crea
     });
     return { link, log };
   }
-  const core = await buildHost({ appDir: __dirname, secret, metrics: () => app.getAppMetrics(), kindOf, readPage: createPageReader(), restart: () => { app.relaunch(); app.quit(); }, focused: () => BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isFocused()) });
+  const core = await buildHost({ appDir: __dirname, secret, ...(port ? { port } : {}), metrics: () => app.getAppMetrics(), kindOf, readPage: createPageReader(), restart: () => { app.relaunch(); app.quit(); }, focused: () => BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isFocused()) });
   return { link: inProcessLink(core), log: core.log };
 }
 
@@ -157,8 +161,18 @@ const kindOf = (pid: number): 'board' | 'pane' | undefined => { const wc = webCo
  * @req FR:reactor/app/host.window
  */
 async function open() {
-  const { link, log } = await openHost();
+  // Before anything writes to the data. @req FR:reactor/release/keep.newer
+  const start = await guardNewerData({
+    claim: () => claimSchema({ app: CATALYST_VERSION }),
+    ask: (o) => dialog.showMessageBox(o),
+    open: () => shell.openExternal(`https://github.com/${FEED.owner}/${FEED.repo}/releases`),
+  });
+  if (!start) { windowMayClose = true; app.quit(); return; }
+  // The port of the last start keeps the address of the page. @req FR:reactor/app/host.port
+  const portFile = join(app.getPath('userData'), 'port.json');
+  const { link, log } = await openHost(readPort(portFile));
   const origin = link.origin;
+  savePort(portFile, origin);
   trusted = origin;
   // @req FR:reactor/app/host.isolation.permission
   session.defaultSession.setPermissionRequestHandler((_wc, permission, done, details) => done(allowedPermission(permission, details.requestingUrl, origin)));

@@ -63,6 +63,8 @@ export interface MetricsPush { metrics: AppMetric[]; kinds: Record<number, 'boar
 export interface IsolatedOptions {
   spawn: () => Child;
   secret: string;
+  /** The port of the last start, for the first start of the host. @req FR:reactor/app/host.port */
+  port?: number;
   log: (event: string, fields?: Record<string, unknown>) => void;
   metrics: () => MetricsPush;
   /** Reads the page of a site the owner listed, for an agent. */
@@ -145,7 +147,7 @@ export async function isolatedLink(o: IsolatedOptions): Promise<HostLink> {
         o.restarted?.();
       }).catch((e) => { o.log('host.gone', { error: e instanceof Error ? e.message : String(e) }); o.gone?.(); });
     });
-    r.emit('init', { secret: o.secret, port: restarted ? port : 0, restarted });
+    r.emit('init', { secret: o.secret, port: restarted ? port : o.port ?? 0, restarted });
     const push = () => r.emit('metrics', o.metrics());
     push();
     stopPush?.();

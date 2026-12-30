@@ -15,7 +15,7 @@ describe('preflight', () => {
   it('passes when claude is found, signed in, and the limits are valid', async () => {
     const p = await createPreflight({ proc: proc(), values: () => ({ 'queue.agent.maxSessions': '4' }) })();
     expect(p.ok).toBe(true);
-    expect(p.checks.map((c) => [c.id, c.ok])).toEqual([['claude', true], ['auth', true], ['limits', true]]);
+    expect(p.checks.map((c) => [c.id, c.ok])).toEqual([['claude', true], ['auth', true], ['node', true], ['limits', true]]);
   });
   // @req FR:reactor/sweep-driver/view.agent
   it('answers the email of the signed-in account, and none when signed out', async () => {
@@ -55,7 +55,7 @@ describe('preflight', () => {
   // @req FR:reactor/sweep-driver/preflight.check.legacy
   it('has no Sweep Manager check', async () => {
     const p = await createPreflight({ proc: proc(), values: () => ({ 'queue.agent.manager.repo': '/f' }) })();
-    expect(p.checks.map((c) => c.id)).toEqual(['claude', 'auth', 'limits']);
+    expect(p.checks.map((c) => c.id)).toEqual(['claude', 'auth', 'node', 'limits']);
   });
 });
 

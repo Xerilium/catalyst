@@ -1,5 +1,7 @@
 import { EventEmitter } from 'node:events';
+import { mkdirSync, mkdtempSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ChildProcess } from 'node:child_process';
 import { cleanOrphanScans, createDiskMeter, SCAN_FRESH_MS } from '../src/host/driver/disk';
@@ -58,6 +60,55 @@ describe('the disk meter', () => {
     expect(x.m.running()).toBe(1);
     expect(x.m.killAll()).toBe(1);
     expect(x.m.running()).toBe(0);
+  });
+});
+
+// @req FR:reactor/sweep-driver/monitor.storage.scan.children
+describe('a folder too big for one scan', () => {
+  const tree = () => {
+    const root = mkdtempSync(join(tmpdir(), 'reactor-du-'));
+    for (const n of ['a', 'b', 'c']) mkdirSync(join(root, n));
+    let t = 1_000_000;
+    const calls: string[] = [];
+    const logs: Record<string, unknown>[] = [];
+    const m = createDiskMeter({
+      now: () => t, log: (_e, f) => logs.push(f),
+      du: async (dirs) => {
+        calls.push(dirs.map((d) => basename(d)).join('+'));
+        if (dirs[0] === root) throw new Error('The scan took too long and was stopped.');
+        return dirs.map((d) => `100\t${d}\n`).join('');
+      },
+    });
+    const settle = () => new Promise((ok) => setTimeout(ok, 20));
+    return { root, m, calls, logs, settle, advance: (ms: number) => { t += ms; } };
+  };
+
+  it('scans each child folder after the whole scan is stopped, and adds them up', async () => {
+    const x = tree();
+    expect(await x.m.kb([x.root])).toBe(0);
+    x.advance(SCAN_FRESH_MS + 1);
+    expect(await x.m.kb([x.root])).toBe(0);
+    await x.settle();
+    expect(await x.m.kb([x.root])).toBe(300);
+    expect(x.calls.slice(1)).toEqual(['a', 'b', 'c']);
+    expect(await x.m.kb([join(x.root, 'b')])).toBe(100);
+    expect(x.calls).toHaveLength(4);
+    expect(x.logs.at(-1)).toMatchObject({ outcome: 'done', children: 3 });
+    expect(x.logs).toHaveLength(2);
+  });
+
+  it('measures again only a child that changed, until a day passes', async () => {
+    const x = tree();
+    await x.m.kb([x.root]); x.advance(SCAN_FRESH_MS + 1); await x.m.kb([x.root]); await x.settle();
+    x.calls.length = 0;
+    utimesSync(join(x.root, 'b'), new Date(5_000_000), new Date(5_000_000));
+    x.advance(SCAN_FRESH_MS + 1);
+    await x.m.kb([x.root]); await x.settle();
+    expect(x.calls).toEqual(['b']);
+    x.calls.length = 0;
+    x.advance(24 * 60 * 60_000);
+    await x.m.kb([x.root]); await x.settle();
+    expect(x.calls).toEqual(['a', 'b', 'c']);
   });
 });
 

@@ -43,12 +43,22 @@ const DEFAULT_TIMEOUT = 15000;
 const PAGINATED_TIMEOUT = 5 * 60 * 1000;
 
 /**
+ * Time limit for a `gh` call that reads the status check rollup (60 seconds).
+ * GitHub needs more than 15 seconds for it on a PR with many checks.
+ */
+const CHECKS_TIMEOUT = 60000;
+
+/**
  * Time limit in milliseconds for a `gh` call, given its argument list or its shell command string
  */
 // @req FR:playbook-actions-git/github-pr-get.large-pr.timeout
+// @req FR:playbook-actions-git/github-pr-get.large-pr.timeout.checks
 function commandTimeout(command: string | readonly string[]): number {
   const paginated = typeof command === 'string' ? /(^|\s)--paginate(\s|$)/.test(command) : command.includes('--paginate');
-  return paginated ? PAGINATED_TIMEOUT : DEFAULT_TIMEOUT;
+  if (paginated) return PAGINATED_TIMEOUT;
+  // The field is one name in a comma-separated `--json` list.
+  const words = typeof command === 'string' ? command.split(/\s+/) : command;
+  return words.some((word) => word.split(',').includes('statusCheckRollup')) ? CHECKS_TIMEOUT : DEFAULT_TIMEOUT;
 }
 
 /**

@@ -297,8 +297,14 @@ Project Maintainer needs to move fast without fear, so that every action has a s
 
 - **FR:undo.hold** (P0): Page MUST hold each action of Focus for 8 seconds before it sends it to the host
   - **FR:undo.hold.notice** (P0): Page MUST show a notice with `Undo` and a countdown while an action is held
+    - **FR:undo.hold.notice.overlay** (P1): The notice MUST sit over the bottom of the view, and MUST NOT move the card when it shows or leaves
+    - **FR:undo.hold.notice.count** (P1): The countdown MUST show the seconds left, and Page MUST announce the held action once, not at each second
   - **FR:undo.hold.one** (P1): Page MUST show one notice for all held actions, naming the newest and the count of those waiting behind it, so the card does not move down with each step
-  - **FR:undo.hold.send** (P1): Page MUST send a held action at once when the owner leaves Focus, closes the window, or picks `Send now`
+  - ~~**FR:undo.hold.send**~~: [deprecated: FR:undo.hold.keep] (P1): Page MUST send a held action at once when the owner leaves Focus, closes the window, or picks `Send now`
+  - **FR:undo.hold.keep** (P1): Page MUST keep a held action and its timer when the owner leaves Focus
+    - **FR:undo.hold.keep.notice** (P1): Page MUST show the same notice, with `Undo` and `Send now`, on the board while an action is held
+    - **FR:undo.hold.keep.undo** (P1): `Undo` on the board MUST cancel the action, and its card MUST be the current card on the return to Focus
+  - **FR:undo.hold.now** (P1): Page MUST send a held action at once when the owner closes the window or picks `Send now`
 - **FR:undo.back** (P1): `Cmd+Z` or `Undo` MUST cancel the last held action and bring its card back as the current card
   - **FR:undo.back.restore** (P1): Undo MUST restore the draft and the answers that the card held
   - **FR:undo.back.many** (P2): Page MUST hold up to 5 actions at once and undo the latest first
@@ -452,6 +458,8 @@ Project Maintainer needs Focus to say what is wrong and what to do, so that it n
   > - @req FR:reactor/board-page/state
 - **FR:states.action** (P1): Page MUST keep the card and show the cause in an alert line when an action fails
   - **FR:states.action.stay** (P1): Page MUST NOT advance after a failed action
+  - **FR:states.action.retry** (P1): The alert line of a failed action MUST offer `Try again` for that action
+  - **FR:states.action.dismiss** (P2): The alert line MUST offer a button that dismisses it
 - **FR:states.pane** (P2): Page MUST show the cause on the card and keep the actions when the pane cannot load the PR
 - **FR:states.offline** (P2): Page MUST hold the actions of the owner and say `Waiting for GitHub` while the host cannot reach GitHub
   - **FR:states.offline.send** (P2): Page MUST send the held actions in order when the host can reach GitHub

@@ -67,7 +67,7 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-row { border-bottom: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); position: relative; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-row:last-child { border-bottom: 0; }
 .rx-row:hover { background: color-mix(in srgb, var(--gen-color-surface-2) 75%, transparent); }
-.rx-row[data-more] .rx-rl { cursor: pointer; }
+.rx-row .rx-rl { cursor: pointer; }
 /* The focus ring of a row: @req FR:reactor/board-page/keys.rows.ring */
 .rx-row:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }
 /* The row of the PR in the pane: @req FR:reactor/board-page/read.active.look */
@@ -840,7 +840,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-snap { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; pointer-events: none; }
 .rx-gfocus { opacity: 0; }
 .rx-gt:hover .rx-gfocus, .rx-gfocus:focus-visible, .rx-gt:has(:focus-visible) .rx-gfocus { opacity: 1; }
-li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity: 0; }
 
 /* Focus split button: one joined pill, square inner corners, hairline divider, no gap */
 .rx-fsplit { gap: 0; }

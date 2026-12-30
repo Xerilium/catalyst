@@ -25,6 +25,9 @@ export const DEFAULT_DENY: string[] = [
   'Bash(git push --force)', 'Bash(git push --force *)', 'Bash(git push -f)', 'Bash(git push -f *)', 'Bash(git push * --force)', 'Bash(git push * --force *)', 'Bash(git push * -f)', 'Bash(git push * -f *)',
   // The agent never marks a PR Ready; Reactor does, when the owner asks.
   'Bash(gh pr ready:*)',
+  // Steps only the owner takes. A pipe to a shell has no pattern; the hook refuses it. @req FR:reactor/sweep-driver/switch.never.owner-only
+  'Bash(gh repo delete:*)', 'Bash(gh repo edit --visibility*)', 'Bash(gh repo edit * --visibility*)', 'Bash(gh secret:*)', 'Bash(gh release create:*)', 'Bash(gh release delete:*)', 'Bash(gh release edit:*)', 'Bash(gh release upload:*)', 'Bash(gh gist:*)',
+  'Bash(npm publish:*)', 'Bash(pnpm publish:*)', 'Bash(yarn publish:*)', 'Bash(bun publish:*)',
   // A PR or issue edit may change text, but a label change goes through Reactor.
   'Bash(gh pr edit --add-label*)', 'Bash(gh pr edit * --add-label*)', 'Bash(gh pr edit --remove-label*)', 'Bash(gh pr edit * --remove-label*)',
   'Bash(gh issue edit --add-label*)', 'Bash(gh issue edit * --add-label*)', 'Bash(gh issue edit --remove-label*)', 'Bash(gh issue edit * --remove-label*)',
@@ -165,7 +168,8 @@ export function refusalOf(out: string): string | undefined {
   const plain = out.replace(/\u001b\[[0-9;]*m/g, '');
   if (/Merged PR \d+/.test(plain)) return undefined;
   const said = [...plain.matchAll(/PR \d+ isn't merging\. (.+)$/gm)].at(-1)?.[1];
-  return said ? redact(said.trim())!.slice(0, 200) : undefined;
+  // The whole reason, because logic reads its end; a page clips it. @req FR:reactor/sweep-driver/merge.waits.full
+  return said ? redact(said.trim()) : undefined;
 }
 
 /** What the step did; `off` for a PR that is not on Autopilot. */
@@ -223,11 +227,27 @@ export async function mergeStep(o: { key: string; request?: string; /** The star
     // @req FR:reactor/sweep-driver/merge.waits.catalyst
     const said = refusalOf(r.out);
     // @req FR:reactor/sweep-driver/cause
-    if (r.code !== 0) { d.log('merge.failed', { ...base, code: r.code }); return { merged: false, reason: said ?? causeOf(r.out, o.key.slice(0, o.key.indexOf('#'))) ?? 'The merge step did not finish.' }; }
+    // @req FR:reactor/sweep-driver/merge.audit.cause
+    if (r.code !== 0) { const reason = said ?? causeOf(r.out, o.key.slice(0, o.key.indexOf('#'))) ?? 'The merge step did not finish.'; d.log('merge.failed', { ...base, code: r.code, reason, output: redact(r.out) }); return { merged: false, reason }; }
     if (said) return refuse(said);
   } finally { await place.cleanup().catch(() => undefined); }
   d.log('merge.done', base);
   return { merged: true };
+}
+
+/**
+ * True when the PR is in the repo itself and the signed-in owner wrote it or took it over; any doubt is false.
+ * @req FR:reactor/sweep-driver/switch.untrusted
+ */
+export async function prOwned(gh: (cmd: string, args: string[]) => Promise<string>, key: string, takenOver: (key: string) => boolean = () => false): Promise<boolean> {
+  const [repo = '', n = ''] = key.split('#');
+  try {
+    const j = JSON.parse(await gh('gh', ['pr', 'view', n, '--repo', repo, '--json', 'author,isCrossRepository'])) as { author?: { login?: string; is_bot?: boolean }; isCrossRepository?: boolean };
+    if (j.isCrossRepository !== false || !j.author?.login) return false;
+    if (j.author.is_bot === true && takenOver(key)) return true;
+    const me = (await gh('gh', ['api', 'user', '--jq', '.login'])).trim();
+    return !!me && j.author.login.toLowerCase() === me.toLowerCase();
+  } catch { return false; }
 }
 
 /**

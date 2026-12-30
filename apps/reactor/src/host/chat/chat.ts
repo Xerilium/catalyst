@@ -52,6 +52,8 @@ interface Chat {
   waiting?: SendInput;
   model?: string; effort?: string; plan: boolean;
   commands: string[]; notice?: string; error?: ChatError;
+  /** The PR is not of the owner, as read before the last query. */
+  untrusted?: boolean;
   busyBy?: { runId: string; action: string };
   turn?: Turn; loop?: Promise<void>;
   listeners: Set<(e: ChatEvent) => void>;
@@ -297,7 +299,7 @@ export function createChat(d: ChatDeps): ChatApi {
    */
   const judge = (c: Chat, tool: string, input: Record<string, unknown>): { message: string; interrupt: boolean } | undefined => {
     const issue = /file_catalyst_issue$/.test(tool);
-    let why = (c.kind === 'reactor' ? contextRefusal(tool, input, c.context) : undefined) ?? decide(tool, input, { ...(c.cwd ? { cwd: c.cwd } : {}), plan: c.plan, ...(d.owner?.() ? { owner: d.owner()! } : {}), ...(c.kind === 'pr' && d.ownPr?.(c.key) ? { ownPr: true } : {}), scripts: (n) => (c.cwd ? d.scripts?.(c.cwd)?.[n] : undefined), started: startedSessions(c.messages) });
+    let why = (c.kind === 'reactor' ? contextRefusal(tool, input, c.context) : undefined) ?? decide(tool, input, { ...(c.cwd ? { cwd: c.cwd } : {}), plan: c.plan, ...(c.untrusted ? { untrusted: true } : {}), ...(d.owner?.() ? { owner: d.owner()! } : {}), ...(c.kind === 'pr' && d.ownPr?.(c.key) ? { ownPr: true } : {}), scripts: (n) => (c.cwd ? d.scripts?.(c.cwd)?.[n] : undefined), started: startedSessions(c.messages) });
     // An issue waits for the words of the owner in the chat, not for a prompt. @req FR:reactor/chat/tori.issue.confirm
     if (!why && issue && (d.issues?.confirm?.() ?? true) && input.confirmed !== true) why = 'Filing an issue needs the confirm of the owner.';
     if (!why) return undefined;
@@ -490,7 +492,10 @@ export function createChat(d: ChatDeps): ChatApi {
   const runQuery = async (c: Chat, t: Turn, m: SendInput, fresh: boolean): Promise<{ error?: ChatError }> => {
     t.abort = new AbortController();
     if (c.kind === 'reactor' && c.context) c.context = await attach({ repo: c.context.repo, number: c.context.number });
+    // Read before each query, so a fork never loads its own settings. @req FR:reactor/chat/guard.untrusted
+    c.untrusted = c.kind === 'pr' && !(await d.trusted?.(c.key).catch(() => false));
     const opts: SdkOptions = {
+      ...(c.untrusted ? { untrusted: true } : {}),
       cwd: c.cwd!, ...(c.sessionId ? { resume: c.sessionId } : {}), ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}),
       // @req FR:reactor/chat/parity.settings
       permissionMode: c.plan ? 'plan' : 'bypassPermissions', canUseTool: canUse(c), preToolUse: (tool, input) => guard(c, tool, input),

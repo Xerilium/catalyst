@@ -13,6 +13,7 @@ import { StepIcon, TermView, type TermIo } from './CloudSetup';
 import type { QueueHost, SetupId, SetupItem, SetupView } from './host';
 import { S, t } from './strings';
 import { errorText } from './errorText';
+import { useNotifyApi } from './notify';
 
 /** The dialog opens from the page on first open and from the Setup check card. */
 const open = (() => {
@@ -163,7 +164,7 @@ export function SetupDialog({ host }: { host: QueueHost; /** Opens the Settings 
   // The check runs again by itself: every 2 seconds while a terminal runs or the network is gone, and when the window gets the focus. @req FR:reactor/setup/signin.detect
   const busy = !!view?.items.some((i) => i.session && !i.session.failed);
   useEffect(() => {
-    if (!on || (!busy && !view?.offline)) return undefined;
+    if (!busy && !(on && view?.offline)) return undefined;
     const id = setInterval(load, 2000);
     return () => clearInterval(id);
   }, [on, busy, view?.offline, load]);
@@ -173,6 +174,13 @@ export function SetupDialog({ host }: { host: QueueHost; /** Opens the Settings 
     return () => window.removeEventListener('focus', load);
   }, [on, load]);
   useEffect(() => { if (!on) { had.current = false; setSkips([]); return; } load(); }, [on, load]);
+  // A closed sheet with a live terminal keeps a way back, to finish it or to cancel it. @req FR:reactor/setup/signin.cancel
+  const notify = useNotifyApi();
+  const hidden = !on && !requiredMissing(view) ? view?.items.find((i) => i.session && !i.session.failed)?.id : undefined;
+  useEffect(() => {
+    if (!hidden) { notify?.clearKey('setup-hidden'); return; }
+    notify?.push({ key: 'setup-hidden', kind: 'info', text: t('setupStillRuns', { name: titleOf(hidden) }), action: { label: S.setupShow, run: openSetup } });
+  }, [hidden]); // eslint-disable-line react-hooks/exhaustive-deps
   const need = firstNeed(view);
   const reposNeed = !need && reposAsked(view) && !reposSkipped();
   const gated = requiredMissing(view);
@@ -190,7 +198,7 @@ export function SetupDialog({ host }: { host: QueueHost; /** Opens the Settings 
       return;
     }
     gate.current = false;
-    if (had.current) { had.current = false; setReady(true); timer.current = setTimeout(() => { setReady(false); open.set(false); }, 600); } else if (on) open.set(false);
+    if (had.current && on) { had.current = false; setReady(true); timer.current = setTimeout(() => { setReady(false); open.set(false); }, 600); } else if (on) open.set(false);
   }, [need, reposNeed, view, on, gated]);
   // The focus moves to the name of each new screen, so a screen reader reads it.
   const shown = ready ? 'ready' : need?.id ?? (reposNeed ? 'repos' : '');
@@ -198,7 +206,8 @@ export function SetupDialog({ host }: { host: QueueHost; /** Opens the Settings 
   if (!view && on) return <SetupDialogShell gated={false} progress={0} total={NEEDS.length} live="" foot={null} onClose={() => open.set(false)}><div className="rx-sf" data-ring="check" data-need="checking"><SetupMark ring="check" /><span className="rx-sf-state">{S.setupState_checking}</span><h1 className="rx-sf-name" ref={heading} tabIndex={-1}>{S.setupWinTitle}</h1><p className="rx-sf-line" id="rx-setup-lead">{S.setupCheckLine}</p></div></SetupDialogShell>;
   if (!view) return null;
   const count = NEEDS.filter((id) => done(view.items.find((i) => i.id === id))).length;
-  const close = () => { for (const i of view.items) if (i.session && !i.session.failed) void host.setupStop?.(i.id); open.set(false); };
+  // Closing only hides the dialog; only Cancel ends a session. @req FR:reactor/setup/signin.cancel
+  const close = () => open.set(false);
   if (ready) {
     const sc: Screen = { state: S.setupState_ready, name: S.setupReady, line: '', ring: 'ready', badge: 'ok' };
     return <SetupDialogShell gated={false} progress={NEEDS.length} total={NEEDS.length} live={live} foot={null} onClose={close}><SetupScreen host={host} id={'git'} sc={sc} heading={heading} onFocusMain={() => undefined} /></SetupDialogShell>;
@@ -246,14 +255,14 @@ export function SetupDialog({ host }: { host: QueueHost; /** Opens the Settings 
     </div>
   );
   return (
-    <SetupDialogShell gated={gated} progress={count} total={NEEDS.length} live={live} foot={footEl} onClose={close}>
+    <SetupDialogShell gated={gated} running={busy} progress={count} total={NEEDS.length} live={live} foot={footEl} onClose={close}>
       <SetupScreen host={host} id={need.id} sc={sc} heading={heading} onFocusMain={focusMain} />
     </SetupDialogShell>
   );
 }
 
 /** The frame: the whole window while a required tool is missing, else a sheet over the board. @req FR:reactor/setup/wizard.gate */
-function SetupDialogShell({ gated, progress, total, live, foot, onClose, onKey, children }: { gated: boolean; progress: number; total: number; live: string; foot: React.ReactNode; onClose: () => void; onKey?: (e: React.KeyboardEvent) => void; children: React.ReactNode }) {
+function SetupDialogShell({ gated, running, progress, total, live, foot, onClose, onKey, children }: { gated: boolean; /** A terminal runs, so a click on the backdrop must not close the sheet. */ running?: boolean; progress: number; total: number; live: string; foot: React.ReactNode; onClose: () => void; onKey?: (e: React.KeyboardEvent) => void; children: React.ReactNode }) {
   const bar = <ProgressBar className="rx-sf-prog" thickness="medium" max={total} value={progress} aria-valuetext={t('setupOf', { n: progress, total })} aria-label={S.setupProgressLabel} />;
   const body = (
     <>
@@ -268,7 +277,7 @@ function SetupDialogShell({ gated, progress, total, live, foot, onClose, onKey, 
     return <div className="rx-gate" role="dialog" aria-modal="true" data-rx-modal aria-label={S.setupTitle} aria-describedby="rx-setup-lead" data-gate="" onKeyDown={onKey}><div className="rx-sheet-win">{body}</div></div>;
   }
   return (
-    <Dialog open modalType="modal" onOpenChange={(_, d) => { if (!d.open) onClose(); }}>
+    <Dialog open modalType="modal" onOpenChange={(_, d) => { if (!d.open && !(running && d.type === 'backdropClick')) onClose(); }}>
       <DialogSurface aria-label={S.setupTitle} aria-describedby="rx-setup-lead" className="rx-sheet" onKeyDown={onKey}>{body}</DialogSurface>
     </Dialog>
   );

@@ -3,6 +3,7 @@ import { chmodSync, copyFileSync, cpSync, existsSync, readdirSync, rmSync } from
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { build } from 'esbuild';
+import { stageSdk } from './stage-sdk.mjs';
 
 const common = { bundle: true, platform: 'node', format: 'cjs', target: 'node22', external: ['electron', 'node-pty', '@anthropic-ai/claude-agent-sdk'], logLevel: 'info', sourcemap: true };
 await build({ ...common, entryPoints: ['electron/main.ts'], outfile: 'dist/electron/main.cjs' });
@@ -24,3 +25,5 @@ for (const d of readdirSync(join(ptyRoot, 'prebuilds')).filter((x) => x.startsWi
   const helper = join(ptyOut, 'prebuilds', d, 'spawn-helper');
   if (existsSync(helper)) chmodSync(helper, 0o755);
 }
+// The SDK of the chats loads at run time from dist/node_modules too. @req FR:reactor/release/proof.sdk
+stageSdk('dist/node_modules');

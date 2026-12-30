@@ -20,7 +20,7 @@ export interface PublishContext {
  */
 export function checkPublish(source: string, ctx: PublishContext, depth = 0): string | undefined {
   type Word = { v: string; dyn: boolean };
-  type Cmd = { argv: Word[]; stdin?: string };
+  type Cmd = { argv: Word[]; stdin?: string; expands?: boolean };
   const lex = (text: string): Cmd[] => {
     const out: Cmd[] = [];
     let cmd: Cmd = { argv: [] };
@@ -70,7 +70,7 @@ export function checkPublish(source: string, ctx: PublishContext, depth = 0): st
       else if (c === '<' && text[i + 1] === '<' && text[i + 2] !== '<') {
         const m = /^<<(-?)\s*\\?(['"]?)(\w+)\2/.exec(text.slice(i));
         endWord();
-        if (m) { docs.push({ end: m[3]!, tabs: m[1] === '-', cmd }); i += m[0].length; } else i += 2;
+        if (m) { if (!m[2] && !/^<<-?\s*\\/.test(m[0])) cmd.expands = true; docs.push({ end: m[3]!, tabs: m[1] === '-', cmd }); i += m[0].length; } else i += 2;
       } else if (c === "'") {
         const end = text.indexOf("'", i + 1);
         add(text.slice(i + 1, end < 0 ? text.length : end));
@@ -107,6 +107,32 @@ export function checkPublish(source: string, ctx: PublishContext, depth = 0): st
   /** An event of a review that gives a verdict. */
   const decides = (value: string | undefined) => /^(?:APPROVE|REQUEST_CHANGES)$/i.test((value ?? '').trim());
 
+  // The files this command writes from a heredoc before it posts them: the hook runs first, so they are not on disk yet. @req FR:reactor/sweep-driver/switch.publish.file
+  const written = new Map<string, string>();
+  const norm = (p: string) => p.replace(/^(?:\.\/)+/, '');
+  const noteFiles = (cmd: Cmd, words: Word[], name: string) => {
+    if (name === 'cd') { written.clear(); return; }
+    const plain: string[] = [];
+    const out: { path: string; append: boolean }[] = [];
+    for (let k = 0; k < words.length; k++) {
+      const m = /^\d?>(>?)(.*)$/.exec(words[k]!.v);
+      if (!m) { plain.push(words[k]!.v); continue; }
+      const path = m[2] || words[++k]?.v;
+      if (path) out.push({ path: norm(path), append: !!m[1] });
+    }
+    const tee = name === 'tee';
+    if (tee) out.push(...plain.slice(1).filter((p) => !p.startsWith('-')).map((p) => ({ path: norm(p), append: plain.includes('-a') })));
+    const writes = cmd.stdin !== undefined && (tee || (name === 'cat' && plain.length === 1));
+    // Any other program that names the file may change it, so its text is no longer known.
+    if (!writes && !/^(?:cat|jq|head|tail|wc|test|ls|grep|gh)$/.test(name)) for (const p of plain.slice(1)) written.delete(norm(p));
+    for (const f of out) {
+      const before = written.get(f.path);
+      // The shell changes an unquoted heredoc with a variable in it.
+      if (!writes || (cmd.expands && /[$`]/.test(cmd.stdin!)) || (f.append && before === undefined)) written.delete(f.path);
+      else written.set(f.path, f.append ? `${before}\n${cmd.stdin}` : cmd.stdin!);
+    }
+  };
+
   for (const cmd of lex(source)) {
     let words = cmd.argv;
     while (words.length && /^(?:\w+=.*|env|command|nohup|time|exec|then|do|else|!)$/s.test(words[0]!.v)) words = words.slice(1);
@@ -122,6 +148,7 @@ export function checkPublish(source: string, ctx: PublishContext, depth = 0): st
       const why = body ? checkPublish(body, ctx, depth + 1) : undefined;
       if (why) return why;
     }
+    noteFiles(cmd, words, name);
     if (name !== 'gh') continue;
     while (args[0] && /^(?:-R|--repo|--hostname)$/.test(args[0].v)) args = args.slice(2);
     /** The values of a flag, in each form the flag may take. */
@@ -130,7 +157,7 @@ export function checkPublish(source: string, ctx: PublishContext, depth = 0): st
       if (a.v.startsWith('--' + long + '=')) return [{ v: a.v.slice(long.length + 3), dyn: a.dyn }];
       return a.v.startsWith('-' + short) && a.v.length > 2 ? [{ v: a.v.slice(2).replace(/^=/, ''), dyn: a.dyn }] : [];
     });
-    const file = (f: string): string | undefined => (f === '-' ? cmd.stdin : ctx.read(f));
+    const file = (f: string): string | undefined => (f === '-' ? cmd.stdin : written.get(norm(f)) ?? ctx.read(f));
     const bodies: (string | undefined)[] = [];
     const [sub, verb] = [args[0]?.v, args[1]?.v];
     if (sub === 'pr' && verb === 'review') {

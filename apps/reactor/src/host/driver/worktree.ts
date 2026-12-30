@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import { writeAtomic } from '../actions';
 import { reactorPath } from '../userdir';
 import { execTool } from '../proc';
+import { causeOf, detailLine, redact } from './errors';
 import { createDiskMeter } from './disk';
 import type { Work } from './executor';
 import type { Workspace } from './types';
@@ -115,6 +116,8 @@ export interface WorktreeDeps {
   open?: () => Set<string> | undefined;
   /** Tells History that a worktree stays or a run takes a new one, and why. @req FR:reactor/sweep-driver/run.worktree.safe */
   notify?: (key: string, what: string, cause: string) => void;
+  /** Logs a checkout that failed. @req FR:reactor/sweep-driver/run.worktree.checkout */
+  log?: (event: string, fields: Record<string, unknown>) => void;
   /** The file that lists each worktree: its PR, source repo, and last use. */
   indexFile?: string;
 }
@@ -161,6 +164,7 @@ export function createWorktrees({
   git = run, exists = existsSync, mkdir = (d: string) => void mkdirSync(d, { recursive: true }), remove = (d: string) => rmSync(d, { recursive: true, force: true }),
   list = realList, read = (f: string) => readFileSync(f, 'utf8'), write = writeAtomic, diskKB = realDisk, volume = realVolume, now = Date.now,
   capGB = () => 20, ageDays = () => 7, open = () => undefined, notify = () => undefined, indexFile = reactorPath('worktree-index.json'),
+  log = (e, f) => diskHooks.log?.(e, f),
 }: WorktreeDeps): Worktrees {
   // The folders this process uses now; the sweep never touches them.
   const inUse = new Set<string>();
@@ -243,8 +247,16 @@ export function createWorktrees({
       inUse.add(runId);
       const empty = (): Worktree => { const mine = runId; mkdir(dir); return { dir, cleanup: async () => { remove(dir); inUse.delete(mine); } }; };
       if (!isName(owner) || !isName(repo) || (!w.followup && !/^\d+$/.test(n))) return empty();
+      /** A checkout that fails is no empty folder: an agent would work with no code. @req FR:reactor/sweep-driver/run.worktree.checkout */
+      const failed = (e: unknown): Error => {
+        inUse.delete(runId);
+        const said = e instanceof Error ? e.message : String(e);
+        const cause = causeOf(said, `${owner}/${repo}`) ?? detailLine(said) ?? 'git did not say why.';
+        log('worktree.failed', { key: w.key, error: redact(said) });
+        return new Error(`Reactor could not check out ${w.key}: ${cause}`);
+      };
       let src: string;
-      try { src = (await ownerCheckout(owner, repo)) ?? (await cacheClone(owner, repo)); } catch { return empty(); }
+      try { src = (await ownerCheckout(owner, repo)) ?? (await cacheClone(owner, repo)); } catch (e) { throw failed(e); }
       /** A worktree that stays: the next run of the PR reuses it. @req FR:reactor/sweep-driver/run.worktree.keep */
       const headOf = async (d: string): Promise<string | undefined> => { const h = String((await git('git', ['-C', d, 'rev-parse', 'HEAD']).catch(() => '')) ?? '').trim(); return h || undefined; };
       const kept = async (d: string, id2: string): Promise<Worktree> => {
@@ -271,14 +283,14 @@ export function createWorktrees({
             // The rerun after a resolve run that was not pushed keeps the resolved branch as it is: no fetch, no reset. @req FR:reactor/sweep-driver/prep.resolve.keep
             if (w.resolved) { remember(src); return await kept(dir, runId); }
             // Fetch the PR head into the kept worktree and reset it there, unless it holds work that is not saved. @req FR:reactor/sweep-driver/run.worktree.reuse
-            const fetched = await git('git', ['-C', dir, 'fetch', '--quiet', 'origin', `refs/pull/${n}/head`]).then(() => true, () => false);
+            await git('git', ['-C', dir, 'fetch', '--quiet', 'origin', `refs/pull/${n}/head`]);
             const dirty = String((await git('git', ['-C', dir, 'status', '--porcelain']).catch(() => 'unreadable')) ?? '').trim();
             // Work that is not pushed is what lies past the head that Reactor put here last; after a force-push the old head is not in the new one, and it is no unsaved work. @req FR:reactor/sweep-driver/run.worktree.forced
             const mark = `refs/reactor/head-${nodePath.basename(dir)}`;
             const base = await git('git', ['-C', dir, 'rev-parse', '--verify', '--quiet', mark]).then(() => mark, () => 'FETCH_HEAD');
-            const ahead = fetched ? Number(String((await git('git', ['-C', dir, 'rev-list', '--count', `${base}..HEAD`]).catch(() => '1')) ?? '1').trim()) : 0;
+            const ahead = Number(String((await git('git', ['-C', dir, 'rev-list', '--count', `${base}..HEAD`]).catch(() => '1')) ?? '1').trim());
             if (!dirty && ahead === 0) {
-              if (fetched) { await git('git', ['-C', dir, 'reset', '--hard', '--quiet', 'FETCH_HEAD']); await git('git', ['-C', dir, 'update-ref', mark, 'FETCH_HEAD']).catch(() => undefined); }
+              await git('git', ['-C', dir, 'reset', '--hard', '--quiet', 'FETCH_HEAD']); await git('git', ['-C', dir, 'update-ref', mark, 'FETCH_HEAD']).catch(() => undefined);
               remember(src);
               return await kept(dir, runId);
             }
@@ -298,13 +310,13 @@ export function createWorktrees({
         }
         // The fetch below moves the branch by force, so commits of an earlier run are saved first.
         await free(src, branch);
-        // The run-local branch starts at the head of the PR; with no PR head, at the head of the source.
-        const fetched = await git('git', ['-C', src, 'fetch', '--quiet', 'origin', `+refs/pull/${n}/head:refs/heads/${branch}`]).then(() => true, () => false);
-        await git('git', ['-C', src, 'worktree', 'add', ...(fetched ? [dir, branch] : ['-b', branch, dir])]);
+        // The run-local branch starts at the head of the PR.
+        await git('git', ['-C', src, 'fetch', '--quiet', 'origin', `+refs/pull/${n}/head:refs/heads/${branch}`]);
+        await git('git', ['-C', src, 'worktree', 'add', dir, branch]);
         await started(src, branch);
-        if (fetched) await git('git', ['-C', dir, 'update-ref', `refs/reactor/head-${nodePath.basename(dir)}`, 'HEAD']).catch(() => undefined);
+        await git('git', ['-C', dir, 'update-ref', `refs/reactor/head-${nodePath.basename(dir)}`, 'HEAD']).catch(() => undefined);
         remember(src);
-      } catch { return empty(); }
+      } catch (e) { throw failed(e); }
       // A run that cannot share the PR's worktree works in a short-lived one, removed when the run ends. @req FR:reactor/sweep-driver/run.worktree.one
       if (!ephemeral && runId === id) return kept(dir, runId);
       const mine = runId;

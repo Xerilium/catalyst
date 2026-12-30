@@ -80,6 +80,9 @@ export function withIntents(actions: Actions, { file, now = () => new Date(), id
   if (file) {
     try { const x = readJsonFile(file) as { intents?: Intent[] }; items = (x.intents ?? []).filter((i) => i && typeof i.id === 'string' && typeof i.key === 'string' && typeof i.kind === 'string'); } catch { /* no journal yet */ }
   }
+  const unfinished = (i: Intent) => i.status === 'pending' || i.status === 'running';
+  // What the last run left; an intent of this run is never resumed.
+  const left = new Set(items.filter(unfinished).map((i) => i.id));
   const flying = new Set<Promise<void>>();
   const save = () => { if (file) { try { writeAtomic(file, { v: 1, intents: items }); } catch { /* the next change saves again */ } } };
   const prune = () => {
@@ -124,8 +127,10 @@ export function withIntents(actions: Actions, { file, now = () => new Date(), id
       return { key, kind: kind as ActResult['kind'], message: workingOn(kind, op === 'add' || op === 'remove' ? op : undefined, label(key)), pending: true, intent: i.id, pr: key, action: kind, state: 'requested' } as ActResult;
     },
     resume() {
-      for (const i of items) {
-        if (i.status !== 'pending' && i.status !== 'running') continue;
+      // Read again: the host that held the lock may have ended an intent while this one waited. @req FR:reactor/actions/intent.resume.locked
+      const disk = file ? new Set(((readJsonFile(file) as { intents?: Intent[] } | undefined)?.intents ?? []).filter(unfinished).map((i) => i.id)) : undefined;
+      for (const i of items.filter((x) => left.delete(x.id) && unfinished(x))) {
+        if (disk && !disk.has(i.id)) { items = items.filter((x) => x !== i); onChange(); continue; }
         if (has(i)) { set(i, { status: 'done', message: 'Done before the restart.', endedAt: now().toISOString() }); continue; }
         i.status = 'pending';
         background(i);

@@ -4,7 +4,7 @@
 import { anyCloud, cloudCheck } from './executor-cloud';
 import type { Proc } from './safety';
 
-export type CheckId = 'claude' | 'auth' | 'limits' | 'cloud';
+export type CheckId = 'claude' | 'auth' | 'node' | 'limits' | 'cloud';
 export interface Check { id: CheckId; ok: boolean; /** On the failed `auth` check: `expired` when this Mac had a sign-in, `none` when it never did or Reactor cannot tell. @req FR:reactor/sweep-driver/signin.kind */ signIn?: 'expired' | 'none'; /** An optional check never blocks the switch. */ optional?: boolean; /** Plain words; empty when the check passed. */ reason: string }
 export interface Preflight { ok: boolean; checks: Check[]; /** The version line of Claude Code, when found; a change drops the proof of AI actions. @req FR:reactor/sweep-driver/verify.proof.drop */ version?: string; /** The email of the signed-in account; never logged. @req FR:reactor/sweep-driver/view.agent */ email?: string }
 
@@ -75,6 +75,9 @@ export function createPreflight({ proc, values, env = process.env, signedBefore 
       } catch { signed = false; if (/expired|session has ended|\/login/i.test(r.out)) signIn = 'expired'; }
     }
     checks.push({ id: 'auth', ok: signed, ...(!signed && found ? { signIn } : {}), reason: signed ? '' : found ? 'Claude Code is not signed in.' : 'Install Claude Code first.' });
+    // The guard hook of a run is a Node script. @req FR:reactor/sweep-driver/preflight.check
+    const node = (await proc('node', ['--version'], env).catch(() => undefined))?.code === 0;
+    checks.push({ id: 'node', ok: node, reason: node ? '' : 'Node.js is not installed. Open Setup to install it.' });
     const bad = invalidLimits(values());
     checks.push({ id: 'limits', ok: bad.length === 0, reason: bad.length ? `These limits are not valid: ${bad.map((k) => LIMIT_NAMES[k] ?? k).join(', ')}.` : '' });
     // @req FR:reactor/sweep-driver/cloud.ready

@@ -116,6 +116,8 @@ Project Maintainer needs a chat that never does what the owner forbids, so that 
   - **FR:guard.deny.secret** (P1): Host MUST refuse to read, print, or write a secret
 - **FR:guard.hook** (P1): Host MUST check each tool call before it runs with the same check as a sweep run
   > - @req FR:reactor/sweep-driver/switch.never.hook
+- **FR:guard.untrusted** (P0): A chat on an untrusted PR MUST run as `FR:reactor/sweep-driver/switch.untrusted` says for its settings, MCP configuration, and package managers
+  > - @req FR:reactor/sweep-driver/switch.untrusted
 - **FR:guard.ordinary** (P1): Host MUST allow every step that no deny rule refuses, and MUST NOT apply the sweep allow list
 - **FR:guard.push** (P2): Chat MAY push to the branch of the PR, with a lease, and MUST NOT push to the default branch
 - **FR:guard.trailer** (P2): Host MUST tell the agent to end each commit message with the trailer of a sweep run

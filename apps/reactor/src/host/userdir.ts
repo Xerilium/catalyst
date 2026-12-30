@@ -1,9 +1,10 @@
 /**
  * Where Reactor keeps the user's own state: `.xe/reactor` in the home folder, built with `node:path` so it holds on every OS.
  */
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { writeJsonAtomic } from './atomic';
 
 /** The user-level Catalyst folder. @req FR:reactor/queue-feed/fresh.userdir */
 export const userDir = (home: string = homedir()): string => join(home, '.xe');
@@ -14,6 +15,24 @@ export const reactorDir = (home?: string): string => (home === undefined && proc
 
 /** A file or folder under the Reactor folder. */
 export const reactorPath = (...parts: string[]): string => join(reactorDir(), ...parts);
+
+/** The schema number of the settings folder that this build reads and writes. Raise it with each migration. @req FR:reactor/release/keep.version */
+export const SCHEMA = 1;
+
+/**
+ * Answers false, and writes nothing, when the settings folder is from a newer Reactor. Else it writes `version.json` where none can be read.
+ * @req FR:reactor/release/keep.version
+ * @req FR:reactor/release/keep.newer
+ * @req FR:reactor/release/$schema
+ */
+export function claimSchema({ dir = reactorDir(), app, now = () => new Date() }: { dir?: string; app: string; now?: () => Date }): boolean {
+  const file = join(dir, 'version.json');
+  let kept: unknown;
+  try { kept = (JSON.parse(readFileSync(file, 'utf8')) as { schema?: unknown }).schema; } catch { /* none, or not readable */ }
+  if (typeof kept === 'number') return kept <= SCHEMA;
+  try { writeJsonAtomic(file, { schema: SCHEMA, app, at: now().toISOString() }, { pretty: true }); } catch { /* the next start writes it */ }
+  return true;
+}
 
 /** The user-level policy file, used when the search finds no project file. @req FR:reactor/queue-feed/fresh.config.user */
 export const userPolicyFile = (home: string = homedir()): string => join(userDir(home), 'config', 'reactor.json');

@@ -90,7 +90,7 @@ import { createChatRoutes } from '../chat/routes';
 import { realSdk } from '../chat/sdk';
 import { MOCK_LONG_SESSION, MOCK_PR_SESSION, mockSdk } from '../chat/mock';
 import { createSampler } from './sampler';
-import { ghFacts, readLists, type Proc } from './safety';
+import { ghFacts, prOwned, readLists, type Proc } from './safety';
 import { createWorktrees, worktreeCapGB } from './worktree';
 import { githubMeter } from '../github-meter';
 import { GUARD_NOTE, installHook, toneNote } from './guard';
@@ -143,7 +143,7 @@ const both = (a: DriverRoutes, b: DriverRoutes): DriverRoutes => ({ handle: asyn
  * @req FR:reactor/sweep-driver/switch.never.writer
  * @req FR:reactor/sweep-driver/arc.seam
  */
-export function createHostDriver({ appDir, env = process.env, actions, store, log = noLog, metrics, kindOf, sessionTools, readPage }: { appDir: string; env?: NodeJS.ProcessEnv; actions: Actions; store: Store; log?: Log; /** Electron's process list, for the parts of Reactor. @req FR:reactor/sweep-driver/memory */ metrics?: () => AppMetric[]; /** Whether a renderer pid is the board window or the PR browser. */ sessionTools?: SessionTools; /** Loads one page in the hidden view of the PR browser; the Electron edge. @req FR:reactor/chat/tori.web.view */ readPage?: WebReadDeps['load']; kindOf?: (pid: number) => 'board' | 'pane' | undefined }): HostDriver {
+export function createHostDriver({ appDir, env = process.env, actions, store, log = noLog, metrics, kindOf, sessionTools, readPage, onLock }: { appDir: string; env?: NodeJS.ProcessEnv; actions: Actions; store: Store; log?: Log; /** Electron's process list, for the parts of Reactor. @req FR:reactor/sweep-driver/memory */ metrics?: () => AppMetric[]; /** Whether a renderer pid is the board window or the PR browser. */ sessionTools?: SessionTools; /** Loads one page in the hidden view of the PR browser; the Electron edge. @req FR:reactor/chat/tori.web.view */ readPage?: WebReadDeps['load']; kindOf?: (pid: number) => 'board' | 'pane' | undefined; /** Runs each time this host takes the driver lock. */ onLock?: () => void }): HostDriver {
   // The launch overrides of Tori and Auto-sweep sit over the saved settings for this launch. @req FR:reactor/tori/run.launch
   const launch = createLaunch(env);
   const values = () => launch.apply(readValues(policyFile(env, appDir)));
@@ -262,6 +262,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     holder = undefined;
     retry?.(); retry = undefined;
     running = true;
+    // @req FR:reactor/actions/intent.resume.locked
+    onLock?.();
     // The actions an earlier Auto-sweep queued as requests go before the driver takes them. @req FR:reactor/sweep-driver/auto.migrate
     if (!mock) {
       try {
@@ -279,7 +281,11 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   // The test steps of a live test that the PR body has none for: an AI session derives them, and they stay in Reactor's state. @req FR:reactor/sweep-driver/live.steps.derive
   const liveSteps = createSteps({ ...(mock ? {} : { file: reactorPath('live-steps.json') }) });
   // Reactor starts the dev server of each PR in Needs live test, one at a time by default. @req FR:reactor/sweep-driver/live
+  /** Whether the owner wrote the PR in the repo itself; the mock reads no GitHub. @req FR:reactor/sweep-driver/switch.untrusted */
+  const trustedPr = async (key: string): Promise<boolean> => mock || prOwned(async (c, a) => { const r = await probe(c, a, process.env); if (r.code !== 0) throw new Error(r.out); return r.out; }, key, (k) => adoptedStore(env).adopted().some((x) => x.toLowerCase() === k.toLowerCase()));
   const live = createLive({
+    // @req FR:reactor/sweep-driver/switch.untrusted.install
+    trusted: (key) => trustedPr(key),
     board: () => board,
     values,
     body: async (repo, n) => { const r = await probe('gh', ['pr', 'view', String(n), '-R', repo, '--json', 'body', '--jq', '.body'], process.env).catch(() => undefined); return r?.code === 0 ? r.out : undefined; },
@@ -459,6 +465,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     repos: () => [...new Set((board?.rows ?? []).map((r) => r.repo))],
     instructions: instructionsFor,
     owner: () => board?.user,
+    trusted: (k: string) => trustedPr(k),
     ownPr: (k: string) => !!board?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k.toLowerCase())?.detail?.mine,
     repoFolder: (repo) => { const root = checkouts(); const dir = root ? join(root, repo.split('/')[1] ?? '') : ''; return dir && existsSync(dir) ? dir : undefined; },
     reactorFolder: () => reactorPath(),
