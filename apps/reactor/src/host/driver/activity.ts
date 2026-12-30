@@ -79,7 +79,7 @@ export interface ActivityInput {
 /** The History rows that are noise in a PR thread, or belong to the app and not to one PR. */
 const NOISE = new Set(['pin', 'unpin', 'install', 'doctor', 'clean-worktrees', 'rebuild-queue', 'web-read', 'upgrade', 'feedback', 'chat', 'comment', 'update-status', 'worktree']);
 /** The words for what started a request. */
-export const ORIGIN_TEXT: Record<string, string> = { owner: 'Owner', 'run-now': 'Owner, Run now', autopilot: 'Owner, Autopilot', tori: 'Tori', 'auto-sweep': 'Auto-sweep', brief: 'Brief', 'follow-up': 'Sweep-driver follow-up' };
+export const ORIGIN_TEXT: Record<string, string> = { owner: 'You', 'run-now': 'You, Run now', autopilot: 'You, Autopilot', tori: 'Tori', 'auto-sweep': 'Auto-sweep', brief: 'Brief', 'follow-up': 'Sweep-driver follow-up' };
 const STATE_WORD: Record<string, string> = { requested: 'requested', queued: 'waiting', started: 'started', done: 'finished', failed: 'failed', cancelled: 'cancelled', held: 'held' };
 const REQUESTED = new Set(['sweep', 'review', 'assist', 'loop']);
 /** The name of a saved action that has no request. */
@@ -158,11 +158,11 @@ export function activityOf(i: ActivityInput, since?: string, onDrop?: (n: Note) 
       key: i.key, ...(n.cause ? { reason: n.cause } : {}),
     });
     const last = out[out.length - 1]!;
-    last.detail.trigger = last.actor === 'owner' ? 'Owner' : last.actor === 'tori' ? 'Tori' : 'Reactor';
+    last.detail.trigger = last.actor === 'owner' ? 'You' : last.actor === 'tori' ? 'Tori' : 'Reactor';
     if (VERB[a] || NAMED[a]) last.detail.asked = `Saved action: ${VERB[a] ?? NAMED[a]}`;
   }
   for (const d of i.decisions) out.push({ id: `dec:${d.id ?? d.at}`, ts: d.at, updated: d.at, kind: 'decision', text: d.answered ? `Decision answered: ${d.ask}` : `Decision raised: ${d.ask}`, summary: '', detail: { trigger: d.answered ? 'Decision answer' : 'Reactor', queuedAt: d.at }, state: d.answered ? 'done' : 'requested', actor: 'reactor', key: i.key });
-  for (const c of i.comments) out.push({ id: `note:${c.at}`, ts: c.at, updated: c.at, kind: 'message', text: c.text, summary: '', detail: { trigger: 'Owner', asked: 'Message the agent', queuedAt: c.at }, state: c.delivery === 'seen' ? 'acked' : c.delivery === 'delivered' ? 'delivered' : 'saved', actor: 'owner', key: i.key });
+  for (const c of i.comments) out.push({ id: `note:${c.at}`, ts: c.at, updated: c.at, kind: 'message', text: c.text, summary: '', detail: { trigger: 'You', asked: 'Message the agent', queuedAt: c.at }, state: c.delivery === 'seen' ? 'acked' : c.delivery === 'delivered' ? 'delivered' : 'saved', actor: 'owner', key: i.key });
   // The row says what happened in one line, with the cause for a stop. @req FR:reactor/chat/activity.detail
   for (const e of out) {
     const verb = VERB[e.kind] ?? (e.kind === 'run' ? 'Run' : '');
@@ -177,7 +177,7 @@ export function activityOf(i: ActivityInput, since?: string, onDrop?: (n: Note) 
       e.separator = true;
       e.summary = `Cloud run ${e.state === 'done' ? 'finished' : e.state === 'started' ? 'started' : 'stopped'}`;
       if (run.url) e.detail.url = run.url;
-    } else if (e && cloud) e.before = 'Continued on this Mac';
+    } else if (e && cloud) e.before = 'Continued on this computer';
     cloud = inCloud;
   }
   // The same words within one minute are one event.

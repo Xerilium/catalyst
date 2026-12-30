@@ -1,7 +1,22 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { cardActions } from '../src/focus/actions';
 import { mk, rig, show } from './rig';
+
+// @req FR:reactor/focus/layout.question.plain.autopilot.draft.author
+describe('who a draft card offers Autopilot to', () => {
+  const offered = (mine: boolean) => {
+    const c = cardActions(mk(1, 'autopilot-draft', { draft: true, mine }, { action: mine ? 'autopilot' : 'approve' }), false);
+    return [c.primary, ...c.alternatives].map((a) => a.kind);
+  };
+  it('offers Autopilot on the PR of the owner only, and Approve on the PR of someone else only', () => {
+    expect(offered(true)).toContain('autopilot');
+    expect(offered(true)).not.toContain('approve');
+    expect(offered(false)).toContain('approve');
+    expect(offered(false)).not.toContain('autopilot');
+  });
+});
 
 // @req FR:reactor/focus/layout.question.plain.autopilot.draft
 describe('the card of a draft PR of the owner', () => {

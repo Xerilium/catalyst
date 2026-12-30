@@ -11,6 +11,8 @@ import { join, sep } from 'node:path';
 import { SCAN_CHILD_FRESH_MS, SCAN_TIMEOUT_MS, SCAN_FRESH_MS } from '../limits';
 import { PS_LOOKUP_MS } from '../limits';
 export { SCAN_TIMEOUT_MS, SCAN_FRESH_MS };
+/** The limit of the one scan the size cleanup waits for. It runs in the background, so a large folder can finish. */
+const REAL_SCAN_TIMEOUT_MS = 10 * 60_000;
 
 
 export interface DiskDeps {
@@ -54,8 +56,8 @@ export function createDiskMeter(d: DiskDeps = {}) {
   let stopped = false;
 
   /** One `du` in its turn; it throws at the time limit. */
-  const measure = (dirs: string[]): Promise<number> => {
-    const p = lane.then(async () => sumKB(await du(dirs, timeoutMs, (c) => { live.add(c); c.once('exit', () => live.delete(c)); })));
+  const measure = (dirs: string[], limit = timeoutMs): Promise<number> => {
+    const p = lane.then(async () => sumKB(await du(dirs, limit, (c) => { live.add(c); c.once('exit', () => live.delete(c)); })));
     lane = p.catch(() => undefined);
     return p;
   };
@@ -113,7 +115,33 @@ export function createDiskMeter(d: DiskDeps = {}) {
     return p;
   };
 
+  /** Sizes from one whole scan; `kb` is absent after a failed one. */
+  const real = new Map<string, { kb?: number; at: number }>();
+
   return {
+    /** The measured size in KB from one `du`, or undefined when it cannot be known. The caller waits for the scan. @req FR:reactor/sweep-driver/run.worktree.size.real */
+    async exact(dirs: string[]): Promise<number | undefined> {
+      const there = dirs.filter((x) => existsSync(x));
+      if (!there.length) return 0;
+      if (process.platform === 'win32') return undefined;
+      const key = there.join('\n');
+      const v = real.get(key);
+      if (v && now() - v.at < fresh) return v.kb;
+      try {
+        const kb = await measure(there, REAL_SCAN_TIMEOUT_MS);
+        real.set(key, { kb, at: now() });
+        values.set(key, { kb, at: now() });
+      } catch (e) {
+        real.set(key, { at: now() });
+        d.log?.('driver.disk', { dirs: there.length, outcome: 'failed', error: why(e) });
+      }
+      return real.get(key)!.kb;
+    },
+    /** Lowers the kept size of a folder after a removal inside it. @req FR:reactor/sweep-driver/run.worktree.size.real */
+    less(dirs: string[], kb: number): void {
+      const key = dirs.join('\n');
+      for (const v of [values.get(key), real.get(key)]) if (v?.kb !== undefined) v.kb = Math.max(0, v.kb - kb);
+    },
     /** The size of the folders in KB. */
     async kb(dirs: string[]): Promise<number> {
       const there = dirs.filter((x) => existsSync(x));

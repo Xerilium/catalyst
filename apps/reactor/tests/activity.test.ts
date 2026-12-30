@@ -89,13 +89,13 @@ describe('the activity feed of a PR', () => {
     }));
     const a = f.find((e) => e.id === 'req:r1')!;
     expect(a.summary).toBe('Sweep cancelled: You stopped it.');
-    expect(a.detail).toEqual({ trigger: 'Owner, Run now', asked: '/catalyst:pr-sweep 36 autonomous', queuedAt: '2026-12-26T10:00:00.000Z', request: 'r1', startedAt: '2026-12-26T10:00:02.000Z', endedAt: '2026-12-26T10:00:09.000Z', durationMs: 7000, runId: 'u1', sessionId: 's-1', outcome: 'Fixed the lint errors.', ranWith: 'claude -p' });
+    expect(a.detail).toEqual({ trigger: 'You, Run now', asked: '/catalyst:pr-sweep 36 autonomous', queuedAt: '2026-12-26T10:00:00.000Z', request: 'r1', startedAt: '2026-12-26T10:00:02.000Z', endedAt: '2026-12-26T10:00:09.000Z', durationMs: 7000, runId: 'u1', sessionId: 's-1', outcome: 'Fixed the lint errors.', ranWith: 'claude -p' });
     const b = f.find((e) => e.id === 'req:r2')!;
     expect(b.summary).toBe('Assist requested');
     expect(b.detail).toEqual({ asked: 'Saved action: Assist', queuedAt: '2026-12-26T10:10:00.000Z', request: 'r2' });
     const n = f.find((e) => e.id.startsWith('hist:'))!;
     expect(n.text).toBe('Snoozed until Monday');
-    expect(n.detail).toMatchObject({ trigger: 'Owner', asked: 'Saved action: Snooze' });
+    expect(n.detail).toMatchObject({ trigger: 'You', asked: 'Saved action: Snooze' });
     for (const e of f) { expect(e.summary).not.toMatch(/#36|FH API/); expect(e.text).not.toMatch(/#36|FH API/); expect(e.summary).not.toMatch(/^Action\b/); }
   });
 });
@@ -111,7 +111,7 @@ describe('where the work of a PR ran', () => {
     ] }));
     expect(rows).toHaveLength(3);
     expect(rows[0]).toMatchObject({ separator: true, summary: 'Cloud run stopped', detail: { url: 'https://claude.ai/code/session_1' } });
-    expect(rows.map((r) => r.before)).toEqual([undefined, 'Continued on this Mac', undefined]);
+    expect(rows.map((r) => r.before)).toEqual([undefined, 'Continued on this computer', undefined]);
     expect(rows[1]).not.toHaveProperty('separator');
   });
 });

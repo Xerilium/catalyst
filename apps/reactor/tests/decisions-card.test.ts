@@ -43,7 +43,7 @@ describe('a decision shows only as a card', () => {
     expect(b.pendingWork().map((x) => x.key)).toEqual(['o/r#5']);
     expect(b.open('o/r#4')).toBeDefined();
   });
-  // @req FR:reactor/decisions/card.retired
+  // @req FR:reactor/decisions/card.retired @req FR:reactor/decisions/card.only
   it('drops the cards of work that is no decision, and queues the stale pin as AI work', () => {
     const row = (n: number, kind: string, task?: string) => ({ key: `o/r#${n}`, kind, tag: 't', ask: 'a', problem: 'p', proposal: 'q', at: 'x', ...(task ? { task } : {}) });
     const d = createDecisions({ file: fileOf([row(1, 'old-catalyst'), row(2, 'wrong-catalyst'), row(3, 'no-live-test'), row(4, 'catalyst-build'), row(5, 'stale-pin', 'Merge the default branch.')]) });

@@ -181,6 +181,15 @@ export function SetupDialog({ host }: { host: QueueHost; /** Opens the Settings 
     if (!hidden) { notify?.clearKey('setup-hidden'); return; }
     notify?.push({ key: 'setup-hidden', kind: 'info', text: t('setupStillRuns', { name: titleOf(hidden) }), action: { label: S.setupShow, run: openSetup } });
   }, [hidden]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A session that fails while the sheet is closed says so. @req FR:reactor/setup/signin.cancel
+  const ran = useRef<SetupId>(undefined);
+  useEffect(() => {
+    if (on) { ran.current = undefined; notify?.clearKey('setup-failed'); return; }
+    if (hidden) { ran.current = hidden; return; }
+    const id = ran.current;
+    if (id && view?.items.some((i) => i.id === id && i.session?.failed)) notify?.push({ key: 'setup-failed', kind: 'error', text: t('setupDidNotFinish', { name: titleOf(id) }), action: { label: S.setupShow, run: openSetup } });
+    ran.current = undefined;
+  }, [on, hidden]); // eslint-disable-line react-hooks/exhaustive-deps
   const need = firstNeed(view);
   const reposNeed = !need && reposAsked(view) && !reposSkipped();
   const gated = requiredMissing(view);

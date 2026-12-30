@@ -325,7 +325,7 @@ describe('host notices', () => {
     ['setup:c/r', 'C / r needs cloud setup.', 'Set up cloud', 'Cloud set up'],
     ['setup:c/s', 'C / s needs cloud setup.', 'Set up cloud', 'Switched to Local'],
     ['check', "AI actions can't run: Sign in to Claude Code.", 'Set up Auto-sweep', 'Signed in'],
-    ['local:run1', 'The cloud run of c / r #1 stopped.', 'Run on this computer', 'Running locally'],
+    ['local:run1', 'The cloud run of c / r #1 stopped.', 'Run on this computer', 'Running on this computer'],
     ['breaker', 'Auto-sweep paused: Boom.', 'Resume', 'Resumed'],
   ])('shows the %s notice as resolved in place, muted, with a check and the outcome, no action, and not unread', async (id, text, action, outcome) => {
     const user = userEvent.setup();

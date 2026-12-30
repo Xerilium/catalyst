@@ -301,6 +301,8 @@ export const REPO_WATCH_EVERY_MS = 30 * 60_000;
 
 /** A ready Autopilot PR that did not merge is tried again after this long. @req FR:reactor/sweep-driver/merge.ready.retry */
 export const MERGE_RETRY_MS = 30 * 60_000;
+/** The wait before the second and last comment sweep after one failed. @req FR:reactor/sweep-driver/merge.read.sweep.once */
+export const READ_RETRY_MS = 60 * 60_000;
 /** The longest wait after the same refusal on the same head, again and again. @req FR:reactor/sweep-driver/merge.ready.retry.backoff */
 export const MERGE_RETRY_MAX_MS = 4 * 60 * 60_000;
 

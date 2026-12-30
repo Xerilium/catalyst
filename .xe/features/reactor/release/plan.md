@@ -48,7 +48,7 @@ Each decision names the cheapest default that can be reversed and what was rejec
   | The offer to install or upgrade Catalyst | |
 
   - **Why no merge**: the only merge path is `npx catalyst pr` (`FR:reactor/sweep-driver/merge`). A second merge path for plain repos would need its own gates. Not in this release.
-- **How Reactor depends on `npx catalyst pr`**: Reactor carries no copy of the CLI. It runs `npx catalyst pr {n}` in a worktree of the repo after that repo's own install, so the version is the one the repo pins.
+- **How Reactor depends on `npx catalyst pr`**: The package carries the Catalyst of its commit (`FR:alone.shipped`), for repos with none of their own and PRs whose copy never runs. Else it runs `npx catalyst pr {n}` in a worktree of the repo after that repo's own install, so the version is the one the repo pins.
 - **Version range**: floor **0.4.0** (`catalyst pr` needs 0.4; `safety.ts` already says so). **0.4.2** is advised (large-PR buffer fix). No hard ceiling: a newer major raises a notice and keeps running.
   - **Why no ceiling**: the merge gates live in Catalyst, not in Reactor. A block would stop work on every Catalyst major release until Reactor ships. Reverse by turning the notice into a block in one place.
 - **Self-check**: one constant for the floor. Before each Catalyst step the host reads the version of the installed package in the run folder and skips below the floor with a History entry. Each release runs `catalyst pr` in the smoke test against the floor and against npm `latest`.

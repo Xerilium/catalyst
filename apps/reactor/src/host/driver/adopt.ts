@@ -77,7 +77,7 @@ export function adoptRun(run: Run, { startOf = (p) => processStart(p), read = re
     else if (cancelled) settle({ ok: false, cancelled: true });
     // No exit code is known for a process another host started: a result that is not an error means it ended well.
     else if (s.isError === false) settle({ ok: true, ...(s.session ? { sessionId: s.session } : {}), ...(s.answer.trim() ? { report: s.answer.trim() } : {}) });
-    else settle({ ok: false, error: s.isError ? (s.why.trim() ? `The agent reported an error: ${s.why.trim()}` : agentError(s.listed || s.err)) : 'The run ended while Reactor was closed, with no result.', retryable: s.isError !== true });
+    else settle({ ok: false, error: s.isError ? (s.why.trim() ? `The AI reported an error: ${s.why.trim()}` : agentError(s.listed || s.err)) : 'The run ended while Reactor was closed, with no result.', retryable: s.isError !== true });
   };
   let stop: () => void = () => undefined;
   if (alive) {

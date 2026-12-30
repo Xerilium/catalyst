@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { createLive, runCommand, testSteps, type LiveDeps, type ServerProc } from '../src/host/live';
@@ -189,6 +191,10 @@ describe('live test servers', () => {
 });
 
 describe('live test steps from the issue and the diff', () => {
+  // @req FR:reactor/decisions/card.retired.live
+  it('accepts by itself that a PR needs no live test, with no card', () => {
+    expect(readFileSync(join(__dirname, '..', 'src', 'host', 'driver', 'host.ts'), 'utf8')).toContain('noLiveTest: (key, reason) => liveSteps.put(key, { none: reason, accepted: true })');
+  });
   const make = async (body?: string) => {
     const { createSteps } = await import('../src/host/driver/steps');
     const steps = createSteps();

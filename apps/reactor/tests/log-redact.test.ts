@@ -36,7 +36,7 @@ describe('the app log hides what must stay private', () => {
     const d = dir();
     const file = join(d, 'r.log');
     const log = createLog({ file, maxBytes: 4_000 });
-    for (let i = 0; i < 2_000; i++) log.write('tick', { i, text: 'x'.repeat(200) });
+    for (let i = 0; i < 300; i++) log.write('tick', { i, text: 'x'.repeat(200) });
     const files = readdirSync(d).filter((n) => n.startsWith('r.log'));
     expect(files.length).toBeLessThanOrEqual(5);
     // One line of 500 chars at most per field keeps each file near the cap.

@@ -17,7 +17,7 @@ export const OUTCOME = {
   checks: 'Checks passed',
   verified: 'AI test passed',
   local: 'Switched to Local',
-  runLocal: 'Running locally',
+  runLocal: 'Running on this computer',
   runEnded: 'Run ended',
   status: 'Status updated',
   gone: 'No longer needed',

@@ -12,7 +12,7 @@ const AT = new Date(NOW).toISOString();
 const PROMPT: DriverPrompt = {
   id: 'setup:acme/app', at: AT, kind: 'cloud-setup', repo: 'acme/app', collection: 'Core', keys: ['acme/app#1'],
   text: 'Cloud setup needed for acme/app: Trust the folder. 1 PR waits.', missing: ['Trust the folder'],
-  choices: [{ id: 'setup', label: 'Set up now' }, { id: 'local-pr', label: 'Run this PR locally' }, { id: 'local-repo', label: 'Run acme/app locally' }, { id: 'local-collection', label: 'Run Core locally' }, { id: 'local-all', label: 'Run all repos locally' }],
+  choices: [{ id: 'setup', label: 'Set up now' }, { id: 'local-pr', label: 'Run this PR on this computer' }, { id: 'local-repo', label: 'Run acme/app locally' }, { id: 'local-collection', label: 'Run Core locally' }, { id: 'local-all', label: 'Run all repos on this computer' }],
 };
 const PROMPT_NOTICE: DriverNotice = { id: PROMPT.id, at: AT, kind: 'warning', text: PROMPT.text, action: { label: 'Set up cloud', path: '/api/driver/prompts/setup%3Aacme%2Fapp' } };
 

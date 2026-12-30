@@ -51,7 +51,7 @@ import { activityOf as rowActivity } from './handled';
 import { commandFor } from '@xerilium/catalyst-queue/write';
 import { OWNER_ORIGINS, type EndedBy } from '../dispatch';
 import { UPDATE_REVIEW_RATIO, UPDATE_TIERS, STARVE_MS, STATUS_LIMIT_MS, runKind, TICK_MS, whenOf, isAiRun, KEEP_CLEANED, SAMPLE_MS, SNAPSHOT_MS, SNAPSHOT_ITEMS, HEARTBEAT_MS, KEEP_NOTES, MERGE_MS, CLOUD_BACKEND, SAVE_WAIT_MS, TOP_ON_ASK, INVENTORY_MS, fatalCode, fatalReason, MAX_OFFERS, promptText, BACKOFF_MS, MAX_RESOLVES, breakerNotice, PERSISTENT, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, RESOLVE_REST_MS, INSTALL_FIXABLE, outcomeOf, aiActionsOf, promptChoices, promptId, STOP_REASON, sentence, clip, type Trip, type Cause, type Entry } from './driver-support';
-import { LOOK_RETRY_MS, MERGE_RETRY_MAX_MS, MERGE_RETRY_MS, RERUN_RETRY_MS, RERUN_WAIT_MS } from '../limits';
+import { LOOK_RETRY_MS, MERGE_RETRY_MAX_MS, MERGE_RETRY_MS, READ_RETRY_MS, RERUN_RETRY_MS, RERUN_WAIT_MS } from '../limits';
 import { plainIfRaw } from '../plain';
 export { RECHECK_MS };
 export { UPDATE_REVIEW_RATIO, STARVE_MS, STATUS_LIMIT_MS, whenOf, HEARTBEAT_MS, fatalCode, fatalReason, promptText, BACKOFF_MS, outcomeOf, aiActionsOf, promptChoices, promptId };
@@ -374,7 +374,7 @@ export function createDriver(d: DriverDeps): Driver {
     for (const [id, p] of repeats) {
       if (!p.parked) continue;
       if (p.src === 'status' || p.kind === 'update-status') {
-        if (botAuthored(p.key) && /^(Catalyst could not edit the PR|GitHub cannot assign)/.test(p.error)) { repeats.delete(id); d.status?.block?.(p.key); save(); }
+        if (botAuthored(p.key) && (p.error.startsWith(EDIT_CAUSE) || /^(Catalyst could not edit the PR|GitHub cannot assign)/.test(p.error))) { repeats.delete(id); d.status?.block?.(p.key); save(); }
         continue;
       }
       const k = p.key.toLowerCase();
@@ -708,7 +708,7 @@ export function createDriver(d: DriverDeps): Driver {
     repeatSeen(w, e.runId, status, error, e.why);
     // One sweep for each comment time, however it ends; a hold or a quit ran nothing, so it does not count. @req FR:reactor/sweep-driver/merge.read.sweep.once
     const read = /^rerun:read:.*:(\d+)$/.exec(w.id)?.[1];
-    if (read && e.why !== 'shutdown' && (status !== 'cancelled' || e.why === 'cancel')) { installFixes.set(`read:${w.key.toLowerCase()}`, read); save(); }
+    if (read && e.why !== 'shutdown' && (status !== 'cancelled' || e.why === 'cancel')) { readRan(w.key.toLowerCase(), read, status === 'failed' || status === 'timeout'); save(); }
     // A status update has no request, no retry, and no part in the breaker. @req FR:reactor/sweep-driver/status.cooldown
     if (w.id.startsWith('status:')) {
       d.registry.finish(e.runId, status, { ...(clip(error) ? { error: clip(error)! } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
@@ -1046,7 +1046,7 @@ export function createDriver(d: DriverDeps): Driver {
         if (!r || r.off) return;
         if (r.missing) return mergeBlocked(key, r.missing);
         // The normal sweep reads the comment first; each comment queues one. @req FR:reactor/sweep-driver/merge.read.sweep
-        if (r.unread && installFixes.get(`read:${k}`) !== String(r.unread)) reruns.set(k, { id: `rerun:read:${key}:${r.unread}`, key, kind: 'sweep', repoClass: 'catalyst', command: commandFor('sweep', 'catalyst', row.repo, row.number, {}), at: new Date(clock.now()).toISOString() });
+        if (r.unread && readDue(k, String(r.unread))) reruns.set(k, { id: `rerun:read:${key}:${r.unread}`, key, kind: 'sweep', repoClass: 'catalyst', command: commandFor('sweep', 'catalyst', row.repo, row.number, {}), at: new Date(clock.now()).toISOString() });
         // A missing pr-loop is work AI can do, once for each head. @req FR:reactor/sweep-driver/merge.waits.loop
         const head = row.detail?.head ?? '';
         if (!r.merged && /pr-loop|PR loop/.test(r.reason ?? '') && installFixes.get(`loop:${k}`) !== head) {
@@ -1060,6 +1060,17 @@ export function createDriver(d: DriverDeps): Driver {
       })
       .catch((x: unknown) => log('driver.failure', { key, error: x instanceof Error ? x.message : String(x) }))
       .finally(() => { merging = undefined; api.poke(); });
+  };
+  /** A failed comment sweep may be a network or sign-in fault, so the comment is marked only after its second failure. @req FR:reactor/sweep-driver/merge.read.sweep.once */
+  const readRan = (k: string, read: string, failed: boolean) => {
+    const [before] = (installFixes.get(`readfail:${k}`) ?? '').split(':');
+    if (failed && before !== read) installFixes.set(`readfail:${k}`, `${read}:${clock.now()}`);
+    else { installFixes.set(`read:${k}`, read); installFixes.delete(`readfail:${k}`); }
+  };
+  const readDue = (k: string, unread: string) => {
+    if (installFixes.get(`read:${k}`) === unread) return false;
+    const [failedFor, at] = (installFixes.get(`readfail:${k}`) ?? '').split(':');
+    return failedFor !== unread || clock.now() - Number(at) >= READ_RETRY_MS;
   };
   const statusFailed = (w: Work, error?: string, output?: string) => {
     const id = `status:${w.key}`;
@@ -1111,7 +1122,7 @@ export function createDriver(d: DriverDeps): Driver {
     const id = `catalyst:${(branchOld ? w.key : repo).toLowerCase()}`;
     const name = repoLabel(repo, d.values()['queue.names']);
     const have = /^Catalyst (\S+) in /.exec(error ?? '')?.[1];
-    const text = n.kind === 'build' ? (error ?? `Catalyst could not build itself in ${repo}. Reactor did not run.`).replaceAll(repo, name) : n.need ? `${name} needs Catalyst ${n.need} or later to read ${prLabel(w.key, d.values()['queue.names'])}. Reactor did not update its status.` : branchOld ? `Update the branch of ${prLabel(w.key, d.values()['queue.names'])} to get a newer Catalyst.` : n.kind === 'wrong' ? `${name} has a different catalyst command. Remove that package, then try again.` : n.kind === 'old' ? `Upgrade Catalyst in ${name} so Reactor can update PRs.` : `Install Catalyst in ${name} to start runs.`;
+    const text = n.kind === 'build' ? (error ?? `Catalyst could not build itself in ${repo}. Open the log.`).replaceAll(repo, name) : n.need ? `${name} needs Catalyst ${n.need} or later to read ${prLabel(w.key, d.values()['queue.names'])}. Upgrade Catalyst.` : branchOld ? `Update the branch of ${prLabel(w.key, d.values()['queue.names'])} to get a newer Catalyst.` : n.kind === 'wrong' ? `${name} has a different catalyst command. Remove that package, then try again.` : n.kind === 'old' ? `Upgrade Catalyst in ${name} so Reactor can update PRs.` : `Install Catalyst in ${name} to start runs.`;
     details.set(id, { key: w.key, output: n.details ?? error ?? text });
     // A build that fails is tried once more; the second failure is a Needs decision row with the cause. @req FR:reactor/sweep-driver/decision.build
     if (n.kind === 'build' && d.decisions && !buildTried.has(repo.toLowerCase())) {

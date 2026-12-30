@@ -56,7 +56,7 @@ function fields(ev: ActivityEvent, time: (iso: string) => string): [string, stri
  * One compact row: icon, the one-line summary of the host, and a chip. Every row opens its detail: what the host recorded, with the times of its states, Retry, and Open log.
  * A held row says why and starts anyway. The page never guesses a cause: it says so only when the host flags that it recorded none.
  */
-export function ActivityBody({ ev, retry, startAnyway, log, expand, fix, onFix }: { fix?: NoteFix | undefined; onFix?: ((f: NoteFix) => void) | undefined; ev: ActivityEvent; retry?: ((e: ActivityEvent) => void) | undefined; startAnyway?: (() => void) | undefined; log?: (() => void) | undefined; expand?: boolean | undefined }) {
+export function ActivityBody({ ev, retry, startAnyway, log, expand, fix, fixState, fixOff, onFix }: { fix?: NoteFix | undefined; /** `busy` while it is sent, `done` once it was. */ fixState?: 'busy' | 'done' | undefined; /** Nothing can run it yet. */ fixOff?: boolean | undefined; onFix?: ((f: NoteFix) => void) | undefined; ev: ActivityEvent; retry?: ((e: ActivityEvent) => void) | undefined; startAnyway?: (() => void) | undefined; log?: (() => void) | undefined; expand?: boolean | undefined }) {
   const [open, setOpen] = useState(!!expand);
   useEffect(() => { if (expand) setOpen(true); }, [expand]);
   const ended = ev.state === 'failed' || ev.state === 'cancelled';
@@ -74,7 +74,7 @@ export function ActivityBody({ ev, retry, startAnyway, log, expand, fix, onFix }
       {!ev.separator && CHIP[ev.state] && <span className="rx-actchip" data-state={ev.state}>{CHIP[ev.state]}</span>}
       {has && <Button size="small" appearance="transparent" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{S.notifyDetails}</Button>}
       {/* One click on the fix of the newest such note. @req FR:reactor/chat/read.activity.fix */}
-      {fix && onFix && <Button size="small" appearance="transparent" onClick={() => onFix(fix)}>{fix.label}</Button>}
+      {fix && onFix && <Button size="small" appearance="transparent" title={fix.prompt} disabled={!!fixState || fixOff} onClick={() => onFix(fix)}>{fixState === 'done' ? (fix.post ? S.fixAdded : S.fixSent) : fix.label}</Button>}
       {ended && retry && <Button size="small" appearance="transparent" onClick={() => retry(ev)}>{S.actRetry}</Button>}
       {ev.state === 'held' && startAnyway && <Button size="small" appearance="transparent" onClick={startAnyway}>{S.actStartAnyway}</Button>}
       {ev.state === 'held' && ev.reason && !ev.summary?.includes(ev.reason) && <span className="rx-actreason">{ev.reason}</span>}

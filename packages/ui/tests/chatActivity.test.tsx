@@ -179,10 +179,10 @@ describe('the activity event of the chat stream', () => {
 /** @req FR:reactor/chat/activity.place */
 describe('where the work ran', () => {
   it('shows a cloud run as a separator line with its session, and the move back above the local row', async () => {
-    mount(view({ activity: [ev('run:c', { separator: true, state: 'failed', summary: 'Cloud run stopped', detail: { url: 'https://claude.ai/code/session_1' }, ts: at(0) }), ev('run:l', { before: 'Continued on this Mac', state: 'done', summary: 'Run finished', ts: at(10) })] }));
+    mount(view({ activity: [ev('run:c', { separator: true, state: 'failed', summary: 'Cloud run stopped', detail: { url: 'https://claude.ai/code/session_1' }, ts: at(0) }), ev('run:l', { before: 'Continued on this computer', state: 'done', summary: 'Run finished', ts: at(10) })] }));
     const feed = await screen.findByRole('feed');
     const sep = [...feed.querySelectorAll('.rx-actsep')];
-    expect(sep.map((x) => x.textContent)).toEqual([expect.stringContaining('Cloud run stopped'), 'Continued on this Mac']);
+    expect(sep.map((x) => x.textContent)).toEqual([expect.stringContaining('Cloud run stopped'), 'Continued on this computer']);
     expect(within(sep[0] as HTMLElement).getByRole('button', { name: 'Open session' })).toBeTruthy();
     expect(sep[0]!.querySelector('.rx-actchip, .rx-acticon')).toBeNull();
   });

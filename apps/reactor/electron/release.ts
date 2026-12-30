@@ -38,12 +38,13 @@ export function assertSigning(platform: Platform, env: NodeJS.ProcessEnv): void 
 
 /**
  * The electron-builder configuration.
- * The app is bundled by esbuild, so no node_modules ship with it, apart from the copies of `node-pty` and the Claude Agent SDK the build puts in `dist/node_modules`.
+ * The app is bundled by esbuild, so no node_modules ship with it, apart from the copies of `node-pty`, the Claude Agent SDK, and Catalyst the build puts in `dist/node_modules`.
  * @req FR:reactor/app/install.@installer
  * @req FR:reactor/app/install.standalone
  * @req FR:reactor/app/host.icon
  * @req FR:reactor/sweep-driver/cloud.setup.pack
  * @req FR:reactor/release/proof.sdk
+ * @req FR:reactor/release/alone.shipped
  */
 export function builderConfig(env: NodeJS.ProcessEnv): Configuration {
   const signMac = isRelease(env);
@@ -54,8 +55,8 @@ export function builderConfig(env: NodeJS.ProcessEnv): Configuration {
     files: ['dist/**', 'package.json', '!dist/**/*.map', '!node_modules/**'],
     asar: true,
     // A native module and its helper cannot run from the archive. @req FR:reactor/sweep-driver/cloud.setup.pack
-    // The SDK ships as files too. @req FR:reactor/release/proof.sdk
-    asarUnpack: ['dist/node_modules/node-pty/prebuilds/**', 'dist/node_modules/@anthropic-ai/claude-agent-sdk/**'],
+    // The SDK and Catalyst ship as files too; `node` cannot read the archive. @req FR:reactor/release/proof.sdk @req FR:reactor/release/alone.shipped
+    asarUnpack: ['dist/node_modules/node-pty/prebuilds/**', 'dist/node_modules/@anthropic-ai/claude-agent-sdk/**', 'dist/node_modules/@xerilium/catalyst/**'],
     npmRebuild: false,
     // Reactor tags never take a CLI tag. @req FR:reactor/app/install.update.feed
     publish: { provider: 'github', ...FEED, releaseType: 'release', tagNamePrefix: 'reactor-v' },

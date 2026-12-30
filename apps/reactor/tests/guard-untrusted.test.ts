@@ -91,7 +91,7 @@ describe('a run on a PR', () => {
     let ensured = 0;
     const runner: Runner = { name: 'cli', ownFolder: false, canLaunch: () => true, launch: async (s) => { specs.push(s); return { done: Promise.resolve({ ok: true }), cancel: none } as RunHandle; } };
     const out = await createUiExecutor({
-      runners: [runner], lists: () => ({ allow: [], deny: [] }), worktrees: { prepare: async () => ({ dir: '/w/1', cleanup: async () => undefined }) }, env: {}, sessionKnown: () => true,
+      runners: [runner], lists: () => ({ allow: [], deny: [] }), worktrees: { prepare: async () => ({ dir: '/w/1', cleanup: async () => undefined }), base: async () => ({ dir: '/w/base', cleanup: async () => undefined }) }, env: {}, sessionKnown: () => true,
       deps: { ensure: async () => { ensured++; return { ok: true, cmd: (a: string[]) => ['npx', a] as [string, string[]] }; } } as never,
       bundled: () => ({ bin: '/reactor/cli.js' }),
       exec: async (c, a) => {

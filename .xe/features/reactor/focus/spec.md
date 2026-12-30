@@ -188,14 +188,13 @@ Project Maintainer needs a quiet card with one clear question or action, so that
 
 Project Maintainer needs the card in a fixed order, so that the eye lands on the title and then on the question.
 
-- **FR:layout.ref** (P1): Card MUST show `repo #number` in subdued text above the title
+- **FR:layout.ref** (P1): Card MUST show the repo and the number before the title as a link to the PR that looks plain until hover
   - **FR:layout.ref.labels** (P2): Card MUST show the labels of the PR as subdued pills to the right of the number
   - **FR:layout.ref.milestone** (P2): Card MUST show the milestone with a signpost icon to the right of the labels
-- **FR:layout.title** (P0): Card MUST show the title as the largest text of the card, in a heading
-- **FR:layout.ref** (P1): Card MUST show the repo and the number before the title as a link to the PR that looks plain until hover
   - **FR:layout.ref.plain** (P2): The number MUST NOT start with `#`
   - **FR:layout.ref.pane** (P1): The link MUST open the PR in the browser pane of the app, and not in the external browser
   - **FR:layout.ref.gap** (P2): The space above the title MUST equal the space below it
+- **FR:layout.title** (P0): Card MUST show the title as the largest text of the card, in a heading
 - **FR:layout.context** (P1): Card MUST show the context of the PR as subdued text under the title, with no icon and no emoji
   - **FR:layout.context.tier** (P1): Card MUST NOT use the word `tier`
   - **FR:layout.context.due** (P1): The milestone of a card MUST show with its due date and days left, as the due chip words it, in every mode; the card MUST show the name alone when the milestone has no due date, or when the Focus header already shows that date
@@ -266,7 +265,7 @@ Project Maintainer needs the card to say what the PR is, why it is theirs, and w
     > - @req FR:reactor/board-page/act.comment.draft
   - **FR:card.alternatives.draft** (P2): Focus MUST keep the draft as the board does
 - **FR:card.always** (P1): Card MUST show `Skip` and `Snooze`
-- **FR:card.decision** (P1): Card MUST render the question set of a decision inline as the interview of the decision panel
+- **FR:card.decision.inline** (P1): Card MUST render the question set of a decision inline as the interview of the decision panel
   > - @req FR:reactor/decisions/interview
   - **FR:card.decision.single** (P1): Card MUST NOT use a second panel or a popup
   - **FR:card.decision.default** (P1): `Cmd+Enter` or `Ctrl+Enter` on a decision with a recommended option MUST accept the recommended option for each question and submit
@@ -304,6 +303,9 @@ Project Maintainer needs to move fast without fear, so that every action has a s
   - **FR:undo.hold.keep** (P1): Page MUST keep a held action and its timer when the owner leaves Focus
     - **FR:undo.hold.keep.notice** (P1): Page MUST show the same notice, with `Undo` and `Send now`, on the board while an action is held
     - **FR:undo.hold.keep.undo** (P1): `Undo` on the board MUST cancel the action, and its card MUST be the current card on the return to Focus
+    - **FR:undo.hold.keep.row** (P1): Page MUST show `Sending in a moment` on the row of each held action, and MUST turn off the actions of that row until it is sent or undone
+    - **FR:undo.hold.keep.key** (P1): `Cmd+Z` (`Ctrl+Z` off macOS) on the board MUST undo the newest held action when no text field has the focus
+    - **FR:undo.hold.keep.scope** (P1): `Undo` of an action with no card in the walkthrough MUST keep the card on screen and say that the action was cancelled
   - **FR:undo.hold.now** (P1): Page MUST send a held action at once when the owner closes the window or picks `Send now`
 - **FR:undo.back** (P1): `Cmd+Z` or `Undo` MUST cancel the last held action and bring its card back as the current card
   - **FR:undo.back.restore** (P1): Undo MUST restore the draft and the answers that the card held

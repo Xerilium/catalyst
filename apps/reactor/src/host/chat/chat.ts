@@ -452,7 +452,7 @@ export function createChat(d: ChatDeps): ChatApi {
         const kind = text(args.kind);
         const payload = args.payload && typeof args.payload === 'object' ? (args.payload as Record<string, unknown>) : undefined;
         r = KEYRE.test(pr) || kind === 'setting' ? await a.propose(kind, pr, payload) : no('Send the PR as owner/repo#12, with the repo and the number.');
-        what = `Tori: Proposed ${kind} on ${label || 'a setting'}. The owner confirms on the card`;
+        what = `Tori: Proposed ${kind} on ${label || 'a setting'}. Confirm it on the card`;
         break;
       }
       default: return no(`Tori has no tool ${name}.`);
@@ -791,7 +791,7 @@ export function createChat(d: ChatDeps): ChatApi {
     async reset(id) {
       const c = chats.get(id);
       if (!c) return { ok: false, status: 404, message: 'This chat is closed.' };
-      if (c.busyBy || d.driver.busyBy(c.key)) return { ok: false, status: 409, message: 'The agent is running. Wait for the run, then reset the chat.', next: 'Wait for the run' };
+      if (c.busyBy || d.driver.busyBy(c.key)) return { ok: false, status: 409, message: 'The AI is running. Reset the chat after the run.', next: 'Wait for the run' };
       await stop(c);
       await c.loop;
       c.messages = []; c.queued = []; c.streaming = undefined; c.spawned = [];
@@ -888,12 +888,12 @@ export function createChat(d: ChatDeps): ChatApi {
         const items = c.queued.slice(0, at + 1);
         t.skipError = (t.skipError ?? 0) + 1;
         try { await t.query.interrupt(); } catch { /* the step ended on its own */ }
-        if (!inject(c, t, items, 'now')) { t.skipError--; return end('not-injected', { ok: false, status: 409, message: 'The agent could not take the message now. It stays queued and goes out when the step ends.' }); }
+        if (!inject(c, t, items, 'now')) { t.skipError--; return end('not-injected', { ok: false, status: 409, message: 'The AI is busy. Your message sends when this step ends.' }); }
         return end('interrupted', { ok: true });
       }
       // An attached session of an agent takes the message at its own next step: nothing here can interrupt it. @req FR:reactor/chat/send.now.outcome
       if (c.kind === 'agent') return end('agent', { ok: false, status: 409, message: 'This session is not working in Reactor, so it cannot be interrupted. It gets the message at its next step.' });
-      if (c.turn || c.loop) return end('between-steps', { ok: false, status: 409, message: 'The agent is between steps. The message goes out as soon as the step ends.' });
+      if (c.turn || c.loop) return end('between-steps', { ok: false, status: 409, message: 'Your message sends when this step ends.' });
       if (d.driver.busyBy(c.key)) return end('held', { ok: false, status: 409, message: 'A run of this PR holds the session. The message goes out when the run ends.' });
       // Nothing runs: send it now, as a normal message. @req FR:reactor/chat/send.now.outcome
       c.queued.splice(at, 1);

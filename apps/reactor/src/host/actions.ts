@@ -272,7 +272,11 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
               return { key, kind: k, message: `${at} is yours in Reactor. Assign yourself on GitHub too.` };
             }
             if (k === 'hand-off') { adopted?.handOff(key, true, who); adopted?.adopt(key, false); dep.release(key); }
-            else { adopted?.handOff(key, false); }
+            else {
+              adopted?.handOff(key, false);
+              // @req FR:reactor/sweep-driver/switch.untrusted.bots
+              if (k === 'assign-me' && adopted && (await w.authoredBy(repo, n).catch(() => undefined))?.bot) adopted.adopt(key, true);
+            }
             await reread(key);
             return { key, kind: k, message: k === 'hand-off' ? `Handed ${at} off to ${who}.` : `Assigned ${at} to you.` };
           } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }

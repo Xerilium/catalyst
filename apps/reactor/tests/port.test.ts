@@ -3,7 +3,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readPort, savePort } from '../electron/port';
+import { portOptions, readPort, savePort } from '../electron/port';
 import { startHost } from '../src/host/serve';
 
 const file = () => join(mkdtempSync(join(tmpdir(), 'reactor-port-')), 'port.json');
@@ -37,5 +37,15 @@ describe('the port of the last start', () => {
       // A port the caller named, with no reuse, fails as before and never moves.
       await expect(startHost({ store, port })).rejects.toThrow(/EADDRINUSE/);
     } finally { await new Promise((ok) => other.close(ok)); }
+  });
+});
+
+describe('a restart of the isolated host', () => {
+  // @req FR:reactor/app/host.port
+  // @req FR:reactor/app/host.isolated
+  it('keeps the address of the open window, or fails; a first start may move', () => {
+    expect(portOptions(51234, false)).toEqual({ port: 51234, reuse: true });
+    expect(portOptions(51234, true)).toEqual({ port: 51234, reuse: false });
+    expect(portOptions(undefined, false)).toEqual({});
   });
 });

@@ -84,8 +84,8 @@ describe('work whose cloud setup is not done', () => {
       id: 'setup:c/r', at: expect.any(String), kind: 'cloud-setup', repo: 'c/r', collection: 'Work', keys: ['c/r#1', 'c/r#2'],
       text: 'Core API needs cloud setup. Steps left: Trust the folder, Check cloud. 2 PRs are waiting.', missing: ['Trust the folder', 'Check cloud'],
       choices: [
-        { id: 'setup', label: 'Set up now' }, { id: 'local-pr', label: 'Run this PR locally' }, { id: 'local-repo', label: 'Run Core API locally' },
-        { id: 'local-collection', label: 'Run Work locally' }, { id: 'local-all', label: 'Run all repos locally' },
+        { id: 'setup', label: 'Set up now' }, { id: 'local-pr', label: 'Run this PR on this computer' }, { id: 'local-repo', label: 'Run Core API on this computer' },
+        { id: 'local-collection', label: 'Run Work on this computer' }, { id: 'local-all', label: 'Run all repos on this computer' },
       ],
     }]);
     expect(v.notices).toContainEqual(expect.objectContaining({ id: 'setup:c/r', kind: 'error', action: { label: 'Set up', path: '/api/driver/prompts/setup%3Ac%2Fr' } }));
@@ -303,7 +303,7 @@ describe('notices whose cause cleared', () => {
     await flush();
     expect(r.driver.view().notices?.map((n) => n.id)).toEqual([`local:${runId}`]);
     await call(r.routes, `/api/runs/${runId}/local`);
-    expect(resolvedOf(r, `local:${runId}`)?.resolved?.outcome).toBe('Running locally');
+    expect(resolvedOf(r, `local:${runId}`)?.resolved?.outcome).toBe('Running on this computer');
   });
   // @req FR:reactor/sweep-driver/block.resolve.outcome
   it('marks the breaker notice resolved as Resumed, and clears the blocked flag', async () => {

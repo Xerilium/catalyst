@@ -172,7 +172,7 @@ describe('a driver that stopped itself', () => {
 });
 
 describe('the stop card', () => {
-  const TRIP = { failures: 3, error: 'The agent reported an error: boom', at: new Date(NOW - 120_000).toISOString() };
+  const TRIP = { failures: 3, error: 'The AI reported an error: boom', at: new Date(NOW - 120_000).toISOString() };
   const stopped = () => view({ state: 'paused', reason: '3 runs failed. Fix the cause, then resume.', trip: TRIP });
   /** @req FR:reactor/sweep-driver/breaker.notice */
   it('shows the reason in the popover with one Resume in its menu; the count, error, and time are on Monitoring', async () => {
@@ -192,7 +192,7 @@ describe('the stop card', () => {
     await page(drive(stopped()));
     const mon = await screen.findByRole('main', { name: 'Monitoring' });
     expect(await within(mon).findByText('3 failed runs in a row')).toBeTruthy();
-    expect(within(mon).getByText(/Last error: The agent reported an error: boom/)).toBeTruthy();
+    expect(within(mon).getByText(/Last error: The AI reported an error: boom/)).toBeTruthy();
     expect(within(mon).getByRole('button', { name: 'Resume' })).toBeTruthy();
   });
   /** @req FR:reactor/sweep-driver/breaker.resume */

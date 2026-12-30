@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushLazy, pendingText, setLazyRetry, setLazyWrites, watchWrites, writeJsonLazy, type WriteEvent } from '../src/host/atomic';
 import { createDispatcher } from '../src/host/dispatch';
 
+// The write runs on the real disk, so a busy machine needs longer than the 1 s default.
+const WAIT = { timeout: 15_000, interval: 5 };
 beforeEach(() => setLazyWrites(true));
 afterEach(() => { flushLazy(); setLazyWrites(false); setLazyRetry(1000, 30_000); vi.restoreAllMocks(); });
 
@@ -20,17 +22,18 @@ describe('a lazy write on a disk that is full', () => {
     const real = fsp.open.bind(fsp);
     vi.spyOn(fsp, 'open').mockImplementation(((...a: Parameters<typeof fsp.open>) => (full ? Promise.reject(Object.assign(new Error('ENOSPC: no space left on device, open'), { code: 'ENOSPC' })) : real(...a))) as never);
     writeJsonLazy(file, { a: 1 });
-    await vi.waitFor(() => expect(events).toContain('fail ENOSPC'));
+    await vi.waitFor(() => expect(events).toContain('fail ENOSPC'), WAIT);
     // The text is kept for a read, and a newer text replaces it.
     expect(pendingText(file)).toBe('{"a":1}');
     writeJsonLazy(file, { a: 2 });
     expect(pendingText(file)).toBe('{"a":2}');
-    await vi.waitFor(() => expect(events.length).toBeGreaterThan(2));
+    await vi.waitFor(() => expect(events.length).toBeGreaterThan(2), WAIT);
     expect(existsSync(file)).toBe(false);
     expect(events.every((e) => e === 'fail ENOSPC')).toBe(true);
     // The disk has room again: the next try writes the newest text and tells the watcher once.
     full = false;
-    await vi.waitFor(() => expect(existsSync(file)).toBe(true));
+    // The file lands before the watcher hears of it, so the wait is for the watcher.
+    await vi.waitFor(() => expect(events).toContain('ok'), WAIT);
     expect(readFileSync(file, 'utf8')).toBe('{"a":2}');
     expect(events.filter((e) => e === 'ok')).toEqual(['ok']);
     off();

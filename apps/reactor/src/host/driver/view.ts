@@ -137,7 +137,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why: why ?? holdWhy(w.key), sub: w.kind === 'review' ? 'review' as const : 'update' as const, ...tagOf(w.key, true) });
     }
     // Parked work is no item to run: it shows with its cause and is no count. @req FR:reactor/sweep-driver/park.repeat
-    for (const p of repeats.values()) if (p.parked && !ids.has(`${p.src === 'worklist' ? 'auto:' : ''}${p.key}`)) items.push({ key: p.key, kind: p.kind, source: p.src === 'worklist' ? 'worklist' : p.src === 'status' ? 'status' : 'request', state: 'waiting', why: p.wip ? 'held by the WIP label' : `${PARKED_WHY}: ${p.error}` });
+    for (const p of repeats.values()) if (p.parked && !ids.has(`${p.src === 'worklist' ? 'auto:' : ''}${p.key}`)) items.push({ key: p.key, kind: p.kind, source: p.src === 'worklist' ? 'worklist' : p.src === 'status' ? 'status' : 'request', state: 'waiting', why: p.wip ? 'waiting on the WIP label' : `${PARKED_WHY}: ${p.error}` });
     const rows = d.board?.()?.rows ?? [];
     const groups: Record<string, number> = {};
     const pinned = new Set((d.pinned?.() ?? []).map((k) => k.toLowerCase()));
@@ -195,7 +195,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       if (items.some((i) => i.key.toLowerCase() === key.toLowerCase())) continue;
       if (p.place === 'queued' || p.place === 'merge') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: p.place === 'merge' ? `ready to merge: ${p.why ?? 'the next sweep merges it'}` : p.why ?? 'next sweep', sub: 'update', ...(p.place === 'merge' ? { merge: true } : {}), ...tagOf(key, true) });
       // A gate is no work: the owner's draft review and a parked run are the owner's, any other waits on others. @req FR:reactor/queue/groups.sweep @req FR:reactor/sweep-driver/queue.held
-      else if (p.place === 'waiting') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: `waits on ${p.gate}`, held: true, place: /draft review/.test(p.gate!) ? { group: 'draft-review', gate: DRAFT_HELD } : /parked/.test(p.gate!) ? { group: 'decision', cause: `parked: ${p.gate}` } : { group: 'waiting-review', gate: p.gate! } });
+      else if (p.place === 'waiting') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: `waits on ${p.gate}`, held: true, place: /draft review/.test(p.gate!) ? { group: 'draft-review', gate: DRAFT_HELD } : p.gate!.includes(PARKED_WHY) ? { group: 'decision', cause: `Retrying later: ${p.gate}` } : { group: 'waiting-review', gate: p.gate! } });
       else items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: p.cause, place: { group: 'decision', cause: p.cause! } });
     }
     // A merge that was refused, with no run to clear it, is no work; its reason goes on the row. @req FR:reactor/sweep-driver/merge.waits @req FR:reactor/sweep-driver/queue.held
@@ -284,7 +284,7 @@ export const idleOf = (f: { d: DriverDeps; clock: Pick<Clock, 'now'>; paused: bo
   const check = nextAt !== undefined ? { nextCheckAt: new Date(Math.max(nextAt, clock.now())).toISOString() } : {};
   const sweep = park !== undefined ? { nextSweepAt: new Date(park).toISOString() } : {};
   if (queued) return { idle: { why: 'queued', queued, text: `${queued} ${queued === 1 ? 'action is' : 'actions are'} queued and none runs yet.${nextAt !== undefined ? ` Next check ${when(Math.max(nextAt, clock.now()))}.` : ''}`, ...check, ...sweep } };
-  return { idle: { why: 'nothing', queued: 0, text: `Nothing to sweep.${nextAt !== undefined ? ` Next check ${when(Math.max(nextAt, clock.now()))}.` : ''}${park !== undefined ? ` A parked PR may run again ${when(park)}.` : ''}`, ...check, ...sweep } };
+  return { idle: { why: 'nothing', queued: 0, text: `Nothing to sweep.${nextAt !== undefined ? ` Next check ${when(Math.max(nextAt, clock.now()))}.` : ''}${park !== undefined ? ` Reactor tries a failed PR again ${when(park)}.` : ''}`, ...check, ...sweep } };
 };
 
 /** The four capacity boxes, each with a value for every scope. @req FR:reactor/sweep-driver/monitor.scope */
@@ -380,6 +380,6 @@ export function limiterOf(hold: string | undefined, repeats: QueueFacts['repeats
   const by = new Map<string, number>();
   for (const p of parked) if (!p.wip) by.set(p.error, (by.get(p.error) ?? 0) + 1);
   const top = [...by.entries()].sort((a, b) => b[1] - a[1])[0];
-  if (top && top[1] >= wip) return `${top[1]} ${top[1] === 1 ? 'PR is' : 'PRs are'} parked after the same failure twice: ${top[0]} ${PARK_TEXT}`;
-  return `${wip} ${wip === 1 ? 'PR is' : 'PRs are'} held by the WIP label. Reactor starts the work when the label goes.`;
+  if (top && top[1] >= wip) return `Retrying later: ${top[1]} ${top[1] === 1 ? 'PR' : 'PRs'} failed twice. ${top[0]} ${PARK_TEXT}`;
+  return `${wip} ${wip === 1 ? 'PR is' : 'PRs are'} waiting on the WIP label. Remove it to start.`;
 }

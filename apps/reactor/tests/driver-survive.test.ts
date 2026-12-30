@@ -90,7 +90,7 @@ describe('a run that outlives the host', () => {
     f2.add({ type: 'result', is_error: true, result: 'Not signed in.' });
     delete t2.rows[77];
     tk2.run();
-    await expect(h2.done).resolves.toMatchObject({ ok: false, retryable: false, error: 'The agent reported an error: Not signed in.' });
+    await expect(h2.done).resolves.toMatchObject({ ok: false, retryable: false, error: 'The AI reported an error: Not signed in.' });
   });
   /** @req FR:reactor/sweep-driver/run.survive.refused */
   it('stops an adopted run that keeps trying refused steps, and ends it as refused, with no retry', async () => {

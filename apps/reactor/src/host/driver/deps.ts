@@ -83,6 +83,9 @@ const textOf = (f: string): string | undefined => { try { return readFileSync(f,
 export function bundledCatalyst(appDir: string): { bin: string } | { error: string } | undefined {
   const above = [join(appDir, 'node_modules', '@xerilium', 'catalyst')];
   for (let d = appDir; ; d = dirname(d)) { above.push(d); if (dirname(d) === d) break; }
+  // The installed app keeps its copy outside the archive, where `node` can read it. @req FR:reactor/release/alone.shipped
+  const packed = /app\.asar(?=[\\/]|$)/;
+  if (packed.test(appDir)) above.unshift(join(appDir.replace(packed, 'app.asar.unpacked'), '..', 'node_modules', '@xerilium', 'catalyst'));
   for (const dir of above) {
     const own = ownCatalyst(dir);
     if (!own) continue;
@@ -241,7 +244,7 @@ export function createDeps({ own = ownCatalyst, exists = existsSync, platform = 
           if (need) {
             const [hc, ha] = catalystCmd(pm, ['--help']);
             const h = await exec(hc, ha, { cwd: dir, env, ...(signal ? { signal } : {}) }).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) }));
-            if (!new RegExp(`^\\s+${need}(\\s|$)`, 'm').test(h.out)) return { ok: false, error: `Catalyst ${have} in ${repo} has no ${need} command. Reactor did not run.`, details: `\`${[hc, ...ha].join(' ')}\` lists no ${need} command.`, output: h.out, catalyst: 'old' };
+            if (!new RegExp(`^\\s+${need}(\\s|$)`, 'm').test(h.out)) return { ok: false, error: `Catalyst ${have} in ${repo} has no ${need} command. Upgrade Catalyst there, then try again.`, details: `\`${[hc, ...ha].join(' ')}\` lists no ${need} command.`, output: h.out, catalyst: 'old' };
           }
           valid.set(dir, at); trim(valid, MAX_DIRS); return ok;
         }
@@ -249,10 +252,10 @@ export function createDeps({ own = ownCatalyst, exists = existsSync, platform = 
         const bit = `\`${[vc, ...va].join(' ')}\` ${r.code === 0 ? `printed ${ran ?? 'no version'}` : `failed: ${detailLine(r.out) ?? 'no output'}`}`;
         const evidence = `${id.at ? `The command ${relTo(dir, bin)} resolves to ${relTo(dir, id.at)}. ` : ''}${bit}. Package @xerilium/catalyst ${have}.`;
         // Only a bin that comes from another package is the wrong package. @req FR:reactor/sweep-driver/status.deps.identity
-        if (id.ours === false) return { ok: false, error: `The catalyst command in ${repo} comes from another package. Reactor did not run.`, details: evidence, output: r.out, catalyst: 'wrong' };
+        if (id.ours === false) return { ok: false, error: `The catalyst command in ${repo} comes from another package. Remove that package, then try again.`, details: evidence, output: r.out, catalyst: 'wrong' };
         // The right package that prints another number is a notice, and the run goes on. @req FR:reactor/sweep-driver/status.deps.identity
         if (r.code === 0) { valid.set(dir, at); trim(valid, MAX_DIRS); return { ...ok, note: `Catalyst CLI reports ${ran ?? 'no version'}, package is ${have}.` }; }
-        return { ok: false, error: `Catalyst in ${repo} did not answer its version check. Reactor did not run.`, details: evidence, output: r.out };
+        return { ok: false, error: `Catalyst in ${repo} did not start. Reinstall it, then try again.`, details: evidence, output: r.out };
       };
       const built = async (me: { version: string; bin: string }): Promise<DepsResult> => {
         const bin = join(dir, me.bin);
@@ -260,14 +263,14 @@ export function createDeps({ own = ownCatalyst, exists = existsSync, platform = 
         const fail = (error: string, output: string, details?: string): DepsResult => ({ ok: false, error, output, ...(details ? { details } : {}), catalyst: 'build' });
         const [bc, ba] = installOf(dir, exists)[0] === 'npm' ? ['npm', ['run', 'build']] as const : [installOf(dir, exists)[0], ['build']] as const;
         const b = await exec(bc, [...ba], { cwd: dir, env, ...(signal ? { signal } : {}) }).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) }));
-        if (b.code !== 0) return fail(`Catalyst could not build itself in ${repo}. Reactor did not run.`, b.out, detailLine(b.out) ?? 'The build printed no error line.');
-        if (!exists(bin)) return fail(`Catalyst built itself in ${repo}, but its command ${me.bin} is missing. Reactor did not run.`, b.out);
+        if (b.code !== 0) return fail(`Catalyst could not build itself in ${repo}. Open the log.`, b.out, detailLine(b.out) ?? 'The build printed no error line.');
+        if (!exists(bin)) return fail(`Catalyst built itself in ${repo}, but its command ${me.bin} is missing. Check the build, then try again.`, b.out);
         const v = await run(['--version']);
         const ran = SEMVER.exec(v.out)?.[0];
-        if (v.code !== 0 || ran !== me.version.replace(/-.*$/, '') && ran !== me.version) return fail(`Catalyst built itself in ${repo}, but its command printed ${ran ?? 'no version'} and not ${me.version}. Reactor did not run.`, v.out, detailLine(v.out));
+        if (v.code !== 0 || ran !== me.version.replace(/-.*$/, '') && ran !== me.version) return fail(`Catalyst built itself in ${repo}, but its command printed ${ran ?? 'no version'} and not ${me.version}. Check the build, then try again.`, v.out, detailLine(v.out));
         if (need) {
           const h = await run(['--help']);
-          if (!new RegExp(`^\\s+${need}(\\s|$)`, 'm').test(h.out)) return { ok: false, error: `Catalyst ${me.version} in ${repo} has no ${need} command. Reactor did not run.`, details: `\`catalyst --help\` lists no ${need} command.`, output: h.out, catalyst: 'old' };
+          if (!new RegExp(`^\\s+${need}(\\s|$)`, 'm').test(h.out)) return { ok: false, error: `Catalyst ${me.version} in ${repo} has no ${need} command. Upgrade Catalyst there, then try again.`, details: `\`catalyst --help\` lists no ${need} command.`, output: h.out, catalyst: 'old' };
         }
         return { ok: true, cmd: (args) => ['node', [bin, ...args]] };
       };

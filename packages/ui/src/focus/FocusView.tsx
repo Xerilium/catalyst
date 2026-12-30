@@ -157,7 +157,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   const held = useSyncExternalStore(holds.subscribe, holds.held);
   const failures = useSyncExternalStore(holds.subscribe, holds.failed);
   /** The keys of the actions still held when the view starts, so a return does not ask for them again. @req FR:reactor/focus/undo.hold.keep */
-  const [kept] = useState(() => holds.held());
+  const [kept] = useState(() => holds.held().filter((h) => rows.some((r) => focusKey(r) === h.key)));
   const [mode, setMode] = useState<FocusMode>(mode0);
   const [boxMinutes, setBox] = useState<number | undefined>(box0);
   const [done, setDone] = useState<string[]>(() => [...new Set([...(saved?.done ?? []), ...kept.map((h) => h.key)])]);
@@ -347,13 +347,16 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   const undo = (which?: string) => {
     const h = holds.cancel(which);
     if (!h) return;
+    const d = done.filter((x) => x !== h.key);
+    const usedMin = Math.max(0, used - (done.includes(h.key) ? h.mins : 0));
+    setDone(d);
+    setUsed(usedMin);
+    setSnoozed((s) => s.filter((x) => x !== h.key));
+    const q = focusQueue(rows, { ...opts, done: d, usedMin });
+    // An action of another walk has no card here, so the card on screen stays. @req FR:reactor/focus/undo.hold.keep.scope
+    if (!q.some((c) => c.key === h.key)) { setBackNote({ text: t('focusBackCancelled', { action: h.label }), at: key }); return; }
     if (h.key !== key) backTo.current = h.key;
     setHistory((x) => x.filter((k) => k !== h.key));
-    const d = done.filter((x) => x !== h.key);
-    setDone(d);
-    setUsed(Math.max(0, used - h.mins));
-    setSnoozed((s) => s.filter((x) => x !== h.key));
-    const q = focusQueue(rows, { ...opts, done: d, usedMin: Math.max(0, used - h.mins) });
     setOrder([h.key, ...q.map((c) => c.key).filter((k) => k !== h.key)]);
     setCur(0);
   };

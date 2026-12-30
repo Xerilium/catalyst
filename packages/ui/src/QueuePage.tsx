@@ -686,6 +686,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   }, []);
   // The holds live with the page, so leaving Focus keeps them. @req FR:reactor/focus/undo.hold.keep
   const holds = useHoldStore();
+  const heldList = useSyncExternalStore(holds.subscribe, holds.held);
+  // @req FR:reactor/focus/undo.hold.keep.row
+  const heldKeys = useMemo(() => new Set(heldList.map((h) => h.key)), [heldList]);
   /** Undo from the board: the action goes, and its card is the current one on the return. @req FR:reactor/focus/undo.hold.keep.undo */
   const undoHeld = () => {
     const h = holds.cancel();
@@ -729,6 +732,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [actFocus, setActFocus] = useState<{ kind: string; n: number } | undefined>();
   const activityActions = {
     pending: actPending.pending, version: actPending.version, ...(actFocus ? { focus: actFocus } : {}), ...(openMonitoring ? { log: () => openMonitoring() } : {}),
+    ...(host.post ? { post: (path: string) => host.post!(path) } : {}), askLoop: () => askLoop(),
     retry: (e: { key: string; kind: string }) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === e.key.toLowerCase()); if (r) void act(r, e.kind as ActionKind, undefined, true); },
     startAnyway: () => { void host.post?.('/api/driver/start-anyway', {}).then(() => driver?.refresh()); },
   };
@@ -858,7 +862,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const act = async (row: QueueRow, kind: ActionKind, assignee?: string, noConfirm?: boolean): Promise<{ failed: string } | undefined> => {
     let failed: string | undefined;
     const key = rowKey(row);
-    if (busy[key] || !host.setAction) return;
+    // A held action has the row until it is sent or undone. @req FR:reactor/focus/undo.hold.keep.row
+    if (busy[key] || !host.setAction || holds.held().some((h) => h.key === key)) return;
     if (kind === 'hand-off' && !assignee) { setHandOff(row); return; }
     // The first Loop of a session says what it costs. @req FR:reactor/actions/loop.cost
     if ((kind === 'loop' || kind === 'loop-autopilot') && !(await askLoop())) return;
@@ -1060,6 +1065,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const keys = useRef<(e: KeyboardEvent) => void>(undefined);
   keys.current = (e) => {
     if (e.defaultPrevented || isTyping(e.target as Element)) return;
+    // The Undo of the notice by key, where the notice is the page's own. @req FR:reactor/focus/undo.hold.keep.key
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && !(focus && !settingsOpen && !monitoringOpen) && holds.held().length) { e.preventDefault(); undoHeld(); return; }
     if (focus) return;
     const k = keyAction({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey });
     if (!k) return;
@@ -1111,7 +1118,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const filtered = needsMe || !!ps.pinnedOnly || sel.repos.length > 0 || sel.milestones.length > 0;
 
   /** The action menu props of a row, shared by the row and the pane strip. */
-  const selectOf = (r: QueueRow, key: string): SelectProps => ({ bot: !!r.detail?.bot, kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x), ...(host.chat ? { chat: () => requestChat(r) } : {}) });
+  const selectOf = (r: QueueRow, key: string): SelectProps => ({ held: heldKeys.has(key), bot: !!r.detail?.bot, kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x), ...(host.chat ? { chat: () => requestChat(r) } : {}) });
   const stripOf = (r: QueueRow): StripData => ({ now: now(), saved: savedFor(rowKey(r), r), select: host.setAction ? selectOf(r, rowKey(r)) : undefined, open });
 
   /**

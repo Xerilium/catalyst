@@ -122,10 +122,10 @@ export function aiActionsOf(check?: Preflight, proof: Proof = { ok: true }): AiA
 /** The choices of a setup prompt, in order. @req FR:reactor/sweep-driver/cloud.hold.choices */
 export const promptChoices = (repo: string, collection: string, names?: string): Prompt['choices'] => [
   { id: 'setup', label: 'Set up now' },
-  { id: 'local-pr', label: 'Run this PR locally' },
-  { id: 'local-repo', label: `Run ${repoLabel(repo, names)} locally` },
-  ...(collection ? [{ id: 'local-collection' as const, label: `Run ${collection} locally` }] : []),
-  { id: 'local-all', label: 'Run all repos locally' },
+  { id: 'local-pr', label: 'Run this PR on this computer' },
+  { id: 'local-repo', label: `Run ${repoLabel(repo, names)} on this computer` },
+  ...(collection ? [{ id: 'local-collection' as const, label: `Run ${collection} on this computer` }] : []),
+  { id: 'local-all', label: 'Run all repos on this computer' },
 ];
 /** The id of the setup prompt of a repo. */
 export const promptId = (repo: string): string => `setup:${repo.toLowerCase()}`;
@@ -149,4 +149,4 @@ export interface Cause { reason: string; /** The kind, for the page. */ code?: N
 export interface Entry { runId: string; key: string; runKind: RunKind; ac: AbortController; why?: 'timeout' | 'cancel' | 'shutdown'; request?: string; done: Promise<void>; /** The channel to the running agent, when it takes messages. @req FR:reactor/sweep-driver/live.send */ live?: LiveRun }
 
 /** A parked cause that the diff of the PR can hold, so an agent can fix it. @req FR:reactor/sweep-driver/park.install */
-export const INSTALL_FIXABLE = /(?:A package version|The package \S+(?: \S+)?) was not found in the registry|which the registry does not have|Could not install the dependencies|lock ?file is (?:out of date|not up to date)|ERR_PNPM_OUTDATED_LOCKFILE/i;
+export const INSTALL_FIXABLE = /(?:A package version|The package \S+(?: \S+)?) was not found in the registry|A package version is not in the registry|which the registry does not have|Could not install the dependencies|lock ?file is (?:out of date|not up to date)|ERR_PNPM_OUTDATED_LOCKFILE/i;

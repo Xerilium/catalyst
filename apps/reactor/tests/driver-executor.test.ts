@@ -142,7 +142,7 @@ describe('ui executor', () => {
   it.each(['old', 'wrong', 'build', 'missing'] as const)('runs in a repo whose Catalyst is %s, with the Catalyst of Reactor', async (broken) => {
     const c = fakeRunner('cli', { result: { ok: true } });
     const ensure = async () => ({ ok: false as const, error: 'Broken.', catalyst: broken });
-    const x = exec([c.r], { exec: async () => ({ code: 0, out: '' }), bundled: () => ({ bin: '/reactor/catalyst.js' }), deps: { ensure } as never });
+    const x = exec([c.r], { exec: asOwner(async () => ({ code: 0, out: '' })), bundled: () => ({ bin: '/reactor/catalyst.js' }), deps: { ensure } as never });
     expect(await x.run(work(), ctx().c)).not.toHaveProperty('noCatalyst');
     expect(c.specs).toHaveLength(1);
   });
@@ -162,7 +162,7 @@ describe('ui executor', () => {
     const worktrees = { prepare: async () => { git('worktree', 'add', '-q', '--detach', tree); return { dir: tree, cleanup: async () => { git('worktree', 'remove', '--force', tree); } }; } };
     const merge = () => ({ facts: async () => ({ labels: ['Autopilot'] }), autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });
     let wrote = '';
-    const x = exec([fakeRunner('cli', { result: { ok: true }, ownFolder: true }).r], { merge, worktrees, declares: () => false, bundled: () => ({ bin: '/reactor/catalyst.js' }), exec: async (c: string, _a: string[], o: { cwd: string }) => { if (c === 'node') { wrote = join(o.cwd, '.xe', 'runs'); mkdirSync(wrote, { recursive: true }); writeFileSync(join(wrote, 'run.json'), '{}'); } return { code: 0, out: '' }; } });
+    const x = exec([fakeRunner('cli', { result: { ok: true }, ownFolder: true }).r], { merge, worktrees, declares: () => false, bundled: () => ({ bin: '/reactor/catalyst.js' }), exec: asOwner(async (c: string, _a: string[], o: { cwd: string }) => { if (c === 'node') { wrote = join(o.cwd, '.xe', 'runs'); mkdirSync(wrote, { recursive: true }); writeFileSync(join(wrote, 'run.json'), '{}'); } return { code: 0, out: '' }; }) });
     await x.run(work(), ctx().c);
     expect(wrote).toContain(tree);
     expect(git('status', '--porcelain', '--untracked-files=all')).toBe(before);
@@ -327,7 +327,7 @@ describe('cli runner', () => {
     const h = await r.launch(spec());
     child.stdout.emit('data', Buffer.from('{"type":"result","is_error":true,"result":"Not logged in · Please run /login"}\n'));
     child.emit('close', 1);
-    expect(await h.done).toMatchObject({ ok: false, error: 'The agent reported an error: Not logged in · Please run /login' });
+    expect(await h.done).toMatchObject({ ok: false, error: 'The AI reported an error: Not logged in · Please run /login' });
   });
   // @req FR:reactor/sweep-driver/run.retry.reason
   // @req FR:reactor/sweep-driver/cause
@@ -342,11 +342,11 @@ describe('cli runner', () => {
       child.emit('close', 1);
       return (await h.done) as { error?: string };
     };
-    expect((await run(['{"type":"result","is_error":true,"errors":["Error: gh pr view failed: HTTP 502"]}'])).error).toBe('The agent reported an error: Error: gh pr view failed: HTTP 502.');
+    expect((await run(['{"type":"result","is_error":true,"errors":["Error: gh pr view failed: HTTP 502"]}'])).error).toBe('The AI reported an error: Error: gh pr view failed: HTTP 502.');
     expect((await run(['{"type":"result","is_error":true}'], 'Error: token ghp_abcdefghijklmnopqrstuvwxyz0123 was refused\n')).error).not.toContain('ghp_');
     expect((await run(['{"type":"result","is_error":true}'], 'npm error code ENOSPC\n')).error).toBe('The disk is full. Free some space.');
-    expect((await run(['{"type":"result","is_error":true,"subtype":"error_max_turns"}'])).error).toBe('The agent reported an error: error max turns.');
-    expect((await run(['{"type":"result","is_error":true}'])).error).toBe('The agent reported an error.');
+    expect((await run(['{"type":"result","is_error":true,"subtype":"error_max_turns"}'])).error).toBe('The AI reported an error: error max turns.');
+    expect((await run(['{"type":"result","is_error":true}'])).error).toBe('The AI reported an error.');
   });
   // @req FR:reactor/sweep-driver/run.backend.fallback
   it('rejects with a LaunchError when claude is not found', async () => {

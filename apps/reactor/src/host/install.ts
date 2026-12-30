@@ -252,8 +252,9 @@ export function createInstall({ env, names, proc = real, token: tokenFn = () => 
       const id = identify(localBin(dir));
       const ran = /\d+\.\d+\.\d+(?:-[\w.]+)?/.exec(said.out)?.[0];
       const evidence = `${id.at ? `The command ${relTo(dir, localBin(dir))} resolves to ${relTo(dir, id.at)}. ` : ''}\`${ver.flat().join(' ')}\` ${said.code === 0 ? `printed ${ran ?? 'no version'}` : `failed: ${said.out.trim().split(/\r?\n/)[0] || 'no output'}`}. Package @xerilium/catalyst ${want ?? 'none'}.`;
-      if (id.ours === false || !want) throw step(`The catalyst command in ${o.repo} comes from another package. Reactor did not run.`, evidence);
-      if (said.code !== 0) throw step(`Catalyst in ${o.repo} did not answer its version check. Reactor did not run.`, evidence);
+      if (id.ours === false) throw step(`${o.repo} has a different catalyst command. Remove that package, then try again.`, evidence);
+      if (!want) throw step(`Catalyst did not install correctly in ${o.repo}. Try again.`, evidence);
+      if (said.code !== 0) throw step(`Catalyst in ${o.repo} did not start. Try again, or report a bug.`, evidence);
       const init = catalystCmd(pm, ['init', ...o.init]);
       const inited = await run(init[0], init[1], { GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '', GH_CONFIG_DIR: ghOff });
       if (inited.code !== 0) throw step(causeOf(inited.out, label(o.repo)), inited.out);
@@ -262,7 +263,7 @@ export function createInstall({ env, names, proc = real, token: tokenFn = () => 
       const staged = (await must('git', ['diff', '--cached', '--name-only'], 'Reactor could not read the changes.')).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
       if (staged.length === 0) throw new ActionError(409, '`catalyst init` changed nothing.');
       const deps = staged.find((p) => /(^|\/)node_modules\//.test(p));
-      if (deps) throw new ActionError(500, `Reactor stopped: It would commit ${deps}.`);
+      if (deps) throw new ActionError(500, `Setup stopped before it committed ${deps}. Report a bug.`);
       // @req FR:reactor/app/host.trailer
       await must('git', ['commit', '-m', withTrailer(o.title)], 'Reactor could not commit the changes.');
       // Only the upgrade branch of a reset is forced, and only if no one pushed to it since the check.

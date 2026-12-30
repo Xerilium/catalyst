@@ -12,6 +12,8 @@ import { createGovernor, parseLimits } from '../src/host/driver/governor';
 import { createRegistry } from '../src/host/driver/registry';
 import type { Sampler, UsageQuery } from '../src/host/driver/sampler';
 import type { Usage } from '../src/host/driver/types';
+import { PARKED_WHY } from '../src/host/driver/scheduler';
+import { EDIT_CAUSE } from '../src/host/driver/errors';
 
 /** A clock the test moves by hand. */
 interface Timer { at: number; fn: () => void; every?: number; dead?: boolean }
@@ -1065,7 +1067,7 @@ describe('the breaker', () => {
   });
   // @req FR:reactor/sweep-driver/breaker.fatal
   it('names a systemic cause only from the error, and never one that names a repo', () => {
-    expect(fatalReason('The agent reported an error: Not logged in · Please run /login')).toBe('Claude Code is not signed in. Sign in and Reactor tries again.');
+    expect(fatalReason('The AI reported an error: Not logged in · Please run /login')).toBe('Claude Code is not signed in. Sign in and Reactor tries again.');
     // A word such as unauthorized or /login in the text of another tool is no sign-in cause. @req FR:reactor/sweep-driver/breaker.fatal.signin
     expect(fatalReason('npm error 401 Unauthorized - GET https://registry.example.com/x')).toBeUndefined();
     expect(fatalReason('The page /login of the app renders a form')).toBeUndefined();
@@ -1092,12 +1094,12 @@ describe('the breaker', () => {
     queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
     await flush();
-    r.fx.started[0]!.finish({ status: 'failed', error: 'The agent reported an error: overloaded_error' });
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The AI reported an error: overloaded_error' });
     await flush();
     const v = r.driver.view();
     expect(v).toMatchObject({ state: 'waiting', hold: 'cause', reason: 'Claude cannot take more runs now. Reactor tries again in 5 min.' });
     expect(r.driver.paused()).toBe(false);
-    expect(v.notices).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'breaker', kind: 'info', text: 'Claude cannot take more runs now. Reactor tries again in 5 min.', details: expect.objectContaining({ explain: 'Auto-sweep started no new runs. Claude cannot take more runs now. Reactor tries again in 5 min.', cause: 'The agent reported an error: overloaded_error' }) })]));
+    expect(v.notices).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'breaker', kind: 'info', text: 'Claude cannot take more runs now. Reactor tries again in 5 min.', details: expect.objectContaining({ explain: 'Auto-sweep started no new runs. Claude cannot take more runs now. Reactor tries again in 5 min.', cause: 'The AI reported an error: overloaded_error' }) })]));
     expect(v.notices!.find((n) => n.id === 'breaker')!.action).toBeUndefined();
     // The notice has its group, and the resolved copy keeps it. @req FR:reactor/sweep-driver/notice.group
     expect(v.notices!.find((n) => n.id === 'breaker')).toMatchObject({ group: 'runs.on-hold', groupTitle: 'Auto-sweep is waiting' });
@@ -1271,11 +1273,11 @@ describe('AI actions offered only when they run', () => {
     queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
     await flush();
-    r.fx.started[0]!.finish({ status: 'failed', error: 'The agent reported an error: Not logged in' });
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The AI reported an error: Not logged in' });
     await flush();
     const v = r.driver.view();
     expect(v.notices!.map((n) => n.id)).toEqual(['signin']);
-    expect(v.notices![0]).toMatchObject({ group: 'ai.signin', action: { label: 'Sign in', path: '/api/driver/sign-in' }, details: expect.objectContaining({ cause: 'The agent reported an error: Not logged in' }) });
+    expect(v.notices![0]).toMatchObject({ group: 'ai.signin', action: { label: 'Sign in', path: '/api/driver/sign-in' }, details: expect.objectContaining({ cause: 'The AI reported an error: Not logged in' }) });
     expect(v.signIn).toBeDefined();
     expect(v.blocked).toMatchObject({ notice: 'signin' });
   });
@@ -1470,7 +1472,7 @@ describe('PR context and status in the driver', () => {
     await r.driver.idle();
     await flush();
     expect(decisions.list()).toEqual([]);
-    expect(r.driver.view().notices!.filter((n) => n.id.startsWith('catalyst:'))).toMatchObject([{ details: expect.objectContaining({ explain: 'FinOps hubs needs Catalyst 0.4.2 or later to read FinOps hubs 1240. Reactor did not update its status.' }) }]);
+    expect(r.driver.view().notices!.filter((n) => n.id.startsWith('catalyst:'))).toMatchObject([{ details: expect.objectContaining({ explain: 'FinOps hubs needs Catalyst 0.4.2 or later to read FinOps hubs 1240. Upgrade Catalyst.' }) }]);
   });
   // @req FR:reactor/decisions/card.retired
   it('makes no card for the wrong package: a notice says it', async () => {
@@ -2130,7 +2132,7 @@ describe('flyout data', () => {
     const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.auto': 'true' }), clock: r.clock, file: join(r.dir, 'idle.json'), auto });
     const idle = driver.view().flyout!.idle!;
     expect(idle).toMatchObject({ why: 'nothing', queued: 0, nextCheckAt: new Date(at).toISOString(), nextSweepAt: parkAt });
-    expect(idle.text).toMatch(/^Nothing to sweep\. Next check .+\. A parked PR may run again .+\.$/);
+    expect(idle.text).toMatch(/^Nothing to sweep\. Next check .+\. Reactor tries a failed PR again .+\.$/);
     // Queued work is named, and an active run needs no reason.
     queue(r, 'o/r#1', 'sweep');
     expect(driver.view().flyout!.idle).toMatchObject({ why: 'queued', queued: 1 });
@@ -2736,7 +2738,7 @@ describe('every notice that asked the owner to act is a decision', () => {
     expect(decisions.list()).toEqual([]);
     expect(decisions.pendingWork()).toMatchObject([{ kind: 'ai-question', work: { kind: 'sweep' }, restate: { text: expect.stringContaining('Premiere 1') } }]);
   });
-  // @req FR:reactor/sweep-driver/decision.stray
+  // @req FR:reactor/sweep-driver/decision.stray @req FR:reactor/decisions/card.retired.work @req FR:reactor/decisions/card.only
   it('queues AI work for a comment that holds only a file name, drops it when the PR no longer has one, and shows no card', () => {
     const decisions = createDecisions();
     const r = rig({ decisions, values: { 'queue.names': 'o/b=Board' } });
@@ -3424,7 +3426,7 @@ describe('a PR handed to another person with the WIP label', () => {
 });
 
 describe('an identical failure repeats', () => {
-  const REG = 'A package version was not found in the registry.';
+  const REG = 'A package version is not in the registry. Update the PR.';
   const stat = { pending: () => [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status' as const, repoClass: 'catalyst' as const, at: 'x' }], started: () => undefined };
   const rows = (head: string) => ({ rows: [{ repo: 'o/r', number: 2, group: 'sweep', detail: { head, talk: 1 } }] }) as never;
   const fail = async (r: ReturnType<typeof rig>, error: string) => { await r.driver.tick(); await flush(); r.fx.started.at(-1)!.finish({ status: 'failed', error, retryable: false, noRetry: true }); await flush(); };
@@ -3498,7 +3500,7 @@ describe('an identical failure repeats', () => {
     expect(mine[0]).toMatchObject({ why: `waiting for the PR to change: ${REG}` });
     expect(mine[0]!.sub).toBeUndefined();
     expect(q.totals.pending).toBe(0);
-    expect(q.limiter).toBe(`1 PR is parked after the same failure twice: ${REG} Reactor tries again when the PR changes, or in 4 hours.`);
+    expect(q.limiter).toBe(`Retrying later: 1 PR failed twice. ${REG} Reactor tries again when the PR changes, or in 4 hours.`);
     expect(r.driver.view().flyout?.limiter).toBe(q.limiter);
   });
   // @req FR:reactor/sweep-driver/park.repeat
@@ -3531,7 +3533,7 @@ describe('a hold ends with its cause', () => {
     queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
     await flush();
-    r.fx.started[0]!.finish({ status: 'failed', error: 'The agent reported an error: overloaded_error' });
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The AI reported an error: overloaded_error' });
     await flush();
     expect(r.driver.view().notices?.find((n) => n.id === 'breaker')?.text).toBe('Claude cannot take more runs now. Reactor tries again in 5 min.');
     // The request went back to queued, so the retry waits; take it away, as the owner would.
@@ -3551,7 +3553,7 @@ describe('a hold ends with its cause', () => {
     queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
     await flush();
-    r.fx.started[0]!.finish({ status: 'failed', error: 'The agent reported an error: overloaded_error' });
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The AI reported an error: overloaded_error' });
     await flush();
     r.clock.fire(2 * 60_000);
     await r.driver.tick();
@@ -3594,8 +3596,8 @@ describe('queue is one source of truth', () => {
     for (let i = 0; i < 4; i++) { r.clock.fire(31 * 60_000); await r.driver.tick(); await flush(); }
     expect(r.fx.started).toHaveLength(0);
     const item = r.driver.view().queue!.items.find((i) => i.key === 'o/r#1');
-    expect(item).toMatchObject({ why: 'held by the WIP label' });
-    expect(r.driver.view().notes?.some((n) => n.text.includes('is held by the WIP label'))).toBe(true);
+    expect(item).toMatchObject({ why: 'waiting on the WIP label' });
+    expect(r.driver.view().notes?.some((n) => n.text.includes('is waiting on the WIP label'))).toBe(true);
   });
   // @req FR:reactor/sweep-driver/wip.held.park
   it('parks a request held by the WIP label at the first hold, with one run record, no retry, and no write to the PR or its branch', async () => {
@@ -3609,7 +3611,7 @@ describe('queue is one source of truth', () => {
     expect(r.fx.started).toHaveLength(0);
     expect(ensure).toHaveBeenCalledTimes(1);
     expect(r.registry.list().filter((x) => x.key === 'o/r#1')).toHaveLength(1);
-    expect(r.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: 'held by the WIP label' });
+    expect(r.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: 'waiting on the WIP label' });
     expect(r.logs.filter(([e]) => e === 'driver.loop')).toHaveLength(0);
   });
   // @req FR:reactor/sweep-driver/wip.held.park
@@ -3720,14 +3722,14 @@ describe('a park that survives a restart', () => {
     queue(a, 'o/r#1', 'sweep');
     await a.driver.tick();
     await flush();
-    expect(a.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: 'held by the WIP label' });
+    expect(a.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: 'waiting on the WIP label' });
     await a.driver.stop();
     const b = rig({ dir, wip, board: () => empty });
     b.driver.start();
     for (let i = 0; i < 3; i++) { await b.driver.tick(); await flush(); }
     expect(b.fx.started).toHaveLength(0);
     expect(b.registry.list().filter((x) => x.key === 'o/r#1')).toHaveLength(1);
-    expect(b.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: 'held by the WIP label' });
+    expect(b.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: 'waiting on the WIP label' });
   });
 });
 
@@ -4187,7 +4189,7 @@ describe('a pinned version the registry does not have', () => {
     return { r, driver, decisions };
   };
   const fail = async (x: ReturnType<typeof make>, error: string) => { x.driver.start(); await x.driver.tick(); await flush(); x.r.fx.started[0]!.finish({ status: 'failed', error, retryable: false }); await flush(); await flush(); };
-  // @req FR:reactor/sweep-driver/decision.pin
+  // @req FR:reactor/sweep-driver/decision.pin @req FR:reactor/decisions/card.retired.work
   it('queues the update as AI work with no card and no install first', async () => {
     const x = make();
     await fail(x, pinned);
@@ -4552,16 +4554,24 @@ describe('a ready Autopilot PR', () => {
   it.each([
     ['fails', { status: 'failed', error: 'It asked a question.' }],
     ['gives up', { status: 'failed', error: 'It asked a question.', noRetry: true }],
-  ] as const)('queues no second sweep for the same comment when the first %s', async (_n, out) => {
+  ] as const)('queues one more sweep for the same comment, an hour later, when the first %s, and then no more', async (_n, out) => {
     const m = merger(() => ({ merged: false, unread: 200, reason: 'A comment waits for AI to read it.' }));
     const r = rig({ board: () => rows(), executors: [m.ex] });
     await settle(r);
     await settle(r);
     m.started[0]!.finish(out as never);
     await flush();
+    r.clock.fire(40 * 60_000);
+    await settle(r);
+    await settle(r);
+    expect(m.started).toHaveLength(1);
+    for (let i = 0; i < 3 && m.started.length < 2; i++) { r.clock.fire(5 * 60 * 60_000); await settle(r); await settle(r); }
+    expect(m.started).toHaveLength(2);
+    m.started[1]!.finish(out as never);
+    await flush();
     for (let i = 0; i < 3; i++) { r.clock.fire(5 * 60 * 60_000); await settle(r); }
     expect(m.calls.length).toBeGreaterThan(1);
-    expect(m.started).toHaveLength(1);
+    expect(m.started).toHaveLength(2);
   });
   // @req FR:reactor/sweep-driver/merge.read.sweep.once
   it('queues one more sweep for a newer comment, and remembers the old one across a restart', async () => {
@@ -4691,7 +4701,7 @@ describe('a failed check on an Autopilot PR', () => {
 describe('the queue is always processed', () => {
   const item = { id: 'auto:o/r#1', key: 'o/r#1', kind: 'sweep' as const, repoClass: 'catalyst' as const, at: '2026-12-17T10:00:00Z' };
   const work = () => { let left = [item]; return { pending: () => left, started: () => { left = []; }, ended: () => undefined, parked: () => [], explain: () => undefined }; };
-  // @req FR:reactor/sweep-driver/queue.process
+  // @req FR:reactor/sweep-driver/queue.process @req FR:reactor/sweep-driver/queue.process.holds
   it.each(['true', 'false'])('starts every queued item while a slot is free, with Auto-sweep %s', async (auto) => {
     const r = rig({ auto: work() });
     r.values['queue.agent.auto'] = auto;
@@ -4700,7 +4710,7 @@ describe('the queue is always processed', () => {
     await flush();
     expect(r.fx.started.map((p) => p.work.key).sort()).toEqual(['o/r#1', 'o/r#2']);
   });
-  // @req FR:reactor/sweep-driver/queue.pause
+  // @req FR:reactor/sweep-driver/queue.pause @req FR:reactor/sweep-driver/queue.process.holds
   it('keeps the state of the queue apart from Auto-sweep, and holds after a Pause until Resume', async () => {
     const r = rig({ auto: work() });
     r.values['queue.agent.auto'] = 'false';
@@ -4811,9 +4821,42 @@ describe('a refused merge', () => {
   });
 });
 
+describe('a string that the host matches', () => {
+  const row = { url: 'https://github.com/o/r/pull/2', repo: 'o/r', number: 2, title: 'T2', action: 'sweep', reason: '', minutes: 1, collection: 'C', group: 'pending', detail: { subject: 'T2', autopilot: true, author: 'app/dependabot', head: 'h1' } };
+  const board = () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [row], stalled: 0, hidden: 0 }) as never;
+
+  // @req FR:reactor/sweep-driver/queue.held.owner
+  it('gives the owner a PR that the worklist gates on a failed run', () => {
+    const gate = `a failed run, ${PARKED_WHY}`;
+    const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => undefined, place: () => ({ place: 'waiting', gate }) };
+    const r = rig({ auto: auto as never, executors: [fakeExecutor('none', () => false).ex], board });
+    expect(r.driver.view().queue!.items.find((i) => i.key === 'o/r#2')).toMatchObject({ held: true, place: { group: 'decision' } });
+  });
+
+  // @req FR:reactor/sweep-driver/queue.process.waits
+  it.each(['cooldown for another 38 min', 'waiting after a failed run'])('does not queue a PR in %s', (why) => {
+    const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => why };
+    const r = rig({ auto: auto as never, executors: [fakeExecutor('none', () => false).ex], board });
+    expect(r.driver.view().queue!.totals!.pending).toBe(0);
+  });
+
+  // A park that an earlier start saved still carries the cause, so the next start clears it. @req FR:reactor/sweep-driver/status.permanent.bot
+  it('lets go of a saved status park of a bot PR whose edit fails for good', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-drv-'));
+    writeFileSync(join(dir, 'driver.json'), JSON.stringify({ v: 1, parks: [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', src: 'status', sig: 'x', n: 2, at: 0, error: EDIT_CAUSE }] }));
+    const blocked: string[] = [];
+    const status = { pending: () => [], started: () => undefined, block: (k: string) => { blocked.push(k); } };
+    const r = rig({ dir, status, board });
+    r.driver.start();
+    await r.driver.tick();
+    await flush();
+    expect(blocked).toEqual(['o/r#2']);
+  });
+});
+
 describe('work that is stuck', () => {
   const EDIT = 'A label, person, or milestone is missing. Check the repo.';
-  const PIN = 'A package version was not found in the registry.';
+  const PIN = 'A package version is not in the registry. Update the PR.';
   const row = (detail: Record<string, unknown>) => ({ rows: [{ repo: 'o/r', number: 2, group: 'pending', detail: { head: 'h1', talk: 1, ...detail } }] }) as never;
   const item = { id: 'auto:o/r#2', key: 'o/r#2', kind: 'sweep' as const, repoClass: 'catalyst' as const, at: '2026-12-17T10:00:00Z' };
   const auto = { pending: () => [item], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => 'in the worklist' };

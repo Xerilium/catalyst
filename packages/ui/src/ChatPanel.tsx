@@ -59,7 +59,10 @@ const GROUP = 1;
 
 /** What a chat is about: a PR, Reactor itself, or a chat that is open already. */
 export type ChatTarget = { kind: 'pr'; repo: string; prNumber: number } | { kind: 'reactor'; context?: ToriContext } | { kind: 'agent'; id: string } | { kind: 'chat'; chatId: string; title: string };
-export interface ChatPanelProps { /** The question of the PR that waits, as the row and Focus show it. @req FR:reactor/decisions/card.where */ question?: QuestionSet | undefined; /** The state of the PR in the context of Tori. @req FR:reactor/chat/tori.context.prompts */ aboutPr?: (c: ToriContext) => ToriPr; /** What the owner can do from an activity row. @req FR:reactor/chat/read.activity */ activity?: { retry: (e: ActivityEvent) => void; startAnyway: () => void; log?: () => void; /** Rows of actions the owner just took, shown at once until the host row of the same action replaces them. */ pending?: ActivityEvent[]; /** Counts each action the owner takes, so the feed is read at once. */ version?: number; /** The row of this kind that a link of the bell points at; a new `n` opens it again. */ focus?: { kind: string; n: number } }; host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ /** The active and recent PR agent sessions, and the pick that opens one on its Chat tab. @req FR:reactor/chat/switch.list */ sessions?: { items: SwitchItem[]; onPick: (key: string) => void; /** The agents of the owner, listed with the PR sessions. @req FR:reactor/releases/engage.open */ agents?: AgentInfo[]; onAgent?: (id: string) => void }; headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string; /** A PR agent chat: opens Tori with this PR as her context. @req FR:reactor/chat/tori.context.slash */ onTori?: (context: ToriContext) => void }
+export interface ChatPanelProps { /** The question of the PR that waits, as the row and Focus show it. @req FR:reactor/decisions/card.where */ question?: QuestionSet | undefined; /** The state of the PR in the context of Tori. @req FR:reactor/chat/tori.context.prompts */ aboutPr?: (c: ToriContext) => ToriPr; /** What the owner can do from an activity row. @req FR:reactor/chat/read.activity */ activity?: { retry: (e: ActivityEvent) => void; startAnyway: () => void; log?: () => void; /** A route of the host, through the client of the app. */ post?: (path: string) => Promise<unknown>; /** Resolves false when the owner declines what a Loop costs. */ askLoop?: () => Promise<boolean>; /** Rows of actions the owner just took, shown at once until the host row of the same action replaces them. */ pending?: ActivityEvent[]; /** Counts each action the owner takes, so the feed is read at once. */ version?: number; /** The row of this kind that a link of the bell points at; a new `n` opens it again. */ focus?: { kind: string; n: number } }; host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ /** The active and recent PR agent sessions, and the pick that opens one on its Chat tab. @req FR:reactor/chat/switch.list */ sessions?: { items: SwitchItem[]; onPick: (key: string) => void; /** The agents of the owner, listed with the PR sessions. @req FR:reactor/releases/engage.open */ agents?: AgentInfo[]; onAgent?: (id: string) => void }; headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string; /** A PR agent chat: opens Tori with this PR as her context. @req FR:reactor/chat/tori.context.slash */ onTori?: (context: ToriContext) => void }
+
+const FIXES = new WeakMap<ChatHost, Record<string, 'busy' | 'done'>>();
+const fixesOf = (host: ChatHost): Record<string, 'busy' | 'done'> => { let x = FIXES.get(host); if (!x) FIXES.set(host, (x = {})); return x; };
 
 type Msg = ChatMessage & { queued?: boolean };
 type Row =
@@ -199,6 +202,8 @@ export function ChatPanel({ question, aboutPr, activity, host, target, title: fi
   const title = here.title;
   const [view, setView] = useState<ChatView | null>(null);
   const [fail, setFail] = useState<{ text: string; next?: ChatNext } | null>(null);
+  // Kept for each host, so a panel that opens again does not offer a fix twice. @req FR:reactor/chat/read.activity.fix
+  const [fixStates, setFixStates] = useState<Record<string, 'busy' | 'done'>>(() => ({ ...fixesOf(host) }));
   const [text, setText] = useState(draft ?? '');
   // The text of the box is kept by chat, so it comes back after the pane closes. @req FR:reactor/chat/composer.draft
   const restored = useRef<string | undefined>(undefined);
@@ -508,11 +513,18 @@ export function ChatPanel({ question, aboutPr, activity, host, target, title: fi
       if (stepOnly) await host.sendNow!(view.chatId, place, body).catch((e: unknown) => { setQueueErr((x) => ({ ...x, [place]: errorText(e, S.chatFail) })); });
     } catch (e) { sent.current = undefined; setText((x) => x || body); setFiles((x) => (x.length ? x : held)); setFail({ text: errorText(e, S.chatFail), ...(e instanceof ChatFail && e.next ? { next: e.next } : {}) }); }
   };
-  /** The fix of a note: a prompt goes to the agent of this chat; a host action goes to the host. @req FR:reactor/chat/read.activity.fix */
-  const applyFix = (f: NoteFix) => {
-    const failed = (e: unknown) => setFail({ text: errorText(e, S.chatFail) });
-    if (f.post) void fetch(f.post, { method: 'POST' }).then((r) => { if (!r.ok) failed(new Error(S.chatFail)); }).catch(failed);
-    else if (view) void host.send(view.chatId, { text: f.prompt! }).catch(failed);
+  /** The fix of a note: a prompt goes to the agent of this chat; a host action goes to the host. The button stays off while it runs and after it worked. @req FR:reactor/chat/read.activity.fix */
+  const applyFix = async (id: string, f: NoteFix) => {
+    const kept = fixesOf(host);
+    if (kept[id]) return;
+    const mark = (state?: 'busy' | 'done') => { if (state) kept[id] = state; else delete kept[id]; setFixStates({ ...kept }); };
+    mark('busy');
+    try {
+      // @req FR:reactor/actions/loop.cost
+      if (f.loop && activity?.askLoop && !(await activity.askLoop())) { mark(); return; }
+      if (f.post) await activity!.post!(f.post); else await host.send(view!.chatId, { text: f.prompt! });
+      mark('done');
+    } catch (e) { mark(); setFail({ text: errorText(e, S.fixFail) }); }
   };
   const next = (n: ChatNext) => {
     if (n === 'Sign in to Claude Code') void host.signIn?.().catch(() => undefined);
@@ -567,7 +579,7 @@ export function ChatPanel({ question, aboutPr, activity, host, target, title: fi
   const clock = (at: number | undefined) => at ? <time className="rx-posttime" dateTime={new Date(at).toISOString()} title={fullTimeText(at)}>{timeText(at)}</time> : null;
   const body = (r: Row, i: number) => {
     const open_ = !!folded[r.id];
-    if (r.kind === 'act') return <ActivityBody ev={r.ev} fix={fixes.get(r.ev.id)} onFix={applyFix} retry={activity?.retry} startAnyway={activity?.startAnyway} log={activity?.log} expand={focusId === r.ev.id} />;
+    if (r.kind === 'act') return <ActivityBody ev={r.ev} fix={fixes.get(r.ev.id)} fixState={fixStates[r.ev.id]} fixOff={fixes.get(r.ev.id)?.post ? !activity?.post : !view} onFix={(f) => void applyFix(r.ev.id, f)} retry={activity?.retry} startAnyway={activity?.startAnyway} log={activity?.log} expand={focusId === r.ev.id} />;
     if (r.kind === 'sys') return <SysRow text={r.text} icon={r.icon} action={r.action} />;
     if (r.kind === 'step') return <Step m={r.m} open expanded={open_} onToggle={() => flip(r.id)} />;
     if (r.kind === 'steps') {

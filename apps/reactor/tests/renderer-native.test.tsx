@@ -9,7 +9,9 @@ import { httpHost } from '../src/renderer/host';
 vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
 const mount = () => { const el = document.createElement('div'); document.body.append(el); return el; };
 const ok = (body: unknown) => vi.fn(async () => ({ ok: true, status: 200, json: async () => body }));
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined })); history.replaceState(null, '', '/'); document.body.innerHTML = ''; });
+// A root that boot made is not one of testing-library, so it is unmounted here. A live root renders after the test window is gone.
+let off: (() => void) | undefined;
+afterEach(async () => { off?.(); off = undefined; await new Promise((ok) => setImmediate(ok)); cleanup(); vi.unstubAllGlobals(); vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined })); history.replaceState(null, '', '/'); document.body.innerHTML = ''; });
 
 describe('policy calls', () => {
   /** @req FR:reactor/board-page/settings.input */
@@ -98,7 +100,7 @@ describe('routes', () => {
   /** @req FR:reactor/board-page/settings.@view */
   it('mounts one page, which shows Settings in its own window on #/settings, with no separate Settings route', async () => {
     history.replaceState(null, '', '/#/settings');
-    await boot(mount(), host);
+    off = await boot(mount(), host);
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Settings');
     expect(await screen.findByRole('heading', { level: 2, name: 'Settings' })).toBeInTheDocument();
     history.replaceState(null, '', '/');

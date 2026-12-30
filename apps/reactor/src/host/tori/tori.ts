@@ -157,7 +157,7 @@ export function createTori(d: ToriDeps) {
     /** The answer to the one-time offer; `on` turns the setting on, `not-now` is remembered. @req FR:reactor/tori/run.offer */
     answerOffer(a: 'on' | 'not-now') { if (a === 'on') { d.enable?.(); s.offer = 'accepted'; } else s.offer = 'declined'; save(); },
     /** Starts Auto-sweep after the owner confirmed it in her chat. @req FR:reactor/tori/run.autooff */
-    startAuto() { d.startAuto?.(); log({ kind: 'action', what: 'Started Auto-sweep', why: 'The owner confirmed it.', evidence: [], result: 'started' }); save(); },
+    startAuto() { d.startAuto?.(); log({ kind: 'action', what: 'Started Auto-sweep', why: 'You confirmed it.', evidence: [], result: 'started' }); save(); },
     confirmDraft: (id: string) => fileDraft(id),
     async tick(): Promise<void> {
       if (!d.active()) return;

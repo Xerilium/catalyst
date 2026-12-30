@@ -33,7 +33,7 @@ export function groupOfNotice(n: Notice, { key, names }: { key?: string | undefi
   if (id.startsWith('stray:')) return { group: at('cloud.no-result'), groupTitle: `Cloud sessions left no result for ${name} PRs` };
   if (id.startsWith('status:')) return { group: at(`status.${statusCause(n.fix)}`), groupTitle: `Status update failed for ${name} PRs` };
   if (id.startsWith('catalyst:')) {
-    const code = /needs Catalyst .* or later|is older than|too old/i.test(n.text) ? 'old' : /could not build/i.test(n.text) ? 'build' : 'missing';
+    const code = /needs Catalyst .* or later|is older than|too old|^Upgrade Catalyst|newer Catalyst/i.test(n.text) ? 'old' : /could not build/i.test(n.text) ? 'build' : 'missing';
     return { group: at(`catalyst.${code}`), groupTitle: code === 'old' ? `Catalyst is too old for ${name} PRs` : code === 'build' ? `Catalyst could not build in ${name}` : `${name} has no Catalyst` };
   }
   return { group: 'notice.other', groupTitle: n.text.split(/(?<=\.)\s/)[0] ?? n.text };

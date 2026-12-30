@@ -145,7 +145,7 @@ async function openHost(port: number | undefined): Promise<{ link: HostLink; log
       readPage: async (url, hosts) => reader(url, (to) => !refusal(to, hosts)),
       restart: () => { app.relaunch(); app.quit(); },
       restarted: () => log.write('host.restarted.notice', { text: 'Host restarted' }),
-      gone: () => { void dialog.showMessageBox({ type: 'error', message: 'The Reactor host stopped.', detail: 'Running sessions keep working. Quit and open Reactor again to reach them.' }); },
+      gone: () => { void dialog.showMessageBox({ type: 'error', message: 'Part of Reactor stopped.', detail: 'Running sessions keep working. Quit Reactor, then open it again.' }); },
     });
     return { link, log };
   }

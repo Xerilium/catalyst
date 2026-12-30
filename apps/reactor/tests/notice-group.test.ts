@@ -28,8 +28,10 @@ describe('notice group', () => {
   /** @req FR:reactor/sweep-driver/notice.group */
   it('groups a Catalyst notice by its cause and repo', () => {
     const c = (text: string) => groupOfNotice(n('catalyst:o/hub#3', { text }), { key: 'o/hub#3', names }).group;
-    expect(c('Hub needs Catalyst 0.4.2 or later to read Hub 3. Reactor did not update its status.')).toBe('catalyst.old:o/hub');
+    expect(c('Hub needs Catalyst 0.4.2 or later to read Hub 3. Upgrade Catalyst.')).toBe('catalyst.old:o/hub');
     expect(c('Catalyst could not build itself in Hub. Reactor did not run.')).toBe('catalyst.build:o/hub');
+    expect(c('Upgrade Catalyst in Hub so Reactor can update PRs.')).toBe('catalyst.old:o/hub');
+    expect(c('Update the branch of Hub 3 to get a newer Catalyst.')).toBe('catalyst.old:o/hub');
     expect(c('Hub has no Catalyst.')).toBe('catalyst.missing:o/hub');
   });
   /** @req FR:reactor/sweep-driver/notice.group */

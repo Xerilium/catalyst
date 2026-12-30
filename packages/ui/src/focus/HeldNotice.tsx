@@ -30,7 +30,7 @@ export function HeldNotice({ holds, onUndo }: { holds: HoldStore; onUndo: () => 
       {h && (
         <Callout tone="info" className="rx-fo-held" role="group" aria-label={S.focusHeldGroup}>
           <span className="rx-sbt">{t('focusHeld', { action: h.label, pr, s: Math.min(HOLD_MS / 1000, Math.max(1, Math.ceil((h.at + HOLD_MS - Date.now()) / 1000))) })}{held.length > 1 ? ` ${t('focusHeldMore', { n: held.length - 1 })}` : ''}</span>
-          <Button size="small" appearance="secondary" data-testid="focus-held-undo" onClick={onUndo}>{S.focusUndo}</Button>
+          <Button size="small" appearance="secondary" data-testid="focus-held-undo" aria-keyshortcuts="Meta+Z Control+Z" onClick={onUndo}>{S.focusUndo}</Button>
           <Button size="small" appearance="subtle" data-testid="focus-send-now" onClick={holds.flush}>{S.focusSendNow}</Button>
         </Callout>
       )}

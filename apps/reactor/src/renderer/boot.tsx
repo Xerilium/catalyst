@@ -7,7 +7,9 @@ import { QueuePage, setupGenesis, type QueueHost } from '@xerilium/catalyst-ui';
  * @req FR:reactor/app/host.genesis.theme
  * @req FR:reactor/board-page/settings.@view
  */
-export async function boot(el: HTMLElement, host: QueueHost): Promise<void> {
+export async function boot(el: HTMLElement, host: QueueHost): Promise<() => void> {
   await setupGenesis();
-  createRoot(el).render(<QueuePage host={host} />);
+  const root = createRoot(el);
+  root.render(<QueuePage host={host} />);
+  return () => root.unmount();
 }

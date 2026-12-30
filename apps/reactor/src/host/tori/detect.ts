@@ -4,6 +4,8 @@
  * @req FR:reactor/tori/detect.finding
  * @req FR:reactor/tori/detect.close
  */
+import { PARKED_WHY } from '../driver/scheduler';
+
 export type FindingKind = 'auto-off' | 'run-long' | 'queue-stalled' | 'parked' | 'hold-long' | 'resting' | 'help';
 export interface Finding { fingerprint: string; kind: FindingKind; severity: 'info' | 'warning' | 'error'; key?: string; evidence: string[]; /** When the finding was first seen, in ms. */ since: number }
 
@@ -55,5 +57,4 @@ export function createDetector(th: Partial<Thresholds> = {}) {
       return out;
     },
   };
-}import { PARKED_WHY } from '../driver/scheduler';
-
+}

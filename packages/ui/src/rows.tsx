@@ -135,17 +135,20 @@ function queuedReason(d: NonNullable<QueueRow['detail']>, now: number): string |
   if (r === 'waited') return q.since ? t('qWaited', { age: age(now, q.since) }) : S.qWaitedLong;
   return undefined;
 }
-function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupId; now: number; open: Open; saved: SavedFor }) {
+function Extras({ row, group, now, open, saved, held }: { row: QueueRow; group: GroupId; now: number; open: Open; saved: SavedFor; held?: boolean }) {
   const d = row.detail;
   const interview = useInterview();
   const parked = parkedOf(useContext(ParkedContext), row);
   // A PR Auto-sweep parked: a flat chip, like the stalled chip. @req FR:reactor/board-page/open.rows.parked
   const park = parked && <span className="rx-stall rx-park" role="img" aria-label={parkedText(parked)} title={parkedText(parked)} tabIndex={0}><ArrowSyncDismiss16Regular /></span>;
-  if (!d) return park ?? null;
+  // @req FR:reactor/focus/undo.hold.keep.row
+  const sending = held && <span className="rx-qtag" role="status">{S.heldRow}</span>;
+  if (!d) return <>{sending}{park}</>;
   const action = saved.action ?? (d.pending && d.pending.kind !== 'comment' ? { kind: d.pending.kind as ActionKind, at: d.pending.at } : undefined);
   const comment = saved.comment ?? (d.pending?.kind === 'comment' ? { text: '', at: d.pending.at } : undefined);
   return (
     <>
+      {sending}
       {(group === 'live' || group === 'live-active') && (() => { const sv = serverOf(d); return sv.state === 'running' ? (group === 'live' ? <Link href={sv.url} title={S.server} {...linkOpen(sv.url!, open, { server: row.url })}>{S.openServer}</Link> : null) : sv.state === 'starting' ? <span className="rx-lvst"><Spinner size="extra-tiny" />{S.liveStarting}</span> : <span title={S.noServer}>{S.liveNone}</span>; })()}
       {(d.autopilot || isWipGroup(group)) && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
       {(isWipGroup(group) || d.queued?.sub === 'wip') && d.wipAt && <span className="rx-wip" data-stale={isWipStale(d.wipAt, now) || undefined} title={isWipStale(d.wipAt, now) ? S.wipStaleTip : S.sinceUpdate}>{t('wipAge', { age: age(now, d.wipAt) })}</span>}
@@ -175,7 +178,7 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {(group === 'review' || group === 'unreviewed') && d.eta && !d.verdict && <Tag title={S.etaWord}>{t('eta', { eta: etaText(d.eta) })}</Tag>}
       {/* An open question is a prominent Answer button, not a dim tag. @req FR:reactor/decisions/interview */}
       {group === 'decision' && d.question && (d.question.state === 'open' || d.question.state === 'stale') && interview
-        ? <Button size="small" appearance="subtle" className="rx-answer" onClick={(e) => { e.stopPropagation(); interview.start([`${row.repo}#${row.number}`]); }}>{d.question.questions.length > 1 ? t('ivAnswerN', { n: d.question.questions.length }) : S.ivTitle}</Button>
+        ? <Button size="small" appearance="subtle" className="rx-answer" disabled={held} onClick={(e) => { e.stopPropagation(); interview.start([`${row.repo}#${row.number}`]); }}>{d.question.questions.length > 1 ? t('ivAnswerN', { n: d.question.questions.length }) : S.ivTitle}</Button>
         : group === 'decision' && d.ask && <Tag className="rx-ask" title={d.ask}>{d.tag || d.ask.split(/\s+/).slice(0, 3).join(' ')}</Tag>}
       {action && <Tag title={actionText(action.kind)}>{ACTION_ICON[action.kind] ?? '⚡'} {age(now, action.at)}</Tag>}
       {comment && !action && <Tag title={comment.text}>💬 {age(now, comment.at)}</Tag>}
@@ -320,7 +323,7 @@ function CommentArea({ draft, saved, onDraft, onSave, onClear, onCancel, autoFoc
 }
 
 /** What the row does with the action menu. */
-export interface SelectProps { /** The PR waits in the queue for the AI, so it can start now. */ runNow?: boolean; /** Opens the in-app chat with the agent of the PR; absent when the host has no chat. @req FR:reactor/board-page/act.chat */ chat?: () => void; kind?: ActionKind; /** The label actions the repo or the PR has a label for; the others are left out. */ labels?: readonly LabelActionKind[]; /** The flags the PR has now. */ flags?: FlagKind[]; /** The action the host is doing. */ busy?: ActionKind; hasComment: boolean; open: boolean; onOpen: (open: boolean) => void; onPick: (v: ActionKind | 'comment' | '') => void; /** A bot wrote the PR: Approve and merge stands where Autopilot would. @req FR:reactor/board-page/act.bot */ bot?: boolean }
+export interface SelectProps { /** An action of the PR waits to be sent, so no other one starts. @req FR:reactor/focus/undo.hold.keep.row */ held?: boolean; /** The PR waits in the queue for the AI, so it can start now. */ runNow?: boolean; /** Opens the in-app chat with the agent of the PR; absent when the host has no chat. @req FR:reactor/board-page/act.chat */ chat?: () => void; kind?: ActionKind; /** The label actions the repo or the PR has a label for; the others are left out. */ labels?: readonly LabelActionKind[]; /** The flags the PR has now. */ flags?: FlagKind[]; /** The action the host is doing. */ busy?: ActionKind; hasComment: boolean; open: boolean; onOpen: (open: boolean) => void; onPick: (v: ActionKind | 'comment' | '') => void; /** A bot wrote the PR: Approve and merge stands where Autopilot would. @req FR:reactor/board-page/act.bot */ bot?: boolean }
 
 /**
  * The action menu: an emoji button, then each action with its name and its one-line description.
@@ -375,7 +378,7 @@ const FLAG_ITEMS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
 const OTHERS_ONLY: readonly ActionKind[] = ['approve'];
 const OWN_ONLY: readonly ActionKind[] = ['sweep', 'autopilot', 'loop', 'loop-autopilot'];
 // @req FR:reactor/board-page/act.menu.shared
-export function ActionMenu({ runNow = false, chat, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false, strip = false, omit = [], valid, bot = false }: SelectProps & { /** The actions the host says are valid for this PR; Review, Loop, and Loop then Autopilot show only when it lists them. */ valid?: readonly ActionKind[] } & { /** The trigger of the PR strip: a toolbar icon button with its own open state. */ strip?: boolean; /** Kinds to leave out: the ones the host already shows. */ omit?: readonly ActionKind[]; /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
+export function ActionMenu({ held = false, runNow = false, chat, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false, strip = false, omit = [], valid, bot = false }: SelectProps & { /** The actions the host says are valid for this PR; Review, Loop, and Loop then Autopilot show only when it lists them. */ valid?: readonly ActionKind[] } & { /** The trigger of the PR strip: a toolbar icon button with its own open state. */ strip?: boolean; /** Kinds to leave out: the ones the host already shows. */ omit?: readonly ActionKind[]; /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
   // Only what applies: no Review or Approve on the owner's PR, no Sweep or Autopilot on another's, and no flag the PR already has. @req FR:reactor/board-page/act.select.applies
@@ -429,7 +432,7 @@ export function ActionMenu({ runNow = false, chat, kind, labels, flags = [], bus
   const rows = (flat: boolean) => (
     <>
           {/* A PR that waits in the queue can start now; it opens the list with Clear, beside Sweep. @req FR:reactor/board-page/act.run-now */}
-          {has('run-now') && <MenuItem key="run-now" icon={<KindIcon kind="run-now" />} title={actionHint('run-now')} disabled={!!busy} onClick={() => onPick('run-now')}>{S['act_run-now']}</MenuItem>}
+          {has('run-now') && <MenuItem key="run-now" icon={<KindIcon kind="run-now" />} title={actionHint('run-now')} disabled={!!busy || held} onClick={() => onPick('run-now')}>{S['act_run-now']}</MenuItem>}
           {kind && <MenuItem key="clear" icon={<Dismiss16Regular />} disabled={!!busy} onClick={() => onPick('')}>{t('act_clear', { name: actionName(kind) })}</MenuItem>}
           {list.map((k) => (k === 'flag' && flat ? flagKinds.map((r) => listItem(r)) : k === 'flag'
             ? (
@@ -465,7 +468,7 @@ export function ActionMenu({ runNow = false, chat, kind, labels, flags = [], bus
     {has('run-now') && <Button size="small" appearance="subtle" className="rx-act rx-runnow" aria-label={S['act_run-now']} title={actionHint('run-now')} disabled={!!busy} icon={<KindIcon kind="run-now" />} onClick={() => onPick('run-now')} />}
     <Menu open={menuOpen} onOpenChange={(_, d) => { if (!d.open && /MouseLeave/.test(String(d.type))) return; setMenuOpen(d.open); }} mountNode={column} positioning={menuPlace(column, 'below', 'end')}>
       <MenuTrigger disableButtonEnhancement>
-        <Button size="small" appearance="subtle" className={strip ? "rx-tbb" : "rx-act"} data-on={(!strip && kind) || hasComment || undefined} data-busy={(!strip && busy) || undefined} aria-busy={(!strip && !!busy) || undefined} aria-label={!strip && busy ? S.actBusy : S.actionLabel} title={!strip && busy ? S.actBusy : S.actionTitle} icon={!strip && busy ? <Hourglass16Regular /> : strip ? <MoreHorizontal24Regular /> : kind ? <KindIcon kind={kind} /> : <MoreHorizontal16Regular />} data-kind={(!strip && kind) || undefined} />
+        <Button size="small" appearance="subtle" className={strip ? "rx-tbb" : "rx-act"} disabled={held} data-on={(!strip && kind) || hasComment || undefined} data-busy={(!strip && busy) || undefined} aria-busy={(!strip && !!busy) || undefined} aria-label={!strip && busy ? S.actBusy : S.actionLabel} title={!strip && busy ? S.actBusy : S.actionTitle} icon={!strip && busy ? <Hourglass16Regular /> : strip ? <MoreHorizontal24Regular /> : kind ? <KindIcon kind={kind} /> : <MoreHorizontal16Regular />} data-kind={(!strip && kind) || undefined} />
       </MenuTrigger>
       <MenuPopover className="rx-menu rx-cbar-menu" onKeyDownCapture={onListKey}>
         <CommandMenu commands={commands}>
@@ -553,7 +556,7 @@ function BoardRowView({ row, group, now, open, active, tabbable, viewed, expande
         <span data-cell="feature" className="rx-ell rx-feat" title={feature}>{feature}</span>
         <span data-cell="main" className="rx-rtitle">
           <span data-cell="subject" className="rx-ell" title={subject}>{subject}</span>
-          <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span>
+          <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} held={!!select?.held} /></span>
         </span>
         <span data-cell="chips" className="rx-rpin"><Pinned row={row} group={group} /></span>
         <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} bot={!!d?.bot} own={d?.mine ?? !d?.author} {...(extraOf(row).validActions ? { valid: extraOf(row).validActions } : {})} applied={appliedOf(row)} canRequest={group === 'review'} pinned={!!d?.pinned} draft={!!d?.draft} runNow={d?.queued?.sub === 'review' || d?.queued?.sub === 'update'} />}</span>
@@ -577,8 +580,10 @@ function BoardRowView({ row, group, now, open, active, tabbable, viewed, expande
           {!!d?.steps?.length && <span className="rx-lvn">{d.steps.length === 1 ? S.testCountOne : t('testCount', { n: d.steps.length })}</span>}
         </div>
       )}
-      {comment && <CommentArea {...comment} prKey={`${row.repo}#${row.number}`} autoFocus={comment.focus} />}
-      {more && expanded && <Details row={row} group={group} now={now} saved={saved} open={open} />}
+      <div className="rx-heldwrap" inert={!!select?.held}>
+        {comment && <CommentArea {...comment} prKey={`${row.repo}#${row.number}`} autoFocus={comment.focus} />}
+        {more && expanded && <Details row={row} group={group} now={now} saved={saved} open={open} />}
+      </div>
     </li>
   );
 }

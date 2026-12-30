@@ -41,9 +41,9 @@ export function keyAction(k: KeyInput): KeyAction | null {
 
 /** The keys the cheat sheet lists, each with its words. */
 // @req FR:reactor/board-page/keys.advertise
-const LIST: [string[], 'keyMove' | 'keyOpen' | 'keyDetails' | 'keySearch' | 'keyEscape' | 'keyPane' | 'keySwitch' | 'keyHelp' | 'keySettings' | 'keyNav'][] = [
+const LIST: [string[], 'keyMove' | 'keyOpen' | 'keyDetails' | 'keySearch' | 'keyEscape' | 'keyPane' | 'keySwitch' | 'keyHelp' | 'keySettings' | 'keyNav' | 'keyUndoHeld'][] = [
   [['↑', '↓'], 'keyMove'], [['Enter'], 'keyOpen'], [['Space', '→', '←'], 'keyDetails'], [['Cmd+F'], 'keySearch'],
-  [['Esc'], 'keyEscape'], [['Cmd+\\'], 'keyPane'], [['Cmd+B'], 'keyNav'], [['F6'], 'keySwitch'], [['Cmd+/'], 'keyHelp'], [['Cmd+,'], 'keySettings'],
+  [['Esc'], 'keyEscape'], [['Cmd+\\'], 'keyPane'], [['Cmd+B'], 'keyNav'], [['F6'], 'keySwitch'], [['Cmd+/'], 'keyHelp'], [['Cmd+,'], 'keySettings'], [['Cmd+Z'], 'keyUndoHeld'],
 ];
 
 /**

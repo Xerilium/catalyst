@@ -157,7 +157,7 @@ export function createLive(d: LiveDeps): Live {
     }
     state.set(k, { key, state: 'starting', startedAt: (d.now?.() ?? new Date()).toISOString(), ...(head ? { head } : {}), ...(steps.length ? { steps } : { noTestPlan: true }) });
     // A live server runs the code of the PR, so only a PR of the owner gets one. @req FR:reactor/sweep-driver/switch.untrusted.install
-    if (d.trusted && !(await d.trusted(key).catch(() => false))) { state.set(k, { ...state.get(k)!, state: 'blocked', note: `Reactor does not run the code of ${label}, because you did not write it. Test this PR yourself.` }); return; }
+    if (d.trusted && !(await d.trusted(key).catch(() => false))) { state.set(k, { ...state.get(k)!, state: 'blocked', note: `Reactor does not run the code of ${label}, because it could not confirm that you wrote it. Test this PR yourself.` }); return; }
     const tree = await d.prepare(key).catch(() => undefined);
     if (!tree) { state.set(k, { ...state.get(k)!, state: 'blocked', note: `Reactor could not check out ${label}.` }); return; }
     procs.set(k, { proc: { onOutput: () => undefined, onExit: () => undefined, kill: async () => undefined }, cleanup: tree.cleanup });

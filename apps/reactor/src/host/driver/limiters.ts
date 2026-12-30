@@ -33,7 +33,7 @@ export function limiters(o: { starveMs: number; backoffMs: number; resolves: num
     { id: 'order.balance', what: 'Updates for each review', value: `${o.updateReview} to 1`, why: 'Both lanes progress when both have work; reviews never wait behind all updates.' },
     { id: 'retry.backoff', what: 'Wait before a retry', value: `${Math.round(o.backoffMs / 1000)} s`, why: 'A failed start usually fails again at once; a short wait lets a transient cause pass.' },
     { id: 'resolve.max', what: 'Resolve sessions for one PR', value: String(o.resolves), why: 'After three tries the conflict needs the owner; more sessions repeat the same failure.' },
-    { id: 'resolve.rest', what: 'Rest of a PR after the AI gave up on its conflict', value: min(o.resolveRestMs), why: 'The owner or the author may fix it; trying again at once wastes a session.' },
+    { id: 'resolve.rest', what: 'Rest of a PR after the AI gave up on its conflict', value: min(o.resolveRestMs), why: 'You or the author may fix it; trying again at once wastes a session.' },
     { id: 'bot.rebase', what: 'Time a bot has to rebase its own PR', value: min(o.botWaitMs), why: 'Dependency bots rebase themselves; resolving first would fight the bot.' },
     { id: 'threads.pass', what: 'Threads resolved in one pass', value: `${RESOLVE_MAX}, every ${min(RESOLVE_EVERY_MS)}`, why: 'Each resolve is a GitHub write; a small pass keeps the rate low and the History readable.' },
     { id: 'depends.read', what: 'Dependency reads', value: `${NATIVE_PER_PASS} per pass, each PR every ${min(NATIVE_FRESH_MS)}`, why: 'Each read is one GitHub call; a dependency rarely changes within minutes.' },

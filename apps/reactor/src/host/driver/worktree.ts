@@ -21,6 +21,8 @@ export { STATS_MS };
 export interface Worktree { dir: string; cleanup(): Promise<void> }
 export interface Worktrees {
   prepare(w: Work, runId: string): Promise<Worktree>;
+  /** A checkout of the default branch of the repo of the work, with no file of the PR; its cleanup removes it. @req FR:reactor/sweep-driver/switch.untrusted.base */
+  base?(w: Work, runId: string): Promise<Worktree>;
   /** Removes the worktrees of PRs that are gone, the orphans, and the least recently used past the size cap, and each run-local branch that no worktree holds. It skips a worktree with unsaved work. Answers the counts. @req FR:reactor/sweep-driver/run.worktree.orphan */
   sweep?(o?: { limit?: number }): Promise<{ worktrees: number; branches: number; kept?: number }>;
   /** The worktrees, the run-local branches, and the disk use. @req FR:reactor/sweep-driver/view.workspace */
@@ -33,7 +35,13 @@ export interface Worktrees {
   cloneRepo?(repo: string): Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
-const run = (cmd: string, args: string[]): Promise<string> => execTool(cmd, args, { timeout: WORKTREE_CALL_MS }).then((r) => { if (r.code !== 0) throw new Error(r.err.trim() || `${cmd} failed`); return r.out; });
+/** The environment with git hooks off: a relative `core.hooksPath` reads hooks from the checked-out branch. @req FR:reactor/sweep-driver/run.worktree.hooks */
+export function noHooks(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const n = Number(env.GIT_CONFIG_COUNT) || 0;
+  return { ...env, GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: 'core.hooksPath', [`GIT_CONFIG_VALUE_${n}`]: '/dev/null' };
+}
+
+const run = (cmd: string, args: string[]): Promise<string> => execTool(cmd, args, { timeout: WORKTREE_CALL_MS, env: noHooks() }).then((r) => { if (r.code !== 0) throw new Error(r.err.trim() || `${cmd} failed`); return r.out; });
 
 /** A safe owner or repo name: letters, digits, `.`, `_`, and `-`, and never `.` or `..`. */
 export const isName = (s: string): boolean => /^[A-Za-z0-9._-]+$/.test(s) && s !== '.' && s !== '..';
@@ -105,6 +113,9 @@ export interface WorktreeDeps {
   write?: (f: string, data: unknown) => void;
   /** The disk use of the folders in KB; 0 when it cannot be read. */
   diskKB?: (dirs: string[]) => Promise<number>;
+  /** The measured size for the size cleanup; undefined when unknown. @req FR:reactor/sweep-driver/run.worktree.size.real */
+  sizeKB?: (dirs: string[]) => Promise<number | undefined>;
+  freedKB?: (dirs: string[], kb: number) => void;
   /** The used and total size of the volume that holds a folder, in MB; none when it cannot be read. @req FR:reactor/sweep-driver/monitor.volume */
   volume?: (dir: string) => Promise<{ usedMB: number; totalMB: number } | undefined>;
   now?: () => number;
@@ -162,10 +173,12 @@ export const worktreeCapGB = (values: Record<string, string>): number => { const
 export function createWorktrees({
   checkouts, root = () => reactorPath('worktrees'), repos = () => reactorPath('repos'), sourcesFile = reactorPath('worktree-sources.json'),
   git = run, exists = existsSync, mkdir = (d: string) => void mkdirSync(d, { recursive: true }), remove = (d: string) => rmSync(d, { recursive: true, force: true }),
-  list = realList, read = (f: string) => readFileSync(f, 'utf8'), write = writeAtomic, diskKB = realDisk, volume = realVolume, now = Date.now,
+  list = realList, read = (f: string) => readFileSync(f, 'utf8'), write = writeAtomic, diskKB: givenDisk, sizeKB: givenSize, freedKB = (dirs: string[], kb: number) => diskMeter.less(dirs, kb), volume = realVolume, now = Date.now,
   capGB = () => 20, ageDays = () => 7, open = () => undefined, notify = () => undefined, indexFile = reactorPath('worktree-index.json'),
   log = (e, f) => diskHooks.log?.(e, f),
 }: WorktreeDeps): Worktrees {
+  const diskKB = givenDisk ?? realDisk;
+  const sizeKB = givenSize ?? givenDisk ?? ((dirs: string[]) => diskMeter.exact(dirs));
   // The folders this process uses now; the sweep never touches them.
   const inUse = new Set<string>();
   // The worktrees the owner was told about once, so each skip shows in History once.
@@ -233,6 +246,39 @@ export function createWorktrees({
       const [owner = '', name = ''] = repo.split('/');
       if (!isName(owner) || !isName(name)) return { ok: false, error: `${repo} is not a repo name.` };
       try { await cacheClone(owner, name); return { ok: true }; } catch { return { ok: false, error: `No access to ${repo}` }; }
+    },
+    // @req FR:reactor/sweep-driver/switch.untrusted.base
+    async base(w, id) {
+      const [owner = '', repo = ''] = w.key.slice(0, w.key.indexOf('#')).split('/');
+      const name = `base-${id}-${now().toString(36)}`;
+      const dir = join(root(), name);
+      inUse.add(name);
+      try {
+        if (!isName(owner) || !isName(repo)) throw new Error('The key names no repo.');
+        const src = (await ownerCheckout(owner, repo)) ?? (await cacheClone(owner, repo));
+        mkdir(root());
+        await git('git', ['-C', src, 'fetch', '--quiet', 'origin']);
+        const head = async () => String((await git('git', ['-C', src, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')) ?? '').trim();
+        let ref = await head();
+        if (!ref) { await git('git', ['-C', src, 'remote', 'set-head', 'origin', '--auto']); ref = await head(); }
+        if (!/^origin\/[\w./-]+$/.test(ref)) throw new Error('The default branch is unknown.');
+        await git('git', ['-C', src, 'worktree', 'add', '--detach', dir, ref]);
+        remember(src);
+        return {
+          dir,
+          cleanup: async () => {
+            await git('git', ['-C', src, 'worktree', 'remove', '--force', dir]).catch(() => undefined);
+            remove(dir);
+            await git('git', ['-C', src, 'worktree', 'prune']).catch(() => undefined);
+            inUse.delete(name);
+          },
+        };
+      } catch (e) {
+        inUse.delete(name);
+        const said = e instanceof Error ? e.message : String(e);
+        log('worktree.failed', { key: w.key, error: redact(said) });
+        throw new Error(`Reactor could not check out the default branch for ${w.key}: ${causeOf(said, `${owner}/${repo}`) ?? detailLine(said) ?? 'git did not say why.'}`);
+      }
     },
     async prepare(w, id) {
       const ephemeral = w.kind === 'update-status';
@@ -378,13 +424,15 @@ export function createWorktrees({
       }
       // Past the size, the least recently used go first. @req FR:reactor/sweep-driver/run.worktree.size
       const cap = capGB() * 1e6;
-      let total = await diskKB([root()]);
-      if (cap > 0 && total > cap) {
+      // @req FR:reactor/sweep-driver/run.worktree.size.real
+      let total = cap > 0 && left.length ? await sizeKB([root()]) : undefined;
+      if (total !== undefined && total > cap) {
         for (const name of left.sort((a, b) => (index[a]?.usedAt ?? 0) - (index[b]?.usedAt ?? 0))) {
           if (total <= cap) break;
           if (inUse.has(name)) continue;
-          const size = await diskKB([join(root(), name)]);
-          if (await drop(name)) total -= size;
+          const size = await sizeKB([join(root(), name)]);
+          if (size === undefined) break;
+          if (await drop(name)) { total -= size; freedKB([root()], size); }
         }
       }
       // A branch that a worktree holds cannot go, so only the branches of removed worktrees do.

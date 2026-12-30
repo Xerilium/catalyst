@@ -65,8 +65,8 @@ describe('AI test', () => {
   });
   /** @req FR:reactor/sweep-driver/verify.pass */
   it('fails when the agent ends well but does not answer OK, or when no backend starts', async () => {
-    expect(await rig([fakeRunner({ result: { ok: true, text: 'Sure! Here is a poem.' } }).r]).v.run()).toMatchObject({ ok: false, error: 'The agent did not answer OK.' });
-    expect(await rig([fakeRunner({ result: { ok: false, error: 'The agent reported an error: Not logged in · Please run /login' } }).r]).v.run()).toMatchObject({ ok: false, error: 'The agent reported an error: Not logged in · Please run /login' });
+    expect(await rig([fakeRunner({ result: { ok: true, text: 'Sure! Here is a poem.' } }).r]).v.run()).toMatchObject({ ok: false, error: 'The AI gave an unexpected answer.' });
+    expect(await rig([fakeRunner({ result: { ok: false, error: 'The AI reported an error: Not logged in · Please run /login' } }).r]).v.run()).toMatchObject({ ok: false, error: 'The AI reported an error: Not logged in · Please run /login' });
     expect(await rig([fakeRunner({ launch: 'fail' }).r]).v.run()).toMatchObject({ ok: false, error: expect.stringContaining('not installed') });
     expect(await rig([]).v.run()).toMatchObject({ ok: false, error: 'No backend could start the run.' });
   });
@@ -126,17 +126,17 @@ describe('proof', () => {
   it('names the failure of the last test', async () => {
     const r = rig([fakeRunner({ result: { ok: true, text: 'no' } }).r]);
     await r.v.run();
-    expect(r.v.proof()).toEqual({ ok: false, reason: 'The AI test failed: The agent did not answer OK.', failed: true });
+    expect(r.v.proof()).toEqual({ ok: false, reason: 'The AI test failed: The AI gave an unexpected answer.', failed: true });
   });
   /**
    * @req FR:reactor/sweep-driver/verify.notice
    * @req FR:reactor/sweep-driver/verify.auto
    */
   it('answers a failed test as a notice with the fix, and tests again at most every 15 minutes', async () => {
-    const r = rig([fakeRunner({ result: { ok: false, error: 'The agent reported an error: Not logged in · Please run /login' } }).r]);
+    const r = rig([fakeRunner({ result: { ok: false, error: 'The AI reported an error: Not logged in · Please run /login' } }).r]);
     expect(r.v.notice()).toBeUndefined();
     const t = await r.v.run();
-    expect(r.v.notice()).toEqual({ id: 'verify:ai', at: t.at, kind: 'error', text: 'The AI test failed.', details: { explain: 'The AI test failed: The agent reported an error: Not logged in · Please run /login.', runLog: true }, fix: 'Sign in to Claude Code. Reactor checks again before the next run.', action: { label: 'Check again', path: '/api/driver/verify' } });
+    expect(r.v.notice()).toEqual({ id: 'verify:ai', at: t.at, kind: 'error', text: 'The AI test failed.', details: { explain: 'The AI test failed: The AI reported an error: Not logged in · Please run /login.', runLog: true }, fix: 'Sign in to Claude Code. Reactor checks again before the next run.', action: { label: 'Check again', path: '/api/driver/verify' } });
     expect(r.v.needed()).toBe(false);
     r.move(RETEST_MS);
     expect(r.v.needed()).toBe(true);

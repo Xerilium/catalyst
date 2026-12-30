@@ -235,17 +235,22 @@ export async function mergeStep(o: { key: string; request?: string; /** The star
   return { merged: true };
 }
 
+/** The bots whose same-repo PR the owner can take over. @req FR:reactor/sweep-driver/switch.untrusted.bots */
+export const KNOWN_BOT = /^(?:app\/)?(?:dependabot|renovate|github-actions)(?:\[bot\])?$/i;
+
 /**
  * True when the PR is in the repo itself and the signed-in owner wrote it or took it over; any doubt is false.
  * @req FR:reactor/sweep-driver/switch.untrusted
  */
 export async function prOwned(gh: (cmd: string, args: string[]) => Promise<string>, key: string, takenOver: (key: string) => boolean = () => false): Promise<boolean> {
   const [repo = '', n = ''] = key.split('#');
+  // Each read is tried twice, so one network fault does not change the answer. @req FR:reactor/sweep-driver/switch.untrusted.unknown
+  const read = (args: string[]) => gh('gh', args).catch(() => gh('gh', args));
   try {
-    const j = JSON.parse(await gh('gh', ['pr', 'view', n, '--repo', repo, '--json', 'author,isCrossRepository'])) as { author?: { login?: string; is_bot?: boolean }; isCrossRepository?: boolean };
+    const j = JSON.parse(await read(['pr', 'view', n, '--repo', repo, '--json', 'author,isCrossRepository'])) as { author?: { login?: string; is_bot?: boolean }; isCrossRepository?: boolean };
     if (j.isCrossRepository !== false || !j.author?.login) return false;
-    if (j.author.is_bot === true && takenOver(key)) return true;
-    const me = (await gh('gh', ['api', 'user', '--jq', '.login'])).trim();
+    if (j.author.is_bot === true && KNOWN_BOT.test(j.author.login) && takenOver(key)) return true;
+    const me = (await read(['api', 'user', '--jq', '.login'])).trim();
     return !!me && j.author.login.toLowerCase() === me.toLowerCase();
   } catch { return false; }
 }

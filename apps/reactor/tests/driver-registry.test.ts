@@ -130,7 +130,7 @@ describe('exit code', () => {
     const { publicRun } = await import('../src/host/driver/routes');
     const reg = createRegistry({ file: join(mkdtempSync(join(tmpdir(), 'reactor-exit-')), 'runs.json') });
     const r = reg.start({ key: 'o/r#1', kind: 'review', backend: 'cli' });
-    reg.finish(r.id, 'failed', { error: 'The agent stopped with code 2.', exitCode: 2 });
+    reg.finish(r.id, 'failed', { error: 'The AI stopped with code 2.', exitCode: 2 });
     expect(publicRun(reg.get(r.id)!)).toMatchObject({ status: 'failed', exitCode: 2 });
   });
   // @req FR:reactor/sweep-driver/governor.sessions.ai

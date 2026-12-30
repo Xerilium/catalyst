@@ -7,10 +7,11 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { reactorPath } from '../userdir';
-import { mergeStep, buildPrompt, runEnv, type MergeDeps, type MergeResult } from './safety';
+import { mergeStep, buildPrompt, runEnv, KNOWN_BOT, type MergeDeps, type MergeResult } from './safety';
 import type { LaunchSpec, RunHandle, RunResult, Runner } from './runner';
 import { BLOCKER_MARKER, parseBlocker } from './blocker';
-import type { Worktree, Worktrees } from './worktree';
+import { noHooks, type Worktree, type Worktrees } from './worktree';
+import { MAX_INSTRUCTIONS } from '../instructions';
 import { prLabel } from '@xerilium/catalyst-queue/settings';
 import { causeOf, crashed, detailLine, redact } from './errors';
 import { createDeps, declaresCatalyst, ownCatalyst } from './deps';
@@ -302,6 +303,8 @@ export const WORKTREE_TOOLS: readonly string[] = ['Bash', 'Edit', 'Write', 'Mult
 
 /** A `catalyst` whose `gh` output overflows its buffer. */
 const ENOBUFS = /ENOBUFS|ERR_CHILD_PROCESS_STDIO_MAXBUFFER/;
+/** A large PR that an older Catalyst cannot read: the buffer overflows, or its 15 second limit ends the call. @req FR:reactor/sweep-driver/status.enobufs */
+const COPY_TOO_OLD = new RegExp(`${ENOBUFS.source}|GitHub CLI command timed out`);
 const NOT_YOURS = 'Reactor does not install the dependencies of a PR you did not write.';
 const NO_OWN = "Reactor's own Catalyst is not available. Update or reinstall Reactor.";
 
@@ -345,15 +348,40 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
     const j = JSON.parse(info.out) as { headRefName?: string; baseRefName?: string; isCrossRepository?: boolean; author?: { login?: string; is_bot?: boolean } };
     // A push goes only to a same-repo PR that the signed-in user wrote. @req FR:reactor/sweep-driver/prep.push
     const me = await once('me', async () => (await run('gh', ['api', 'user', '--jq', '.login'], { cwd: dir })).out.trim());
+    // A failed login read is not kept, so the next run reads it again.
+    const known = /^[\w-]+(?:\[bot\])?$/.test(me);
+    if (!known) memo.delete('me');
     // A bot PR the owner took over is theirs as well. @req FR:reactor/sweep-driver/prep.push.takeover
-    const mine = (!!me && j.author?.login?.toLowerCase() === me.toLowerCase()) || (j.author?.is_bot === true && takenOver(w.key));
+    const mine = (!!me && j.author?.login?.toLowerCase() === me.toLowerCase()) || (j.author?.is_bot === true && KNOWN_BOT.test(j.author.login ?? '') && takenOver(w.key));
+    if (!known && !mine && !j.isCrossRepository) return undefined;
     if (!j.headRefName || !j.baseRefName) return undefined;
     const def = await once(`default ${repo.toLowerCase()}`, async () => (await run('gh', ['repo', 'view', '-R', repo, '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'], { cwd: dir })).out.trim());
     ownedMemo.set(w.key.toLowerCase(), { at: Date.now(), v: !j.isCrossRepository && mine });
-    return { run, head: j.headRefName, base: j.baseRefName, canPush: !j.isCrossRepository && mine && canPush(w), owned: !j.isCrossRepository && mine, def };
+    // A step on the code of another runs no git hook. @req FR:reactor/sweep-driver/run.worktree.hooks
+    const inPr: typeof run = !j.isCrossRepository && mine ? run : (c, a, o) => exec!(c, a, { ...o, env: noHooks(runEnv(env)), signal });
+    return { run: inPr, head: j.headRefName, base: j.baseRefName, canPush: !j.isCrossRepository && mine && canPush(w), owned: !j.isCrossRepository && mine, sameRepo: !j.isCrossRepository, def };
   };
   /** True when the PR is in the repo itself and the signed-in owner wrote it; any doubt is false. @req FR:reactor/sweep-driver/status.deps.token.owner */
   const isOwned = async (w: Work, dir: string, signal: AbortSignal): Promise<boolean> => { const hit = ownedMemo.get(w.key.toLowerCase()); if (hit && Date.now() - hit.at < 2 * 60_000) return hit.v; try { return !!(await prInfo(w, dir, signal))?.owned; } catch { return false; } };
+  /** Who wrote the PR, read at most twice; `unknown` when both reads fail. @req FR:reactor/sweep-driver/switch.untrusted.unknown */
+  const ownership = async (w: Work, dir: string, signal: AbortSignal): Promise<'owned' | 'other' | 'unknown'> => {
+    const hit = ownedMemo.get(w.key.toLowerCase());
+    if (hit && Date.now() - hit.at < 2 * 60_000) return hit.v ? 'owned' : 'other';
+    for (let n = 0; n < 2; n++) {
+      try { const p = await prInfo(w, dir, signal); if (p) return p.owned ? 'owned' : 'other'; } catch { /* the second read, then unknown */ }
+    }
+    return 'unknown';
+  };
+  const unchecked = (w: Work) => ({ status: 'failed' as const, error: `Reactor could not check who wrote ${w.key}. Try again.`, retryable: true });
+  /** The `CLAUDE.md` of the default branch, for a same-repo PR whose own settings a run does not load. @req FR:reactor/sweep-driver/switch.untrusted.instructions */
+  const baseInstructions = async (w: Work, dir: string, signal: AbortSignal): Promise<string | undefined> => {
+    try {
+      if (!(await prInfo(w, dir, signal))?.sameRepo) return undefined;
+      const r = await exec!('git', ['-C', dir, 'show', 'refs/remotes/origin/HEAD:CLAUDE.md'], { cwd: dir, env: noHooks(runEnv(env)), signal });
+      const text = r.code === 0 ? r.out.trim().slice(0, MAX_INSTRUCTIONS) : '';
+      return text ? `These are the CLAUDE.md instructions of the default branch of ${repoOfKey(w.key)}. Follow them.\n\n${text}` : undefined;
+    } catch { return undefined; }
+  };
   /**
    * Before any AI, a PR branch that pins an older Catalyst than the default branch is rebased onto it.
    * @req FR:reactor/sweep-driver/prep
@@ -424,7 +452,9 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
             if (!sessionKnown(resume, wt?.dir ?? '')) { log('driver.resume-missing', { key: w.key, message: 'Saved session not found, starting a new one' }); resume = undefined; }
           }
           // The prompt is skipped only in a run on a PR the owner wrote in the repo itself; any other PR keeps the allow list, so its own text cannot widen what a run does. @req FR:reactor/sweep-driver/run.bypass.owner
-          const ownPr = !exec || !w.key.includes('#') || !wt?.dir || (await isOwned(w, wt.dir, ctx.signal));
+          const who = !exec || !w.key.includes('#') || !wt?.dir ? 'owned' : await ownership(w, wt.dir, ctx.signal);
+          if (own && who === 'unknown') return unchecked(w);
+          const ownPr = who === 'owned';
           // @req FR:reactor/sweep-driver/switch.untrusted @req FR:reactor/sweep-driver/switch.untrusted.install
           const untrusted = own && !ownPr;
           // A folder with no Catalyst of ours starts no session. @req FR:reactor/sweep-driver/status.deps.version
@@ -443,7 +473,9 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
           }
           const hook = settings();
           const pick = r.name === 'cli' ? agent(w) : {};
-          spec = { ...pick, prompt, cwd: wt?.dir ?? '', ...(ctx.session ? { onSession: ctx.session } : {}), ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: { ...runEnv(env), ...(defaultBranch(w) ? { REACTOR_DEFAULT_BRANCH: defaultBranch(w)! } : {}), ...(owner?.() ? { REACTOR_OWNER: owner()! } : {}), ...(ownPr && w.key.includes('#') ? { REACTOR_OWN_PR: '1' } : {}), ...(untrusted ? { REACTOR_UNTRUSTED_PR: '1' } : {}) }, ...(untrusted ? { untrusted: true } : {}), work: w, ...(hook ? { settings: hook } : {}), ...(own && !only && !r.ownFolder && wt?.dir && ownPr ? { bypass: true } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
+          const rules = untrusted && wt?.dir ? await baseInstructions(w, wt.dir, ctx.signal) : undefined;
+          const told = [pick.instructions, rules].filter(Boolean).join('\n\n');
+          spec = { ...pick, ...(told ? { instructions: told } : {}), prompt, cwd: wt?.dir ?? '', ...(ctx.session ? { onSession: ctx.session } : {}), ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: { ...(untrusted ? noHooks(runEnv(env)) : runEnv(env)), ...(defaultBranch(w) ? { REACTOR_DEFAULT_BRANCH: defaultBranch(w)! } : {}), ...(owner?.() ? { REACTOR_OWNER: owner()! } : {}), ...(ownPr && w.key.includes('#') ? { REACTOR_OWN_PR: '1' } : {}), ...(untrusted ? { REACTOR_UNTRUSTED_PR: '1' } : {}) }, ...(untrusted ? { untrusted: true } : {}), work: w, ...(hook ? { settings: hook } : {}), ...(own && !only && !r.ownFolder && wt?.dir && ownPr ? { bypass: true } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
           ctx.phase?.('run');
           handle = await r.launch(spec);
         } catch (e) {
@@ -545,15 +577,24 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       ctx.phase?.('prep');
       // A status update only reads the state: it never rebases, so a conflict is no failure of it. @req FR:reactor/sweep-driver/status.run
       // A branch that pins a Catalyst with no `pr` command gets no status update; this is no failure. @req FR:reactor/sweep-driver/prep.oldpin
-      const stop = await prep(w, wt.dir, ctx.signal, true);
+      const who = await ownership(w, wt.dir, ctx.signal);
+      if (who === 'unknown') return unchecked(w);
+      const trusted = who === 'owned';
+      const stop = trusted ? await prep(w, wt.dir, ctx.signal, true) : undefined;
       // A repo whose copy cannot run `pr` gets the one of Reactor, with the config of the repo: no repo change. @req FR:reactor/sweep-driver/status.deps.own
       const shipped = bundled();
       const own = shipped && 'bin' in shipped ? shipped.bin : undefined;
       if (stop?.oldPin && !own) return { status: 'done', skipped: `The branch pins Catalyst ${stop.oldPin}, which has no pr command (0.4 or later has it).` };
       // A repo that declares none needs no install.
       // An untrusted PR gets no install, and its own copy never runs. @req FR:reactor/sweep-driver/switch.untrusted.install
-      const trusted = await isOwned(w, wt.dir, ctx.signal);
-      if (!trusted && !own) return { status: 'failed', error: `${NOT_YOURS} ${shipped && 'error' in shipped ? shipped.error : NO_OWN}`, retryable: false };
+      if (!trusted) {
+        if (!own) return { status: 'failed', error: `${NOT_YOURS} ${shipped && 'error' in shipped ? shipped.error : NO_OWN}`, retryable: false };
+        // The PR head holds its own playbooks and config, so the command runs in the default branch. @req FR:reactor/sweep-driver/switch.untrusted.base
+        const base = await baseTree(w);
+        if ('error' in base) return { status: 'failed', error: base.error, retryable: true };
+        await wt.cleanup().catch(() => undefined);
+        wt = base;
+      }
       let run: ((args: string[]) => [string, string[]]) | undefined = own && (!trusted || stop?.oldPin || (!declares(wt.dir) && !ownCatalyst(wt.dir))) ? shippedCmd(own) : undefined;
       if (!run) {
         ctx.phase?.('install');
@@ -576,7 +617,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       ctx.phase?.('run');
       let r = await exec(cmd, args, { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
       // A copy that overflows on a large PR cannot run `pr` either. @req FR:reactor/sweep-driver/status.enobufs
-      if (!ctx.signal.aborted && own && args[0] !== own && ENOBUFS.test(r.out)) {
+      if (!ctx.signal.aborted && own && args[0] !== own && COPY_TOO_OLD.test(r.out)) {
         [cmd, args] = shippedCmd(own)(['pr', n]);
         ctx.spawned({ backend: 'command', command: `catalyst pr ${n}`, ranWith: redact([cmd, ...args].join(' '))!, ranArgs: [cmd, ...args].map((a) => redact(a) ?? a) });
         r = await exec(cmd, args, { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
@@ -592,6 +633,11 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       // The cause only when the output shows it; the raw lines stay in the details. @req FR:reactor/sweep-driver/cause
       return { status: 'failed', exitCode: r.code, error: causeOf(r.out, w.key.slice(0, w.key.indexOf('#'))) ?? `catalyst pr ${n} did not finish.`, retryable: false, ...(output ? { output } : {}) };
     } finally { await wt.cleanup().catch(() => undefined); }
+  }
+
+  async function baseTree(w: Work): Promise<Worktree | { error: string }> {
+    if (!worktrees.base) return { error: `${NOT_YOURS} ${NO_OWN}` };
+    try { return await worktrees.base(w, folderId(w)); } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
   }
 
   /** A sweep of an Autopilot PR may end in the one guarded merge step. @req FR:reactor/sweep-driver/merge */
@@ -620,7 +666,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       const run: typeof direct = async (cmd, args, e) => {
         const r = await direct(cmd, args, e);
         const at = args.indexOf('pr');
-        return shipped && 'bin' in shipped && at >= 0 && args[0] !== shipped.bin && ENOBUFS.test(r.out) ? direct('node', [shipped.bin, ...args.slice(at)], e) : r;
+        return shipped && 'bin' in shipped && at >= 0 && args[0] !== shipped.bin && COPY_TOO_OLD.test(r.out) ? direct('node', [shipped.bin, ...args.slice(at)], e) : r;
       };
       const withShipped = async () => {
         if (!shipped) return undefined;
@@ -628,7 +674,16 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
         return { run, cmd: shippedCmd(shipped.bin), cleanup: () => wt.cleanup() };
       };
       // @req FR:reactor/sweep-driver/switch.untrusted.install
-      if (!(await isOwned(w, wt.dir, new AbortController().signal))) { const other = await withShipped(); if (other) return other; await wt.cleanup().catch(() => undefined); return { error: `${NOT_YOURS} ${NO_OWN}` }; }
+      // @req FR:reactor/sweep-driver/switch.untrusted.base
+      const who = await ownership(w, wt.dir, new AbortController().signal);
+      if (who === 'unknown') { await wt.cleanup().catch(() => undefined); return { error: unchecked(w).error }; }
+      if (who === 'other') {
+        const base = shipped && 'bin' in shipped ? await baseTree(w) : { error: shipped && 'error' in shipped ? shipped.error : `${NOT_YOURS} ${NO_OWN}` };
+        await wt.cleanup().catch(() => undefined);
+        if ('error' in base) return { error: base.error };
+        wt = base;
+        return (await withShipped())!;
+      }
       if (shipped && !declares(wt.dir) && !ownCatalyst(wt.dir)) return (await withShipped())!;
       const ready = await ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: new AbortController().signal }), runEnv(env), undefined, 'pr', () => isOwned(w, wt.dir, new AbortController().signal));
       if (!ready.ok) { const other = await withShipped(); if (other) return other; }

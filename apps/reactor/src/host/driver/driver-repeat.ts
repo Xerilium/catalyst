@@ -57,7 +57,7 @@ export function createRepeat({ d, clock, repeats, save, log, record, emit, runNo
     // A hold by someone else's WIP label is expected, never a failure: a quiet History line, no notice, no doctor. @req FR:reactor/sweep-driver/wip.held.quiet
     if (wip) {
       log('driver.wip', { key: w.key, request: w.id, what: 'held by the WIP label' });
-      record({ key: w.key, kind: 'check', action: 'park', what: `${label} is held by the WIP label`, outcome: 'done', items: ['Reactor starts the work when the label goes, or when you ask again.'] });
+      record({ key: w.key, kind: 'check', action: 'park', what: `${label} is waiting on the WIP label`, outcome: 'done', items: ['Reactor starts the work when the label goes, or when you ask again.'] });
       emit();
       return;
     }

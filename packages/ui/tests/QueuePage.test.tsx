@@ -147,17 +147,17 @@ describe('board', () => {
   // @req FR:reactor/board-page/details.parked
   it('marks a PR Auto-sweep retrying later with a flat chip that says why in plain words and the error, and lists it in the details', async () => {
     const user = userEvent.setup();
-    const parked = [{ key: 'ACME/app#1', at: new Date(NOW - 600_000).toISOString(), retryAt: new Date(NOW + 50 * 60_000).toISOString(), error: 'The agent reported an error: boom.' }];
+    const parked = [{ key: 'ACME/app#1', at: new Date(NOW - 600_000).toISOString(), retryAt: new Date(NOW + 50 * 60_000).toISOString(), error: 'The AI reported an error: boom.' }];
     const driver = vi.fn(async () => ({ enabled: true, state: 'running' as const, capacity: { meters: [], binding: 'sessions' as const }, parked }));
     await show(host(list([mk(1, 'approval'), mk(2, 'approval')]), { driver }));
-    const tip = 'Retrying later after repeated errors. The agent reported an error: boom.';
+    const tip = 'Retrying later after repeated errors. The AI reported an error: boom.';
     const chip = await within(rowOf(1)).findByRole('img', { name: tip });
     expect(chip).toHaveAttribute('title', tip);
     expect(chip.querySelector('svg')).not.toBeNull();
     expect(chip.textContent).toBe('');
     expect(within(rowOf(2)).queryByRole('img', { name: /Auto-sweep stopped/ })).toBeNull();
     await user.click(within(rowOf(1)).getByRole('button', { name: 'Toggle details' }));
-    expect(within(rowOf(1)).getByText('Trying again in 50m, after repeated errors. The agent reported an error: boom.')).toBeInTheDocument();
+    expect(within(rowOf(1)).getByText('Trying again in 50m, after repeated errors. The AI reported an error: boom.')).toBeInTheDocument();
   });
   // @req FR:reactor/board-page/open.groups.layered
   // @req FR:reactor/board-page/open.groups.layered.count

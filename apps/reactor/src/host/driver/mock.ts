@@ -29,7 +29,7 @@ export function mockRunner({ after = (fn: () => void, ms: number) => { const t =
       let finish: (r: RunResult) => void = () => undefined;
       const done = new Promise<RunResult>((ok) => { finish = ok; });
       if (spec.work.id === 'verify') {
-        after(() => finish(verifyFails ? { ok: false, error: 'The agent reported an error: Scripted test failure.', retryable: false } : { ok: true, text: 'OK' }), 2_000);
+        after(() => finish(verifyFails ? { ok: false, error: 'The AI reported an error: Scripted test failure.', retryable: false } : { ok: true, text: 'OK' }), 2_000);
         return { pid: ++pid, done, cancel: () => finish({ ok: false, cancelled: true }) };
       }
       const fails = random() < 0.15;

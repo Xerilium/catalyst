@@ -51,6 +51,7 @@ Project Maintainer needs a short list of what is missing with one next action so
   - **FR:walk.dialog.states** (P1): Page MUST show one state per need: `Ready` with a green check, `Needs install`, `Needs sign-in`, `Checking`, `Installing` or `Signing in` with a spinning mark, `Skipped`, or `Cannot do now` with the reason
   - **FR:walk.dialog.order** (P1): Page MUST order the needs `git`, `node`, `gh`, `claude`, `github-auth`, `claude-auth`, and MUST hold an action until the items it needs are ready, with a line that names the item to finish first
   - ~~**FR:walk.dialog.done**~~: [deprecated: FR:wizard.done] On the last step, Page showed `Done` as the main button, and the lead `Reactor is ready. The rest is optional.`
+  - **FR:walk.dialog.close** (P1): When the owner closes the dialog while an install or sign-in runs, Page MUST keep it running and show one notice that opens the dialog again
 
 ### FR:wizard: Answer one question at a time
 

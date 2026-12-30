@@ -262,8 +262,8 @@ describe('Auto-sweep', () => {
     const H = 60 * 60_000;
     await r.s.tick();
     r.s.started('o/r#1');
-    r.s.ended('o/r#1', 'gaveup', 'The agent reported an error: boom.');
-    expect(r.s.parked!()).toEqual([{ key: 'o/r#1', at: expect.any(String), retryAt: new Date(Date.parse(r.s.parked!()[0]!.at) + H).toISOString(), error: 'The agent reported an error: boom.' }]);
+    r.s.ended('o/r#1', 'gaveup', 'The AI reported an error: boom.');
+    expect(r.s.parked!()).toEqual([{ key: 'o/r#1', at: expect.any(String), retryAt: new Date(Date.parse(r.s.parked!()[0]!.at) + H).toISOString(), error: 'The AI reported an error: boom.' }]);
     r.advance(H + 1);
     expect(await r.s.tick()).toEqual(['o/r#1']);
     // Parked again in a row: 4 hours, then a day.

@@ -108,7 +108,7 @@ export function createVerifier({ executor, file = verifyFile(), now = Date.now, 
       if (!executor.verify) throw new Error('This version of Reactor cannot run the AI test.');
       const r = await executor.verify(ac.signal);
       const ok = r.status === 'done' && /\bOK\b/.test(r.text ?? '');
-      const error = late ? 'The test took too long, so Reactor stopped it.' : r.status === 'done' ? (ok ? undefined : 'The agent did not answer OK.') : r.status === 'cancelled' ? 'The test was stopped.' : r.error ?? 'The run failed.';
+      const error = late ? 'The test took too long, so Reactor stopped it.' : r.status === 'done' ? (ok ? undefined : 'The AI gave an unexpected answer.') : r.status === 'cancelled' ? 'The test was stopped.' : r.error ?? 'The run failed.';
       out = { ok, at: iso(now()), durationMs: Math.max(0, now() - began), ...(error ? { error } : {}), ...(r.backend ? { backend: r.backend } : {}) };
     } catch (e) {
       out = { ok: false, at: iso(now()), durationMs: Math.max(0, now() - began), error: e instanceof Error ? e.message : String(e) };

@@ -58,7 +58,9 @@ Project Maintainer needs the install of Reactor to change nothing but Reactor so
   > - @req FR:reactor/setup/install.catalyst
   > - @req FR:reactor/app/host.install
 - **FR:alone.source** (P1): The Reactor source MUST stay a private workspace app of the Catalyst repo, and MUST NOT be a part of the `@xerilium/catalyst` package or of any npm package
-- **FR:alone.nocopy** (P1): Reactor MUST NOT carry a copy of the Catalyst CLI, and MUST run each Catalyst step with the version the repo pins
+- ~~**FR:alone.nocopy**~~: [deprecated: FR:alone.shipped] Reactor MUST NOT carry a copy of the Catalyst CLI, and MUST run each Catalyst step with the version the repo pins
+- ~~**FR:alone.pinned**~~: [deprecated: FR:alone.shipped] Reactor MUST run each Catalyst step with the version the repo pins, except where `FR:reactor/sweep-driver/merge.bundled`, `status.enobufs`, or `switch.untrusted.base` runs the Catalyst beside its own source, and the packaged app MUST NOT carry a copy of the Catalyst CLI
+- **FR:alone.shipped** (P0): Reactor MUST run each Catalyst step with the version the repo pins, except where `FR:reactor/sweep-driver/merge.bundled`, `status.enobufs`, or `switch.untrusted.base` runs the Catalyst that ships with Reactor, and the packaged app MUST carry that Catalyst, built from the same commit, with its dependencies, as files outside the app archive
   > - @req FR:reactor/sweep-driver/status.run
 
 ### FR:mode: Work in repos with and without Catalyst
@@ -70,7 +72,8 @@ Project Maintainer needs Reactor to work in every repo and to say what Catalyst 
 - **FR:mode.reduced** (P1): In `reduced` mode, Reactor MUST keep the board, the PR pane, Focus, every action the owner does by hand, and the AI review, update, and sweep that run the commands the owner set or the bundled guidance
   > - @req FR:reactor/actions/dispatch.command.repo
   > - @req FR:reactor/actions/dispatch.command.fallback
-  - **FR:mode.reduced.off** (P0): In `reduced` mode, Host MUST NOT run `catalyst pr`, a status update, a merge, a `/catalyst:` command, the label sync, or a Catalyst playbook
+  - ~~**FR:mode.reduced.off**~~: [deprecated: FR:mode.reduced.writes] In `reduced` mode, Host MUST NOT run `catalyst pr`, a status update, a merge, a `/catalyst:` command, the label sync, or a Catalyst playbook
+  - **FR:mode.reduced.writes** (P0): In `reduced` mode, Host MUST NOT run a status update, a `/catalyst:` command, the label sync, or a Catalyst playbook other than the merge step of `FR:reactor/sweep-driver/merge.bundled`
     > - @req FR:reactor/sweep-driver/merge
   - **FR:mode.reduced.say** (P2): Settings MUST show, for each `reduced` repo, one line that names what is off and one `Install Catalyst` or `Upgrade Catalyst` action
 - **FR:mode.floor** (P1): The oldest Catalyst version Reactor works with MUST be 0.4.0, held as one constant that the host, the About panel, and the release notes read

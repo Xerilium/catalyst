@@ -235,6 +235,11 @@ describe("avatars", () => {
     expect(bad).toEqual([]);
     expect(files(/\.tsx$/).filter((f) => /<FluentAvatar[^>]*shape="square"/.test(read(f)))).toEqual([]);
   });
+  // @req FR:reactor/chat/read.look.avatar.mark.size
+  it("draws the marks of Reactor, Catalyst, and Claude two thirds of the circle wide", () => {
+    const size = rules(/\.rx-avm\b/).filter((m) => ["reactor", "catalyst", "claude"].every((k) => m[1]!.includes(`[data-agent='${k}']`)));
+    expect(size.map((m) => m[2]!.replace(/\s+/g, " ").trim())).toContain("width: calc(var(--rx-d) * 2 / 3); height: calc(var(--rx-d) * 2 / 3);");
+  });
   it("never clips the presence badge and never dims a live agent", () => {
     const clip = rules(/^\.rx-(av|hdav)\b[^,]*$/).filter((m) => /overflow: *hidden/.test(m[2]!)).map((m) => m[1]!.trim());
     expect(clip).toEqual([]);

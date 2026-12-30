@@ -13,7 +13,7 @@ describe('a Catalyst that has no pr command', () => {
   // @req FR:reactor/sweep-driver/status.deps.command
   it('refuses to run a command the installed Catalyst does not list, and names its version and the command', async () => {
     const r = await mk().ensure('/a', 'o/a', ex('Commands:\n  init  Set up\n  run   Run a playbook'), {}, undefined, 'pr');
-    expect(r).toMatchObject({ ok: false, catalyst: 'old', error: 'Catalyst 0.4.1 in o/a has no pr command. Reactor did not run.' });
+    expect(r).toMatchObject({ ok: false, catalyst: 'old', error: 'Catalyst 0.4.1 in o/a has no pr command. Upgrade Catalyst there, then try again.' });
   });
   // @req FR:reactor/sweep-driver/status.deps.command
   it('runs when the help lists the command, and asks for no help when no command is needed', async () => {
@@ -84,7 +84,7 @@ describe('the catalyst that runs is the Catalyst package', () => {
   it('fails loudly with the bin, the output, and the version when the bin comes from another package, and runs no other command', async () => {
     const f = fake({ code: 0, out: '' }, '1.3.0');
     const r = await mk({ identify: () => ({ ours: false, at: '/w/node_modules/other/cli.js' }) }).ensure('/w', 'o/r', f.exec, {});
-    expect(r).toMatchObject({ ok: false, catalyst: 'wrong', error: 'The catalyst command in o/r comes from another package. Reactor did not run.' });
+    expect(r).toMatchObject({ ok: false, catalyst: 'wrong', error: 'The catalyst command in o/r comes from another package. Remove that package, then try again.' });
     const d = (r as { details: string }).details;
     expect(d).toContain('node_modules/.bin/catalyst resolves to node_modules/other/cli.js');
     expect(d).not.toContain('/w/');
@@ -105,7 +105,7 @@ describe('the catalyst that runs is the Catalyst package', () => {
     const bad: DepsExec = async (_c, a) => (a.includes('--version') ? { code: 1, out: 'error: too many arguments.' } : { code: 0, out: '' });
     // The package of the bin is right, but its command fails: a plain error, never the replace decision. @req FR:reactor/sweep-driver/status.deps.identity
     const failed = await mk({ identify: () => ({ ours: true, at: '/w/node_modules/@xerilium/catalyst/bin.js' }) }).ensure('/w', 'o/r', bad, {});
-    expect(failed).toMatchObject({ ok: false, error: 'Catalyst in o/r did not answer its version check. Reactor did not run.' });
+    expect(failed).toMatchObject({ ok: false, error: 'Catalyst in o/r did not start. Reinstall it, then try again.' });
     expect((failed as { catalyst?: string }).catalyst).toBeUndefined();
     expect(await mk({ identify: () => ({ ours: false, at: '/x' }) }).ensure('/w', 'o/r', bad, {})).toMatchObject({ ok: false, catalyst: 'wrong' });
     const f = fake();
@@ -148,7 +148,7 @@ describe('the Catalyst repo itself', () => {
   // @req FR:reactor/sweep-driver/status.deps.self
   it('fails with the cause of a build that fails, as a build failure and not as a missing install', async () => {
     const r = await mk().ensure('/c', 'o/c', run({ build: { code: 1, out: 'error TS2322: Type string is not assignable to number\n' } }).exec, {});
-    expect(r).toMatchObject({ ok: false, catalyst: 'build', error: 'Catalyst could not build itself in o/c. Reactor did not run.', details: expect.stringContaining('TS2322') });
+    expect(r).toMatchObject({ ok: false, catalyst: 'build', error: 'Catalyst could not build itself in o/c. Open the log.', details: expect.stringContaining('TS2322') });
     const v = await mk().ensure('/d', 'o/c', run({ version: '0.1.0' }).exec, {});
     expect(v).toMatchObject({ ok: false, catalyst: 'build', error: expect.stringContaining('printed 0.1.0 and not 0.4.2-dev') });
   });

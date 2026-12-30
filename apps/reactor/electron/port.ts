@@ -14,3 +14,9 @@ export function readPort(file: string): number | undefined {
 export function savePort(file: string, origin: string): void {
   try { writeFileSync(file, JSON.stringify({ port: Number(new URL(origin).port) })); } catch { /* the next start takes a new port */ }
 }
+
+/**
+ * How the host takes the port. The first start may move to a free one; a restart keeps the address of the open window, or fails and tells the owner.
+ * @req FR:reactor/app/host.isolated
+ */
+export const portOptions = (port: number | undefined, restarted: boolean): { port?: number; reuse?: boolean } => (port ? { port, reuse: !restarted } : {});

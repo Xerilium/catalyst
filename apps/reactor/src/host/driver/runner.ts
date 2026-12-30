@@ -226,7 +226,7 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
         // A resume of a lost session ends with no session and no result, or with `No conversation found`. @req FR:reactor/sweep-driver/context.resume.fallback @req FR:reactor/sweep-driver/context.resume.lost
         else if (spec.resume && ((!st.session && st.isError === undefined) || LOST_SESSION.test(`${st.why}\n${st.listed}\n${st.err}`))) settle({ ok: false, resumeFailed: true, error: 'The session could not resume.', retryable: true, ...exit });
         // The agent's own words say why a run failed, such as a missing sign-in. @req FR:reactor/sweep-driver/run.retry.reason
-        else settle({ ok: false, error: st.isError ? (st.why.trim() ? `The agent reported an error: ${st.why.trim()}` : agentError(st.listed || st.err)) : (st.err.trim() ? `The agent stopped with code ${code ?? 'none'}: ${errorLine(redact(st.err)) ?? ''}`.replace(/: $/, '.') : `The agent stopped with code ${code ?? 'none'}.`), retryable: st.isError !== true, ...exit });
+        else settle({ ok: false, error: st.isError ? (st.why.trim() ? `The AI reported an error: ${st.why.trim()}` : agentError(st.listed || st.err)) : (st.err.trim() ? `The AI stopped with code ${code ?? 'none'}: ${errorLine(redact(st.err)) ?? ''}`.replace(/: $/, '.') : `The agent stopped with code ${code ?? 'none'}.`), retryable: st.isError !== true, ...exit });
       });
     }),
   };
@@ -340,7 +340,7 @@ export function agentError(output: string): string {
   const cause = causeOf(output);
   if (cause) return cause;
   const line = errorLine(redact(output));
-  return line ? `The agent reported an error: ${line}` : 'The agent reported an error.';
+  return line ? `The AI reported an error: ${line}` : 'The AI reported an error.';
 }
 
 /** The Agent SDK backend. Not built yet: it reports it cannot launch, so the next backend runs. @req FR:reactor/sweep-driver/run.backend.stub */

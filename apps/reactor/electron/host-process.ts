@@ -32,6 +32,7 @@ if (parent) {
         appDir: __dirname,
         secret: init.secret,
         ...(init.port ? { port: init.port } : {}),
+        restarted: init.restarted,
         metrics: () => latest.metrics,
         kindOf: (pid) => latest.kinds[pid],
         readPage: (url: string) => rpc.call<{ url: string; text: string }>('readPage', { url, hosts: parseHosts(readValues(policyFile(process.env, __dirname))['queue.agent.webSites']) }, 60_000),
