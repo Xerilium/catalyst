@@ -28,6 +28,7 @@ import { ChatFail, type ActivityEvent, type ChatHost, type ChatMessage, type Cha
 import { loadChatDraft, saveChatDraft } from './chatDrafts';
 import { foldReport } from './reportFold';
 import { ActivityBody, visibleActivity } from './chatActivity';
+import { fixRows, type NoteFix } from './noteFix';
 import { JumpToLatest, ToolRow, groupLabel, runningLabel, refName, Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf, CopyMessage } from './chatParts';
 import { Markdown } from './markdown';
 import { repoName } from './board';
@@ -283,6 +284,7 @@ export function ChatPanel({ question, aboutPr, activity, host, target, title: fi
   const focusId = useMemo(() => (activity?.focus ? [...actFeed].filter((e) => e.kind === activity.focus!.kind).sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))[0]?.id : undefined), [activity?.focus, view?.activity]);
   useEffect(() => { if (!focusId) return; const el = [...document.querySelectorAll<HTMLElement>('.rx-chatmsg')].find((x) => x.dataset.id === `act:${focusId}`); el?.scrollIntoView?.({ block: 'center' }); }, [focusId, activity?.focus?.n, actFeed]);
   const allRows = useMemo(() => withActivity(rowsOf(msgs), visibleActivity(actFeed, new Set(msgs.map((m) => m.id)))), [msgs, actFeed]);
+  const fixes = useMemo(() => fixRows(visibleActivity(actFeed, new Set(msgs.map((m) => m.id)))), [msgs, actFeed]);
   const rows = useMemo(() => allRows.slice(Math.max(0, allRows.length - (HISTORY_PAGE + (pages - 1) * HISTORY_STEP))), [allRows, pages]);
   const hiddenRows = allRows.length - rows.length;
   const last = rows.at(-1)?.id;
@@ -506,6 +508,12 @@ export function ChatPanel({ question, aboutPr, activity, host, target, title: fi
       if (stepOnly) await host.sendNow!(view.chatId, place, body).catch((e: unknown) => { setQueueErr((x) => ({ ...x, [place]: errorText(e, S.chatFail) })); });
     } catch (e) { sent.current = undefined; setText((x) => x || body); setFiles((x) => (x.length ? x : held)); setFail({ text: errorText(e, S.chatFail), ...(e instanceof ChatFail && e.next ? { next: e.next } : {}) }); }
   };
+  /** The fix of a note: a prompt goes to the agent of this chat; a host action goes to the host. @req FR:reactor/chat/read.activity.fix */
+  const applyFix = (f: NoteFix) => {
+    const failed = (e: unknown) => setFail({ text: errorText(e, S.chatFail) });
+    if (f.post) void fetch(f.post, { method: 'POST' }).then((r) => { if (!r.ok) failed(new Error(S.chatFail)); }).catch(failed);
+    else if (view) void host.send(view.chatId, { text: f.prompt! }).catch(failed);
+  };
   const next = (n: ChatNext) => {
     if (n === 'Sign in to Claude Code') void host.signIn?.().catch(() => undefined);
     else if (n === 'Open monitoring') onMonitoring?.();
@@ -559,7 +567,7 @@ export function ChatPanel({ question, aboutPr, activity, host, target, title: fi
   const clock = (at: number | undefined) => at ? <time className="rx-posttime" dateTime={new Date(at).toISOString()} title={fullTimeText(at)}>{timeText(at)}</time> : null;
   const body = (r: Row, i: number) => {
     const open_ = !!folded[r.id];
-    if (r.kind === 'act') return <ActivityBody ev={r.ev} retry={activity?.retry} startAnyway={activity?.startAnyway} log={activity?.log} expand={focusId === r.ev.id} />;
+    if (r.kind === 'act') return <ActivityBody ev={r.ev} fix={fixes.get(r.ev.id)} onFix={applyFix} retry={activity?.retry} startAnyway={activity?.startAnyway} log={activity?.log} expand={focusId === r.ev.id} />;
     if (r.kind === 'sys') return <SysRow text={r.text} icon={r.icon} action={r.action} />;
     if (r.kind === 'step') return <Step m={r.m} open expanded={open_} onToggle={() => flip(r.id)} />;
     if (r.kind === 'steps') {

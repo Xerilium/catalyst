@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { Button, Clock16Regular, Spinner } from './genesis';
 import { StatusIcon } from './statusIcon';
 import type { ActivityEvent } from './chat';
+import type { NoteFix } from './noteFix';
 import { S, t } from './strings';
 import { secondsText } from './format';
 
@@ -55,7 +56,7 @@ function fields(ev: ActivityEvent, time: (iso: string) => string): [string, stri
  * One compact row: icon, the one-line summary of the host, and a chip. Every row opens its detail: what the host recorded, with the times of its states, Retry, and Open log.
  * A held row says why and starts anyway. The page never guesses a cause: it says so only when the host flags that it recorded none.
  */
-export function ActivityBody({ ev, retry, startAnyway, log, expand }: { ev: ActivityEvent; retry?: ((e: ActivityEvent) => void) | undefined; startAnyway?: (() => void) | undefined; log?: (() => void) | undefined; expand?: boolean | undefined }) {
+export function ActivityBody({ ev, retry, startAnyway, log, expand, fix, onFix }: { fix?: NoteFix | undefined; onFix?: ((f: NoteFix) => void) | undefined; ev: ActivityEvent; retry?: ((e: ActivityEvent) => void) | undefined; startAnyway?: (() => void) | undefined; log?: (() => void) | undefined; expand?: boolean | undefined }) {
   const [open, setOpen] = useState(!!expand);
   useEffect(() => { if (expand) setOpen(true); }, [expand]);
   const ended = ev.state === 'failed' || ev.state === 'cancelled';
@@ -72,6 +73,8 @@ export function ActivityBody({ ev, retry, startAnyway, log, expand }: { ev: Acti
       {ev.separator && ev.detail?.url && <Button size="small" appearance="transparent" onClick={() => window.open(ev.detail!.url, '_blank', 'noopener')}>{S.actDtLink}</Button>}
       {!ev.separator && CHIP[ev.state] && <span className="rx-actchip" data-state={ev.state}>{CHIP[ev.state]}</span>}
       {has && <Button size="small" appearance="transparent" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{S.notifyDetails}</Button>}
+      {/* One click on the fix of the newest such note. @req FR:reactor/chat/read.activity.fix */}
+      {fix && onFix && <Button size="small" appearance="transparent" onClick={() => onFix(fix)}>{fix.label}</Button>}
       {ended && retry && <Button size="small" appearance="transparent" onClick={() => retry(ev)}>{S.actRetry}</Button>}
       {ev.state === 'held' && startAnyway && <Button size="small" appearance="transparent" onClick={startAnyway}>{S.actStartAnyway}</Button>}
       {ev.state === 'held' && ev.reason && !ev.summary?.includes(ev.reason) && <span className="rx-actreason">{ev.reason}</span>}
