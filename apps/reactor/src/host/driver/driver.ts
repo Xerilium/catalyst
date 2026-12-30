@@ -959,10 +959,22 @@ export function createDriver(d: DriverDeps): Driver {
   const merges = new Map<string, { fp: string; at: number; why?: string; ran?: boolean }>();
   const mergeFp = (r: import('@xerilium/catalyst-queue/schema').QueueRow) => JSON.stringify([rowActivity(r) ?? '', r.detail?.ci ?? '', r.detail?.mergeState ?? '', r.detail?.applied ?? []]);
   /** A cost prefilter only: it must never skip a PR that `catalyst pr` would merge. @req FR:reactor/sweep-driver/merge.ready @req FR:reactor/sweep-driver/merge.ready.prefilter */
-  const readyToMerge = (r: import('@xerilium/catalyst-queue/schema').QueueRow): boolean => {
+  /** Why the prefilter gives a PR no merge step; undefined when it gets one. */
+  const notReady = (r: import('@xerilium/catalyst-queue/schema').QueueRow): string | undefined => {
     const x = r.detail;
-    return !!x?.mine && (!!x.autopilot || !!x.applied?.includes('autopilot')) && !x.draft && !x.draftReview && !['BLOCKED', 'BEHIND', 'DIRTY', 'DRAFT'].includes(x.mergeState ?? '') && !x.blockers?.threads && !x.blockers?.changes && !x.blockers?.conflict;
+    if (!x?.mine) return 'it is not your PR';
+    if (!x.autopilot && !x.applied?.includes('autopilot')) return 'no Autopilot label';
+    if (x.draft || x.mergeState === 'DRAFT') return 'it is a draft';
+    if (x.draftReview) return 'your review on it is not sent';
+    if (x.blockers?.conflict || x.mergeState === 'DIRTY') return 'it has a conflict';
+    if (x.blockers?.threads) return 'it has open review threads';
+    if (x.blockers?.changes) return 'changes are requested';
+    if (x.mergeState === 'BEHIND') return 'its branch is behind the base branch';
+    if (x.mergeState === 'BLOCKED') return 'GitHub blocks the merge (a required check or review)';
+    return undefined;
   };
+  const readyToMerge = (r: import('@xerilium/catalyst-queue/schema').QueueRow): boolean => !notReady(r);
+  const rowOf = (k: string) => d.board?.()?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k);
   /** The PR says why it did not merge, once in the History for each reason. @req FR:reactor/sweep-driver/merge.waits */
   const mergeWaiting = (key: string, why: string) => {
     const k = key.toLowerCase();
@@ -1014,7 +1026,7 @@ export function createDriver(d: DriverDeps): Driver {
           reruns.set(k, { id: `rerun:loop:${key}:${head}`, key, kind: 'loop', repoClass: 'catalyst', command: commandFor('loop', 'catalyst', row.repo, row.number, d.values()), at: new Date(clock.now()).toISOString() });
         }
         // The board drops a merged PR at its next read; only a PR still here at the next try is said to wait.
-        if (r.merged && !merges.get(k)?.ran) { merges.set(k, { ...merges.get(k)!, ran: true }); return; }
+        if (r.merged && !merges.get(k)?.ran) { merges.set(k, { ...merges.get(k)!, ran: true }); record({ key, kind: 'check', action: 'merge' as never, what: 'Catalyst ran the merge step', outcome: 'done' }); return; }
         mergeWaiting(key, r.merged ? 'Catalyst ran and left the PR open.' : r.reason ?? 'The merge step did not finish.');
       })
       .catch((x: unknown) => log('driver.failure', { key, error: x instanceof Error ? x.message : String(x) }))
@@ -2253,9 +2265,17 @@ export function createDriver(d: DriverDeps): Driver {
       emit();
       api.poke();
     },
-    retryMerge(key) {
+    rowPrint(key) { const r = rowOf(key.toLowerCase()); return r ? mergeFp(r) : ''; },
+    retryMerge(key, before) {
       const k = key.toLowerCase();
       merges.delete(k);
+      const row = rowOf(k);
+      // The chat says what the click did: the change it found, and the merge step. @req FR:reactor/sweep-driver/merge.ready.refresh.outcome
+      if (row) {
+        const no = notReady(row) ?? (paused ? 'the queue is paused' : busy(k) ? 'a run is working on the PR' : undefined);
+        const change = before === undefined || before === mergeFp(row) ? 'No change' : 'Updated';
+        record({ key, kind: 'check', action: 'refresh-result' as never, what: `${change}. ${no ? `No merge check: ${no}.` : 'Running the merge check.'}`, outcome: 'done' });
+      }
       askedMerge.add(k);
       save();
       api.poke();

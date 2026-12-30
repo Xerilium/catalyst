@@ -4370,6 +4370,33 @@ describe('a ready Autopilot PR', () => {
     expect(m.calls).toHaveLength(2);
   });
 
+  // @req FR:reactor/sweep-driver/merge.ready.refresh.outcome
+  it('says what a Refresh of one PR changed and whether the merge runs', async () => {
+    let now = rows();
+    const m = merger(() => ({ merged: false, reason: 'The checks are pending.' }));
+    const r = rig({ board: () => now, executors: [m.ex] });
+    await settle(r);
+    const said = () => r.driver.activity('o/r#8').map((e) => e.text);
+    r.driver.retryMerge('o/r#8', r.driver.rowPrint('o/r#8'));
+    await settle(r);
+    expect(said()).toContainEqual(expect.stringContaining('No change. Running the merge check.'));
+    now = rows({ talk: 2 });
+    r.driver.retryMerge('o/r#8', 'old');
+    expect(said()).toContainEqual(expect.stringContaining('Updated. Running the merge check.'));
+  });
+
+  // @req FR:reactor/sweep-driver/merge.ready.refresh.outcome
+  it('says why a refreshed PR gets no merge check', async () => {
+    const m = merger(() => ({ merged: false, reason: 'x' }));
+    const none = rows() as any;
+    none.rows[0]!.detail = { ...none.rows[0]!.detail, autopilot: false, applied: [] };
+    const r = rig({ board: () => none, executors: [m.ex] });
+    r.driver.retryMerge('o/r#8', r.driver.rowPrint('o/r#8'));
+    await settle(r);
+    expect(r.driver.activity('o/r#8').map((e) => e.text)).toContainEqual(expect.stringContaining('No change. No merge check: no Autopilot label.'));
+    expect(m.calls).toHaveLength(0);
+  });
+
   // @req FR:reactor/sweep-driver/merge.ready
   // @req FR:reactor/sweep-driver/merge.waits
   // @req FR:reactor/sweep-driver/merge.ready.retry

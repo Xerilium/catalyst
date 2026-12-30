@@ -228,7 +228,9 @@ export interface Driver {
   /** A Refresh of the list: queues found work and ends the short waits. */
   refreshQueue(): Promise<void>;
   /** The owner refreshed one PR: try its merge again. @req FR:reactor/sweep-driver/merge.ready.refresh.one */
-  retryMerge(key: string): void;
+  retryMerge(key: string, before?: string): void;
+  /** What the board shows of a PR, to tell whether a Refresh changed it. */
+  rowPrint(key: string): string;
   rebuildQueue(): Promise<void>;
   /** Runs the status update of one PR again, once. @req FR:reactor/sweep-driver/decision.retry */
   /** Runs again the action of a blocked row; false when there is none. @req FR:reactor/sweep-driver/decision.cloud */

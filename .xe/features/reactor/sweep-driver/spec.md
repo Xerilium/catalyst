@@ -114,6 +114,7 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
   - **FR:merge.ready.retry** (P0): Host MUST try such a PR again when it changes, and else every 30 minutes, until it leaves the board
   - **FR:merge.ready.refresh** (P0): A manual Refresh MUST try the step again for each ready PR, changed or not
     - **FR:merge.ready.refresh.one** (P0): A manual Refresh of one PR MUST try the step for that PR, with Auto-sweep on or off, and MUST show in its activity feed
+    - **FR:merge.ready.refresh.outcome** (P0): The feed MUST say whether that Refresh changed the PR, and whether the merge step runs or why it does not
   - **FR:merge.waits** (P1): A step that does not merge MUST show its reason on the PR as `Merge waits: {reason}` and write it once to History
     - **FR:merge.waits.loop** (P0): A refusal for a missing clean pr-loop MUST queue the pr-loop command of the repo, once for each head, and Host MUST try the merge again after it
     - **FR:merge.waits.catalyst** (P0): The reason of a PR that `catalyst pr` refuses MUST be the message that `catalyst pr` printed

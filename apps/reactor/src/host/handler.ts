@@ -58,7 +58,8 @@ export interface Extras {
   /** After a Refresh read the list, the queue is rebuilt from it. @req FR:reactor/sweep-driver/queue.refresh */
   refreshQueue?: () => Promise<void>;
   /** After the owner refreshed one PR. @req FR:reactor/sweep-driver/merge.ready.refresh.one */
-  retryMerge?: (key: string) => void;
+  retryMerge?: (key: string, before?: string) => void;
+  rowPrint?: (key: string) => string;
   /** Creates the feedback issue. @req FR:reactor/app/host.feedback */
   feedback?: Feedback; /** Each repo's last and next check and the rate-limit budget. @req FR:reactor/github-connection/poll.view */ polling?: () => PollView; actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Autopilot route; a host without it answers 404 on it. */ autopilot?: AutopilotApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes; /** The first-run setup routes. @req FR:reactor/setup/first.@http */ setup?: DriverRoutes; /** The repos that moved or went. @req FR:reactor/github-connection/read.gone.readd */ repos?: import('./driver/routes').DriverRoutes; /** Reads one PR into the board, such as a PR an install opened. @req FR:reactor/app/host.install.refresh */ refreshPr?: (key: string) => Promise<boolean | void>; /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.block */ preflight?: () => Promise<{ ok: boolean; checks: { id: string; ok: boolean; optional?: boolean; reason: string }[] }> }
 
@@ -450,9 +451,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       if (method === 'PUT') {
         const body = await readBody(req);
         // An action acts before the host answers; the answer says what happened. @req FR:reactor/actions/set.result
+        const refreshed = kind === 'actions' && (body as { kind?: unknown } | undefined)?.kind === 'refresh';
+        const before = refreshed ? extras.rowPrint?.(key) : undefined;
         const done = kind === 'actions' ? await actions.act(key, body) : actions.setComment(key, body);
-        if (kind === 'actions' && (body as { kind?: unknown } | undefined)?.kind === 'refresh') extras.retryMerge?.(key);
         await store.relist();
+        if (refreshed) extras.retryMerge?.(key, before);
         json(res, 200, done);
       } else if (method === 'DELETE') {
         if (kind === 'actions') actions.clearAction(key); else actions.clearComment(key);
