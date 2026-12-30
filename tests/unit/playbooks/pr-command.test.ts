@@ -543,10 +543,8 @@ describe("pr command (reconcile)", () => {
     });
 
     // @req FR:pull-request-workflow/reconcile.assignment.author
-    // @req FR:pull-request-workflow/reconcile.assignment.blocked
-    it("defers to attention, draft, and blocked rules", async () => {
+    it("defers to attention and draft rules", async () => {
       expect((await reconcile({ labels: [LIVE_TEST], codeowners: "* @owner", threads: [unresolved("rev")] })).assignees).toEqual(["me"]);
-      expect((await reconcile({ labels: [LIVE_TEST, BLOCKED], codeowners: "* @owner", assignees: ["someone"] })).assignees).toEqual(["someone"]);
     });
   });
 
@@ -558,15 +556,17 @@ describe("pr command (reconcile)", () => {
       expect((await reconcile({ codeowners: "* @owner @boss", reviews: [approval] })).assignees).toEqual(["me", "boss"]);
     });
 
-    // @req FR:pull-request-workflow/reconcile.assignment.blocked
+    // Blocked stops the merge only. @req FR:pull-request-workflow/reconcile.assignment.unmergeable
     it.each([
       ["needing review", {}],
       ["that is a draft", { isDraft: true }],
       ["needing attention", { threads: [unresolved("rev")] }],
       ["that is ready", { reviews: [approval] }],
-    ])("leaves a blocked PR's assignees as they are when %s", async (_, over) => {
-      const pr = await reconcile({ labels: [BLOCKED], codeowners: "* @owner", assignees: ["someone"], ...over } as Partial<Fake>);
-      expect(pr.assignees).toEqual(["someone"]);
+    ])("assigns a blocked PR like any other when %s", async (_, over) => {
+      const fake = { codeowners: "* @owner", assignees: ["someone"], ...over } as Partial<Fake>;
+      const plain = (await reconcile(fake)).assignees;
+      expect((await reconcile({ ...fake, labels: [BLOCKED] })).assignees).toEqual(plain);
+      expect(plain).not.toContain("someone");
     });
 
     // @req FR:pull-request-workflow/reconcile.assignment.review

@@ -475,7 +475,8 @@ PR participants need each PR's labels and assignees to show its state and who ac
     > - @req FR:playbook-actions-git/github-pr-get.pending-code-owners
   - **FR:reconcile.assignment.live-test** (P1): Playbook MUST assign the author and every pending code owner to any other PR with the Needs Live Test label
     > - @req FR:repo-labels/catalog.needs-live-test
-  - **FR:reconcile.assignment.blocked** (P1): Playbook MUST leave a blocked PR's assignees unchanged, whatever else its state
+  - ~~**FR:reconcile.assignment.blocked**~~: [deprecated: FR:reconcile.assignment.unmergeable] Playbook left a blocked PR's assignees unchanged
+  - **FR:reconcile.assignment.unmergeable** (P1): Playbook MUST assign a blocked PR by the same rules as any other, since Blocked stops only the merge
     > - @req FR:repo-labels/catalog.blocked
   - **FR:reconcile.assignment.review** (P1): Playbook MUST assign every pending code owner to any other PR
     > - @req FR:playbook-actions-git/github-pr-get.pending-code-owners

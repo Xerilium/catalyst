@@ -146,8 +146,10 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.snoozed.expire** (P1): Queue MUST place a PR whose snooze ended in its own group again
 - **FR:groups.others** (P1): Waiting on others: Queue MUST place a PR here in one of three leaves, when no group above takes it
   - **FR:groups.others.merge** (P1): Approved: another person's non-draft PR the owner approved
-- **FR:groups.assignee** (P1): The GitHub assignee of a PR is whose turn it is: Queue MUST place a PR with an assignee other than the owner in Waiting on others, whoever wrote it, in the leaf its other facts pick (Approved, Needs review, Pending changes, Recommend: Wait for changes, WIP, or Draft) and in Pending changes when none applies, with the assignee on the row, unless the PR is paused
-  - **FR:groups.assignee.review** (P0): A held PR with a review asked, no request for changes, and no open thread MUST show in Needs review, never in Pending changes
+- ~~**FR:groups.assignee**~~: [deprecated: FR:groups.handoff] The GitHub assignee of a PR is whose turn it is: Queue MUST place a PR with an assignee other than the owner in Waiting on others, whoever wrote it, in the leaf its other facts pick (Approved, Needs review, Pending changes, Recommend: Wait for changes, WIP, or Draft) and in Pending changes when none applies, with the assignee on the row, unless the PR is paused
+- **FR:groups.handoff** (P1): A GitHub assignee asks for attention and is no owner: Queue MUST NOT move, skip, or hold a PR for it. Only a hand-off of the owner (`FR:groups.assignee.mark`) MUST place a PR in Waiting on others, in the leaf its other facts pick (Approved, Needs review, Pending changes, Recommend: Wait for changes, WIP, or Draft) and in Pending changes when none applies, unless the PR is paused
+  - ~~**FR:groups.assignee.review**~~: [deprecated: FR:groups.handoff.review] A held PR with a review asked, no request for changes, and no open thread MUST show in Needs review, never in Pending changes
+  - **FR:groups.handoff.review** (P0): A handed-off PR with a review asked, no request for changes, and no open thread MUST show in Needs review, never in Pending changes
   - A PR assigned to the owner, or to no one, keeps the group its own rules give
   - A PR the owner snoozed or saved an action on keeps that group
   - The assignee shows who acts next and gives no ownership of the PR
@@ -155,7 +157,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - The mark ends on Assign back, when GitHub says the PR is closed or merged, or when a PR of another person is assigned to the owner
   - A PR missing from a list read keeps its mark, and GitHub is asked at most once in ten minutes per PR
   - Reactor MUST NOT run `catalyst pr` on a handed-off PR
-- **FR:rows.assignee** (P1): Row MUST carry `assignee`, the login whose turn it is, only when that is not the owner; `assignedToMe`, when the owner is an assignee; and `handedOff`, when the owner handed the PR off and it is still with another person
+- **FR:rows.assignee** (P1): Row MUST carry `assignee`, the login that is assigned or handed the PR, only when that is not the owner; `assignedToMe`, when the owner is an assignee; and `handedOff`, when the owner handed the PR off and it is still with another person
 - **FR:rows.adopted** (P1): Queue MUST treat a PR as the owner's own when the owner adopted it or when it is a bot PR in a repo of the owner (`queue.adoptBots`, off by default, for the bots in `queue.bots`, `dependabot[bot]` and `renovate[bot]` by default); Row MUST carry `adopted: 'bot'` for it, and Queue MUST NOT adopt the PR of a person by policy
   - **FR:rows.adopted.fork** (P1): Queue MUST NOT adopt a bot PR whose branch is in a fork by policy, since Reactor cannot push to it
   - **FR:rows.adopted.assign** (P2): Host MUST assign each adopted bot PR to the owner once, through the owner's own action, three at a time; a refusal of GitHub leaves the local mark in `adopted.json` under `~/.xe/reactor`
