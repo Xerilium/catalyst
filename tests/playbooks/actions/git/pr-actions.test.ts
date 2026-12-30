@@ -220,7 +220,11 @@ describe('GitHubPRGetAction', () => {
     gh.mockImplementation(((_: string, args: string[]) => {
       const a = args.join(' ');
       if (a.startsWith('pr view')) { return JSON.stringify(view); }
-      if (a.includes('graphql')) {
+      // Routed by query name: the action may send other GraphQL queries
+      if (a.includes('latestOpinionatedReviews(')) {
+        return JSON.stringify({ data: { repository: { pullRequest: { latestOpinionatedReviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } });
+      }
+      if (a.includes('reviewThreads(')) {
         return JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [
           thread(node('me', 'draft finding', 'PENDING')),
           thread(node('me', 'draft', 'PENDING'), node('me', 'more draft', 'PENDING')),
@@ -235,7 +239,7 @@ describe('GitHubPRGetAction', () => {
 
     const result = await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' });
 
-    expect(calls().find((c) => c.includes('graphql'))).toMatch(/nodes \{ state /);
+    expect(calls().find((c) => c.includes('reviewThreads('))).toMatch(/nodes \{ state /);
     expect(result.value).toMatchObject({ threadsUnresolved: 2, threadsAwaitingAuthor: 1 });
     expect((result.value as any).threads.map((t: any) => t.comments.map((c: any) => c.body))).toEqual([['fix', 'done'], ['note']]);
   });

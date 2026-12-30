@@ -34,7 +34,7 @@ Resolving the PR and a pending-review check are the only interactive steps — e
 2. **Check for uncommitted changes** — if present, STOP and ask the user. The loop commits and pushes on the PR branch; it MUST NOT discard or absorb unrelated work.
 3. **Check out PR branch:** `gh pr checkout {pr-number}` — verify with `git branch --show-current` that it matches the PR's `headRefName`. If not, stop and ask the user.
 4. **Check for a pending review** — run the review workflow's Phase 1 pending-review check now, while the user is present. Offer only waiting while the user submits or discards it, or stop (never add findings to it): each round posts its own review, so the loop must start with no pending review. Unthreaded replies are not an option here either.
-5. **Initialize round ledger** — track per round: findings by severity, changes applied, items flagged for review, tests run, and the `databaseId` of any thread answered via the pending-review consolidated-comment fallback. The ledger feeds Phases 4–5 and MUST persist across all rounds.
+5. **Initialize round ledger** — track per round: findings by severity, changes applied, items flagged for review, tests run. The ledger feeds Phases 4–5 and MUST persist across all rounds.
 6. **Create tracking todo list** — one entry per round, plus the end-of-loop consultation and summary.
 
 ### Phase 2: Round Loop
@@ -49,13 +49,13 @@ Instruct the subagent to run **autonomously**: skip the Phase 5 user-consultatio
 
 The subagent MUST return structured counts to the primary agent: blockers, should-fix, and suggestions, each with file:line and a one-line description. It MUST also mark each should-fix as **material** (a real correctness, safety, maintainability, or coverage gap) or **polish** (stylistic nits, optional refactors, subjective preferences) — the loop uses this to detect diminishing returns.
 
-If the review reports zero blockers and zero material should-fix, do not run Step B — go to Phase 3.
+A pending review can stop the review step. The subagent cannot ask, so it MUST then return `did not run`, with no counts. A review that did not run ends the loop as 🚧 blocked: never count it as zero findings, skip Step B, and post no pass comment. Give the reason in chat only.
+
+If the review ran and reports zero blockers and zero material should-fix, do not run Step B — go to Phase 3.
 
 #### Step B: Update (primary agent)
 
 Execute @node_modules/@xerilium/catalyst/playbooks/update-pull-request.md in the **primary agent**, which holds the ledger and round history needed for the final summary.
-
-If a draft review appears mid-loop, exclude ledger `databaseId`s already answered via the fallback from Phase 2 selection, so later rounds don't post duplicates.
 
 Run it **autonomously**: bypass the update workflow's Phase 4 user-consultation AUQ and decide in place of the user, subject to these boundaries:
 
@@ -71,7 +71,7 @@ Record changes applied, replies posted, and items flagged in the ledger, then ev
 
 Evaluate after every round, in order. The first match ends the round loop. Use the plain-language reason in the summary, not a code.
 
-- ✅ **All findings resolved** — the review round found no blockers and no material should-fix findings
+- ✅ **All findings resolved** — the review ran and found no blockers and no material should-fix findings
 - 📉 **Diminishing returns** — a round applied changes but its findings are now only polish (no blockers, no material should-fix), OR two consecutive rounds surfaced only newly-invented should-fix items without resolving pre-existing ones. The significant work is done; further rounds would chase nits
 - 🚧 **Blocked, needs you** — a step failed, a merge conflict appeared, or a test failure couldn't be fixed
 - 🔁 **Stopped making progress** — the round resolved no findings and changed nothing, so more rounds won't help
@@ -136,7 +136,7 @@ Run only when `autonomy` is `true` in `.xe/config/catalyst.json`. Skip when the 
 - **Merge conflicts:** Stop as "blocked, needs you" and notify user; do not force push
 - **Subagent review failure:** Retry the round once; if it fails again, stop as "blocked, needs you"
 - **Test failures:** Fix within the round; if unfixable, stop as "blocked, needs you" with the failing output
-- **Pending review blocks threaded replies:** if a reply hits the `422` mid-loop, use the update fallback, record handled `databaseId`s in the ledger, and flag the draft review for the end-of-loop AUQ. Ask in chat only: keep it out of every comment and summary
+- **Pending review appears mid-loop:** no one can answer mid-round, so post nothing it blocks. End the loop as 🚧 blocked with no pass comment. Give the reason in chat only
 - **Non-converging loop:** the "stopped making progress" exit prevents repeated rounds that change nothing
 
 ## Success Criteria

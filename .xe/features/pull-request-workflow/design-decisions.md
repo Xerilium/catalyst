@@ -8,7 +8,7 @@
 
 ## Ask the user when a pending review blocks replies
 
-**Decision**: When the executing account has an unsubmitted review on the PR, ask the user to submit or discard it, continue with one unthreaded comment, or cancel. Review also offers to add findings to it; loop offers only submit/discard or stop. The user submits or discards it; Catalyst never does.
+**Decision**: When the executing account has an unsubmitted review on the PR, ask the user to submit or discard it, continue with one unthreaded comment, or cancel. Review also offers to add findings to it; loop offers only submit/discard or stop. The user submits or discards it; Catalyst never does. With no one to ask, a blocked step posts nothing and counts as not run.
 
 **Date**: 2026-12-30
 
