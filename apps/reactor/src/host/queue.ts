@@ -142,6 +142,8 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
     restored(): boolean { return restored; },
     /** Told of each change of a learned CI run time. @req FR:reactor/github-connection/poll.runtime */
     onRuntime(fn: (c: RuntimeChange) => void): void { poll.onRuntime = fn; },
+    /** The usual CI run time of a repo, in ms. @req FR:reactor/sweep-driver/merge.waits.watch */
+    ciTime: (repo: string): number | undefined => poll.repoRuntime(repo)?.p80,
     /** The GitHub answers it keeps and the facts of the last read. @req FR:reactor/sweep-driver/memory */
     facts: (): import('@xerilium/catalyst-queue/schema').QueueFacts[] => state?.facts ?? [],
     memory(sized: boolean): CacheStat[] {
@@ -478,6 +480,8 @@ export interface HostStore extends Store {
   polling(): PollView;
   /** Tells `fn` of each change of a repo's learned CI run time. */
   onRuntime(fn: (c: RuntimeChange) => void): void;
+  /** The usual CI run time of a repo, in ms, once learned. */
+  ciTime(repo: string): number | undefined;
   /**
    * Checks at once each repo not checked for the start interval: call on a wake from sleep or when the app gets focus.
    * @req FR:reactor/github-connection/poll.catchup
@@ -531,6 +535,7 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
     autopilot,
     polling: () => reader.polling(),
     onRuntime: (fn) => reader.onRuntime(fn),
+    ciTime: (repo) => reader.ciTime(repo),
     catchUp,
     // A manual refresh reads every repo, still batched. @req FR:reactor/github-connection/poll.manual
     refresh: () => { reader.force(); return store.refresh(); },

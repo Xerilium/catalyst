@@ -598,6 +598,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     ...(mock ? {} : { status: statusPlan, auto: scheduler }),
     liveServers: () => (mock ? mockLiveServers() : live.servers()),
     readBoard: refreshBoard,
+    ciTime: (repo) => (store as { ciTime?: (repo: string) => number | undefined }).ciTime?.(repo),
     loop: { reread: async (k) => { await actions.act(k, { kind: 'refresh' }); }, autopilot: async (k) => { await actions.act(k, { kind: 'autopilot', source: 'loop' }); }, clear: (k) => actions.clearAction(k) },
     ...(contexts ? { context: contexts } : {}),
     otherSessions: () => cloudSessions(registry.list()),

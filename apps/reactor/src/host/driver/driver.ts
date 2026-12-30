@@ -974,6 +974,18 @@ export function createDriver(d: DriverDeps): Driver {
     return undefined;
   };
   const readyToMerge = (r: import('@xerilium/catalyst-queue/schema').QueueRow): boolean => !notReady(r);
+  /** PRs that wait only on a running check, with the time of the next read. @req FR:reactor/sweep-driver/merge.waits.watch */
+  const watched = new Map<string, { key: string; next: number }>();
+  const watchGap = (ci?: number) => Math.min(5 * 60_000, Math.max(2 * 60_000, (ci ?? 0) / 10 || 5 * 60_000));
+  /** A read is free next to a person who waits: Reactor does it unasked, and a finished check starts the merge step by the change it makes. */
+  const watchChecks = () => {
+    for (const [k, w] of watched) {
+      if (!merges.has(k)) { watched.delete(k); continue; }
+      if (clock.now() < w.next) continue;
+      w.next = clock.now() + watchGap(d.ciTime?.(w.key.slice(0, w.key.indexOf('#'))));
+      void d.loop?.reread(w.key).catch(() => undefined);
+    }
+  };
   const rowOf = (k: string) => d.board?.()?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k);
   /** The PR says why it did not merge, once in the History for each reason. @req FR:reactor/sweep-driver/merge.waits */
   const mergeWaiting = (key: string, why: string) => {
@@ -981,7 +993,16 @@ export function createDriver(d: DriverDeps): Driver {
     const was = merges.get(k);
     const row = d.board?.()?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k);
     merges.set(k, { ...was, fp: row ? mergeFp(row) : '', at: clock.now(), why });
-    if (was?.why !== why) record({ key, kind: 'check', action: 'merge' as never, what: `Merge waits: ${why}`, outcome: 'done' });
+    const running = /failed or running check: .*\(running\)/.test(why) && !why.includes('(failed)');
+    if (!running) watched.delete(k);
+    else if (!watched.has(k)) {
+      // The first read is at three quarters of the usual CI time of the repo, as the run may be under way.
+      const ci = d.ciTime?.(key.slice(0, key.indexOf('#')));
+      watched.set(k, { key, next: clock.now() + (ci ? ci * 0.75 : watchGap()) });
+    }
+    const said = running ? `${why} Reactor watches it and merges when it passes.` : why;
+    if (running) merges.set(k, { ...merges.get(k)!, why: said });
+    if (was?.why !== said) record({ key, kind: 'check', action: 'merge' as never, what: `Merge waits: ${said}`, outcome: 'done' });
     emit();
   };
   /**
@@ -1609,6 +1630,7 @@ export function createDriver(d: DriverDeps): Driver {
     if (sys && !holding() && !inflight.size && !stopped && !pending().length) { log('driver.unhold', { reason: sys.reason, why: 'expired' }); sys = undefined; emit(); }
     if (!stopped) handOffs();
     if (!stopped && !draining) mergeReadyPrs();
+    if (!stopped && !draining && !paused) watchChecks();
     if (!stopped && !draining) rerunChecks();
     if (!stopped && !draining) unstick();
     if (!stopped) await tidyQueue().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) }));

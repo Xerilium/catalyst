@@ -127,6 +127,8 @@ export interface DriverDeps {
   /** Reads every repo again, for Run now. @req FR:reactor/sweep-driver/sweep.now */
   readBoard?: () => Promise<unknown>;
   /** What a Loop needs of the PR: read it again, add Autopilot after a clean loop, and clear its saved action. @req FR:reactor/actions/loop.autopilot */
+  /** The usual CI run time of a repo, in ms, once learned. @req FR:reactor/sweep-driver/merge.waits.watch */
+  ciTime?: (repo: string) => number | undefined;
   loop?: { reread(key: string): Promise<void>; autopilot(key: string): Promise<void>; clear?(key: string): void };
   /** What Reactor itself uses, for the usage on request; sampled once a minute. @req FR:reactor/sweep-driver/memory */
   memory?: Pick<Memory, 'view' | 'sample'>;
