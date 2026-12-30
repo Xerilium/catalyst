@@ -56,7 +56,7 @@ describe("quality-blitz playbook", () => {
     has(
       /default: the whole product/,
       /default: all five/,
-      /argument is neither/,
+      /argument is not a target, a role name, or `loop`/,
       /uncommitted changes/,
       /Reviewing \{target\} with \{roles\}/,
     );
@@ -145,7 +145,7 @@ describe("quality-blitz playbook", () => {
       /Run one fixing role at a time/,
       /Leave for the user: suggestions, decisions/,
       /run the project's tests and checks/,
-      /Take out each fix that fails/,
+      /Take out each fix that adds a failure/,
     );
   });
 
@@ -159,7 +159,7 @@ describe("quality-blitz playbook", () => {
   // @req FR:ai-blitz/blitz.never
   it("delivers by target and never merges", () => {
     has(
-      /git switch -c xe\/quality-blitz-\{yyyy-mm-dd\} origin\/\{default\}/,
+      /git switch -c xe\/quality-blitz-\{yyyy-mm-dd\} --no-track origin\/\{default\}/,
       /open a draft PR/,
       /commit stays on the branch/,
       /only when the branch has an upstream/,
@@ -191,6 +191,40 @@ describe("quality-blitz playbook", () => {
     );
   });
 
+  // @req FR:ai-blitz/blitz.branch.other
+  // @req FR:ai-blitz/blitz.pr.open
+  it("protects work it does not own", () => {
+    has(
+      /holds commits by another author is read-only/,
+      /Stop unless it is open and in this repository/,
+    );
+  });
+
+  // @req FR:ai-blitz/blitz.verify.preserve
+  // @req FR:ai-blitz/blitz.fix.escalate
+  it("leaves others' changes and escalations alone", () => {
+    has(
+      /Never revert or commit a change you did not make/,
+      /on every target, whatever the sweep's update pass escalates/,
+    );
+  });
+
+  // @req FR:ai-blitz/blitz.pr.clean
+  // @req FR:ai-blitz/blitz.verdict.unconfirmed
+  it("does not overstate a clean result", () => {
+    has(
+      /clean marker only when all five roles finished/,
+      /a blocker stays unconfirmed/,
+    );
+  });
+
+  // @req FR:ai-blitz/blitz.loop.fresh
+  it("reviews fixed content in later rounds", () => {
+    has(
+      /rebuild the saved diff, files, and screenshots from the local head/,
+    );
+  });
+
   // @req FR:ai-blitz/blitz.peer.unselected
   it("reports a handoff to an unselected role", () => {
     expect(playbook).toMatch(
@@ -219,7 +253,7 @@ describe("quality-blitz playbook", () => {
   // @req FR:ai-blitz/blitz.verdict.incomplete
   // @req FR:ai-blitz/blitz.output
   it("reports a verdict, findings, decisions, coverage, and notes", () => {
-    has(/stays unfixed, a selected role did not finish/);
+    has(/a blocker stays unconfirmed, a selected role did not finish/);
     for (const part of ["**Verdict:**", "**Blockers**", "**Decisions:**", "**Coverage:**", "**Notes:**"]) {
       expect(playbook).toContain(part);
     }
