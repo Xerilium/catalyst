@@ -34,6 +34,8 @@ Developer needs every role to hunt for problems in the same work at once so that
   - Loop (`loop`, optional) — repeat review and fix rounds; one round by default
   - **FR:blitz.input.unknown** (P2): Command MUST stop on an argument that is not a target, a role name, or `loop`
   - **FR:blitz.input.announce** (P3): Command MUST print the resolved target and roles before it starts
+  - **FR:blitz.input.missing** (P2): Command MUST stop when the target does not exist or has nothing to review
+  - **FR:blitz.input.consent** (P1): Command MUST treat the request as approval to review, fix, and post without consultation
 - **FR:blitz.clean** (P1): Command MUST stop when the working tree has uncommitted changes
 - **FR:blitz.roles** (P1): Command MUST start one agent for each selected role
   > - @req FR:agents/architect/agent.@ai-agent
@@ -73,6 +75,7 @@ Developer needs every role to hunt for problems in the same work at once so that
 - **FR:blitz.peer** (P2): Command MUST ask the owning role to review a fix that touches its area before the fix counts as done
   - **FR:blitz.peer.handoff** (P2): Command MUST give an issue outside a role's area to the owning role instead of letting the finder fix it
   - **FR:blitz.peer.unselected** (P2): Command MUST report a handoff to an unselected role as unconfirmed
+  - **FR:blitz.peer.owner** (P2): Command MUST start an unselected role only to fix or review a file it owns
   - **FR:blitz.peer.once** (P2): Command MUST ask for at most one review of an item in a round
   - **FR:blitz.peer.final** (P2): Command MUST NOT let a reviewing role pass a requested review on
   - **FR:blitz.peer.disagree** (P1): Command MUST report a disagreement still open at the round limit as a developer decision
@@ -95,6 +98,7 @@ Developer needs every role to hunt for problems in the same work at once so that
   - **FR:blitz.pr.own** (P1): Command MUST push fixes to a pull request only when the developer authored it
   - **FR:blitz.pr.other** (P2): Command MUST post suggested changes on a pull request that another person authored
 - **FR:blitz.never** (P1): Command MUST NOT merge, approve, or force-push
+  - **FR:blitz.never.pass** (P1): Command MUST NOT post the `pr-loop` pass comment
   - **FR:blitz.never.labels** (P1): Command MUST NOT add any label except the sweep's claim label
 - **FR:blitz.verdict** (P2): Command MUST give `Request changes` when a blocker or should-fix finding stays unfixed
   - **FR:blitz.verdict.unconfirmed** (P1): Command MUST give `Request changes` when a blocker stays unconfirmed

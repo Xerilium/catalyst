@@ -32,6 +32,10 @@ describe("quality-blitz skill", () => {
     expect(renderSkill("quality-blitz", template, "claude")).toContain("bootstrap");
   });
 
+  it("does not pre-approve an unrestricted shell", () => {
+    expect(fields.get("allowed-tools")).not.toMatch(/Bash(,|$)/);
+  });
+
   // @req FR:ai-blitz/blitz.input
   it("names every role in the argument hint", () => {
     for (const role of ROLES) {
@@ -222,6 +226,25 @@ describe("quality-blitz playbook", () => {
   it("reviews fixed content in later rounds", () => {
     has(
       /rebuild the saved diff, files, and screenshots from the local head/,
+    );
+  });
+
+  // @req FR:ai-blitz/blitz.input.missing
+  // @req FR:ai-blitz/blitz.input.consent
+  it("stops on an empty target and needs no consultation", () => {
+    has(
+      /when the target does not exist/,
+      /no changes to review/,
+      /Do not ask before you start, fix, or post/,
+    );
+  });
+
+  // @req FR:ai-blitz/blitz.peer.owner
+  // @req FR:ai-blitz/blitz.never.pass
+  it("starts other owners narrowly and never posts a pass", () => {
+    has(
+      /Start an unselected owner only for that fix or review/,
+      /Never post its pr-loop pass comment/,
     );
   });
 
