@@ -131,10 +131,14 @@ File properties read from the working tree unless marked base branch.
 - **FR:$config-env** (P2): **`EnvConfig`** — Settings read from environment variables
   - `CATALYST_ACP_COMMAND` (string) — Command that starts an ACP agent
     - Default: empty
+  - `CATALYST_CACHE_DIR` (string) — Per-user cache for repositories without Catalyst
+    - Default: empty
   - `CATALYST_CHECKS_TOKEN` (string) — GitHub token for check runs
     - Default: empty
   - `CATALYST_DIAGNOSTICS` (boolean) — Show framework logs
     - Default: `false`
+  - `CATALYST_RUNS_DIR` (string) — Folder for run state and logs, in place of `.xe/runs`
+    - Default: empty
 
 ## Architecture Constraints
 

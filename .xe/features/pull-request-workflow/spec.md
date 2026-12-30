@@ -9,6 +9,7 @@ dependencies:
   - engineering-context
   - feature-context
   - playbook-actions-git
+  - playbook-template-engine
   - product-context
   - repo-labels
   - workflow-context
@@ -44,6 +45,8 @@ AI Agent needs to review a pull request for quality, correctness, and project al
   - **FR:review.setup.pending-review** (P1): On a pending review, AI Agent MUST offer: submit as comment, discard, add findings, or stop
   - **FR:review.setup.checkout** (P3): SHOULD check out the PR branch locally only when the PR is large enough that reading full source files locally would be more token-efficient or improve review quality
   - **FR:review.setup.todo** (P3): MUST create a tracking todo list for review progress
+- **FR:review.footprint** (P1): AI Agent MUST keep its scratch files outside the repository
+  > - @req FR:ai-plugin/bootstrap.cache.no-write
 - **FR:review.context** (P2): AI Agent MUST read project conventions (CLAUDE.md, coding guidelines, or equivalent) to understand the repo's standards before analysis
   > - @req FR:product-context/product.template
   > - @req FR:engineering-context/eng.template
@@ -110,6 +113,8 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.setup.checkout** (P1): Check out the PR branch via `gh pr checkout`
   - **FR:update.setup.branch** (P1): MUST verify the checked-out branch matches the PR's head ref; committing on the wrong branch can cause serious problems
   - **FR:update.setup.todo** (P3): MUST create a tracking todo list for all feedback items
+- **FR:update.footprint** (P1): AI Agent MUST keep its scratch files outside the repository
+  > - @req FR:ai-plugin/bootstrap.cache.no-write
 - **FR:update.skip-merge** (P1): Playbook MUST run `npx catalyst pr {pr-number} --skip-merge` to sync labels, never plain `catalyst pr`
   > - @req FR:reconcile.skip-merge
 - **FR:update.research** (P1): AI Agent MUST fetch all PR threads and identify threads not yet replied to by the AI
@@ -249,6 +254,12 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
   - `ai-platform` (string?) – AI platform name for comment prefixes; Default: `AI`
 - **FR:sweep.platform** (P3): Command MUST set `ai-platform` to the invoking AI platform
 - **FR:sweep.actor** (P2): Command MUST resolve the user from the current `gh` login, never a hardcoded name
+- **FR:sweep.repo** (P1): Command MUST work each PR from a checkout of the PR's repository
+  - **FR:sweep.repo.clone** (P2): Command MUST clone outside the current repository when no checkout exists
+  - **FR:sweep.repo.cli** (P1): Command MUST name the PR's repository when it runs `catalyst pr`
+    > - @req FR:reconcile.batch.repo
+- **FR:sweep.footprint** (P1): Command MUST keep its scratch files and worktrees outside the repository
+  > - @req FR:ai-plugin/bootstrap.cache.no-write
 - **FR:sweep.labels** (P1): Command MUST use the repository's label names from the label config, never hardcoded names
   > - @req FR:repo-labels/sync.config
   > - @req FR:repo-labels/catalog
@@ -537,7 +548,9 @@ PR participants need each PR's labels and assignees to show its state and who ac
 - **FR:reconcile.diagnostics** (P2): Playbook MUST write a diagnostics log of each run
   - The log holds the inputs, rule values, the rule that fired for each label, the checks left out, the changes, and the merge outcome
   - **FR:reconcile.diagnostics.partial** (P2): Playbook MUST write the log even when a step fails
-  - **FR:reconcile.diagnostics.path** (P2): Playbook MUST write the log to `.xe/runs/pr-{pr-number}.md`
+  - ~~**FR:reconcile.diagnostics.path**~~: [deprecated: FR:reconcile.diagnostics.location] Playbook MUST write the log to `.xe/runs/pr-{pr-number}.md`
+  - **FR:reconcile.diagnostics.location** (P2): Playbook MUST write the log to `pr-{pr-number}.md` in the run folder
+    > - @req FR:playbook-template-engine/context.builtins.runs-root
   - **FR:reconcile.diagnostics.summary** (P2): Workflow MUST append the log to the run's step summary, even when the run failed
     > - @req FR:reconcile.@gh-action
 - **FR:reconcile.rerun** (P1): Workflow MUST re-run reconcile when a check suite, workflow, comment, or review event happens
@@ -562,6 +575,8 @@ PR participants need each PR's labels and assignees to show its state and who ac
   - `dry-run` (bool?) – decide and report without changing anything on GitHub; Default: false
   - `skip-checks` (string?) – comma-separated names of checks to ignore
   - `skip-merge` (bool?) – reconcile without merging any PR; Default: false
+  - `repo` (string?) – `owner/name` the PR belongs to; Default: the current folder's repository
+- **FR:reconcile.batch.repo** (P1): Playbook MUST fail without changes when `repo` differs from the current folder's repository
 - **FR:reconcile.batch.default** (P2): Playbook MUST reconcile the PR for the checked-out branch when given neither a PR number nor All
   - **FR:reconcile.batch.default.none** (P2): Playbook MUST say the branch has no PR, and fail nothing, when it has none
 - **FR:reconcile.batch.all** (P2): Playbook MUST reconcile every open PR, oldest first, when All is set

@@ -12,7 +12,7 @@ dependencies:
 
 ## Purpose
 
-Package Catalyst as an AI agent plugin so any plugin-capable AI platform can invoke Catalyst workflows natively. The plugin ships entry points and installs the project's `@xerilium/catalyst` package; workflow content stays in that repo-pinned package, never in the plugin.
+Package Catalyst as an AI agent plugin so any plugin-capable AI platform can invoke Catalyst workflows natively. The plugin ships entry points; workflow content stays in the `@xerilium/catalyst` package, never in the plugin. A project pins its own copy, and a repo that doesn't use Catalyst can borrow one.
 
 ## Scenarios
 
@@ -70,6 +70,9 @@ Developer needs Catalyst workflows available as skills in their AI platform so t
   - **FR:skills.ensure.allowed-tools** (P3): Build MUST let the package check run without a permission prompt in skills that restrict tools
   - **FR:skills.ensure.in-repo** (P2): Package check MUST tell the agent to read `node_modules/@xerilium/catalyst/` paths from `src/resources/` when working in the Catalyst repo
   - **FR:skills.ensure.min-version** (P1): Build MUST make Claude skills run the bootstrap unconditionally, so a package that is installed but older than the declared minimum is caught
+  - **FR:skills.ensure.cache** (P1): Build MUST let the package check of an opted-in skill use the per-user cache
+    - A skill template opts in with `runs-without-xe: true`; the pull request skills do
+    - **FR:skills.ensure.cache.allowed-tools** (P2): Build MUST let an opted-in Claude skill run the cached pull request command without a permission prompt
 
 ### FR:bootstrap: Package Bootstrap
 
@@ -88,14 +91,32 @@ AI Agent needs the project's Catalyst package installed before running a workflo
   - **FR:bootstrap.package-manager.lockfile** (P1): Bootstrap MUST otherwise infer the package manager from lockfiles: `pnpm-lock.yaml` → pnpm, `yarn.lock` → yarn, `bun.lock`/`bun.lockb` → bun, `package-lock.json`/`npm-shrinkwrap.json` → npm
   - **FR:bootstrap.package-manager.default** (P2): Bootstrap MUST default to npm
 - **FR:bootstrap.restore** (P1): Bootstrap MUST run the package manager's install command when `package.json` declares `@xerilium/catalyst`
-- **FR:bootstrap.add** (P1): Bootstrap MUST add `@xerilium/catalyst` as a dev dependency when `package.json` doesn't declare it
-  - **FR:bootstrap.add.workspace-root** (P2): Bootstrap MUST pass the workspace-root flag when adding at a workspace root (pnpm `-w`, Yarn classic `-W`)
+- ~~**FR:bootstrap.add**~~: [deprecated: FR:bootstrap.adopt] Bootstrap MUST add `@xerilium/catalyst` as a dev dependency when `package.json` doesn't declare it
+  - ~~**FR:bootstrap.add.workspace-root**~~: [deprecated: FR:bootstrap.adopt.workspace-root] Bootstrap MUST pass the workspace-root flag when adding at a workspace root
+- **FR:bootstrap.adopt** (P1): Bootstrap MUST add `@xerilium/catalyst` as a dev dependency when `package.json` doesn't declare it and the per-user cache doesn't apply
+  - **FR:bootstrap.adopt.workspace-root** (P2): Bootstrap MUST pass the workspace-root flag when adding at a workspace root (pnpm `-w`, Yarn classic `-W`)
 - **FR:bootstrap.self** (P1): Bootstrap MUST NOT add `@xerilium/catalyst` to the project when the project's `package.json` name is `@xerilium/catalyst`
   - **FR:bootstrap.self.stale** (P2): Bootstrap MUST tell the user to refresh the repo's own install or use another checkout's CLI when the Catalyst repo's installed package is missing or older than the declared minimum
 - **FR:bootstrap.corepack** (P3): Bootstrap SHOULD run pnpm or yarn through Corepack when the binary isn't on PATH
 - **FR:bootstrap.pnp** (P2): Bootstrap MUST skip installation in Yarn Plug'n'Play projects
+- **FR:bootstrap.cache** (P1): Bootstrap MUST use a per-user package cache when `--cache` is given and the repository doesn't use Catalyst
+  - **FR:bootstrap.cache.detect** (P1): Bootstrap MUST count a repository that has `.xe/` or the package as using Catalyst
+    - The package counts when declared, installed, or the repository itself
+    - The search runs from the start directory up to the git root
+  - **FR:bootstrap.cache.no-write** (P1): Bootstrap MUST NOT write into the repository when it uses the cache
+  - **FR:bootstrap.cache.version** (P1): Bootstrap MUST cache the package version that matches the running plugin
+  - **FR:bootstrap.cache.location** (P2): Bootstrap MUST keep the cache in the user's cache folder
+    - `CATALYST_CACHE_DIR`, else `XDG_CACHE_HOME/catalyst`, else `LOCALAPPDATA\catalyst` on Windows, else `~/.cache/catalyst`
+  - **FR:bootstrap.cache.isolation** (P1): Bootstrap MUST run the package manager from inside the cache
+    - Rationale: A repository's npm config must not choose where Catalyst comes from.
+  - **FR:bootstrap.cache.concurrent** (P2): Bootstrap MUST leave one complete package when parallel runs fill the cache
+  - **FR:bootstrap.cache.report** (P1): Bootstrap MUST print where the package is, how to run the CLI, and where run files go
+- **FR:bootstrap.run** (P1): Bootstrap MUST run the Catalyst CLI for `cli <args>`
+  - **FR:bootstrap.run.project** (P1): Bootstrap MUST run the repository's own CLI when the repository uses Catalyst
+  - **FR:bootstrap.run.cached** (P1): Bootstrap MUST run the cached CLI when the repository doesn't use Catalyst
+  - **FR:bootstrap.run.state** (P1): Bootstrap MUST point the cached CLI's run files at a per-repository folder in the cache
 - **FR:bootstrap.failure** (P1): Bootstrap MUST exit non-zero when installation fails, is skipped, or the version check fails
-- **FR:bootstrap.output** (P2): One status line when bootstrap installed, skipped, or failed (with the remedy); no output when no action was needed
+- **FR:bootstrap.output** (P2): One status line when bootstrap installed, skipped, or failed (with the remedy); no output when no action was needed, except the cache report
 - **FR:bootstrap.version** (P1): Bootstrap MUST fail when the loaded plugin is older than the `@xerilium/catalyst` version the repo pins (the pin)
   - **FR:bootstrap.version.source** (P1): Bootstrap MUST read the pin from the lockfile of the project's package manager, else from `package.json`
     - Both files are read from the project root
@@ -165,7 +186,7 @@ None
 
 ## Architecture Constraints
 
-- **AC:thin-skills** (P2): Skills MUST reach playbooks, templates, and the engine only through the project's `node_modules/@xerilium/catalyst/`, never through the plugin's own files (the bootstrap script excepted)
+- **AC:thin-skills** (P2): Skills MUST reach playbooks, templates, and the engine only through the project's `node_modules/@xerilium/catalyst/` or the per-user cache, never through the plugin's own files (the bootstrap script excepted)
 
 ## External Dependencies
 

@@ -217,3 +217,19 @@
 **Evidence**:
 
 - [Agent Plugins specification](https://agent-plugins.org/specification) — `plugin.json` at the plugin root; no marketplace, registry, or source format
+
+## Repos without Catalyst borrow a per-user cache
+
+**Decision**: PR skills pass `--cache` to the bootstrap. A repo with no `.xe/` and no package gets `@xerilium/catalyst` installed in the user cache. The CLI runs through `bootstrap.js cli`, and `CATALYST_RUNS_DIR` moves run files into the cache.
+
+**Date**: 2026-12-29
+
+**Why**: Reviewing a PR must not change a repo that never chose Catalyst. One stable command also keeps the permission entry stable across versions.
+
+**Rejected**:
+
+- **`npx catalyst`** — outside a Catalyst repo it can resolve an unrelated registry package.
+- **Run from the plugin folder** — Claude Code installs no dependencies for the npm plugin.
+- **Global install** — changes the user machine and pins one version for every repo.
+
+**Evidence**: "Plugin and CLI ship as one npm package", accepted cost. A plugin version that is not published (a `-dev` build) cannot fill the cache.

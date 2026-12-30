@@ -69,6 +69,8 @@ Orchestrate workflow execution by sequencing steps, dispatching actions, persist
   - State saved to `.xe/runs/run-{runId}.json`
   - State includes: run ID, name, execution options, status, error details, current step, start time, playbook, inputs, variables, completed steps, approved checkpoints, logs
   - Uses atomic writes to prevent corruption
+- **FR:state.runs-dir** (P1): Engine MUST keep run state and locks in the folder `CATALYST_RUNS_DIR` names, else `.xe/runs`
+  - **FR:state.runs-dir.private** (P1): Engine MUST NOT pass `CATALYST_RUNS_DIR` to a repository's CI steps or tests
 - **FR:state.error-capture** (P1): Engine MUST persist error details in state when a run fails
   - Error object MUST include `code` (string), `message` (string), and `guidance` (string)
   - Error MUST be set on the state before saving when transitioning to `failed` status
