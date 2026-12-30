@@ -145,6 +145,14 @@ describe('host', () => {
     await fetch(url(h, '/api/refresh'), { method: 'POST' });
     expect(seen).toEqual([['o/r#1'], undefined]);
   });
+  // @req FR:reactor/queue-feed/fresh.@http.refresh.view
+  it('passes the selected milestones of a refresh to the store', async () => {
+    const seen: unknown[] = [];
+    const store = createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now });
+    host = await startHost({ store: { ...store, refreshed: async (v?: string[], m?: string[]) => { seen.push([v, m]); return { state: 'current', readAt: new Date(0).toISOString(), added: 0, changed: 0, removed: 0 }; } }, port: 0 });
+    await fetch(url(host, '/api/refresh'), { method: 'POST', body: JSON.stringify({ view: ['o/r#1'], milestones: ['v1', 7, ''] }) });
+    expect(seen).toEqual([[['o/r#1'], ['v1']]]);
+  });
   // @req FR:reactor/queue-feed/fresh.@http.refresh.cap.answer
   it('answers capped with the age of the last read when a refresh comes too soon', async () => {
     let n = 0;

@@ -1,7 +1,7 @@
 /**
  * The per-repo read: which repos are due, a free 304 check first, one batched summary per group of repos, and full facts only for PRs that changed.
  */
-import { GitHub, RateLimitError, UNKNOWN_CI, pool, searchPlan, trimFacts, type RateBudget, type ReadScope, type SummaryNode } from './github';
+import { GitHub, RateLimitError, UNKNOWN_CI, milestoneQuery, pool, searchPlan, trimFacts, type RateBudget, type ReadScope, type SummaryNode } from './github';
 import { repoExcluded } from './exclude';
 import type { PollView, PrCheck, QueueFacts, ReadStep } from './schema';
 
@@ -292,6 +292,11 @@ export class Poller {
     for (const n of names) if (!this.repos.has(lc(n))) this.repos.set(lc(n), { name: n, nextAt: now, idle: 0 });
   }
 
+  /** Adds repos, each due at once; no known repo leaves. @req FR:reactor/github-connection/poll.view.milestone */
+  addRepos(names: string[], now: number): void {
+    for (const n of names) if (!this.repos.has(lc(n))) this.repos.set(lc(n), { name: n, nextAt: now, idle: 0 });
+  }
+
   nextAt(repo: string): number | undefined { return this.repos.get(lc(repo))?.nextAt; }
 
   /**
@@ -439,7 +444,7 @@ export class Poller {
   }
 }
 
-export interface PolledRead { user: string; owners: string[]; keep: (f: QueueFacts) => boolean; onStep?: (s: ReadStep) => void; scope?: ReadScope; /** A manual refresh: search and read every repo now. */ force?: boolean; /** The PRs in view (`owner/repo#n`): a manual refresh reads only their repos, with no search, and reads the changed PRs of the view first. @req FR:reactor/github-connection/poll.view.scope */ view?: string[] }
+export interface PolledRead { user: string; owners: string[]; keep: (f: QueueFacts) => boolean; onStep?: (s: ReadStep) => void; scope?: ReadScope; /** A manual refresh: search and read every repo now. */ force?: boolean; /** The milestones selected: a manual refresh of the view also reads every repo with a PR in one. */ milestones?: string[]; /** The PRs in view (`owner/repo#n`): a manual refresh reads only their repos, with no search, and reads the changed PRs of the view first. @req FR:reactor/github-connection/poll.view.scope */ view?: string[] }
 
 /**
  * One read of the due repos. A rate limit stops it, so the host holds; any other failure of one PR keeps that PR as it was.
@@ -473,6 +478,14 @@ export async function readFactsPolled(gh: GitHub, poll: Poller, r: PolledRead): 
   const after = wantDiscover && !force && poll.known() > 0;
   if (poll.discovering && (force || !after)) await poll.discovering;
   if (wantDiscover && !after) await discover(false);
+  // The milestones can hold PRs that a filter hides, or in a repo not on the board: one search for each owner and milestone. @req FR:reactor/github-connection/poll.view.milestone
+  if (scoped && r.milestones?.length && !poll.heldUntil(now)) {
+    const found: string[] = [];
+    for (const m of r.milestones) for (const o of r.owners.length ? r.owners : [r.user]) found.push(...await gh.searchRepoNames(milestoneQuery(o, m)));
+    const add = found.filter((x) => !repoExcluded(x, exclude));
+    poll.addRepos(add, now);
+    for (const x of add) scoped.repos.add(lc(x));
+  }
   const due = poll.due(now, force).filter((k) => !repoExcluded(k, exclude) && (!scoped || scoped.repos.has(lc(k))));
   const graph: string[] = [];
   // Many repos due at once are read with one search for all of them, with no check of each. @req FR:reactor/github-connection/poll.mass

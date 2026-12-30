@@ -775,6 +775,9 @@ export function searchPlan(user: string, owners: string[], _scope: ReadScope = {
   ];
 }
 
+/** The open PRs of one milestone of an owner. @req FR:reactor/github-connection/poll.view.milestone */
+export const milestoneQuery = (owner: string, milestone: string): string => `is:pr is:open ${qualifier(owner)} milestone:"${milestone.replace(/"/g, '')}" archived:false`;
+
 /** A CI read that failed counts as running, never as passing or absent. */
 export const UNKNOWN_CI: PrCheck[] = [{ name: 'CI read failed', state: 'pending' }];
 

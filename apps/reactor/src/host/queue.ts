@@ -90,6 +90,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
   let forceNext = false;
   /** The PRs in view of the manual refresh, when it names them. */
   let forceView: string[] | undefined;
+  let forceMilestones: string[] | undefined;
   const answers = diskEtags(join(dirname(cacheFile(env)), 'answers'));
   const io = { work: () => runWork.current?.() ?? {}, pinned: () => pinStore(env).list().map((p) => p.key), adopted: () => adoptedStore(env).adopted(), handedOff: () => adoptedStore(env).handedOff(), extraReports: () => new Map([...verdictStore(env).reports(), ...decisionStore(env).reports(), ...(liveHandle.current?.reports() ?? [])]), stats, etags: answers, autopilot, labels: new LabelCache(), poll, fetch: githubMeter(env).wrap((url: string, init: Parameters<typeof fetch>[1]) => withApiBase(fetch, env)(url, init)) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
   let state: ReadState | undefined;
@@ -109,10 +110,12 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
       const view = forceView;
       forceNext = false;
       forceView = undefined;
+      const milestones = forceMilestones;
+      forceMilestones = undefined;
       ensure();
       poll.configure(pollOptions(appDir, env));
       try {
-        const r = await readQueue(io, loadPolicy(file, io), onStep, saved?.(), { force, ...(view ? { view } : {}) });
+        const r = await readQueue(io, loadPolicy(file, io), onStep, saved?.(), { force, ...(view ? { view } : {}), ...(milestones ? { milestones } : {}) });
         state = r.state;
         kept.save(poll);
         answers.flush();
@@ -132,7 +135,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
      * Makes the next read a manual one: it reads every repo, still batched.
      * @req FR:reactor/github-connection/poll.manual
      */
-    force(view?: string[]): void { forceNext = true; forceView = view?.length ? view : undefined; },
+    force(view?: string[], milestones?: string[]): void { forceNext = true; forceView = view?.length ? view : undefined; forceMilestones = milestones?.length ? milestones : undefined; },
     /** @req FR:reactor/github-connection/poll.view */
     polling(): PollView { ensure(); return poll.view(); },
     /** True once the saved PR facts are read. */
@@ -531,7 +534,7 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
     catchUp,
     // A manual refresh reads every repo, still batched. @req FR:reactor/github-connection/poll.manual
     refresh: () => { reader.force(); return store.refresh(); },
-    refreshed: (view?: string[]) => { reader.force(view); return store.refreshed(); },
+    refreshed: (view?: string[], milestones?: string[]) => { reader.force(view, milestones); return store.refreshed(); },
     refreshPr: (key) => refreshOne(key, { readOne: (k) => reader.readOne(k), ready: () => reader.relist() !== undefined, store, log }),
   };
   actions?.bind({ refresh: async (key) => { await out.refreshPr(key); }, relist: () => void store.relist(), autopilotAvailable: (repo) => autopilot.available(repo), nextKind: async (key) => { const g = (await store.get()).rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === key.toLowerCase())?.group; const a = g ? AUTO_ACTION[g as keyof typeof AUTO_ACTION] : undefined; return a; }, draftReview: async (key) => (await store.get()).rows.some((r) => `${r.repo}#${r.number}`.toLowerCase() === key.toLowerCase() && r.detail?.draftReview === true) });

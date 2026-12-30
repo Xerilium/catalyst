@@ -55,7 +55,7 @@ export interface CatalystView { current: string; repos: Record<string, RepoCatal
 export interface ManagerView { status: 'running' | 'idle' | 'not-found'; session?: string; sessionName?: string; pinned?: string; folder: string; defaultFolder: string; maxWorkers: number }
 
 /** What the page asks of the host. Nothing here merges or closes a PR. */
-export type QueueAction = { type: 'refresh'; /** The PRs of the current view as `owner/repo#n`, in view order; left out for the whole board. @req FR:reactor/board-page/state.refresh.scope */ view?: string[] };
+export type QueueAction = { type: 'refresh'; /** The PRs of the current view as `owner/repo#n`, in view order; left out for the whole board. @req FR:reactor/board-page/state.refresh.scope */ view?: string[]; /** The milestones selected, so the host reads all of their PRs. */ milestones?: string[] };
 
 /**
  * @req FR:reactor/board-page/open.input

@@ -15,7 +15,7 @@ import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regula
 import type { LoadStatus, QueueHost } from './host';
 import type { ActivityEvent, ToriContext } from './chat';
 import { toriPr } from './toriContext';
-import { LATEST, DECISION_SUBS, countOf, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, prName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
+import { LATEST, NONE, DECISION_SUBS, countOf, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, prName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
 import { Banners } from './banner';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
 import { NoMatch } from './filters';
@@ -981,7 +981,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setRefreshing(true); setNote(undefined);
     const clock = timeText;
     try {
-      const r = await host.act(!every && (filtered || search.trim()) ? { type: 'refresh', view: shown.map((x) => `${x.repo}#${x.number}`) } : { type: 'refresh' });
+      // A milestone filter refreshes the whole milestone, the PRs that other filters hide too. @req FR:reactor/board-page/state.refresh.scope
+      const picked = ps.milestones ?? [];
+      const milestones = [...new Set([...picked.filter((m) => m !== LATEST && m !== NONE), ...(picked.includes(LATEST) ? boardRows.flatMap((x) => (x.detail?.latest && x.detail.milestone ? [x.detail.milestone.name] : [])) : [])])];
+      const r = await host.act(!every && (filtered || search.trim()) ? { type: 'refresh', view: shown.map((x) => `${x.repo}#${x.number}`), ...(milestones.length ? { milestones } : {}) } : { type: 'refresh' });
       if (!r) return;
       if (r.state === 'limited') { setNote({ text: t('refreshLimited', { time: clock(r.limitedUntil ?? r.readAt) }), error: true }); return; }
       setReadAt(Date.parse(r.readAt));

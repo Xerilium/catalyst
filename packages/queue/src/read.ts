@@ -53,7 +53,7 @@ export interface ReadState { facts: QueueFacts[]; ctx: RuleCtx }
  * @req FR:reactor/github-connection/poll.repo
  * @req FR:reactor/github-connection/poll.manual
  */
-export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadStep) => void = () => undefined, saved?: SavedActions, opts: { /** A manual refresh: read every repo now. */ force?: boolean; /** The PRs in view: the refresh reads only their repos. */ view?: string[] } = {}): Promise<{ list: QueueList; policy: PrPolicy; state: ReadState }> {
+export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadStep) => void = () => undefined, saved?: SavedActions, opts: { /** A manual refresh: read every repo now. */ force?: boolean; /** The PRs in view: the refresh reads only their repos. */ view?: string[]; /** The milestones selected in that view. */ milestones?: string[] } = {}): Promise<{ list: QueueList; policy: PrPolicy; state: ReadState }> {
   onStep({ step: 'signin' });
   const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags, io.searchGapMs, io.stats, io.poll?.budget);
   const user = policy.user || (await gh.login());
@@ -71,7 +71,7 @@ export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadS
   const keep = (f: QueueFacts) => inScope(f, ctx);
   const scope = { exclude: policy.excludeRepos };
   const facts = io.poll
-    ? await readFactsPolled(gh, io.poll, { user, owners: policy.owners, keep, onStep, scope, force: opts.force, ...(opts.view ? { view: opts.view } : {}) })
+    ? await readFactsPolled(gh, io.poll, { user, owners: policy.owners, keep, onStep, scope, force: opts.force, ...(opts.view ? { view: opts.view } : {}), ...(opts.milestones ? { milestones: opts.milestones } : {}) })
     : await readFactsLight(gh, user, policy.owners, keep, onStep, scope);
   // The pinned PRs join the read: all of them on a manual refresh, else those the repo read did not return. @req FR:reactor/github-connection/read.pinned
   const pins = pinKeys;

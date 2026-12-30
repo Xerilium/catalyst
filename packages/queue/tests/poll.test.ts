@@ -539,6 +539,39 @@ describe('a start and a cold read', () => {
     expect(order.slice(1).sort()).toEqual(['a', 'b']);
   });
 
+  // @req FR:reactor/github-connection/poll.view.milestone
+  it('searches each owner for a selected milestone, adds the repos found, and drops no known repo', async () => {
+    const all: Record<string, FakePr[]> = { 'o/a': prs(1), 'o/b': prs(1) };
+    const { gh, make } = rig(all, { massMin: 99 });
+    const m = make();
+    await m.read(true);
+    all['o/c'] = prs(1);
+    const asked: string[] = [];
+    const spy: typeof gh.fetch = async (u, init) => {
+      const q = (JSON.parse(String(init?.body ?? '{}')) as { variables?: { q?: string } }).variables?.q;
+      if (q) asked.push(q);
+      return gh.fetch(u, init);
+    };
+    const client = new GitHub('t', spy, 0, new Map(), 0, { requests: 0, notModified: 0 }, m.poll.budget);
+    const out = await readFactsPolled(client, m.poll, { user: 'me', owners: ['o', 'p'], keep: () => true, force: true, view: ['o/a#1'], milestones: ['v1 "final"'] });
+    expect(asked).toEqual(['is:pr is:open user:o milestone:"v1 final" archived:false', 'is:pr is:open user:p milestone:"v1 final" archived:false']);
+    expect([...new Set(out.map((f) => f.repo))].sort()).toEqual(['o/a', 'o/b', 'o/c']);
+  });
+
+  // @req FR:reactor/github-connection/poll.view.milestone
+  it('makes no milestone search while the quota is held', async () => {
+    const { gh, c, make } = rig({ 'o/a': prs(1) });
+    const m = make();
+    await m.read(true);
+    m.poll.budget.graphql = { remaining: 1, limit: 5000, resetAt: new Date(c.now() + 3_600_000).toISOString() };
+    const before = m.poll.discoveredAt;
+    const asked: string[] = [];
+    const client = new GitHub('t', async (u, init) => { if (String(init?.body ?? '').includes('milestone:')) asked.push('x'); return gh.fetch(u, init); }, 0, new Map(), 0, { requests: 0, notModified: 0 }, m.poll.budget);
+    await readFactsPolled(client, m.poll, { user: 'me', owners: ['o'], keep: () => true, force: true, view: ['o/a#1'], milestones: ['v1'] });
+    expect(asked).toEqual([]);
+    expect(m.poll.discoveredAt).toBe(before);
+  });
+
   // @req FR:reactor/github-connection/read.progress.prs
   it('reports the PRs read so far of the PRs to read, and ends on all of them', async () => {
     const { gh, make } = rig({ 'o/a': prs(45), 'o/b': prs(10) }, { massMin: 99, fullPerRead: 100 });

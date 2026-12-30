@@ -35,6 +35,15 @@ describe('refresh place and scope', () => {
     await clickRefresh();
     expect(act).toHaveBeenLastCalledWith({ type: 'refresh', view: ['acme/web#2'] });
   });
+  // @req FR:reactor/board-page/state.refresh.scope
+  it('names the selected milestones, so the host reads all of their PRs', async () => {
+    const act = vi.fn(async () => result({}));
+    await show(rig([mk(1, 'approval', { milestone: { name: 'v1' } }), mk(2, 'approval')], { pins: ['v1'] }, {}, { act }));
+    const user = userEvent.setup();
+    await user.click(within(screen.getByRole('navigation', { name: 'Scope' })).getByRole('button', { name: /^v1 / }));
+    await clickRefresh();
+    expect(act).toHaveBeenLastCalledWith({ type: 'refresh', view: ['acme/app#1'], milestones: ['v1'] });
+  });
 });
 
 describe('refresh result', () => {
