@@ -205,7 +205,10 @@ function heldLeaf(pr: QueueFacts, ctx: RuleCtx, mine: boolean): GroupId {
   if (label(pr, ctx.policy.labels.wip)) return 'waiting-wip';
   if (pr.draft) return 'waiting-draft';
   if (!mine && approvedByMe(pr, ctx.user)) return 'waiting';
-  return 'changes';
+  // A review is asked and nobody asked for changes: the PR waits on that review. @req FR:reactor/queue/groups.assignee.review
+  const asked = pr.requested.some((l) => !same(l, ctx.user) && !/\[bot\]$/i.test(l));
+  const open = pr.reviews.some((v) => v.state === 'CHANGES_REQUESTED') || (pr.threads ?? []).some((t) => !t.resolved);
+  return asked && !open ? 'waiting-review' : 'changes';
 }
 
 export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId {
