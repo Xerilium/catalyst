@@ -79,6 +79,7 @@ describe('comment marker', () => {
   });
 
   // @req FR:pull-request-workflow/comment.parse
+  // @req FR:pull-request-workflow/comment.legacy.unmarked
   it('ignores a marker that is not on the first line, and comments without one', () => {
     expect(parseCommentMarker('hi\n<!-- catalyst:comment v=1 type=Status platform=AI -->')).toBeUndefined();
     expect(parseCommentMarker('⚛️ [Catalyst][Claude] old comment')).toBeUndefined();
@@ -132,7 +133,7 @@ describe('comment marker', () => {
     expect(hashCommands('⚛️ [Catalyst][Reactor] Done.\n#autopilot')).toEqual([]);
   });
 
-  // @req FR:pull-request-workflow/comment.parse.case
+  // @req FR:pull-request-workflow/comment.parse.fields
   it('reads the earlier field names kind and by', () => {
     expect(parseCommentMarker('<!-- catalyst:comment v=1 kind=Review severity=Blocker by=Claude -->\nx')).toEqual({
       v: 1, type: 'Review', severity: 'Blocker', platform: 'Claude',
