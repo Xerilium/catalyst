@@ -28,13 +28,15 @@ AI Agent needs the Catalyst comment marker as text so that a comment it builds b
 
 AI Agent needs to post a top-level comment on a pull request so that every Catalyst comment starts with the marker and the visible prefix.
 
-- **FR:comment.@cli** (P2): Interface: `catalyst pr-comment <pr-number> --body <text> [--type {type}] [--severity {severity}] [--platform {ai-platform}]`
+- **FR:comment.@cli** (P2): Interface: `catalyst pr-comment <pr-number> [--body <text>] [--thread {node-id}] [--thread-state resolve|discuss] [--path {file} --line {n}] [--comments {json}] [--type {type}] [--severity {severity}] [--platform {ai-platform}]`
   > - @req FR:cli-engine/cli.dynamic.positional
 - **FR:comment.@playbook** (P2): Interface: `src/resources/cli-commands/pr-comment.yaml`
 - **FR:comment.post** (P2): Command MUST post the body as a top-level comment that starts with the marker for the given type, `Status` when none is given
   > - @req FR:playbook-actions-git/github-pr-comment.marker
-- **FR:comment.thread** (P3): [deferred] Command MUST reply in an existing review thread when given the thread, and MUST resolve the thread or mark it as needing discussion when asked, so a hold is a thread state and not an emoji
-- **FR:comment.line** (P3): [deferred] Command MUST post a line comment, with its file and line, in one review with the other comments it is given
+- **FR:comment.thread** (P2): Command MUST reply in an existing review thread when given the thread, and MUST resolve the thread or mark it as needing discussion when asked, so a hold is a thread state and not an emoji
+  > - @req FR:playbook-actions-git/github-pr-comment.thread
+- **FR:comment.line** (P2): Command MUST post a line comment, with its file and line, in one review with the other comments it is given
+  > - @req FR:playbook-actions-git/github-pr-comment.line
 
 ### FR:block: Block a pull request
 

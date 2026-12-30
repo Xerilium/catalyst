@@ -67,10 +67,16 @@ Playbook author needs to create GitHub issues and add comments from playbook wor
     - `type` (string, optional): Marker type; when set, the comment starts with the Catalyst comment marker
     - `severity` (string, optional): Marker severity, for type Review only
     - `aiPlatform` (string, optional): AI platform written to the marker `platform` field
+    - `thread` (string, optional): Review thread node ID to reply in
+    - `threadState` (string, optional): `resolve` or `discuss`, with `thread`
+    - `path` (string, optional) and `line` (number, optional): Line comment location
+    - `comments` (object[], optional): More `{path, line, body}` line comments for the same review
   - Result value:
     - `id` (number): Comment ID
     - `url` (string): Comment URL
   - **FR:github-pr-comment.marker** (P1): Action MUST start the comment with the Catalyst comment marker when given a `type`
+  - **FR:github-pr-comment.thread** (P2): Action MUST post the body as a reply in the review thread given as `thread` (node ID), and MUST resolve it or reopen it when `threadState` is `resolve` or `discuss`; the body MAY be empty when only the state changes
+  - **FR:github-pr-comment.line** (P2): Action MUST post `path` + `line` (and any `comments`) as line comments in one `COMMENT` review
 
 ### FR:pull-requests: Pull Request Actions
 

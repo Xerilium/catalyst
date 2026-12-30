@@ -7,6 +7,9 @@ import { GitHubActionBase } from './base';
 import type { GitHubPRCommentConfig, CommentData } from './types';
 import { CatalystError } from '@core/errors';
 import { withCommentMarker } from './comment-marker';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 
 /**
  * Result type for PR comment action (simplified to id and url)
@@ -36,21 +39,104 @@ export class GitHubPRCommentAction extends GitHubActionBase<GitHubPRCommentConfi
       );
     }
 
-    if (!config.body || config.body.trim() === '') {
+    const stateOnly = !!config.thread && !!config.threadState;
+    if ((!config.body || config.body.trim() === '') && !stateOnly && !config.comments?.length) {
       throw new CatalystError(
         'Comment body is required and cannot be empty',
         'GitHubPRCommentConfigInvalid',
         'Provide a non-empty comment body',
       );
     }
+
+    if (config.threadState && !config.thread) {
+      throw new CatalystError(
+        'threadState needs a thread',
+        'GitHubPRCommentConfigInvalid',
+        'Provide the review thread node ID in thread',
+      );
+    }
+    if (config.threadState && config.threadState !== 'resolve' && config.threadState !== 'discuss') {
+      throw new CatalystError(
+        `Unknown threadState: ${config.threadState}`,
+        'GitHubPRCommentConfigInvalid',
+        'Use resolve or discuss',
+      );
+    }
+    if (config.path !== undefined && (!config.path || !Number.isInteger(config.line) || (config.line as number) <= 0)) {
+      throw new CatalystError(
+        'A line comment needs a path and a positive line',
+        'GitHubPRCommentConfigInvalid',
+        'Provide both path and line',
+      );
+    }
+    for (const c of config.comments ?? []) {
+      if (!c.path || !Number.isInteger(c.line) || c.line <= 0 || !c.body?.trim()) {
+        throw new CatalystError(
+          'Each line comment needs a path, a positive line and a body',
+          'GitHubPRCommentConfigInvalid',
+          'Fix the comments entry',
+        );
+      }
+    }
+  }
+
+  private mark(body: string, config: GitHubPRCommentConfig): string {
+    // @req FR:playbook-actions-git/github-pr-comment.marker
+    return config.type ? withCommentMarker(body, { type: config.type, severity: config.severity, platform: config.aiPlatform }) : body;
+  }
+
+  /**
+   * Reply in a review thread and/or set its state, by thread node ID
+   * @req FR:playbook-actions-git/github-pr-comment.thread
+   */
+  private threadOperation(config: GitHubPRCommentConfig): CommentData {
+    const thread = config.thread as string;
+    let result: CommentData = { id: 0, url: '', body: '', createdAt: '' };
+    if (config.body && config.body.trim() !== '') {
+      const query = 'mutation($t:ID!,$b:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$t,body:$b}){comment{databaseId url body createdAt}}}';
+      const out = this.executeGh(['api', 'graphql', '-f', `query=${query}`, '-f', `t=${thread}`, '-f', `b=${this.mark(config.body, config)}`]);
+      const c = this.parseJSON<any>(out)?.data?.addPullRequestReviewThreadReply?.comment ?? {};
+      result = { id: c.databaseId ?? 0, url: c.url ?? '', body: c.body ?? '', createdAt: c.createdAt ?? '' };
+    }
+    if (config.threadState) {
+      const mutation = config.threadState === 'resolve' ? 'resolveReviewThread' : 'unresolveReviewThread';
+      const query = `mutation($t:ID!){${mutation}(input:{threadId:$t}){thread{id isResolved}}}`;
+      this.executeGh(['api', 'graphql', '-f', `query=${query}`, '-f', `t=${thread}`]);
+    }
+    return result;
+  }
+
+  /**
+   * Post line comments as one review
+   * @req FR:playbook-actions-git/github-pr-comment.line
+   */
+  private async lineOperation(config: GitHubPRCommentConfig): Promise<CommentData> {
+    const repo = config.repository ?? (await this.getCurrentRepository());
+    const comments = [
+      ...(config.path !== undefined ? [{ path: config.path, line: config.line as number, body: config.body }] : []),
+      ...(config.comments ?? []),
+    ].map((c) => ({ path: c.path, line: c.line, side: 'RIGHT', body: this.mark(c.body, config) }));
+    const payload: Record<string, unknown> = { event: 'COMMENT', comments };
+    if (config.path === undefined && config.body?.trim()) payload.body = this.mark(config.body, config);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'catalyst-review-'));
+    const file = path.join(dir, 'review.json');
+    try {
+      fs.writeFileSync(file, JSON.stringify(payload));
+      const out = this.executeGh(['api', `repos/${repo}/pulls/${config.pr}/reviews`, '--input', file]);
+      const r = this.parseJSON<any>(out);
+      return { id: r.id, url: r.html_url ?? r.url ?? '', body: r.body ?? '', createdAt: r.submitted_at ?? '' };
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
 
   protected async executeGitHubOperation(
     config: GitHubPRCommentConfig,
   ): Promise<CommentData> {
+    if (config.thread) return this.threadOperation(config);
+    if (config.path !== undefined || config.comments?.length) return this.lineOperation(config);
     const repoFlag = await this.getRepoFlag(config.repository);
-    // @req FR:playbook-actions-git/github-pr-comment.marker
-    const body = config.type ? withCommentMarker(config.body, { type: config.type, severity: config.severity, platform: config.aiPlatform }) : config.body;
+    const body = this.mark(config.body, config);
     const command = `gh pr comment ${config.pr} ${repoFlag} --body ${this.escapeShellArg(body)}`;
 
     // gh pr comment outputs only the comment URL; use gh api to get structured data
@@ -81,6 +167,11 @@ export class GitHubPRCommentAction extends GitHubActionBase<GitHubPRCommentConfi
 
   // Override execute to provide better success message with PR number
   async execute(config: GitHubPRCommentConfig) {
+    // Playbook inputs arrive as empty strings when unset
+    const c = config as any;
+    for (const k of ['thread', 'threadState', 'path', 'line', 'type', 'severity', 'aiPlatform']) if (c[k] === '') delete c[k];
+    if (typeof c.line === 'string') c.line = Number(c.line);
+    if (Array.isArray(c.comments) && c.comments.length === 0) delete c.comments;
     const result = await super.execute(config);
     if (result.code === 'Success') {
       result.message = `Added comment to PR #${config.pr}`;
