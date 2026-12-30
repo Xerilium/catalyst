@@ -198,14 +198,14 @@ export function leftByRun(pr: QueueFacts, ctx: Pick<RuleCtx, 'runs' | 'now'>): b
 }
 
 /**
- * The Waiting on others leaf of a PR that another person holds: its own facts pick it, and Pending changes is where none applies. The assignee is on the row.
- * @req FR:reactor/queue/groups.assignee
+ * The Waiting on others leaf of a PR that the owner handed off: its own facts pick it, and Pending changes is where none applies. The person is on the row.
+ * @req FR:reactor/queue/groups.handoff
  */
 function heldLeaf(pr: QueueFacts, ctx: RuleCtx, mine: boolean): GroupId {
   if (label(pr, ctx.policy.labels.wip)) return 'waiting-wip';
   if (pr.draft) return 'waiting-draft';
   if (!mine && approvedByMe(pr, ctx.user)) return 'waiting';
-  // A review is asked and nobody asked for changes: the PR waits on that review. @req FR:reactor/queue/groups.assignee.review
+  // A review is asked and nobody asked for changes: the PR waits on that review. @req FR:reactor/queue/groups.handoff.review
   const asked = pr.requested.some((l) => !same(l, ctx.user) && !/\[bot\]$/i.test(l));
   const open = pr.reviews.some((v) => v.state === 'CHANGES_REQUESTED') || (pr.threads ?? []).some((t) => !t.resolved);
   return asked && !open ? 'waiting-review' : 'changes';
@@ -221,7 +221,7 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   // A live test mark moves the PR to its group only once a server runs. @req FR:reactor/queue/groups.pending.except
   if (s.action?.kind === 'live') return r?.server ? liveOf(r) : 'pending';
   if (s.action || s.comment) return 'pending';
-  // Another person holds the turn: nothing for the owner or Reactor to do. @req FR:reactor/queue/groups.assignee
+  // The owner handed it off: nothing for the owner or Reactor to do. @req FR:reactor/queue/groups.handoff
   if (withOther(pr, ctx) && !label(pr, p.labels.paused)) return heldLeaf(pr, ctx, mine);
   const forced = forcedGroup(r?.group);
   const paused = label(pr, p.labels.paused);

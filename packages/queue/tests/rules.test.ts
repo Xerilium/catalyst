@@ -6,6 +6,8 @@ const AP = 'Status: 🤖 Autopilot';
 
 describe('groupOf', () => {
   // @req FR:reactor/queue/mine.scope.processing
+  // @req FR:reactor/queue/groups.handoff
+  it('an assignee puts no PR of another person in processing', () => expect(groupOf(pr({ author: 'dev', labels: [AP], assignees: ['owner'] }), ctx())).not.toBe('processing'));
   it('own Autopilot PR is processing', () => expect(groupOf(pr({ labels: [AP] }), ctx())).toBe('processing'));
   // @req FR:reactor/queue/mine.scope
   // @req FR:reactor/queue/mine.scope.pending

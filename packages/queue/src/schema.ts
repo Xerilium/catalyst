@@ -383,7 +383,7 @@ export interface RowDetail {
   moreContext?: string;
   /** True when the signed-in user wrote the PR. @req FR:reactor/queue/rows.fields.mine */
   mine?: boolean;
-  /** Another person's turn: the login of the assignee, set only when it is not the owner. @req FR:reactor/queue/rows.assignee */
+  /** The login that is assigned or was handed the PR, set only when it is not the owner; it says nothing about the state. @req FR:reactor/queue/rows.assignee */
   assignee?: string;
   /** The PR is assigned to the owner. @req FR:reactor/queue/rows.assignee */
   assignedToMe?: boolean;

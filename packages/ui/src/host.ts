@@ -91,7 +91,7 @@ export interface QueueHost {
    * Rejects with the host's plain message when the step fails. `op` says add or remove for a flag.
    * @req FR:reactor/actions/set.result
    */
-  setAction?(key: string, action: { kind: ActionKind; /** The login of the person whose turn it is, for `hand-off`. @req FR:reactor/board-page/act.handoff */ assignee?: string; op?: 'add' | 'remove'; /** The importance label this one swaps out: the host removes it and adds this one in one step. @req FR:reactor/board-page/act.select.importance */ replaces?: FlagKind; /** True after the owner confirmed the risk the host named, such as a pending draft review. @req FR:reactor/board-page/act.draft */ confirm?: string[] } | null): Promise<ActResult | void>;
+  setAction?(key: string, action: { kind: ActionKind; /** The login to assign, for `hand-off`. @req FR:reactor/board-page/act.handoff */ assignee?: string; op?: 'add' | 'remove'; /** The importance label this one swaps out: the host removes it and adds this one in one step. @req FR:reactor/board-page/act.select.importance */ replaces?: FlagKind; /** True after the owner confirmed the risk the host named, such as a pending draft review. @req FR:reactor/board-page/act.draft */ confirm?: string[] } | null): Promise<ActResult | void>;
   /** Shares what Focus shows with an agent, and takes its commands. @req FR:reactor/focus/agent.read @req FR:reactor/focus/agent.act */
   focus?: { publish(s: FocusSnapshot): void; onCommand(fn: (c: FocusCommand) => void): () => void };
   /** Saves the comment of one PR, or clears it with null. */

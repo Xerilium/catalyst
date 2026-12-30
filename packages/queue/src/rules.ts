@@ -168,20 +168,12 @@ export const owned = (pr: Pick<QueueFacts, 'author' | 'repo' | 'number' | 'fork'
 export const botOwned = (pr: Pick<QueueFacts, 'author' | 'repo' | 'fork'>, ctx: Pick<RuleCtx, 'user' | 'policy'>): boolean => !pr.fork && !!ctx.policy.adoptBots && !same(pr.author, ctx.user) && ctx.policy.bots.some((b) => same(unbot(b), unbot(pr.author))) && ownsRepo(pr.repo, ctx);
 
 /**
- * The PR is with another person: an assignee is set and the owner is none of them. The assignee is whose turn it is.
- * @req FR:reactor/queue/groups.assignee
- */
-/**
- * The person a PR was handed to, while the mark holds. The mark ends when a PR of another person is assigned to the owner and no longer to that person (a human took it back); a PR of the owner keeps it, since `catalyst pr` assigns the author.
+ * The person the owner handed a PR to, while the mark holds. GitHub assignees do not end it: they may be out of date.
  * @req FR:reactor/queue/groups.assignee.mark
  */
-export const handedTo = (pr: Pick<QueueFacts, 'repo' | 'number' | 'assignees' | 'author'>, ctx: Pick<RuleCtx, 'handedOff' | 'user' | 'adopted' | 'policy'>): string | undefined => {
-  const login = ctx.handedOff?.get(`${pr.repo}#${pr.number}`.toLowerCase());
-  if (login === undefined) return undefined;
-  const back = pr.assignees.some((a) => same(a, ctx.user)) && !pr.assignees.some((a) => same(a, login)) && !owned(pr, ctx);
-  return back ? undefined : login;
-};
-export const withOther = (pr: Pick<QueueFacts, 'assignees' | 'repo' | 'number' | 'author'>, ctx: Pick<RuleCtx, 'user' | 'handedOff' | 'adopted' | 'policy'>): boolean => handedTo(pr, ctx) !== undefined || (pr.assignees.length > 0 && !pr.assignees.some((a) => same(a, ctx.user)));
+export const handedTo = (pr: Pick<QueueFacts, 'repo' | 'number'>, ctx: Pick<RuleCtx, 'handedOff'>): string | undefined => ctx.handedOff?.get(`${pr.repo}#${pr.number}`.toLowerCase());
+/** The owner handed the PR to another person. A GitHub assignee alone only asks for attention, and holds nothing. @req FR:reactor/queue/groups.handoff */
+export const withOther = (pr: Pick<QueueFacts, 'repo' | 'number'>, ctx: Pick<RuleCtx, 'handedOff'>): boolean => handedTo(pr, ctx) !== undefined;
 
 export const ownsRepo = (repo: string, ctx: Pick<RuleCtx, 'user' | 'policy'>): boolean => {
   const owner = repo.slice(0, repo.indexOf('/'));
@@ -210,7 +202,7 @@ export function groupOf(pr: QueueFacts, ctx: RuleCtx): PrGroup | null {
   if (excluded(pr, ctx.policy.exclude)) return null;
   const authored = owned(pr, ctx);
   if (authored && hasLabel(pr, ctx.policy.labels.paused)) return 'paused';
-  if (isAutopilot(pr, ctx.policy) && (authored || pr.assignees.some((a) => same(a, ctx.user)))) return 'processing';
+  if (isAutopilot(pr, ctx.policy) && authored) return 'processing';
   if (!authored && !pr.draft) {
     const askedMe = pr.requested.some((l) => same(l, ctx.user));
     if (!approvedByMe(pr, ctx.user) && (askedMe || ownsRepo(pr.repo, ctx))) return 'waiting';

@@ -204,7 +204,7 @@ export interface Driver {
   onQuitAction?: (a: 'now' | 'cancel' | 'snooze') => void;
   /** Stops one run; with `save`, it asks the run to save its work and stop, when the run takes a message. Answers it, or undefined when there is none. @req FR:reactor/sweep-driver/live.savestop */
   cancel(runId: string, opts?: { save?: boolean }): Run | undefined;
-  /** Lets go of a PR that is no longer the owner's turn: stops its runs as Stop does, and drops its queued work. @req FR:reactor/sweep-driver/release */
+  /** Lets go of a PR the owner handed off: stops its runs as Stop does, and drops its queued work. @req FR:reactor/sweep-driver/handoff.hold */
   release(key: string): void;
   /** Stops every run Reactor started: `save` asks each local run to save and stop, then stops what is left after a wait; `force` kills their process trees. Pauses the driver first. @req FR:reactor/sweep-driver/stop.all */
   stopAll(mode: 'save' | 'force'): Promise<StopReport>;

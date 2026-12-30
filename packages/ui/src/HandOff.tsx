@@ -1,5 +1,5 @@
 /**
- * The hand-off picker: the people of the repo, a search box, and a Hand off button. The pick says whose turn it is next.
+ * The hand-off picker: the people of the repo, a search box, and a Hand off button. The pick sets the assignee.
  * @req FR:reactor/board-page/act.handoff
  */
 import { useEffect, useMemo, useState } from 'react';

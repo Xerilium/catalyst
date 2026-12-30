@@ -536,7 +536,7 @@ describe('actions', () => {
   /** @req FR:reactor/board-page/open.rows.turn */
   it('tags a PR whose next action is another person\'s, and a bot PR Reactor adopted', async () => {
     await show(host(list([mk(1, 'waiting', {}, { author: 'bob', mine: false, assignee: 'ada' }), mk(2, 'approval', {}, { author: 'dependabot[bot]', mine: false, adopted: 'bot' })]), { state: async () => ({ layout: 'flat', open: { waiting: true, approval: true } }) }));
-    expect(rowOf(1)).toHaveTextContent('With ada');
+    expect(rowOf(1)).toHaveTextContent('Assigned: ada');
     expect(rowOf(2)).toHaveTextContent('Adopted (bot)');
   });
   // @req FR:reactor/board-page/act.draft

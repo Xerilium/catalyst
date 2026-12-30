@@ -35,9 +35,10 @@ describe('a group says only what the facts say', () => {
     const r = groupOf(pr({ ...own, checks: [{ name: 'ci', state: 'pending', startedAt: '2026-11-12T11:50:00Z' }] } as never));
     expect(r).toMatchObject({ group: 'waiting-review', detail: { gate: 'a running check' } });
   });
-  it('puts a PR that another person is assigned in Pending changes, never Approved, and never in a group of its own', () => {
+  // @req FR:reactor/queue/groups.handoff
+  it('gives a PR that another person is assigned the group its own facts give', () => {
     const r = groupOf(pr({ ...own, assignees: ['other'] } as never));
-    expect(r.group).toBe('changes');
+    expect(r.group).toBe(groupOf(pr(own as never)).group);
   });
 });
 

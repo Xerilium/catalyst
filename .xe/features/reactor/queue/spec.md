@@ -150,11 +150,11 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
 - **FR:groups.handoff** (P1): A GitHub assignee asks for attention and is no owner: Queue MUST NOT move, skip, or hold a PR for it. Only a hand-off of the owner (`FR:groups.assignee.mark`) MUST place a PR in Waiting on others, in the leaf its other facts pick (Approved, Needs review, Pending changes, Recommend: Wait for changes, WIP, or Draft) and in Pending changes when none applies, unless the PR is paused
   - ~~**FR:groups.assignee.review**~~: [deprecated: FR:groups.handoff.review] A held PR with a review asked, no request for changes, and no open thread MUST show in Needs review, never in Pending changes
   - **FR:groups.handoff.review** (P0): A handed-off PR with a review asked, no request for changes, and no open thread MUST show in Needs review, never in Pending changes
-  - A PR assigned to the owner, or to no one, keeps the group its own rules give
+  - An assigned PR keeps the group its own rules give
   - A PR the owner snoozed or saved an action on keeps that group
-  - The assignee shows who acts next and gives no ownership of the PR
+  - The row shows an assignee as an assignee only: it gives no turn, wait, group, priority, or ownership
   - **FR:groups.assignee.mark** (P1): Host MUST keep a local hand-off mark (key, login, time) in `adopted.json` under `~/.xe/reactor`, written with the GitHub assignee, and Queue MUST hold the PR with that person while the mark exists
-  - The mark ends on Assign back, when GitHub says the PR is closed or merged, or when a PR of another person is assigned to the owner
+  - The mark ends only on Assign back, or when GitHub says the PR is closed or merged
   - A PR missing from a list read keeps its mark, and GitHub is asked at most once in ten minutes per PR
   - Reactor MUST NOT run `catalyst pr` on a handed-off PR
 - **FR:rows.assignee** (P1): Row MUST carry `assignee`, the login that is assigned or handed the PR, only when that is not the owner; `assignedToMe`, when the owner is an assignee; and `handedOff`, when the owner handed the PR off and it is still with another person

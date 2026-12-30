@@ -39,7 +39,7 @@ export function toriPr(row: QueueRow | undefined, view: DriverView | null | unde
     : d?.ci === 'pending' ? [S.chatCxStateChecking, undefined, [S.chatCxChecking, S.chatCxOnTrack]]
     : stuck ? [S.chatCxStateStuck, 'warning', [S.chatCxWhy, S.chatCxFix]]
     : row?.group === 'review' || row?.action === 'review' ? [S.chatCxStateReview, undefined, [S.chatCxLook, S.chatCxRisks]]
-    : d?.waitingReview || d?.assignee || d?.gate || d?.waitsOn?.length ? [S.chatCxStateWaits, undefined, [S.chatCxWaits]]
+    : d?.waitingReview || d?.handedOff || d?.gate || d?.waitsOn?.length ? [S.chatCxStateWaits, undefined, [S.chatCxWaits]]
     : [row?.reason, undefined, [S.chatCxNext, S.chatCxSum]];
   const recent = runs.some((f) => now - Date.parse(f.at) < RECENT_MS);
   return { ...(row ? { title: row.title } : {}), ...(state ? { state } : {}), ...(tone ? { tone } : {}), prompts: recent ? [...prompts, S.chatCxDid] : prompts };

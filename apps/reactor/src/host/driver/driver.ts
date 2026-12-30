@@ -127,7 +127,7 @@ export function createDriver(d: DriverDeps): Driver {
   const failedAt = new Map<string, number>();
   // The saved comments the owner stopped; an edit gives the comment a new id. @req FR:reactor/sweep-driver/run.cancel.comment
   const halted = new Set<string>();
-  /** The PRs seen with another person, kept across restarts. Unset before the first board read. @req FR:reactor/sweep-driver/release.handoff */
+  /** The PRs seen with another person, kept across restarts. Unset before the first board read. @req FR:reactor/sweep-driver/handoff.stop */
   let known: Set<string> | undefined;
   /** What each PR waits for, and what the board showed after the run. @req FR:reactor/sweep-driver/run.wait */
   /** The rerun of the failed jobs of each PR, by the head it was made for. */
@@ -501,7 +501,7 @@ export function createDriver(d: DriverDeps): Driver {
     // Work cancelled with nothing run waits before it starts again. @req FR:reactor/sweep-driver/run.retry.cancel
     const autoAsk = new Set(requests.filter((r) => !asksOwner(r)).map((r) => r.id));
     const free = ready.filter((w) => {
-      // Automatic work never starts on a PR with another person. @req FR:reactor/sweep-driver/release
+      // Automatic work never starts on a PR with another person. @req FR:reactor/sweep-driver/handoff.hold
       if (away.has(w.key.toLowerCase()) && (isAuto(w.id) || w.id.startsWith('status:') || autoAsk.has(w.id))) return false;
       if (repeatHeld(w)) return false;
       if (!/^(resolve|rerun):/.test(w.id) && !w.decision && w.queued !== 'ask' && held.has(w.key.toLowerCase())) return false;
@@ -1531,11 +1531,11 @@ export function createDriver(d: DriverDeps): Driver {
   const sayWhy = (text: string) => { lastWhy = new Map(pending().map((w) => [w.id, text])); };
   const { watchBots, resolveOrAskBot } = createBots({ d, clock, botWait, resolves, save, record, tick: () => api.tick() });
   const { parkable, repeatSeen, repeatHeld } = createRepeat({ d, clock, repeats, save, log, record, emit, runNotices, failureNotice, investigate: (w, runId, error) => { void investigate(w, runId, error); }, isAuto });
-  /** The PRs that an assignee other than the owner holds, in lower case. @req FR:reactor/sweep-driver/release */
-  const awayKeys = fromBoard((r) => !!r.detail?.assignee);
+  /** The PRs the owner handed off, in lower case; a GitHub assignee alone holds nothing. @req FR:reactor/sweep-driver/handoff.hold */
+  const awayKeys = fromBoard((r) => !!r.detail?.handedOff);
   /**
    * A PR that went to another person drops its work once: what the owner asks after that runs. A PR the board does not show keeps its state.
-   * @req FR:reactor/sweep-driver/release.handoff
+   * @req FR:reactor/sweep-driver/handoff.stop
    */
   const handOffs = () => {
     const b = d.board?.();

@@ -916,7 +916,7 @@ describe('timeout, retry, cancel', () => {
     expect(r.dispatcher.list().find((x) => x.id === q.id)!.status).toBe('cancelled');
     expect(r.driver.cancel('nope')).toBeUndefined();
   });
-  // @req FR:reactor/sweep-driver/release
+  // @req FR:reactor/sweep-driver/handoff.hold
   it('lets go of a PR handed to another person: stops its run as Stop does, and drops the queued work', async () => {
     const r = rig();
     queue(r, 'o/r#1', 'sweep');
@@ -3201,21 +3201,33 @@ describe('a refused step', () => {
 });
 
 describe('a PR with another person', () => {
-  // @req FR:reactor/sweep-driver/release
-  it('queues nothing for a PR the board shows with an assignee, and stops a run that is going when the assignee appears', async () => {
+  // @req FR:reactor/sweep-driver/handoff.hold
+  it('queues nothing for a handed-off PR, and stops a run that is going when the hand-off happens', async () => {
     const rows: { repo: string; number: number; detail?: Record<string, unknown> }[] = [{ repo: 'o', number: 1 }];
     const r = rig({ board: () => ({ rows } as never) });
     queue(r, 'o/r#1', 'sweep');
     queue(r, 'o/r#2', 'review');
-    rows.splice(0, rows.length, { repo: 'o/r', number: 1 }, { repo: 'o/r', number: 2, detail: { assignee: 'dev' } });
+    rows.splice(0, rows.length, { repo: 'o/r', number: 1 }, { repo: 'o/r', number: 2, detail: { assignee: 'dev', handedOff: true } });
     await r.driver.tick();
     expect(r.fx.started.map((s) => s.work.key)).toEqual(['o/r#1']);
     const id = r.registry.active()[0]!.id;
-    rows[0]!.detail = { assignee: 'dev' };
+    rows[0]!.detail = { assignee: 'dev', handedOff: true };
     await r.driver.tick();
     await r.driver.idle();
     expect(r.registry.get(id)!.status).toBe('cancelled');
     expect(r.fx.started.map((s) => s.work.key)).toEqual(['o/r#1']);
+  });
+});
+
+describe('a PR with a GitHub assignee', () => {
+  // @req FR:reactor/sweep-driver/handoff.hold
+  it('is queued and runs as any PR', async () => {
+    const r = rig({ board: () => ({ rows: [{ repo: 'o/r', number: 2, detail: { assignee: 'dev' } }] } as never) });
+    queue(r, 'o/r#2', 'review');
+    await r.driver.tick();
+    await r.driver.tick();
+    expect(r.fx.started.map((x) => x.work.key)).toEqual(['o/r#2']);
+    expect(r.registry.active()).toHaveLength(1);
   });
 });
 
@@ -3380,7 +3392,7 @@ describe('a bot PR that conflicts', () => {
 });
 
 describe('a PR handed to another person with the WIP label', () => {
-  // @req FR:reactor/sweep-driver/release
+  // @req FR:reactor/sweep-driver/handoff.hold
   it('takes the WIP label Reactor added off when the run is released, and never one that was there before', async () => {
     for (const present of [false, true]) {
       const calls: string[] = [];
@@ -3653,10 +3665,10 @@ describe('the worklist fills while some of its items cannot start', () => {
   // @req FR:reactor/sweep-driver/auto.idle.never
   it('fills each minute when every item of the worklist is parked or waits for its cooldown, so an eligible PR never waits for the timed look', async () => {
     let fills = 0;
-    // One item sits in the worklist, and a PR held by another person keeps it from starting, as a park does: nothing can start now.
+    // One item sits in the worklist, and a hand-off of its PR keeps it from starting, as a park does: nothing can start now.
     const stuck = { id: 'auto:o/r#9', key: 'o/r#9', kind: 'update-status' as const, repoClass: 'catalyst' as const, at: '2026-12-17T10:00:00Z' };
     const auto = { pending: () => [stuck], items: () => [stuck], explain: () => undefined, parked: () => [], fill: async () => { fills++; return []; }, started: () => undefined, ended: () => undefined } as unknown as Parameters<typeof createDriver>[0]['auto'];
-    const r = rig({ auto, values: { 'queue.agent.auto': 'true' }, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [{ repo: 'o/r', number: 9, group: 'sweep', detail: { head: 'h1', talk: 1, assignee: 'another' } }], stalled: 0, hidden: 0 }) as never });
+    const r = rig({ auto, values: { 'queue.agent.auto': 'true' }, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [{ repo: 'o/r', number: 9, group: 'sweep', detail: { head: 'h1', talk: 1, assignee: 'another', handedOff: true } }], stalled: 0, hidden: 0 }) as never });
     r.driver.start();
     await r.driver.tick();
     await r.driver.tick();
@@ -4184,7 +4196,7 @@ describe('a pinned version the registry does not have', () => {
 });
 
 describe('a request the owner makes on a PR with another person', () => {
-  const rows = (assignee?: string) => ({ rows: [{ repo: 'o/r', number: 1, ...(assignee ? { detail: { assignee } } : {}) }] }) as never;
+  const rows = (assignee?: string) => ({ rows: [{ repo: 'o/r', number: 1, ...(assignee ? { detail: { assignee, handedOff: true } } : {}) }] }) as never;
   const ask = (r: ReturnType<typeof rig>, kind: 'review' | 'sweep' = 'sweep') => r.dispatcher.dispatch({ key: 'o/r#1', kind, origin: 'owner', repoClass: 'catalyst', command: `/c ${kind}` });
 
   // @req FR:reactor/sweep-driver/release.asked
@@ -4204,7 +4216,7 @@ describe('a request the owner makes on a PR with another person', () => {
     expect(restarted.fx.started.map((s) => s.work.key)).toEqual(['o/r#1']);
   });
 
-  // @req FR:reactor/sweep-driver/release.handoff
+  // @req FR:reactor/sweep-driver/handoff.stop
   it('drops a request that existed when the PR went to another person, also while Reactor was closed', async () => {
     let now = rows();
     const first = rig({ board: () => now, executors: [fakeExecutor('none', () => false).ex] });
@@ -4219,7 +4231,7 @@ describe('a request the owner makes on a PR with another person', () => {
 });
 
 describe('a queued action of the owner while slots are free', () => {
-  const away = () => ({ rows: [{ repo: 'o/r', number: 1, detail: { assignee: 'dev' } }] }) as never;
+  const away = () => ({ rows: [{ repo: 'o/r', number: 1, detail: { assignee: 'dev', handedOff: true } }] }) as never;
   const ask = (r: ReturnType<typeof rig>) => r.dispatcher.dispatch({ key: 'o/r#1', kind: 'sweep', origin: 'owner', repoClass: 'catalyst', command: '/c sweep' });
 
   // @req FR:reactor/sweep-driver/release.unheld
