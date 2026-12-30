@@ -127,7 +127,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.shown.count** (P3): n MUST count the rows the list shows under the filters, the view, and the search, and MUST NOT count a pinned or snoozed row
 - **FR:open.empty** (P2): Page MUST say nothing waits on the owner when the queue has no rows
   - **FR:open.empty.first** (P2): When no account and no repo is set, Page MUST show the first-run title alone with one `Add repos` button that opens Settings
-- **FR:open.none** (P3): Page MUST say `No PRs match.` when the filters hide every row
+- **FR:open.none** (P3): Page MUST say `No PRs match.` when the filters hide every row and no search match exists outside the view (@req FR:filter.search.outside)
   - **FR:open.none.chips** (P3): Page MUST show one removable chip for each active filter beside that line
   - **FR:open.none.clear** (P3): Page MUST offer a `Clear filters` button that drops every filter
   - **FR:open.none.stay** (P3): Page MUST keep the filter bar, and keep the focus on the control the owner used
@@ -258,6 +258,12 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
 - **FR:filter.search** (P1): Page MUST filter by number, title, repo name, feature, and subject as the owner types, and MUST NOT match the type prefix of a title or the owner of a repo
   - **FR:filter.search.ring** (P1): Search box MUST draw its focus ring around the whole box, border included, and no ring on its inner field
   - **FR:filter.search.keys** (P2): `Cmd+F` or `Ctrl+F` MUST focus the search box, and `Esc` MUST clear it, then leave it
+  - **FR:filter.search.outside** (P1): A search MUST also list each matching PR that the view does not show, in a second section below the matches in view
+    - Filters and lenses: collection, repo, milestone, `Needs me`, and `Pinned`; also snoozed, queued, and collapsed rows
+    - **FR:filter.search.outside.order** (P2): The section MUST list first the PRs that match more of the filters in force
+    - **FR:filter.search.outside.none** (P1): When no row is in view and the section has a match, Page MUST say `Nothing in this view.`, never `No PRs match.`
+    - **FR:filter.search.outside.open** (P1): A click on a match MUST open the PR and leave the filters, the view, and the collapsed groups as they are
+    - **FR:filter.search.outside.hidden** (P2): A search for the number of a PR that the queue read and keeps off the list MUST offer to open it on GitHub, for each repo in view, with no new read
 - **FR:filter.combine** (P1): Page MUST combine repo, milestone, and search with AND
 - **FR:filter.counts** (P1): Chip counts MUST reflect the other active filters and the search
   - **FR:filter.counts.same** (P1): The count of every tile (view, collection, repo, milestone, Sweep) MUST be the number of rows the list would show if that tile were picked, with the rest of the selection held fixed, and the header count MUST be the same function of the current selection; with several collections picked, a view tile MUST count the union once per PR; a pinned or snoozed row MUST count in none
@@ -292,7 +298,7 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - **FR:act.chat** (P2): Select MUST show `Chat with agent` only when the PR has a local run with a session; it MUST open the in-app chat.
     > - @req FR:reactor/chat/open.entry
   - **FR:monitor.search.none** (P2): Monitoring MUST NOT show a search box.
-  - **FR:act.select.applies** (P1): Select MUST list only what applies, at most 4 bar buttons and 8 list items: Review and Approve only on another author's PR, Sweep and Autopilot only on the owner's, and no label action the repo lacks or the PR already has, nor an Importance entry for a flag already applied
+  - **FR:act.select.applies** (P1): Select MUST list only what applies, at most 4 bar buttons and 11 list items: Review and Approve only on another author's PR, Sweep and Autopilot only on the owner's, and no label action the repo lacks or the PR already has, nor an Importance entry for a flag already applied
   - **FR:act.run-now** (P2): Page MUST offer Run now on a PR that waits in Queued for AI, as the first item of its action menu and as a primary icon button that shows on hover, and MUST send the action `run-now`
   - **FR:act.menu.shared** (P2): The PR actions MUST come from one component in the row and in the PR strip, as a Menu anchored to its trigger that never changes the layout, scrolls when it is taller than the window, and holds the importance flags in a submenu A menu item MUST be one line: no menu item in the app shows a second line of text; a note belongs in the tooltip.
   - **FR:popover.dismiss** (P1): Every custom popover MUST close on a press outside it (even one a handler stops), on Escape, when the focus leaves it, and when the window loses the focus, and MUST stay open for a press on the control that opened it
@@ -852,6 +858,14 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:open.groups.pinned** (P1): `📌 Pinned` MUST be the first top-level group, above Needs review, with the title, count, and guide text of other top-level groups, and MUST show only while the Pinned nav item is selected; the board shows no empty Pinned header.
   - **FR:act.ready** (P2): The action menu list MUST offer `Take out of draft` (never the command row) only on the owner's draft PR, and a click MUST send `{kind: 'ready'}` and show the host message. The Autopilot item of a draft PR MUST say in its tooltip that it also takes the PR out of draft.
   - **FR:act.autopilot.once** (P1): Every surface (the row command bar and menu, the pane toolbar menu, the Focus card primary and alternatives, the Approve + Autopilot option) MUST offer Autopilot for every PR of the owner that lacks the label, in any group and paused or not, and never for a PR of someone else, through one rule (the groups under Needs Autopilot hold PRs without the label); a draft PR without the label keeps Autopilot as its primary
+  - **FR:act.milestone** (P2): The row menu and the PR toolbar menu MUST offer a `Milestone` submenu: the open milestones with the current one checked, then `New milestone…`, then `Remove milestone` last while one is set, with no suggested choice
+    - **FR:act.milestone.new** (P2): `New milestone…` MUST ask for a title and an optional due date
+    - **FR:act.milestone.optimistic** (P2): The row MUST show the new milestone at once, and MUST show the old one again with a plain error when the host fails
+  - **FR:act.blocks** (P2): The row menu and the PR toolbar menu MUST offer `Blocked by…` first and `Blocks…` second: one multi-select with search of the other open PRs of the repo, with the current ones checked
+    - `Blocked by…` picks what this PR waits on; `Blocks…` picks what waits on this PR
+    - **FR:act.blocks.all** (P2): The dialog MUST offer `All in this milestone` and `All in this repo`
+    - **FR:act.blocks.locked** (P1): The dialog MUST NOT let the owner pick a choice that makes a cycle or change a wait it cannot remove, and MUST say why
+    - **FR:act.blocks.save** (P2): The dialog MUST send only the changes, and MUST send nothing on Cancel
   - **FR:act.assign** (P1): The action menu list MUST end with the items `Assign…` and then `Snooze` last, both at the top level (no `More` submenu); `Assign…` opens the picker of `FR:act.handoff`; the kinds `assign-me`, `hand-off`, and `assign-back` are sent by the picker, not listed; an assignee asks for attention and does not own the PR.
   - ~~**FR:act.select.more**~~: [deprecated: FR:act.assign] The list MUST hold at most 5 items, with `Assign…` and `Snooze` in a last `More` item
   - **FR:act.handoff** (P1): The picker MUST list `Me` and the collaborators of the repo, mark whose turn it is, and send the hand-off on `Assign`
@@ -879,6 +893,8 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - `open` (function) — Takes a url and `how` (`pane` or `external`), and shows it there (@req FR:read.@host)
   - `pane` (object, optional) — The attached pane: `state` (address, title, history flags, loading, notice), `subscribe`, `back`, `forward`, `reload`, `stop`, `close`, `bounds` (sets the pane area), and `hide`
   - `banners` (function, optional) — Returns the banners (@req FR:reactor/queue-feed/$banner)
+  - `milestones`, `setMilestone` (functions, optional) — Read the open milestones of a repo, and set the milestone of one PR (@req FR:reactor/actions/milestone.@http)
+  - `blockChoices`, `setBlocks` (functions, optional) — Read and save which PRs wait on one PR (@req FR:reactor/actions/blocks.@http)
   - `actions` (function, optional) — Returns the saved actions (@req FR:reactor/queue/$pr-action) and comments (@req FR:reactor/queue/$pr-comment)
   - `setAction` (function, optional) — Saves or clears the action of one PR
   - `setComment` (function, optional) — Saves or clears the comment of one PR

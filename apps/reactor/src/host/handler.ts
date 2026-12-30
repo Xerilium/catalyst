@@ -438,6 +438,30 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
     try { json(res, 200, { people: await actions.collaborators(new URL(req.url ?? '', 'http://x').searchParams.get('repo') ?? '') }); } catch (e) { json(res, e instanceof ActionError ? e.status : 500, { message: e instanceof Error ? e.message : 'Could not read the people.' }); }
     return true;
   }
+  // The milestones of a repo, the milestone of a PR, and the PRs that wait on it. @req FR:reactor/actions/milestone.@http @req FR:reactor/actions/blocks.@http
+  const edit = path.match(/^\/api\/(milestone|blocks|blocked-by)\/(.+)$/);
+  if ((edit || path === '/api/milestones') && actions?.milestones && actions.setMilestone && actions.blockChoices && actions.setBlocks) {
+    try {
+      if (!edit) {
+        if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+        json(res, 200, { milestones: await actions.milestones(new URL(req.url ?? '', 'http://x').searchParams.get('repo') ?? '') });
+        return true;
+      }
+      const key = prKey(edit[2]!.split('/'));
+      if (!key) { json(res, 404, { message: 'Not found.' }); return true; }
+      const way = edit[1] === 'blocked-by' ? 'blockedBy' as const : 'blocks' as const;
+      if (edit[1] !== 'milestone' && method === 'GET') json(res, 200, await actions.blockChoices(key, way));
+      else if (method === 'PUT') {
+        const body = await readBody(req);
+        // A save that fails in part changed some rows, so the list is read again either way.
+        try { json(res, 200, edit[1] === 'milestone' ? await actions.setMilestone(key, body) : await actions.setBlocks(key, body, way)); } finally { await store.relist(); }
+      } else json(res, 405, { message: 'Method not allowed.' });
+    } catch (e) {
+      if (e instanceof ActionError) json(res, e.status, { message: e.message });
+      else json(res, 500, { message: e instanceof Error ? e.message : FAILED });
+    }
+    return true;
+  }
   const sub = path.match(/^\/api\/(actions|comments)\/(.+)$/);
   if ((sub || path === '/api/actions') && actions) {
     try {

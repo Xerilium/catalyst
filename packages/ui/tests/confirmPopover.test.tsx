@@ -48,7 +48,7 @@ describe('the confirmation popover', () => {
 
 describe('one confirmation for every confirm', () => {
   // Each Dialog left is a form, a wizard, or a picker, with more to do than a yes or a no.
-  const FORMS: Record<string, number> = { 'AgentSettings.tsx': 0, 'CloudSetup.tsx': 1, 'HandOff.tsx': 1, 'MonitoringView.tsx': 0, 'SetupDialog.tsx': 2, 'SweepCard.tsx': 1, 'keys.tsx': 1, 'autoRun.tsx': 1, 'feedback.tsx': 1, 'prompt.tsx': 1 };
+  const FORMS: Record<string, number> = { 'AgentSettings.tsx': 0, 'CloudSetup.tsx': 1, 'HandOff.tsx': 1, 'prEdits.tsx': 2, 'MonitoringView.tsx': 0, 'SetupDialog.tsx': 2, 'SweepCard.tsx': 1, 'keys.tsx': 1, 'autoRun.tsx': 1, 'feedback.tsx': 1, 'prompt.tsx': 1 };
   it('uses no Dialog for a confirm: a Dialog stays only in a form, a wizard, or a picker', () => {
     const over = readdirSync('src').filter((f) => f.endsWith('.tsx')).map((f) => [f, (readFileSync(join('src', f), 'utf8').match(/<Dialog\b/g) ?? []).length] as const).filter(([f, n]) => n > (FORMS[f] ?? 0)).map(([f, n]) => `${f}:${n}`);
     expect(over).toEqual([]);

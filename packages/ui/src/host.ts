@@ -4,7 +4,7 @@
 import type { OpenOptions, PaneHost } from './pane';
 import type { Platform } from './platform';
 import type { DriverView, Preflight, Run, Usage, Verification } from './capacity';
-import type { ActResult, ActionKind, Banner, FlagKind, PageState, PollView, QueueList, ReadStep, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
+import type { ActResult, ActionKind, Banner, FlagKind, PageState, PollView, QueueList, ReadStep, RefreshResult, SavedActions, BlockChoices, BlockWay, Milestone, MilestoneChange } from '@xerilium/catalyst-queue/schema';
 import type { FocusCommand, FocusSnapshot } from '@xerilium/catalyst-queue/focus';
 
 /** What the host reports while it reads. */
@@ -107,6 +107,14 @@ export interface QueueHost {
   /** Asks the owner in a native sheet; the page uses its own dialog without one. @req FR:reactor/app/host.bridge.confirm */
   /** The people of a repo the owner can hand a PR to. @req FR:reactor/board-page/act.handoff */
   collaborators?(repo: string): Promise<{ login: string; name?: string }[]>;
+  /** The open milestones of a repo, soonest first. @req FR:reactor/actions/milestone.list */
+  milestones?(repo: string): Promise<Milestone[]>;
+  /** Sets, removes, or creates the milestone of one PR; rejects with the host's plain message. @req FR:reactor/actions/milestone.set */
+  setMilestone?(key: string, change: MilestoneChange): Promise<{ message: string }>;
+  /** The other open PRs of the repo, and which waits are there, in the named direction. @req FR:reactor/actions/blocks.list */
+  blockChoices?(key: string, way: BlockWay): Promise<BlockChoices>;
+  /** Saves the waits of one direction, as changes only. @req FR:reactor/actions/blocks.line */
+  setBlocks?(key: string, way: BlockWay, change: { add: number[]; remove: number[] }): Promise<{ message: string }>;
   confirm?(o: { message: string; detail?: string; confirm: string; cancel: string }): Promise<boolean>;
   /** Sets the system theme of the window: system, light, or dark. */
   setTheme?(mode: 'system' | 'light' | 'dark'): void;

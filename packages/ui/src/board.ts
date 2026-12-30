@@ -166,6 +166,31 @@ export function listRows(rows: QueueRow[], s: Sel): QueueRow[] {
 }
 
 /**
+ * The matches of a search that the view does not show: the PRs of the whole queue, less those on screen, the ones that match more of the filters in force first.
+ * @req FR:reactor/board-page/filter.search.outside
+ * @req FR:reactor/board-page/filter.search.outside.order
+ */
+export function outsideMatches(rows: QueueRow[], s: Sel, shown: ReadonlySet<string>): QueueRow[] {
+  if (!s.search.trim()) return [];
+  const score = (r: QueueRow): number => [s.repos.length > 0 && hasRepo(s, r), s.milestones.length > 0 && hasMs(s, r), !!s.needs && isNeedsMe(groupOfRow(r)), !!s.pinned && groupOfRow(r) === 'pinned'].filter(Boolean).length;
+  return once(rows).filter((r) => !(r as { followup?: unknown }).followup && !shown.has(idOfRow(r)) && hasText(s, r))
+    .sort((a, b) => score(b) - score(a) || GROUP_ORDER.indexOf(groupOfRow(a)) - GROUP_ORDER.indexOf(groupOfRow(b)));
+}
+
+/**
+ * The PRs of the searched number that the last read saw and keeps off the list, in the repos in view. It asks GitHub nothing.
+ * @req FR:reactor/board-page/filter.search.outside.hidden
+ */
+export function hiddenByNumber(hidden: readonly { url: string }[], s: Sel): { repo: string; number: number; url: string }[] {
+  const n = /^#?(\d+)$/.exec(s.search.trim())?.[1];
+  if (!n) return [];
+  return hidden.flatMap(({ url }) => {
+    const m = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/.exec(url);
+    return m && m[2] === n && (!s.repos.length || s.repos.some((r) => r.toLowerCase() === m[1]!.toLowerCase())) ? [{ repo: m[1]!, number: Number(n), url }] : [];
+  });
+}
+
+/**
  * The rows a count stands for: those the list shows under the filters and the view, with no pinned and no snoozed row. The tiles and the header count only through this.
  * @req FR:reactor/board-page/filter.counts.same
  * @req FR:reactor/board-page/filter.counts.one-source

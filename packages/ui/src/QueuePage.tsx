@@ -9,14 +9,14 @@ import { setRepoIcons } from './repoIcon';
 import { dueChip } from './focus/ship';
 import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { FLAG_KINDS, GROUP_TREE, QUEUED_SUBS, parentOf, type ActionKind, type FocusScope, type FocusSaved, type ParentId, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
+import { FLAG_KINDS, GROUP_TREE, QUEUED_SUBS, parentOf, type ActionKind, type FocusScope, type FocusSaved, type ParentId, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow, type MilestoneChange, type BlockWay } from '@xerilium/catalyst-queue/schema';
 import { useLightDismiss } from './pop';
 import { timeLeft } from './focus/timeLeft';
 import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regular, Button, Spinner, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, Dismiss16Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import type { ActivityEvent, ToriContext } from './chat';
 import { toriPr } from './toriContext';
-import { LATEST, NONE, DECISION_SUBS, countOf, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, prName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
+import { LATEST, NONE, DECISION_SUBS, countOf, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, idOfRow, outsideMatches, hiddenByNumber, repoName, prName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
 import { Banners } from './banner';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
 import { NoMatch } from './filters';
@@ -33,6 +33,8 @@ import { useDriver, type Driver } from './driver';
 import { gateOf } from './capacity';
 import { STALE_MS, TopBar } from './topbar';
 import { HandOffDialog } from './HandOff';
+import { OutsideMatches } from './outsideMatches';
+import { BlocksDialog, NewMilestoneDialog, type MilestonePick } from './prEdits';
 import { ChatPanel } from './ChatPanel';
 import { AgentChat, useAgents, useChatUnread } from './agentsUi';
 import { AgentTalk } from './AgentPresence';
@@ -307,6 +309,11 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [intents, setIntents] = useState<Record<string, ActionKind>>({});
   const [pinsNow, setPinsNow] = useState<Record<string, boolean>>({});
   const [flagsNow, setFlagsNow] = useState<Record<string, { kind: FlagKind; on: boolean; drop?: FlagKind[] }>>({});
+  // The milestone the owner just set, shown before the host answers; null is none. @req FR:reactor/board-page/act.milestone.optimistic
+  const [milestonesNow, setMilestonesNow] = useState<Record<string, { name: string; dueOn?: string } | null>>({});
+  // The row whose New milestone or Blocks… dialog is open.
+  const [newMilestone, setNewMilestone] = useState<QueueRow | null>(null);
+  const [blocksFor, setBlocksFor] = useState<{ row: QueueRow; way: BlockWay } | null>(null);
   const [banners, setBanners] = useState<Banner[]>([]);
   // Each mark goes to the Notifications tray. @req FR:reactor/board-page/act.mark
   const notify = useNotify();
@@ -445,7 +452,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const list = state.phase === 'ready' ? state.list : null;
   setRepoNames(list?.names);
   // The rows as the marks put them, before the host answers: @req FR:reactor/board-page/act.mark.group
-  const marked = useMemo(() => applyMarks(list ? list.rows : [], saved.actions, saved.comments, flagsNow, now(), pinsNow), [list, saved.actions, saved.comments, flagsNow, pinsNow]);
+  const marked = useMemo(() => applyMarks(list ? list.rows : [], saved.actions, saved.comments, flagsNow, now(), pinsNow).map((r) => {
+    const m = milestonesNow[rowKey(r)];
+    return m === undefined || !r.detail ? r : { ...r, detail: { ...r.detail, milestone: m ?? undefined } };
+  }), [list, saved.actions, saved.comments, flagsNow, pinsNow, milestonesNow]);
   // The window title counts the rows that need the owner: @req FR:reactor/board-page/open.brand.window
   const needs = list ? needsMeCount(marked) : null;
   useEffect(() => { document.title = needs === null ? S.title : needs > 0 ? t('windowTitle', { n: needs }) : S.title; }, [needs]);
@@ -715,6 +725,18 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (k?.on && resumeFocus(k, k.scope, now())) setFocus(k.scope ?? {});
   }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
   const layout = ps.layout ?? 'layered';
+  // What a search finds that the view does not show: a row in a closed group is not on screen. @req FR:reactor/board-page/filter.search.outside
+  const onScreen = new Set<string>();
+  if (search.trim()) {
+    const states = ps.open ?? {};
+    for (const g of groups) {
+      if (!rowsShown(states, g.id, layout)) continue;
+      const split = g.id === 'pending' ? QUEUED_SUBS.filter((s) => g.rows.some((r) => (r.detail?.queued?.sub ?? 'update') === s)).length > 1 : g.id === 'decision' && !!subgroups(g.rows, DECISION_SUBS, decisionKind);
+      for (const r of g.rows) if (!split || (states[g.id === 'pending' ? `pending:${r.detail?.queued?.sub ?? 'update'}` : `decision-${decisionKind(r)}`] ?? true)) onScreen.add(idOfRow(r));
+    }
+  }
+  const outside = outsideMatches(boardRows, sel, onScreen);
+  const hiddenHits = hiddenByNumber(list?.hiddenPrs ?? [], sel).filter((h) => !boardRows.some((r) => keyOf(r).toLowerCase() === `${h.repo}#${h.number}`.toLowerCase()));
   const nextRow = groups[0]?.rows[0];
   // The chat is a tab of the pane, and its links open through the page's own opener. @req FR:reactor/chat/tab.pane
   const openLink = useRef<Open>(() => undefined);
@@ -962,6 +984,45 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     await load();
   };
   /**
+   * Sets, removes, or creates the milestone: the row shows it at once, and shows the old one again when the host fails.
+   * @req FR:reactor/board-page/act.milestone.optimistic
+   */
+  const saveMilestone = async (row: QueueRow, change: MilestoneChange, shown: { name: string; dueOn?: string } | null) => {
+    const key = rowKey(row);
+    const pr = prName(row.repo, row.number);
+    setMilestonesNow((s) => ({ ...s, [key]: shown }));
+    setErr(key);
+    try {
+      const r = await host.setMilestone!(key, change);
+      notify?.({ text: r.message, kind: 'done', key: prNoticeKey(key) });
+    } catch (e) {
+      const message = errorText(e);
+      setErr(key, message);
+      notify?.({ text: prSentence(pr, S.msName, message), kind: 'error', key: prFailKey(key, S.msName) });
+    }
+    await load();
+    setMilestonesNow((s) => { const { [key]: _x, ...rest } = s; return rest; });
+  };
+  const pickMilestone = (row: QueueRow, p: MilestonePick) => {
+    if (p === 'new') setNewMilestone(row);
+    else if (p === null) void saveMilestone(row, { number: null }, null);
+    else void saveMilestone(row, { number: p.number }, { name: p.title, ...(p.dueOn ? { dueOn: p.dueOn } : {}) });
+  };
+  /** Saves the waits the owner picked, then reads the list again, also after a save that failed in part. */
+  const saveBlocks = async (row: QueueRow, way: BlockWay, change: { add: number[]; remove: number[] }) => {
+    const key = rowKey(row);
+    const item = way === 'blockedBy' ? S.blockedByItem : S.blocksItem;
+    notify?.({ text: t('blocksBusy', { pr: prName(row.repo, row.number) }), kind: 'info', state: 'working', key: prNoticeKey(key) });
+    try {
+      const r = await host.setBlocks!(key, way, change);
+      notify?.({ text: r.message, kind: 'done', key: prNoticeKey(key) });
+    } catch (e) {
+      notifyApi?.clearKey(prNoticeKey(key));
+      notify?.({ text: prSentence(prName(row.repo, row.number), item, errorText(e)), kind: 'error', key: prFailKey(key, item) });
+    }
+    await load();
+  };
+  /**
    * An action and a comment share one PR: picking one keeps the other.
    * @req FR:reactor/board-page/act.select
    * @req FR:reactor/board-page/act.comment
@@ -1118,7 +1179,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const filtered = needsMe || !!ps.pinnedOnly || sel.repos.length > 0 || sel.milestones.length > 0;
 
   /** The action menu props of a row, shared by the row and the pane strip. */
-  const selectOf = (r: QueueRow, key: string): SelectProps => ({ held: heldKeys.has(key), bot: !!r.detail?.bot, kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x), ...(host.chat ? { chat: () => requestChat(r) } : {}) });
+  const selectOf = (r: QueueRow, key: string): SelectProps => ({ held: heldKeys.has(key), bot: !!r.detail?.bot, kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x), ...(host.chat ? { chat: () => requestChat(r) } : {}),
+    ...(host.milestones && host.setMilestone ? { milestoneName: r.detail?.milestone?.name, loadMilestones: () => host.milestones!(r.repo), onMilestone: (p: MilestonePick) => pickMilestone(r, p), milestoneBusy: key in milestonesNow } : {}),
+    ...(host.blockChoices && host.setBlocks ? { onBlocks: (way: BlockWay) => setBlocksFor({ row: r, way }) } : {}) });
   const stripOf = (r: QueueRow): StripData => ({ now: now(), saved: savedFor(rowKey(r), r), select: host.setAction ? selectOf(r, rowKey(r)) : undefined, open });
 
   /**
@@ -1155,6 +1218,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
             if (ok) await act(row, 'hand-off', p.login);
           }} />
       )}
+      {newMilestone && <NewMilestoneDialog title={refOf(newMilestone)} onCancel={() => setNewMilestone(null)}
+        onCreate={(m) => { const row = newMilestone; setNewMilestone(null); void saveMilestone(row, m, { name: m.title, ...(m.dueOn ? { dueOn: m.dueOn } : {}) }); }} />}
+      {blocksFor && host.blockChoices && <BlocksDialog way={blocksFor.way} title={refOf(blocksFor.row)} load={() => host.blockChoices!(rowKey(blocksFor.row), blocksFor.way)} onCancel={() => setBlocksFor(null)}
+        onSave={(change) => { const { row, way } = blocksFor; setBlocksFor(null); void saveBlocks(row, way, change); }} />}
       {host.setup && <PanelBoundary><SetupDialog host={host} onSettings={openSettings} /></PanelBoundary>}
       {!settingsOpen && host.setupCloud && <CloudSetupDialog host={host} onDone={() => driver?.refresh()} />}
     </div>,
@@ -1272,13 +1339,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} />{!first && <OwnNote status={status} onSettings={openSettings} />}</> : (
         <>
           <div className="rx-groups" data-release={oneRelease ? true : undefined}>
-            {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
+            {groups.length === 0 && <NoMatch {...(outside.length || hiddenHits.length ? { note: S.noneInView } : {})} sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
             {layout === 'flat' ? groups.map((g) => group(g, flatTitle(g.id))) : layers(groups).map((l) => (l.parent
               ? (
                 <GroupSection key={l.id} id={l.id} parent needs={l.needs} count={l.count} onFocus={l.needs ? () => startFocus({ parent: l.id }) : undefined} focusN={focusN(l.groups.flatMap((k) => k.rows), { parent: l.id })} isOpen={isOpen(ps.open ?? {}, l.id, layout)} onToggle={() => navPatch({ open: { ...ps.open, [l.id]: !isOpen(ps.open ?? {}, l.id, layout) } })}>
                   {l.groups.map((g) => group(g, undefined, true))}
                 </GroupSection>
               ) : group(l)))}
+            <OutsideMatches rows={outside} hidden={hiddenHits} open={open} />
           </div>
         </>
       )}

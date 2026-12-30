@@ -12,7 +12,7 @@ import { S, t } from './strings';
  * @req FR:reactor/board-page/open.none.clear
  * @req FR:reactor/board-page/open.none.stay
  */
-export function NoMatch({ sel, needsMe, onNeedsMe, onRepos, onMilestones, onSearch, onClear }: { sel: Sel; needsMe: boolean; onNeedsMe: (on: boolean) => void; onRepos: (r: string[]) => void; onMilestones: (m: string[]) => void; onSearch: (s: string) => void; onClear: () => void }) {
+export function NoMatch({ note = S.noMatch, sel, needsMe, onNeedsMe, onRepos, onMilestones, onSearch, onClear }: { note?: string; sel: Sel; needsMe: boolean; onNeedsMe: (on: boolean) => void; onRepos: (r: string[]) => void; onMilestones: (m: string[]) => void; onSearch: (s: string) => void; onClear: () => void }) {
   const chips: { key: string; label: string; drop: () => void }[] = [
     ...(needsMe ? [{ key: 'needs', label: S.needsMe, drop: () => onNeedsMe(false) }] : []),
     ...sel.repos.map((r) => ({ key: `r:${r}`, label: repoName(r), drop: () => onRepos(sel.repos.filter((x) => x !== r)) })),
@@ -21,7 +21,7 @@ export function NoMatch({ sel, needsMe, onNeedsMe, onRepos, onMilestones, onSear
   ];
   return (
     <section className="rx-none" aria-label={S.activeFilters}>
-      <p className="rx-note">{S.noMatch}</p>
+      <p className="rx-note">{note}</p>
       <div className="rx-nc">
         {chips.map((c) => <Button key={c.key} size="small" shape="circular" className="rx-chip" aria-label={t('removeFilter', { name: c.label })} icon={<Dismiss16Regular />} iconPosition="after" onClick={c.drop}>{c.label}</Button>)}
         <Button size="small" appearance="primary" onClick={onClear}>{S.clearFilters}</Button>

@@ -128,7 +128,7 @@ Project Maintainer needs the host to reach GitHub on their sign-in so that nothi
 - **FR:private.loopback** (P1): Host MUST listen on the loopback address only
 - **FR:private.origin** (P1): Host MUST reject a request whose `Host` or `Origin` header is not the host's own address
 - **FR:private.write** (P1): Host MUST NOT write to GitHub, except as the owner's explicit click asks, with the owner's own token inside the host process
-  - **FR:private.write.allow** (P1): Host MAY submit an approving review, add or remove one of the owner's action labels, and create the Autopilot label in a repo; its own writer MUST NOT merge, close, mark ready, or comment
+  - **FR:private.write.allow** (P1): Host MAY submit an approving review, add or remove one of the owner's action labels, create the Autopilot label in a repo, set, remove, or create a milestone, and add or remove a `Depends on` line in a PR body; its own writer MUST NOT merge, close, mark ready, or comment
   - **FR:private.write.audit** (P2): Host MUST record each write in a local log with the time, the PR, and the step, and never the token
   - **FR:private.body** (P2): Every route that reads a JSON body MUST read it through one helper with one size limit, and MUST answer 400 for a body that is not JSON and 413 for one that is too big, never treat it as an empty body
   - Every other write runs through the Catalyst CLI in the PR's own repo, and the only merge is `npx catalyst pr {number}` on an Autopilot PR whose gates are green

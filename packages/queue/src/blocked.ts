@@ -28,6 +28,49 @@ export function bodyBlockers(body: string | undefined, repo: string, self: numbe
   return out;
 }
 
+/** The mark GitHub links a PR number by. The body line needs it, though the text the owner reads in Reactor never shows it. */
+const MARK = '#';
+
+/** A dependency line that lists refs and nothing else. */
+const REFS_ONLY = new RegExp(`^(?:${REF.source})(?:\\s*(?:,|&|\\band\\b)\\s*(?:${REF.source}))*\\s*\\.?\\s*$`);
+
+const names = (text: string, repo: string, self: number, n: number): boolean => bodyBlockers(text, repo, self).some((b) => b.number === n && b.repo === repo.toLowerCase());
+
+/**
+ * The body with a `Depends on #n` line at its end, in the line style of the body; the same body when it names `n` already.
+ * @req FR:reactor/actions/blocks.line
+ * @req FR:reactor/actions/blocks.line.safe
+ */
+export function addDependsOn(body: string, repo: string, self: number, n: number): string {
+  if (names(body, repo, self, n)) return body;
+  const eol = body.includes('\r\n') ? '\r\n' : '\n';
+  const gap = !body || body.endsWith(eol + eol) ? '' : body.endsWith(eol) ? eol : eol + eol;
+  return `${body}${gap}Depends on ${MARK}${n}`;
+}
+
+/**
+ * The body with no dependency line on `n`. No other text changes: a line with other words stays, and the result says it is `locked`.
+ * @req FR:reactor/actions/blocks.line.safe
+ * @req FR:reactor/actions/blocks.line.text
+ */
+export function removeDependsOn(body: string, repo: string, self: number, n: number): { body: string; locked: boolean } {
+  // The odd parts are the line ends, so each one stays as it was.
+  const parts = body.split(/(\r?\n)/);
+  let locked = false;
+  for (let i = parts.length - 1; i >= 0; i -= 2) {
+    const line = parts[i]!;
+    const list = LINE.exec(line)?.[1];
+    if (list === undefined || !names(line, repo, self, n)) continue;
+    if (!REFS_ONLY.test(list)) { locked = true; continue; }
+    const refs = [...list.matchAll(REF)].map((r) => r[0]);
+    const keep = refs.filter((r) => !names(`Depends on ${r}`, repo, self, n));
+    if (keep.length) parts[i] = `${line.slice(0, line.length - list.length)}${keep.join(', ')}`;
+    else if (i + 1 < parts.length) parts.splice(i, 2);
+    else parts.splice(Math.max(0, i - 1), 2);
+  }
+  return { body: parts.join(''), locked };
+}
+
 /** The PRs from the native list; each entry is an object with a repository and a number, as GitHub sends it. */
 export function nativeBlockers(list: unknown): BlockedBy[] {
   if (!Array.isArray(list)) return [];

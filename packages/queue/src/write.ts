@@ -1,12 +1,15 @@
 /**
- * The only GitHub writes the host makes: an approving review, one label added or removed, and the Autopilot label created in a repo.
+ * The GitHub writes the host makes, such as an approving review, a label, a milestone, and a dependency line. No other module writes.
  * No other endpoint is reachable from here, and the token never leaves this module.
  */
 import { REPO_COMMANDS_KEY, otherCommand, parseRepoCommands, type PrCommands } from './commands';
-import { nativeBlockers, type BlockedBy } from './blocked';
+import { addDependsOn, nativeBlockers, removeDependsOn, type BlockedBy } from './blocked';
 import type { Fetch } from './github';
-import type { FlagKind } from './schema';
+import type { FlagKind, Milestone } from './schema';
 import { prRef } from './prRef';
+
+/** One open PR, with what a dependency needs. */
+export interface OpenPr { repo: string; number: number; title: string; body: string; baseRef: string; headRef: string; fork: boolean; milestone?: string }
 
 /** A refusal with a status and a message that is safe to show. */
 export class WriteError extends Error {
@@ -238,6 +241,70 @@ export class GitHubWriter {
     try { const s = ((await this.call('GET', `/repos/${repo}/issues/${n}`)).json as { state?: string }).state; return s ? s === 'open' : undefined; } catch { return undefined; }
   }
 
+  /**
+   * The open milestones of a repo: earliest due date first, then those with no due date by name in version order.
+   * @req FR:reactor/actions/milestone.list
+   */
+  async openMilestones(repo: string): Promise<Milestone[]> {
+    const list = (await this.pages(`/repos/${repo}/milestones?state=open`)) as { number: number; title: string; due_on?: string | null }[];
+    const due = (m: Milestone) => (m.dueOn ? Date.parse(m.dueOn) : Infinity);
+    return list.map(milestoneOf).sort((a, b) => (due(a) === due(b) ? a.title.localeCompare(b.title, 'en', { numeric: true }) : due(a) - due(b)));
+  }
+
+  /** Creates a milestone; `dueOn` is a date, `YYYY-MM-DD`. @req FR:reactor/actions/milestone.create */
+  async createMilestone(repo: string, title: string, dueOn?: string): Promise<Milestone> {
+    let made: { number: number; title: string; due_on?: string | null };
+    // Noon UTC keeps the same date in the time zone GitHub shows it in.
+    try { made = (await this.call('POST', `/repos/${repo}/milestones`, { title, ...(dueOn ? { due_on: `${dueOn}T12:00:00Z` } : {}) })).json as typeof made; }
+    // @req FR:reactor/actions/milestone.create.exists
+    catch (e) { if (e instanceof WriteError && e.status === 422) throw new WriteError(422, `A milestone named "${title}" exists already, or GitHub does not accept the name.`); throw e; }
+    this.opts.audit?.({ repo, number: 0, step: `create milestone ${title}` });
+    return milestoneOf(made);
+  }
+
+  /** Sets the milestone of a PR, or removes it with null. @req FR:reactor/actions/milestone.set */
+  async setMilestone(repo: string, n: number, milestone: number | null): Promise<void> {
+    await this.call('PATCH', `/repos/${repo}/issues/${n}`, { milestone });
+    this.opts.audit?.({ repo, number: n, step: milestone === null ? 'remove milestone' : `set milestone ${milestone}` });
+  }
+
+  /** Every open PR of a repo. @req FR:reactor/actions/blocks.list */
+  async openPrs(repo: string): Promise<OpenPr[]> {
+    return ((await this.pages(`/repos/${repo}/pulls?state=open`)) as PullNode[]).map((p) => openPrOf(repo, p));
+  }
+
+  /**
+   * Adds and removes the lines that make PR `n` wait on other PRs, in one write of the body as it is now. Answers whether it wrote.
+   * @req FR:reactor/actions/blocks.line
+   * @req FR:reactor/actions/blocks.line.fresh
+   */
+  async editDependsOn(repo: string, n: number, add: number[], remove: number[]): Promise<boolean> {
+    const before = ((await this.call('GET', `/repos/${repo}/pulls/${n}`)).json as PullNode).body ?? '';
+    let body = before;
+    for (const blocker of remove) {
+      const r = removeDependsOn(body, repo, n, blocker);
+      if (r.locked) throw new WriteError(409, `The dependency line of ${prRef(repo, n)} has other text. Edit it on GitHub.`);
+      body = r.body;
+    }
+    for (const blocker of add) body = addDependsOn(body, repo, n, blocker);
+    if (body === before) return false;
+    await this.call('PATCH', `/repos/${repo}/pulls/${n}`, { body });
+    const said = [...(add.length ? [`add dependency on ${add.join(', ')}`] : []), ...(remove.length ? [`remove dependency on ${remove.join(', ')}`] : [])];
+    this.opts.audit?.({ repo, number: n, step: said.join(', ') });
+    return true;
+  }
+
+  /** Every item of a list, at most 10 pages of 100. */
+  private async pages(path: string): Promise<unknown[]> {
+    const out: unknown[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const list = (await this.call('GET', `${path}&per_page=100&page=${page}`)).json as unknown[];
+      out.push(...list);
+      if (list.length < 100) break;
+    }
+    return out;
+  }
+
   /** The login of the signed-in owner. */
   async me(): Promise<string> {
     const login = ((await this.call('GET', '/user')).json as { login?: string }).login;
@@ -420,6 +487,15 @@ export class GitHubWriter {
     }
   }
 }
+
+interface PullNode { number: number; title?: string; body?: string | null; base?: { ref?: string }; head?: { ref?: string; repo?: { full_name?: string } | null }; milestone?: { title?: string } | null }
+
+const openPrOf = (repo: string, p: PullNode): OpenPr => ({
+  repo, number: p.number, title: p.title ?? '', body: p.body ?? '', baseRef: p.base?.ref ?? '', headRef: p.head?.ref ?? '',
+  fork: (p.head?.repo?.full_name ?? '').toLowerCase() !== repo.toLowerCase(), ...(p.milestone?.title ? { milestone: p.milestone.title } : {}),
+});
+
+const milestoneOf = (m: { number: number; title: string; due_on?: string | null }): Milestone => ({ number: m.number, title: m.title, ...(m.due_on ? { dueOn: m.due_on } : {}) });
 
 /** Throws the plain reason for a refused request. */
 function refuse(status: number, json: unknown): never {

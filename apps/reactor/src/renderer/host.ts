@@ -52,7 +52,7 @@ async function setupPost(path: string, body: Record<string, unknown> = {}): Prom
 }
 
 /** `owner/repo#n` as the route path. */
-const route = (kind: 'actions' | 'comments', key: string) => `/api/${kind}/${key.replace('#', '/').split('/').map(encodeURIComponent).join('/')}`;
+const route = (kind: 'actions' | 'comments' | 'milestone' | 'blocks' | 'blocked-by', key: string) => `/api/${kind}/${key.replace('#', '/').split('/').map(encodeURIComponent).join('/')}`;
 
 /** The shell bridge: `window.reactor` in the desktop shell, absent in a browser. */
 interface Bridge {
@@ -329,6 +329,28 @@ export function httpHost(): ReactorHost {
       const res = await fetch(`/api/collaborators?repo=${encodeURIComponent(repo)}`);
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? 'Could not read the people.');
       return ((await res.json()) as { people: { login: string; name?: string }[] }).people;
+    },
+    // @req FR:reactor/actions/milestone.@http
+    async milestones(repo) {
+      const res = await fetch(`/api/milestones?repo=${encodeURIComponent(repo)}`);
+      if (!res.ok) await fail(res);
+      return ((await res.json()) as { milestones: { number: number; title: string; dueOn?: string }[] }).milestones;
+    },
+    async setMilestone(key, change) {
+      const res = await fetch(route('milestone', key), { method: 'PUT', body: JSON.stringify(change) });
+      if (!res.ok) await fail(res);
+      return (await res.json()) as { message: string };
+    },
+    // @req FR:reactor/actions/blocks.@http
+    async blockChoices(key, way) {
+      const res = await fetch(route(way === 'blockedBy' ? 'blocked-by' : 'blocks', key));
+      if (!res.ok) await fail(res);
+      return (await res.json()) as import('@xerilium/catalyst-queue/schema').BlockChoices;
+    },
+    async setBlocks(key, way, change) {
+      const res = await fetch(route(way === 'blockedBy' ? 'blocked-by' : 'blocks', key), { method: 'PUT', body: JSON.stringify(change) });
+      if (!res.ok) await fail(res);
+      return (await res.json()) as { message: string };
     },
     async setAction(key, action) {
       const res = await fetch(route('actions', key), action ? { method: 'PUT', body: JSON.stringify(action) } : { method: 'DELETE' });

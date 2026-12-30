@@ -1,5 +1,6 @@
 import type { Actions } from './actions';
 import type { HistoryEntry } from './driver/types';
+import type { BlockWay } from '@xerilium/catalyst-queue/schema';
 
 /**
  * Where a click or a check with no AI reports to History. Entries wait until the driver binds its sink.
@@ -40,8 +41,23 @@ const why = (e: unknown): string => (e instanceof Error ? e.message : String(e))
  * @req FR:reactor/sweep-driver/context.history.complete
  */
 export function withHistory(actions: Actions, h: History): Actions {
+  const clicked = async <T>(key: string, action: string, what: string, run: () => Promise<T>): Promise<T> => {
+    const end = h.begin();
+    try {
+      const r = await run();
+      h.record({ key, kind: 'action', action, what, outcome: 'done' });
+      return r;
+    } catch (e) {
+      h.record({ key, kind: 'action', action, what, outcome: 'failed', cause: why(e) });
+      throw e;
+    } finally { end(); }
+  };
   return {
     ...actions,
+    // @req FR:reactor/actions/milestone.history
+    ...(actions.setMilestone ? { setMilestone: (key: string, body: unknown) => clicked(key, 'milestone', 'Milestone change', () => actions.setMilestone!(key, body)) } : {}),
+    // @req FR:reactor/actions/blocks.history
+    ...(actions.setBlocks ? { setBlocks: (key: string, body: unknown, way?: BlockWay) => clicked(key, way === 'blockedBy' ? 'blocked-by' : 'blocks', way === 'blockedBy' ? 'Blocked by change' : 'Waiting PRs change', () => actions.setBlocks!(key, body, way)) } : {}),
     async act(key, body) {
       const kind = String((body as { kind?: unknown } | undefined)?.kind ?? 'action');
       const what = WHAT[kind] ?? 'Request';

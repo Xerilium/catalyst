@@ -170,6 +170,34 @@ Project Maintainer needs to leave a note on a PR so that AI acts on it as an ins
 
 - **FR:$dispatch-request** (P1): **`DispatchRequest`** — One step an agent is to do.
   - `id` (string) — Unique
+### FR:milestone: Set the milestone of a PR
+
+Project Maintainer needs to move a PR to a milestone so that release planning stays right without a visit to GitHub.
+
+- **FR:milestone.@http** (P2): Interface: `GET /api/milestones?repo=` and `PUT /api/milestone/{owner}/{repo}/{number}`
+- **FR:milestone.list** (P2): Host MUST answer the open milestones of a repo, earliest due date first, then those with no due date by name in version order
+- **FR:milestone.set** (P2): Host MUST set or remove the milestone of a PR only on the owner's click, with the owner's own token and no agent
+- **FR:milestone.create** (P2): Host MUST create a milestone with a title and an optional due date, then set it on the PR
+  - **FR:milestone.create.exists** (P3): Host MUST refuse a title that GitHub does not accept with a plain reason
+  - **FR:milestone.create.partial** (P3): When the milestone exists but the PR does not get it, Host MUST say so
+- **FR:milestone.history** (P3): Host MUST write one History entry for each milestone change, done or failed with its cause
+
+### FR:blocks: Set which PRs wait on each other
+
+Project Maintainer needs to say what a PR waits on, and which PRs wait on it, so that the queue puts the work in the right order.
+
+- **FR:blocks.@http** (P2): Interface: `GET` and `PUT` on `/api/blocked-by/{owner}/{repo}/{number}` (what the PR waits on) and `/api/blocks/{owner}/{repo}/{number}` (what waits on the PR)
+- **FR:blocks.list** (P2): Host MUST answer each other open PR of the repo, whether the wait is there, and why it cannot change when it cannot
+- **FR:blocks.line** (P1): Host MUST record the wait as a `Depends on #N` line in the body of the waiting PR (@req FR:reactor/queue/rows.blocked-by)
+  - **FR:blocks.line.safe** (P0): Host MUST add or remove only that dependency line, and MUST keep all other body text
+    - A line that lists only PR numbers loses only the one number
+  - **FR:blocks.line.text** (P1): Host MUST NOT change a dependency line that has other text
+  - **FR:blocks.line.fresh** (P1): Host MUST read the body again immediately before each write
+- **FR:blocks.cycle** (P1): Host MUST refuse, before any write, a choice that makes a PR wait on itself through other PRs
+- **FR:blocks.partial** (P2): Host MUST name each PR that it could not change
+- **FR:blocks.click** (P1): Host MUST write only on the owner's click, with the owner's own token and no agent
+- **FR:blocks.history** (P3): Host MUST write one History entry for each save, done or failed with its cause
+
   - `key` (string) — `owner/repo#n`
   - `kind` (string) — `review`, `sweep`, or `assist`
   - `repoClass` (string) — `catalyst` or `other`
@@ -180,7 +208,7 @@ Project Maintainer needs to leave a note on a PR so that AI acts on it as an ins
 
 ## Architecture Constraints
 
-- Host MUST do GitHub writes only through one module that offers `approve` and `setLabel`, so no route calls another endpoint
+- Host MUST do GitHub writes only through one writer module, so no route calls a GitHub endpoint itself
   > - @req FR:reactor/queue-feed/private.write
 
 ## External Dependencies

@@ -494,3 +494,13 @@ export interface QueueList {
   /** Set by a host while GitHub's rate limit holds reads: when reads resume. */
   limitedUntil?: string;
 }
+
+/** One open milestone of a repo. @req FR:reactor/actions/milestone.list */
+export interface Milestone { number: number; title: string; dueOn?: string }
+/** The milestone change the owner picked: one there is, none, or a new one with an optional due date (`YYYY-MM-DD`). @req FR:reactor/actions/milestone.set */
+export type MilestoneChange = { number: number | null } | { title: string; dueOn?: string };
+/** Which waits a pick sets: what this PR waits on, or what waits on it. @req FR:reactor/actions/blocks.@http */
+export type BlockWay = 'blockedBy' | 'blocks';
+/** Another open PR of the repo. `locked` says why its wait cannot change. @req FR:reactor/actions/blocks.list */
+export interface BlockChoice { number: number; title: string; waits: boolean; locked?: 'cycle' | 'stack' | 'text'; /** It has the same milestone as the PR. */ inMilestone?: boolean }
+export interface BlockChoices { choices: BlockChoice[]; /** The milestone of the PR. */ milestone?: string }

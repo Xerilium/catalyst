@@ -82,7 +82,8 @@ describe('filtered-none', () => {
     await user.click(within(await screen.findByRole('group', { name: 'Core' })).getByRole('checkbox', { name: /^app \d/ }));
     await user.keyboard('{Escape}');
     await user.type(screen.getByRole('searchbox'), 'Title 3');
-    expect(screen.getByText('No PRs match.')).toBeInTheDocument();
+    // The search matches a PR of another repo. @req FR:reactor/board-page/filter.search.outside.none
+    expect(screen.getByText('Nothing in this view.')).toBeInTheDocument();
     expect(screen.getByRole('searchbox')).toHaveFocus();
     expect(screen.getByText('0 of 4 open')).toBeInTheDocument();
     const none = screen.getByRole('region', { name: 'Active filters' });
