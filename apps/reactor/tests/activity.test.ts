@@ -115,3 +115,10 @@ describe('where the work of a PR ran', () => {
     expect(rows[1]).not.toHaveProperty('separator');
   });
 });
+
+// @req FR:reactor/chat/activity.feed.chat-turn
+it('adds no row for a chat turn that runs or ran well, and keeps one that failed', () => {
+  const run = (id: string, status: string, extra: Record<string, unknown> = {}) => ({ id, key: KEY, kind: 'chat', backend: 'sdk', startedAt: '2026-12-26T10:00:00.000Z', status, servers: 0, ...extra });
+  const f = activityOf(base({ runs: [run('a', 'running'), run('b', 'done'), run('c', 'failed', { error: 'No network' })] as never }));
+  expect(f.map((e) => e.id)).toEqual(['run:c']);
+});

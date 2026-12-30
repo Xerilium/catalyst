@@ -140,6 +140,8 @@ export function activityOf(i: ActivityInput, since?: string, onDrop?: (n: Note) 
       }
       continue;
     }
+    // The messages of a chat turn already show it, so only a turn that stopped gets a row. @req FR:reactor/chat/activity.feed.chat-turn
+    if (run.kind === 'chat' && ['starting', 'running', 'done'].includes(run.status)) continue;
     const state: ActivityState = run.status === 'running' || run.status === 'starting' ? 'started' : run.status === 'done' ? 'done' : run.status === 'cancelled' ? 'cancelled' : 'failed';
     out.push({ id: `run:${run.id}`, ts: run.startedAt, updated: run.endedAt ?? run.startedAt, kind: 'run', text: `Run ${STATE_WORD[state]}`, summary: '', detail: { startedAt: run.startedAt, runId: run.id, ...(run.endedAt ? { endedAt: run.endedAt, durationMs: Math.max(0, ms(run.endedAt) - ms(run.startedAt)) } : {}), ...(run.sessionId ? { sessionId: run.sessionId } : {}), ...(run.outcome ? { outcome: run.outcome } : {}), ...(run.command ? { asked: run.command } : {}), ...(run.ranWith ? { ranWith: run.ranWith } : {}), ...(run.ranArgs ? { ranArgs: run.ranArgs } : {}), ...(run.url ? { url: run.url } : {}), ...(run.request ? { request: run.request } : {}) }, state, actor: 'agent', key: i.key, ...(run.error && (state === 'failed' || state === 'cancelled') ? { reason: run.error } : run.by && (state === 'failed' || state === 'cancelled') ? { reason: BY_TEXT[run.by] ?? 'Ended.' } : state === 'failed' || state === 'cancelled' ? { noReason: true as const } : {}), ...(run.by ? { by: run.by } : {}), trail: [{ at: run.startedAt, state: 'started' }, ...(run.endedAt ? [{ at: run.endedAt, state, ...(run.error ? { reason: run.error } : {}), ...(run.by ? { by: run.by } : {}) }] : [])] });
   }
