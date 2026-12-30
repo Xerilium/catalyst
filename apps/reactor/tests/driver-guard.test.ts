@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkCommand, checkPath, GUARD_NOTE, hookSettings, installHook } from '../src/host/driver/guard';
+import { checkCommand, checkPath, GUARD_NOTE, hookSettings, installHook, OWN_THE_FIX } from '../src/host/driver/guard';
 
 const none = () => undefined;
 
@@ -148,4 +148,11 @@ it('says Reactor added the WIP label for this run, so it counts as added by the 
   expect(GUARD_NOTE).toContain('Reactor added the WIP label on this PR for this run');
   expect(GUARD_NOTE).toContain('counts as added by this run');
   expect(GUARD_NOTE).toMatch(/never skip/);
+});
+
+// @req FR:reactor/sweep-driver/run.prompt.own-fix
+it('tells a run that a problem on its PR is its own to fix, and not to explain what Reactor does', () => {
+  expect(GUARD_NOTE).toContain(OWN_THE_FIX);
+  expect(OWN_THE_FIX).toContain('do not ask first');
+  expect(OWN_THE_FIX).toContain('never give it as a reason to hold back');
 });

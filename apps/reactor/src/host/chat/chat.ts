@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { REACTOR_TRAILER } from '../trailer';
-import { EDIT_WITH_TOOLS, toneNote } from '../driver/guard';
+import { EDIT_WITH_TOOLS, toneNote, OWN_THE_FIX } from '../driver/guard';
 import { TERSE_PROMPT } from '@xerilium/catalyst-queue/terse';
 import { runEnv } from '../driver/safety';
 import { plainError } from './errors';
@@ -271,6 +271,8 @@ export function createChat(d: ChatDeps): ChatApi {
       EDIT_WITH_TOOLS,
       // @req FR:reactor/sweep-driver/run.prompt.tone
       toneNote(c.kind !== 'reactor'),
+      // @req FR:reactor/sweep-driver/run.prompt.own-fix
+      ...(c.kind === 'pr' ? [OWN_THE_FIX] : []),
       // @req FR:reactor/sweep-driver/run.prompt.instructions.above
       ...(c.kind !== 'reactor' && d.instructions?.(c.repo, c.cwd) ? [d.instructions(c.repo, c.cwd)!] : []),
       // @req FR:reactor/chat/guard.trailer
