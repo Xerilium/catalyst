@@ -6,7 +6,7 @@ import type { PaneCommand, PaneEvent, PaneNotice, PaneState } from '@xerilium/ca
 import { menuIconPng } from './menuicons';
 import { contextMenuTemplate, paneMenuTemplate, paneShortcut, type PaneMenuCommand } from './panemenu';
 import { allowedExternal } from './policy';
-import { MAX_HOSTS, forwardedKey, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, requestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, paneFactor, scaleBounds, serverAddress, serverNavAllowed, serverTarget, serverWindowOpen, signinUrl } from './pane';
+import { MAX_HOSTS, forwardedKey, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, lockPermissions, requestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, paneFactor, scaleBounds, serverAddress, serverNavAllowed, serverTarget, serverWindowOpen, signinUrl } from './pane';
 
 const ZOOM_STEP = 0.5;
 /** The Server tab's own session, apart from the GitHub pane and the board, kept for the run. */
@@ -14,7 +14,7 @@ const SERVER_PARTITION = 'persist:reactor-server';
 /** Keys the page keeps for the pane: it gets them back, so one key map serves both. */
 
 /**
- * Locks the pane's session down: no permission, no download, and no insecure or off-site frame.
+ * Locks the pane's session down: no permission but the clipboard write of github.com, no download, and no insecure or off-site frame.
  * @req FR:reactor/app/pane.secure.permissions
  * @req FR:reactor/app/pane.secure.auth
  * @req FR:reactor/app/pane.secure.auth.keep
@@ -22,8 +22,7 @@ const SERVER_PARTITION = 'persist:reactor-server';
  */
 function lockSession(extra: ReadonlySet<string>) {
   const ses = session.fromPartition(PANE_PARTITION);
-  ses.setPermissionRequestHandler((_wc, _p, done) => done(false));
-  ses.setPermissionCheckHandler(() => false);
+  lockPermissions(ses);
   ses.on('will-download', (e) => e.preventDefault());
   ses.webRequest.onBeforeRequest((d, done) => done({ cancel: !requestAllowed(d.url, d.resourceType ?? '', d.webContentsId, extra) }));
   return ses;

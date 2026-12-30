@@ -310,7 +310,7 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
   - **FR:pane.secure.allow** (P1): Pane MUST allow navigation, redirect, and frame navigation only to `https://github.com/` addresses
   - **FR:pane.secure.sub** (P1): Pane MUST load subresources from GitHub asset hosts without allowing them as navigation
   - **FR:pane.secure.popup** (P1): Pane MUST load a `https://github.com/` window request in the pane and deny every other
-  - **FR:pane.secure.permissions** (P1): Pane MUST deny every permission request and every download
+  - **FR:pane.secure.permissions** (P1): Pane MUST deny every permission request and every download, except the sanitized clipboard write of the https://github.com origin (its copy buttons); it MUST never grant a clipboard read
   - **FR:pane.secure.tools** (P2): Pane MUST turn DevTools off in packaged builds
   - **FR:pane.secure.http** (P1): Pane MUST refuse `http:` addresses and never bypass a certificate error
   - **FR:pane.secure.auth** (P2): Shell MAY allow an extra sign-in host after the owner confirms it in the notice

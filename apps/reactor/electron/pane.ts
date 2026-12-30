@@ -8,6 +8,16 @@ import { allowedExternal } from './policy';
 export const PANE_PARTITION = 'persist:github';
 
 /**
+ * The permissions of the session GitHub shows in: only github.com may write the clipboard, for its copy buttons. Nothing may read it.
+ * @req FR:reactor/app/pane.secure.permissions
+ */
+export function lockPermissions(ses: Pick<Electron.Session, 'setPermissionRequestHandler' | 'setPermissionCheckHandler'>): void {
+  const may = (permission: string, url: string) => permission === 'clipboard-sanitized-write' && /^https:\/\/github\.com(\/|$)/.test(url);
+  ses.setPermissionRequestHandler((_wc, permission, done, details) => done(may(permission, details.requestingUrl)));
+  ses.setPermissionCheckHandler((_wc, permission, origin) => may(permission, origin));
+}
+
+/**
  * The pane has no preload and no Node; the sandbox and context isolation are on.
  * @req FR:reactor/app/pane.secure.isolation
  * @req FR:reactor/app/pane.session.keep

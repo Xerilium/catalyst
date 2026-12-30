@@ -5,7 +5,7 @@
  * @req FR:reactor/chat/tori.web.view
  */
 import { WebContentsView } from 'electron';
-import { PANE_PARTITION, readViews } from './pane';
+import { lockPermissions, PANE_PARTITION, readViews } from './pane';
 import type { WebReadDeps } from '../src/host/webread';
 import { WEB_READ_TIMEOUT_MS } from '../src/host/limits';
 
@@ -23,7 +23,7 @@ export function createPageReader(): WebReadDeps['load'] {
     wc.on('will-redirect', (d) => guard(d, d.url));
     wc.on('will-frame-navigate', (d) => guard(d, d.url));
     wc.setWindowOpenHandler(() => ({ action: 'deny' }));
-    wc.session.setPermissionRequestHandler((_w, _p, done) => done(false));
+    lockPermissions(wc.session);
     wc.session.on('will-download', (e) => e.preventDefault());
     const timer = setTimeout(() => wc.stop(), WEB_READ_TIMEOUT_MS);
     const abort = () => wc.stop();
