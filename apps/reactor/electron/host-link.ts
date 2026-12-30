@@ -25,6 +25,7 @@ export interface HostLink {
   /** The local runs a quit would end, and whether a sweep is in flight. */
   activeRuns(): number;
   sweeping(): boolean;
+  keepAwake(): boolean;
   drain(on: boolean): void;
   setQuit(state: QuitShown): void;
   onQuitAction(fn: (action: 'now' | 'cancel' | 'snooze') => void): void;
@@ -44,6 +45,7 @@ export function inProcessLink(core: Awaited<ReturnType<typeof buildHost>>): Host
     close: () => host.close(),
     activeRuns: () => sweep.driver.runs().filter((r) => isActive(r) && r.backend !== 'cloud').length,
     sweeping: () => sweep.driver.sweeping(),
+    keepAwake: () => sweep.driver.keepAwake(),
     drain: (on) => sweep.driver.drain(on),
     setQuit: (s) => sweep.driver.setQuit(s),
     onQuitAction: (fn) => { sweep.driver.onQuitAction = fn; },
@@ -56,7 +58,7 @@ export function inProcessLink(core: Awaited<ReturnType<typeof buildHost>>): Host
 export interface Child { port: Port; onExit(fn: (code: number | null) => void): void; kill(): void }
 
 /** The state the host process pushes: the local runs, and whether a sweep is in flight. */
-export interface HostState { active: number; sweeping: boolean }
+export interface HostState { active: number; sweeping: boolean; awake?: boolean }
 /** The process list the host reads for the memory of Reactor's own parts. */
 export interface MetricsPush { metrics: AppMetric[]; kinds: Record<number, 'board' | 'pane'> }
 
@@ -168,6 +170,7 @@ export async function isolatedLink(o: IsolatedOptions): Promise<HostLink> {
     },
     activeRuns: () => state.active,
     sweeping: () => state.sweeping,
+    keepAwake: () => !!state.awake,
     drain: (on) => { drained = on; rpc?.emit('drain', on); },
     setQuit: (s) => { quitState = s; rpc?.emit('quit', s); },
     onQuitAction: (fn) => { action = fn; },

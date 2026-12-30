@@ -40,10 +40,11 @@ if (parent) {
         focused: () => focused,
       });
       const { host, store, sweep } = core;
-      const state = (): HostState => ({ active: sweep.driver.runs().filter((r) => isActive(r) && r.backend !== 'cloud').length, sweeping: sweep.driver.sweeping() });
+      const state = (): HostState => ({ active: sweep.driver.runs().filter((r) => isActive(r) && r.backend !== 'cloud').length, sweeping: sweep.driver.sweeping(), awake: sweep.driver.keepAwake() });
       let timer: ReturnType<typeof setTimeout> | undefined;
       const push = () => { timer = undefined; rpc.emit('state', state()); };
       sweep.driver.subscribe(() => { timer ??= setTimeout(push, STATE_MS); });
+      rpc.on('metrics', (d) => { latest = d as MetricsPush; rpc.emit('state', state()); });
       sweep.driver.onQuitAction = (a) => rpc.emit('quit-action', a);
       rpc.handle('start', () => { sweep.start(); push(); });
       rpc.handle('stop', async () => { await sweep.stop(); flushLazy(); });

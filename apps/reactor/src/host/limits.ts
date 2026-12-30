@@ -5,6 +5,10 @@
  * @req NFR:reactor/sweep-driver/perf.limits
  */
 
+// electron/main.ts
+/** How often the shell checks whether to keep the computer awake. @req FR:reactor/app/host.awake */
+export const AWAKE_CHECK_MS = 10_000;
+
 // electron/host-link.ts
 /** The longest the host process may take to answer ready. */
 export const READY_MS = 30_000;

@@ -2,10 +2,11 @@
  * The desktop shell (Reactor): starts the local host, opens one window on it, and loads PR links in the pane beside the board.
  */
 import { randomBytes } from 'node:crypto';
+import { createAwake } from './awake';
 import { failedPage, loadWithRetry, recoverRenderer } from './startup';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, utilityProcess, webContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, powerSaveBlocker, screen, session, shell, utilityProcess, webContents } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { flushLazy } from '../src/host/atomic';
 import { buildHost } from './host-core';
@@ -27,7 +28,7 @@ import { parseWindowState, placeWindow, type WindowState } from './windowstate';
 import { createLog } from '../src/host/log';
 import { guardProcess } from '../src/host/process-guard';
 import { TYPING_SCRIPT, isOwnerInput, quitAsk, quitGuard } from './quit';
-import { WINDOW_SAVE_MS } from '../src/host/limits';
+import { AWAKE_CHECK_MS, WINDOW_SAVE_MS } from '../src/host/limits';
 
 // An unpackaged run names itself Electron; the menu and About panel must read Reactor. Runs before the menu builds. @req FR:reactor/app/host.name.dev
 app.setName('Reactor');
@@ -237,6 +238,9 @@ async function open() {
     chosen: () => { lastInputAt = 0; },
   });
   link.onQuitAction((a) => guard.act(a));
+  // @req FR:reactor/app/host.awake
+  const awake = createAwake({ blocker: powerSaveBlocker, want: () => link.keepAwake(), log: (e) => log.write(e, {}) });
+  setInterval(() => awake.update(), AWAKE_CHECK_MS).unref();
   // Catch up on GitHub after a sleep or when the owner comes back to the app. @req FR:reactor/github-connection/poll.catchup @req FR:reactor/github-connection/poll.catchup.focus
   powerMonitor.on('resume', () => link.catchUp('resume'));
   powerMonitor.on('unlock-screen', () => link.catchUp('unlock'));

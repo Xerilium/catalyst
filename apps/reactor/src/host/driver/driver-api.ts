@@ -197,6 +197,8 @@ export interface Driver {
   activity(key: string, since?: string): import('./activity').ActivityEvent[];
   /** Whether a sweep reads now. It builds no view. */
   sweeping(): boolean;
+  /** Auto-sweep is on and not paused, so the computer should stay awake. @req FR:reactor/app/host.awake */
+  keepAwake(): boolean;
   /** Whether Auto-sweep is on. */
   autoOn(): boolean;
   /** Sets what the page shows of the quit that waits for the owner; undefined clears it. @req FR:reactor/sweep-driver/run.stop.quit.settle */

@@ -2072,6 +2072,7 @@ export function createDriver(d: DriverDeps): Driver {
     draining: () => draining,
     /** Whether a sweep reads now: a cheap flag that builds no view. */
     sweeping: () => sweepRunOf().running,
+    keepAwake: () => enabled() && !paused,
     autoOn: () => enabled(),
     setQuit(s) { if (JSON.stringify(s) === JSON.stringify(quitView)) return; quitView = s; emit(); },
     quitAction(a) { if (!quitView && !draining) return false; api.onQuitAction?.(a); return true; },

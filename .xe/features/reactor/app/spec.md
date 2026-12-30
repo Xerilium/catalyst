@@ -58,6 +58,8 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
 - **FR:host.launch** (P1): Host MUST start each tool through one launcher that finds the command on the PATH, with the Windows command extensions, and quotes each argument, so a `.cmd` command starts and no argument splits or runs as a command
   - **FR:host.launch.text** (P2): Host MUST pass long text, such as a pull request body, in a file and never as an argument
 - **FR:host.isolated** (P2): With `REACTOR_HOST=isolated`, Shell MUST run the host in its own process with the same page, bridge, and routes, and MUST leave it off by default; the host process MUST get the access secret over its message line, never in its arguments, environment, or log; Shell MUST start the host again once on the same address after a stop that no quit asked for, note it in History, and leave it after a second stop within a minute; a quit MUST flush the host state, never wait on a silent host, and never end a session
+- **FR:host.awake** (P1): Shell MUST keep the computer from idle sleep while Auto-sweep is on and not paused, on power or on battery, on macOS and Windows, and MUST let the screen turn off
+  - **FR:host.awake.release** (P1): Shell MUST let the computer sleep when Auto-sweep goes off or paused
 - **FR:host.single** (P2): Shell MUST open at most one window per user session
 - **FR:host.bridge** (P1): Shell MUST give the page a bridge with these calls: `open(url)`, `pane`, and `onPane`
   - **FR:host.bridge.open** (P1): `open(url)` MUST load a `https://github.com/` address in the PR pane
