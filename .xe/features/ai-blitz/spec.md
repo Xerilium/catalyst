@@ -70,11 +70,13 @@ Developer needs every role to hunt for problems in the same work at once so that
   - **FR:blitz.fix.failed** (P1): Command MUST leave out each fix that fails a test or check
 - **FR:blitz.peer** (P2): Command MUST ask the owning role to review a fix that touches its area before the fix counts as done
   - **FR:blitz.peer.handoff** (P2): Command MUST give an issue outside a role's area to the owning role instead of letting the finder fix it
+  - **FR:blitz.peer.unselected** (P2): Command MUST report a handoff to an unselected role as unconfirmed
   - **FR:blitz.peer.once** (P2): Command MUST ask for at most one review of an item in a round
   - **FR:blitz.peer.final** (P2): Command MUST NOT let a reviewing role pass a requested review on
   - **FR:blitz.peer.disagree** (P1): Command MUST report a disagreement still open at the round limit as a developer decision
 - **FR:blitz.loop** (P2): Command MUST repeat rounds for each role until that role's area is clean when `loop` is given
   > - @req FR:pull-request-workflow/loop
+  - **FR:blitz.loop.decisions** (P2): Command MUST NOT repeat rounds for findings left to the developer
   - **FR:blitz.loop.stop** (P1): Command MUST stop by the `pr-loop` exit rules and round limit
 - **FR:blitz.product** (P2): Command MUST put product fixes on a new branch from the default branch
   - **FR:blitz.product.draft** (P2): Command MUST open a draft pull request for product fixes

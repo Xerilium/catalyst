@@ -191,6 +191,20 @@ describe("quality-blitz playbook", () => {
     );
   });
 
+  // @req FR:ai-blitz/blitz.peer.unselected
+  it("reports a handoff to an unselected role", () => {
+    expect(playbook).toMatch(
+      /owning role is not selected, list the finding under Notes as unconfirmed/,
+    );
+  });
+
+  // @req FR:ai-blitz/blitz.loop.decisions
+  it("does not loop on findings left to the user", () => {
+    expect(playbook).toMatch(
+      /Findings left for the user do not keep the loop running/,
+    );
+  });
+
   // @req FR:ai-blitz/blitz.loop
   // @req FR:ai-blitz/blitz.loop.stop
   it("loops each role until its area is clean, with limits", () => {

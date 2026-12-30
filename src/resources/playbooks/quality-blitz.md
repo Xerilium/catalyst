@@ -91,7 +91,7 @@ End with what you checked, what you did not check and why, and one verdict: Appr
 
 ### Step 3: Verify, merge, and rank
 
-Give each handoff to the owning role once; it confirms or rejects the finding and does not pass it on. Then:
+Wait for every review. Give each handoff to the owning role once; it confirms or rejects the finding and does not pass it on. Skip a handoff the owning role already reported. When the owning role is not selected, list the finding under Notes as unconfirmed. Then:
 
 1. Check each blocker and should-fix finding against the target's source (the saved files or the checked-out code). Drop a finding the source disproves. List a blocker you cannot confirm or disprove under Notes.
 2. Report one finding for each problem. Combine findings with the same cause, and list every role that raised it. Keep the highest severity of the combined findings.
@@ -113,7 +113,7 @@ Then run the project's tests and checks. Take out each fix that fails, and repor
 
 ### Loop
 
-Only with `loop`, and never for another person's PR. After Step 4, run Steps 2 to 4 again for each role that still has a blocker or should-fix finding, or whose area a fix changed. Reviews run in parallel and fixes stay one at a time. Stop each role, and the whole loop, by the Phase 3 exit conditions and round limit of @node_modules/@xerilium/catalyst/playbooks/loop-pull-request.md. Never post its pr-loop pass comment.
+Only with `loop`, and never for another person's PR. After Step 4, run Steps 2 to 4 again for each role that still has a blocker or should-fix finding to fix, or whose area a fix changed. Findings left for the user do not keep the loop running. Give each later round the earlier findings left for the user, so it does not report them as new. Reviews run in parallel and fixes stay one at a time. Stop each role, and the whole loop, by the Phase 3 exit conditions and round limit of @node_modules/@xerilium/catalyst/playbooks/loop-pull-request.md. Never post its pr-loop pass comment.
 
 ### Step 5: Deliver
 
