@@ -33,6 +33,16 @@ describe('the shared cover signal', () => {
     await waitFor(() => expect(covers(pane)).toContain(true));
     el.remove();
   });
+  it.each([['rx-toast'], ['rx-toast2']])('leaves the pane live while the %s notice sits beside it', (cls) => {
+    document.body.innerHTML = '';
+    const slot = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'rx-slot' }));
+    slot.getBoundingClientRect = () => ({ left: 0, top: 100, right: 500, bottom: 600, width: 500, height: 500, x: 0, y: 100, toJSON: () => ({}) });
+    const el = document.body.appendChild(Object.assign(document.createElement('div'), { className: cls, textContent: 'Failed' }));
+    el.setAttribute('role', 'alert');
+    el.getBoundingClientRect = () => ({ left: 900, top: 0, right: 1100, bottom: 80, width: 200, height: 80, x: 900, y: 0, toJSON: () => ({}) });
+    expect(coverReason()).toBeNull();
+    document.body.innerHTML = '';
+  });
   it('does not fire for a popover beside the pane', async () => {
     const pane = host();
     render(<Probe pane={pane} />);
@@ -44,7 +54,7 @@ describe('the shared cover signal', () => {
     el.remove();
   });
   // @req FR:reactor/app/pane.cover.menu
-  it.each([['.fui-MenuPopover'], ['.fui-PopoverSurface'], ['.rx-flyp'], ['.rx-toast']])('covers the pane for as long as %s is open, wherever it sits, with no geometry test', async (cls) => {
+  it.each([['.fui-MenuPopover'], ['.fui-PopoverSurface'], ['.rx-flyp']])('covers the pane for as long as %s is open, wherever it sits, with no geometry test', async (cls) => {
     const pane = host();
     render(<Probe pane={pane} />);
     const el = document.createElement('div');
@@ -154,12 +164,13 @@ describe('a menu opened from the top bar or the rail', () => {
 describe('a container that is always mounted', () => {
   it('covers the pane only while it holds something: the empty toast containers of the page do not', () => {
     const div = document.createElement('div');
-    div.innerHTML = '<div class="rx-toast2 rx-ntoast"></div><div class="rx-toast"></div>';
+    div.innerHTML = '<div class="rx-toast2 rx-ntoast"></div><div class="rx-toast"></div><div class="rx-slot"></div>';
     document.body.append(div);
+    for (const sel of ['.rx-slot', '.rx-toast2']) div.querySelector(sel)!.getBoundingClientRect = () => ({ left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100, x: 0, y: 0, toJSON: () => ({}) });
     try {
       expect(coverReason()).toBeNull();
       div.querySelector('.rx-toast2')!.append(document.createElement('span'));
-      expect(coverReason()).toMatch(/^open:/);
+      expect(coverReason()).toMatch(/^layer:/);
     } finally { div.remove(); }
   });
 });
