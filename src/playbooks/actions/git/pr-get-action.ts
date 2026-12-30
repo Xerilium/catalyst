@@ -18,7 +18,7 @@ const THREADS = `query($owner: String!, $name: String!, $pr: Int!, $endCursor: S
     pullRequest(number: $pr) {
       reviewThreads(first: 100, after: $endCursor) {
         pageInfo { hasNextPage endCursor }
-        nodes { isResolved comments(last: 100) { totalCount nodes { author { login } body } } }
+        nodes { isResolved comments(last: 100) { totalCount nodes { state author { login } body } } }
       }
     }
   }
@@ -51,7 +51,7 @@ interface PRView {
 
 interface ThreadPage {
   pageInfo: { hasNextPage: boolean; endCursor: string | null };
-  nodes: { isResolved: boolean; comments: { totalCount: number; nodes: { author?: { login: string }; body?: string }[] } }[];
+  nodes: { isResolved: boolean; comments: { totalCount: number; nodes: { state?: string; author?: { login: string }; body?: string }[] } }[];
 }
 
 // @req FR:playbook-actions-git/github-pr-get.checks-passed.cancelled
@@ -308,11 +308,17 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     }
     const page: ThreadPage = JSON.parse(gh(args)).data.repository.pullRequest.reviewThreads;
     for (const t of page.nodes) {
+      // @req FR:playbook-actions-git/github-pr-get.pending
+      // @req FR:playbook-actions-git/github-pr-get.pending.thread
+      const submitted = t.comments.nodes.filter((c) => c.state !== 'PENDING');
+      if (!submitted.length) {
+        continue;
+      }
       const thread = {
         resolved: t.isResolved,
-        comments: t.comments.nodes.map((c) => ({ author: c.author?.login ?? '', body: c.body ?? '' })),
+        comments: submitted.map((c) => ({ author: c.author?.login ?? '', body: c.body ?? '' })),
       };
-      if (t.comments.totalCount > thread.comments.length) {
+      if (t.comments.totalCount > t.comments.nodes.length) {
         partial.add(thread);
       }
       threads.push(thread);

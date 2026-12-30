@@ -212,6 +212,34 @@ describe('GitHubPRGetAction', () => {
     expect(result.value).toMatchObject({ threadsUnresolved: 4, threadsAwaitingAuthor: 3, viewer: 'ME', authoredByViewer: true });
   });
 
+  // @req FR:playbook-actions-git/github-pr-get.pending
+  // @req FR:playbook-actions-git/github-pr-get.pending.thread
+  it('leaves pending review comments out of every thread fact', async () => {
+    const node = (login: string, body: string, state = 'SUBMITTED') => ({ state, author: { login }, body });
+    const thread = (...nodes: object[]) => ({ isResolved: false, comments: { totalCount: nodes.length, nodes } });
+    gh.mockImplementation(((_: string, args: string[]) => {
+      const a = args.join(' ');
+      if (a.startsWith('pr view')) { return JSON.stringify(view); }
+      if (a.includes('graphql')) {
+        return JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [
+          thread(node('me', 'draft finding', 'PENDING')),
+          thread(node('me', 'draft', 'PENDING'), node('me', 'more draft', 'PENDING')),
+          thread(node('rev', 'fix'), node('me', 'done'), node('me', 'draft reply', 'PENDING')),
+          thread(node('me', 'note'), node('rev', 'draft reply', 'PENDING')),
+        ] } } } } });
+      }
+      if (a === 'api user --jq .login') { return 'me\n'; }
+      if (/\/(files|comments|reviews|events) /.test(a)) { return '[]'; }
+      throw new Error('HTTP 404');
+    }) as any);
+
+    const result = await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' });
+
+    expect(calls().find((c) => c.includes('graphql'))).toMatch(/nodes \{ state /);
+    expect(result.value).toMatchObject({ threadsUnresolved: 2, threadsAwaitingAuthor: 1 });
+    expect((result.value as any).threads.map((t: any) => t.comments.map((c: any) => c.body))).toEqual([['fix', 'done'], ['note']]);
+  });
+
   // @req FR:playbook-actions-git/github-pr-get.awaiting-author.partial
   it('does not call a thread the author\'s alone when older comments went unread', async () => {
     gh.mockImplementation(((_: string, args: string[]) => {

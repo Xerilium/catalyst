@@ -30,10 +30,9 @@ If `pr-number` known, go to Phase 1
 
 1. **Verify PR:** `gh pr view {pr-number} --json number,title,body,state,baseRefName,headRefName,url,author`
 2. **Check for uncommitted changes** before any branch operations — if present, stop and ask the user
-3. **Check for a pending review:** `gh api graphql -f query='{repository(owner:"{owner}",name:"{repo}"){pullRequest(number:{pr-number}){reviews(states:[PENDING],first:1){nodes{id}}}}}'` — a node means the executing account has an unsubmitted review, and GitHub rejects a new one (422). Execute @node_modules/@xerilium/catalyst/playbooks/actions/auq.md to ask how to handle it, then act only on the answer:
+3. **Check for a pending review:** `gh api graphql -f query='{repository(owner:"{owner}",name:"{repo}"){pullRequest(number:{pr-number}){reviews(states:[PENDING],first:1){nodes{id}}}}}'` — a node means the executing account has an unsubmitted review, and GitHub rejects a new one (422). Only the user may learn of it: ask in chat, and never post, log, or report anything that reveals it. Never submit or discard it. When no one can answer, stop and post nothing. Execute @node_modules/@xerilium/catalyst/playbooks/actions/auq.md to ask how to handle it, then act only on the answer:
    - **Add findings to it** (Recommended): keep `{review-id}` = the node `id`; Phase 6 adds findings to it
-   - **Submit it as a comment-only review:** `gh api graphql -f query='mutation{submitPullRequestReview(input:{pullRequestReviewId:"{review-id}",event:COMMENT}){clientMutationId}}'`
-   - **Discard it:** `gh api graphql -f query='mutation{deletePullRequestReview(input:{pullRequestReviewId:"{review-id}"}){clientMutationId}}'`
+   - **I'll submit or discard it:** wait until the user says it is done, then run this check again
    - **Stop:** end the review; post nothing
 4. **Assess local checkout:** For small PRs (<10 changed files), review diff inline. For larger PRs, check out locally: `gh pr checkout {pr-number}`
 5. **Capture the head:** `gh pr view {pr-number} --json headRefOid -q .headRefOid` → `{head-sha}` (full 40-char SHA). Review that commit, and use it for the clean marker and as `commit_id` when posting

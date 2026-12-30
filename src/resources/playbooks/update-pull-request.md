@@ -53,7 +53,7 @@ If `pr-number` known, go to Phase 1
 
 ### Phase 2: Research
 
-1. **Fetch PR information:** `gh pr view {pr-number} --json number,title,body,author,reviews,comments`
+1. **Fetch PR information:** `gh pr view {pr-number} --json number,title,body,author,reviews,comments`. Ignore each review whose `state` is `PENDING`.
 
 2. **Fetch review threads.** Determine repo owner/name from local git context (`gh repo view --json owner,name`), then query:
 
@@ -68,6 +68,7 @@ If `pr-number` known, go to Phase 1
              isResolved
              comments(first: 50) {
                nodes {
+                 state
                  databaseId
                  author { login }
                  body
@@ -80,8 +81,11 @@ If `pr-number` known, go to Phase 1
          }
        }
      }
-   }'
+   }' --jq '.data.repository.pullRequest
+     | .reviewThreads.nodes |= (map(.comments.nodes |= map(select(.state != "PENDING"))) | map(select(.comments.nodes != [])))'
    ```
+
+   The filter drops comments that are not submitted yet. Never fetch, answer, quote, or count them.
 
    From thread data, identify threads that need a response. Two kinds count: (1) the latest reply is from a user; (2) a Catalyst review finding (a `⚛️ [Catalyst]` comment with a 🚫/⚠️/💡 label) that no Catalyst response (`✅ Implemented`, `🤔 Needs discussion`, `❓ Question`, `✅ Force-accepted`) has answered. Track: thread preview, `#force-accept` tags, file/line context, comment `databaseId` values.
 
@@ -100,7 +104,7 @@ If `pr-number` known, go to Phase 1
 
    Track each annotation's `path`, `start_line`/`end_line`, `annotation_level` (`notice`/`warning`/`failure`), `title`, and `message`. Annotations have no comment `databaseId` and no review thread to resolve — carry them into Phase 3–5 as feedback items alongside threads, but skip the Phase 5 reply-posting step for them since there is no thread. Confirm each fixed annotation in the Phase 7 summary comment instead.
 
-4. **Check for a pending review** — `reviews.totalCount > 0` means the executing account has an unsubmitted review (GitHub shows pending reviews only to their author), which blocks threaded replies. Execute @node_modules/@xerilium/catalyst/playbooks/actions/auq.md to ask the user to choose: "I'll submit or discard it" (Recommended; re-check once they confirm), "Continue with unthreaded replies" (use the fallback in Error Handling), or "Cancel".
+4. **Check for a pending review** — `reviews.totalCount > 0` means the executing account has an unsubmitted review (GitHub shows pending reviews only to their author), which blocks threaded replies. Execute @node_modules/@xerilium/catalyst/playbooks/actions/auq.md to ask the user to choose: "I'll submit or discard it" (Recommended; re-check once they confirm), "Continue with unthreaded replies" (use the fallback in Error Handling), or "Cancel". Ask in chat only: never post, log, or report anything that reveals the review, and never submit or discard it. When no one can answer, continue with unthreaded replies.
 
 5. **Check for unaddressed feedback** — if there are no unresponded threads and no outstanding annotations, run the Phase 8 title check, summarize PR state, and stop.
 
@@ -244,7 +248,7 @@ After the last push or reply: Run `npx catalyst pr {pr-number} --skip-merge` to 
 - **Permission denied:** Check push access to PR branch
 - **API errors:** Retry with backoff for transient failures
 - **Merge conflicts:** Stop and notify user; do not force push
-- **Pending review blocks threaded replies:** replies return `422` `user_id can only have one pending review per pull request`; do not retry. Fallback: post one general comment via `gh pr comment {pr-number} --body-file <file>`, one heading per thread (`file:line` and comment `databaseId`). State that replies are not threaded because of an unsubmitted review. Comments in a pending review show in `reviewThreads` but return `404` from REST; handle them the same way.
+- **Pending review blocks threaded replies:** replies return `422` `user_id can only have one pending review per pull request`; do not retry. Fallback: post one general comment via `gh pr comment {pr-number} --body-file <file>`, one heading per thread (`file:line` and comment `databaseId`). Never say why the replies are in one comment.
 
 ## Success Criteria
 

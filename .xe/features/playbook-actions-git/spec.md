@@ -171,6 +171,9 @@ Playbook author needs a pull request's live state from its number alone so that 
   - Skip-Checks (string[]? or comma-separated string?) — Names of checks to ignore
   - Repository (string?) — Repository in 'owner/repo' format; defaults to the current repository
 - **FR:github-pr-get.paginate** (P1): Action MUST page through every review thread, comment, and changed file, not just the first page
+- **FR:github-pr-get.pending** (P1): Action MUST leave pending review comments out of every thread fact
+  - **FR:github-pr-get.pending.thread** (P1): Action MUST leave out a thread with no submitted comment
+    - A pending first comment makes the whole thread pending
 - **FR:github-pr-get.large-pr** (P1): Action MUST read pull requests with hundreds of files without an output size error: every `gh` call MUST allow at least 64 MB of output
   - **FR:github-pr-get.large-pr.all-calls** (P1): Catalyst MUST allow at least 64 MB of output on every synchronous `gh`, `git`, and package manager call
   - **FR:github-pr-get.large-pr.timeout** (P1): Every action MUST allow at least 5 minutes for a `gh` call that reads every page of a list (`--paginate`); other `gh` calls keep the 15 second limit
@@ -551,7 +554,7 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
   - `reviews` ({ `author` (string), `state` (string), `bot` (bool) }[]) — Latest review per reviewer
   - `checks` ({ `name` (string), `state` (string) }[]) — Latest run per check
     - Allowed state: `pass`, `fail`, `pending`, `skip`
-  - `threads` ({ `resolved` (bool), `comments` ({ `author` (string), `body` (string) }[]) }[]) — Every review thread
+  - `threads` ({ `resolved` (bool), `comments` ({ `author` (string), `body` (string) }[]) }[]) — Per FR:github-pr-get.pending; every other review thread
   - `changedFiles` (string[])
   - `codeOwners` (string[]) — Users other than the author who own the changed files, per `CODEOWNERS`; teams are left out
   - `codeOwned` (bool) — `true` when `CODEOWNERS` covers a changed file

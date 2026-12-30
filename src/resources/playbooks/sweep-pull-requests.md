@@ -40,7 +40,9 @@ gh search prs --state open --author @me -- -label:"{paused}" --json repository,n
 gh search prs --state open --review-requested @me --draft=false -- -label:"{paused}" --json repository,number,title,url,labels,updatedAt
 ```
 
-Per candidate, first run `npx catalyst pr {pr-number}` to reconcile it, so labels are current. Then fetch once: `gh pr view {pr} --json reviews,title,url,author,isDraft,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,isCrossRepository,labels,updatedAt`. Fetch unresolved threads for authored PRs only.
+Per candidate, first run `npx catalyst pr {pr-number}` to reconcile it, so labels are current. Then fetch once: `gh pr view {pr} --json reviews,title,url,author,isDraft,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,isCrossRepository,labels,updatedAt`. Fetch unresolved threads for authored PRs only, with each comment `state`.
+
+In both results, ignore each review and thread comment whose `state` is `PENDING`, and each thread left with no comment. Never post, log, or report anything that reveals one.
 
 Then drop what the query can't express:
 
