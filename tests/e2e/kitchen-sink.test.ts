@@ -479,6 +479,6 @@ describe('Kitchen Sink Playbook', () => {
 
       expect(hasThrow).toBe(true);
       expect(hasTry).toBe(true);
-    }, 180000); // Runs real shells and scripts; ~4 s locally, but 60 s+ on the loaded shared CI runner
+    }, 360000); // Runs real shells and scripts; ~4 s locally, but 180 s+ on the loaded shared CI runner
   });
 });
