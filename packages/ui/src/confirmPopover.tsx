@@ -25,7 +25,7 @@ export function triggerOf(): HTMLElement | null {
  * The layer over the pane, when the command sits above it: in the pane dock or in its column. A confirm mounted beside the pane would be pushed onto the board.
  * @req FR:reactor/board-page/ui.confirm
  */
-function paneLayerFor(el: HTMLElement | null): HTMLElement | null {
+export function paneLayerFor(el: HTMLElement | null): HTMLElement | null {
   const layer = document.querySelector<HTMLElement>('.rx-layer-pane');
   const dock = document.querySelector<HTMLElement>('.rx-dock');
   if (!el || !layer || !dock) return null;

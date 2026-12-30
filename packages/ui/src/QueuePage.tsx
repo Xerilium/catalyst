@@ -2,6 +2,7 @@
  * The board page: PRs in attention groups with filters, row details, and one action per row.
  */
 import { ConfirmHost, askConfirm } from './confirmPopover';
+import { PrLinkMenu } from './prLinkMenu';
 import { parseEmoji } from './policy';
 import { LOOP_CONFIRM, LoopCostDialog, loopConfirmed, loopNoteOff } from './loopCost';
 import { setRepoIcons } from './repoIcon';
@@ -1100,6 +1101,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
       {hostUi.dialog}
       <ConfirmHost />
+      <PrLinkMenu open={open} />
       {/* The panel mounts in the shell, not in the board, so it opens above Settings and Monitoring while the board is hidden. @req FR:reactor/chat/tori.dock */}
       {toriOpen && host.chat && inShell(
         <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><PanelBoundary><ChatPanel question={prOpen && prKey && !agentId ? marked.find((r) => `${r.repo}#${r.number}`.toLowerCase() === prKey.toLowerCase())?.detail?.question : undefined} activity={activityActions} aboutPr={(c) => toriPr(marked.find((r) => r.number === c.number && r.repo.toLowerCase() === c.repo.toLowerCase()), driver?.view, c, now())} key={prOpen ? prKey : agentId ?? (toriCtx ? `tori:${toriCtx.repo}#${toriCtx.number}` : 'tori')} dock={{ docked: toriDock, flip: flipDock }} {...sessionsProp} host={host.chat} target={prOpen && prKey && !agentId ? { kind: 'pr', repo: prKey.split('#')[0]!, prNumber: Number(prKey.split('#')[1]) } : agentId ? { kind: 'agent', id: agentId } : { kind: 'reactor', ...(toriCtx ? { context: toriCtx } : {}) }} title={prOpen && prKey && !agentId ? prKey : agentId ? S.chatKindAgent : S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); setAgentId(null); setPrOpen(false); unread.refresh(); }} {...(toriDraft ? { draft: toriDraft } : {})} onTori={askTori} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></PanelBoundary></aside>
