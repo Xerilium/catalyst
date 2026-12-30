@@ -66,6 +66,12 @@ Maintainer needs the git side of a release to be repeatable so that a rerun afte
   - **FR:tag.release-api** (P1): Release MUST create and publish the GitHub release through the REST API with `curl` and the workflow token
 - **FR:tag.rerun** (P1): Release MUST reuse an existing tag and GitHub release instead of failing on them
   - **FR:tag.stale-local** (P1): Release MUST NOT fail on a local tag of the release version left in the runner workspace by an earlier run
+- **FR:tag.milestone** (P2): Release MUST close the milestone named for the release tag once the GitHub release exists
+  - **FR:tag.milestone.clear** (P2): Release MUST close the milestone only when it has no open issues or pull requests
+    - **FR:tag.milestone.clear.warn** (P2): Release MUST warn in the step summary and leave the milestone open when items remain
+  - **FR:tag.milestone.tolerant** (P2): Release MUST NOT fail on a missing milestone or a milestone API error
+  - **FR:tag.milestone.rerun** (P2): Release MUST NOT fail when the milestone is already closed
+  - **FR:tag.milestone.rehearsal** (P2): A rehearsal MUST NOT close the milestone
 - **FR:tag.bump** (P1): Release MUST bump `package.json` to the next `-dev` version, skipping the bump when main is already past the release
 
 ### FR:npm: npm Publish
