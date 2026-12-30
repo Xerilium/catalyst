@@ -40,7 +40,10 @@ steps:
   # @req FR:pull-request-workflow/autopilot.merge.identity
   # @req FR:pull-request-workflow/autopilot.merge.identity.workflow
   # @req FR:pull-request-workflow/autopilot.merge.identity.workflow.label
+  # A bot opens no PR for the user, so the user takes it over: they approved its head and
+  # applied the Autopilot label last. Never with a token that has no user.
   # @req FR:pull-request-workflow/autopilot.merge.identity.workflow.bot
+  # @req FR:pull-request-workflow/autopilot.merge.identity.bot
   - var: autopilot-labeler
     value: "${{ (get('pr').labeledBy[get('labels').autopilot] || '').toLowerCase() }}"
   - var: author-autopilot
@@ -48,6 +51,8 @@ steps:
   - var: merge-identity
     value: >-
       ${{ get('pr').authoredByViewer
+      || (get('pr').botAuthor && get('pr').viewerApprovedHead
+      && get('autopilot-labeler') === get('pr').viewer.toLowerCase())
       || (get('pr').workflowToken && get('pr').sameRepository
       && (get('autopilot-labeler') === get('pr').author.toLowerCase()
       || (get('autopilot-labeler') === 'github-actions[bot]' && !!get('author-autopilot')

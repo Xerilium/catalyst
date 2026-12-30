@@ -29,7 +29,7 @@ interface PRView {
   number: number;
   title: string;
   url: string;
-  author: { login: string };
+  author: { login: string; is_bot?: boolean };
   isDraft: boolean;
   state: PRSnapshot['state'];
   labels: { name: string }[];
@@ -448,7 +448,7 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   // @req FR:playbook-actions-git/github-pr-get.hash-commands
   // @req FR:pull-request-workflow/reconcile.hash-commands
   type Said = { id?: number; in_reply_to_id?: number; user?: { login: string; type: string }; body?: string; html_url: string };
-  type Review = Said & { state: string; submitted_at?: string };
+  type Review = Said & { state: string; submitted_at?: string; commit_id?: string };
   // GitHub lists a pending review only to the user who wrote it
   // @req FR:playbook-actions-git/github-pr-get.pending-review
   const allReviews = list<Review>(gh, `repos/${repository}/pulls/${pr}/reviews`);
@@ -666,6 +666,13 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     }).length,
     viewer,
     authoredByViewer: isAuthor(viewer),
+    // GitHub's own flag, never a guess from the name
+    // @req FR:playbook-actions-git/github-pr-get.bot-author
+    botAuthor: view.author.is_bot === true,
+    // The signed-in user's last verdict is an approval of this head
+    // @req FR:playbook-actions-git/github-pr-get.viewer-approved-head
+    viewerApprovedHead: !!viewer && allReviews.filter((r) => r.user?.login.toLowerCase() === viewer.toLowerCase() && ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state))
+      .slice(-1).some((r) => r.state === 'APPROVED' && r.commit_id === view.headRefOid),
     // @req FR:playbook-actions-git/github-pr-get.workflow-token
     workflowToken: !viewer && process.env.GITHUB_ACTIONS === 'true',
     labeledBy,

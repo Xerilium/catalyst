@@ -45,6 +45,8 @@ const LOCAL = JSON.stringify({ "pull-requests": { merge: { checks: "local" } } }
 interface Fake {
   author: string;
   viewer: string;
+  /** GitHub says the author is a bot */
+  botAuthor?: boolean;
   /** The token can't read a signed-in user, as with GITHUB_TOKEN */
   noViewer?: boolean;
   /** Who applied each label last, by label name */
@@ -207,7 +209,7 @@ const answer = (args: string[], file = "gh"): string => {
   }
   if (a.startsWith("pr view")) {
     return JSON.stringify({
-      number: 5, title: "T", url: "https://github.com/o/r/pull/5", author: { login: fake.author }, isDraft: fake.isDraft, state: fake.state ?? "OPEN",
+      number: 5, title: "T", url: "https://github.com/o/r/pull/5", author: { login: fake.author, is_bot: !!fake.botAuthor }, isDraft: fake.isDraft, state: fake.state ?? "OPEN",
       labels: fake.labels.map((name) => ({ name })), assignees: fake.assignees.map((login) => ({ login })),
       headRefOid: HEAD, headRefName: fake.head ?? "b", baseRefName: fake.base ?? "main",
       headRepository: { name: "r" }, headRepositoryOwner: { login: fake.crossRepository ? "fork" : "o" }, mergeable: "MERGEABLE", mergeStateStatus: fake.mergeStateStatus, reviewDecision: fake.reviewDecision ?? "",
@@ -254,7 +256,7 @@ const answer = (args: string[], file = "gh"): string => {
       user: { login, type: "User" }, body, html_url: `https://github.com/o/r/pull/5#issuecomment-${i}`, created_at: at,
     }))]);
   }
-  if (/pulls\/\d+\/reviews/.test(a)) { return JSON.stringify([fake.pendingReview ? [{ user: { login: fake.viewer, type: "User" }, state: "PENDING", body: "" }] : []]); }
+  if (/pulls\/\d+\/reviews/.test(a)) { return JSON.stringify([[...fake.reviews.map((r) => ({ user: { login: r.login, type: "User" }, state: r.state, body: "", commit_id: r.commit ?? HEAD, submitted_at: "2026-01-01T00:00:00Z", html_url: "u" })), ...(fake.pendingReview ? [{ user: { login: fake.viewer, type: "User" }, state: "PENDING", body: "" }] : [])]]); }
   if (/issues\/\d+\/events/.test(a)) {
     const removed = [[AUTOPILOT, fake.autopilotRemoved], [ATTENTION, fake.attentionRemoved], ...Object.entries(fake.removed ?? {})]
       .filter(([, at]) => at)
@@ -741,6 +743,33 @@ describe("pr command (reconcile)", () => {
     it("merges when the signed-in user authored it, ignoring case", async () => {
       await reconcile({ ...ready, viewer: "Me" });
       expect(merged()).toHaveLength(1);
+    });
+
+    // @req FR:pull-request-workflow/autopilot.merge.identity.bot
+    describe("a PR of a bot", () => {
+      const bot = { author: "app/dependabot", botAuthor: true, labels: [AUTOPILOT], labeledBy: { [AUTOPILOT]: "me" }, reviews: [{ login: "me", state: "APPROVED" }] };
+
+      it("merges once the signed-in user approved the head and applied Autopilot last", async () => {
+        await reconcile(bot);
+        expect(merged()).toHaveLength(1);
+      });
+
+      it.each([
+        ["the approval is of an earlier commit", { reviews: [{ login: "me", state: "APPROVED", commit: "0000000" }] }],
+        ["another person approved", { reviews: [{ login: "rev", state: "APPROVED" }] }],
+        ["a later review of the user asks for changes", { reviews: [{ login: "me", state: "APPROVED" }, { login: "me", state: "CHANGES_REQUESTED" }] }],
+        ["another account applied Autopilot", { labeledBy: { [AUTOPILOT]: "rev" } }],
+        ["GitHub says the author is a person", { botAuthor: false, author: "renovate-fan" }],
+      ])("holds it when %s", async (_n, over) => {
+        await reconcile({ ...bot, ...over });
+        expect(merged()).toHaveLength(0);
+      });
+
+      it("holds it under the workflow token", async () => {
+        process.env.GITHUB_ACTIONS = "true";
+        await reconcile({ ...bot, noViewer: true });
+        expect(merged()).toHaveLength(0);
+      });
     });
 
     describe("with a workflow token", () => {

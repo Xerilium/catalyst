@@ -691,7 +691,8 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
   - **FR:autopilot.finalized.unverified** (P1): Playbook MUST keep Finalized as is when only the tests hold a PR by another user
 - **FR:autopilot.merge** (P1): Playbook MUST merge a PR that meets its merge gates, using the merge playbook
   > - @req FR:merge.@playbook
-  - **FR:autopilot.merge.identity** (P1): Playbook MUST merge only a PR its merge identity authored
+  - **FR:autopilot.merge.identity** (P1): Playbook MUST merge only a PR its merge identity authored, or a bot PR it took over (FR:autopilot.merge.identity.bot)
+    - **FR:autopilot.merge.identity.bot** (P0): Playbook MUST merge a PR that GitHub says a bot authored only when the signed-in user approved its current head and applied the Autopilot label last; never with the workflow token, and every other gate applies
     - The merge identity is the signed-in GitHub user, or, in a GitHub Actions run whose token has no user (`GITHUB_TOKEN`), the workflow acting for the PR author
     > - @req FR:playbook-actions-git/$pull-request
     - **FR:autopilot.merge.identity.workflow** (P1): Playbook MUST let a token with no user merge only a PR from the same repository

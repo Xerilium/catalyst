@@ -235,6 +235,8 @@ Playbook author needs a pull request's live state from its number alone so that 
     - App and `GITHUB_TOKEN` tokens can't read the user
   - **FR:github-pr-get.workflow-token** (P1): Action MUST report a workflow token only when it runs in GitHub Actions and the token has no signed-in user
   - **FR:github-pr-get.labeled-by** (P1): Action MUST report the login of whoever applied each label last, by label name
+  - **FR:github-pr-get.bot-author** (P1): Action MUST report whether GitHub says the author is a bot
+  - **FR:github-pr-get.viewer-approved-head** (P1): Action MUST report whether the signed-in user's last approval or change request approves the head commit
   - **FR:github-pr-get.hash-commands** (P2): Action MUST report each user's latest comment for each hash command
     - A comment is a top-level comment, a submitted review, or an inline review comment
     - Inline review comments include file-level comments and thread replies
@@ -577,6 +579,7 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
   - `assignedToOthers` (boolean) — Per FR:github-pr-get.assigned-to-others
   - `authoredByViewer` (bool) — The signed-in user authored the PR, ignoring case
   - `workflowToken` (bool) — Per FR:github-pr-get.workflow-token
+  - `botAuthor`, `viewerApprovedHead` (boolean) — Per FR:github-pr-get.bot-author and FR:github-pr-get.viewer-approved-head
   - `labeledBy` (Record<string, string>) — Per FR:github-pr-get.labeled-by; label name to login
   - `hashCommands` (Record<string, Record<string, { `url` (string), `at` (string) }>>) — Per FR:github-pr-get.hash-commands; lowercase hashtag without `#`, then user login, to the latest comment that holds it
   - `latestHashCommands` (Record<string, { `user` (string), `url` (string), `at` (string) }>) — Per FR:github-pr-get.hash-commands.latest; lowercase hashtag without `#` to the latest comment from anyone that holds it

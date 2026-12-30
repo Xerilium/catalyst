@@ -406,6 +406,10 @@ export interface PRSnapshot {
   viewer: string;
   /** The signed-in user authored the PR, ignoring case */
   authoredByViewer: boolean;
+  /** GitHub says the author is a bot */
+  botAuthor: boolean;
+  /** The signed-in user's last verdict approves the head commit */
+  viewerApprovedHead: boolean;
   /** The run is in GitHub Actions and the token has no signed-in user */
   workflowToken: boolean;
   /** Login of whoever applied each label last, by label name */
