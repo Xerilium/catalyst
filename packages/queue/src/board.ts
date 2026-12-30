@@ -517,15 +517,14 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
 }
 
 /**
- * The earliest-due milestone not more than 14 days past due that has open PRs, per repo.
+ * The earliest-due open milestone that has open PRs, per repo. A past due date does not drop it.
  * @req FR:reactor/queue/rows.milestone.latest
- * @req FR:reactor/queue/rows.milestone.latest.grace
  */
-export function latestMilestones(facts: QueueFacts[], now: Date): Map<string, string> {
+export function latestMilestones(facts: QueueFacts[]): Map<string, string> {
   const best = new Map<string, { name: string; due: number }>();
   for (const f of facts) {
     const due = Date.parse(f.milestone?.dueOn ?? '');
-    if (!f.milestone || !(due >= now.getTime() - 14 * 86_400_000)) continue;
+    if (!f.milestone || f.milestone.closed || Number.isNaN(due)) continue;
     const cur = best.get(f.repo);
     if (!cur || due < cur.due) best.set(f.repo, { name: f.milestone.name, due });
   }

@@ -451,7 +451,7 @@ describe('order and rows', () => {
   it('marks the earliest-due open milestone of a repo as latest', () => {
     const a = pr({ milestone: { name: 'v2', dueOn: '2026-12-31T00:00:00Z' } });
     const b = pr({ milestone: { name: 'v1', dueOn: '2026-11-20T00:00:00Z' } });
-    const past = pr({ milestone: { name: 'v0', dueOn: '2026-10-01T00:00:00Z' } });
+    const past = pr({ milestone: { name: 'v0', dueOn: '2026-10-01T00:00:00Z', closed: true } });
     const none1 = pr();
     const rows = Object.fromEntries(buildQueue([a, b, past, none1], ctx(), none).rows.map((r) => [r.number, r.detail]));
     expect(rows[b.number]).toMatchObject({ milestone: { name: 'v1' }, latest: true });

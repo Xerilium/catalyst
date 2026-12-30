@@ -68,7 +68,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
   type Built = { row: QueueRow; key: (number | string)[]; score: number; createdAt: string };
   const built: Built[] = [];
   const hiddenPrs: { url: string; why: HiddenWhy }[] = [];
-  const latest = latestMilestones(facts, ctx.now);
+  const latest = latestMilestones(facts);
   const factsOf = new Map(facts.map((f) => [f.url, f.labels]));
   const colorsOf = new Map(facts.map((f) => [f.url, f.labelColors]));
   let stalled = 0, unread = 0;

@@ -83,19 +83,22 @@ describe('row type, draft, and flags', () => {
   });
 });
 
-describe('latest milestone grace', () => {
-  // @req FR:reactor/queue/rows.milestone.latest.grace
-  it('counts a milestone up to 14 days past due as not yet past', () => {
-    const late = pr({ milestone: { name: 'v1', dueOn: '2026-11-01T00:00:00Z' } }); // 11 days before NOW
+describe('latest milestone', () => {
+  // @req FR:reactor/queue/rows.milestone.latest
+  it('keeps a milestone latest however far past due while it has open PRs', () => {
+    const late = pr({ milestone: { name: 'v1', dueOn: '2026-10-01T00:00:00Z' } });
     const next = pr({ milestone: { name: 'v2', dueOn: '2026-12-31T00:00:00Z' } });
     const rows = Object.fromEntries(buildQueue([late, next], ctx(), none).rows.map((r) => [r.number, r.detail]));
     expect(rows[late.number]?.latest).toBe(true);
     expect(rows[next.number]?.latest).toBeFalsy();
   });
-  // @req FR:reactor/queue/rows.milestone.latest.grace
-  it('drops a milestone more than 14 days past due', () => {
-    const old = pr({ milestone: { name: 'v0', dueOn: '2026-10-20T00:00:00Z' } }); // 23 days before NOW
-    expect(row(old).detail?.latest).toBeFalsy();
+  // @req FR:reactor/queue/rows.milestone.latest
+  it('skips a closed milestone', () => {
+    const shut = pr({ milestone: { name: 'v0', dueOn: '2026-10-01T00:00:00Z', closed: true } });
+    const next = pr({ milestone: { name: 'v1', dueOn: '2026-12-31T00:00:00Z' } });
+    const rows = Object.fromEntries(buildQueue([shut, next], ctx(), none).rows.map((r) => [r.number, r.detail]));
+    expect(rows[shut.number]?.latest).toBeFalsy();
+    expect(rows[next.number]?.latest).toBe(true);
   });
 });
 

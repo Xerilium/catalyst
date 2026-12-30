@@ -272,8 +272,8 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
 - **FR:rows.feature** (P2): Row MUST carry the feature named in the title scope
 - **FR:rows.milestone** (P2): Row MUST carry the milestone name, due date, and whether it is closed
   - **FR:rows.milestone.latest** (P2): Queue MUST mark a row `latest` when its milestone is the latest of its repo
-  - Latest: the earliest-due milestone not more than 14 days past due that has open PRs; a PR with no milestone is latest when its repo has no such milestone
-  - **FR:rows.milestone.latest.grace** (P2): Queue MUST treat a milestone up to 14 days past its due date as not yet past
+  - Latest: the earliest-due open milestone that has open PRs, however far past due; a PR with no milestone is latest when its repo has no such milestone
+  - ~~**FR:rows.milestone.latest.grace**~~: [deprecated: FR:rows.milestone.latest] Queue MUST treat a milestone up to 14 days past its due date as not yet past
 - **FR:rows.agent** (P3): Row MUST carry the link of the session that owns the PR
   - Prefer an open session over an archived one
   - **FR:rows.agent.source** (P3): Queue MUST take the sessions of a PR from the `sessions` list of its report record, each `{url, title?, archived?}`
