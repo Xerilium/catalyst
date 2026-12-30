@@ -101,20 +101,24 @@ AI Agent needs to review a pull request for quality, correctness, and project al
 
 Tool author needs every comment Catalyst posts to carry a machine-readable marker, so tools can tell an agent comment from a human one even when both come from the same account.
 
-- **FR:comment.format** (P1): Marker builder MUST write the marker as one HTML comment, `<!-- catalyst:comment v={v} type={type} [severity={severity}] platform={platform} -->`, with its fields as space-separated `name=value` pairs in the order of `FR:$comment-marker`
+- **FR:comment.format** (P1): Marker builder MUST write the marker as one HTML comment, `<!-- catalyst:comment v={v} type={type} [severity={severity}] platform={platform} -->`, with its fields as space-separated `name=value` pairs in a fixed order
   > - @req FR:$comment-marker
   - Example: `<!-- catalyst:comment v=1 type=Review severity=Blocker platform=Claude -->`
 - **FR:comment.version** (P1): Marker builder MUST write `v=1` and MUST bump `v` on an incompatible change
-- **FR:comment.type** (P1): Marker builder MUST accept only a `type` from `FR:$comment-marker`
-- **FR:comment.severity** (P1): Marker builder MUST accept `severity` only with type `Review`, and only from `FR:$comment-marker`
+- **FR:comment.type** (P1): Marker builder MUST accept only a listed `type`
+  > - @req FR:$comment-marker
+- **FR:comment.severity** (P1): Marker builder MUST accept `severity` only with type `Review`, and only a listed value
+  > - @req FR:$comment-marker
 - **FR:comment.platform** (P2): Marker builder MUST write `platform` as the PascalCase `ai-platform` that posts the comment, or `AI` when it is unknown
 - **FR:comment.naming** (P2): Marker builder MUST write each key as one lowercase word (camelCase for a future multi-word key) and each value in PascalCase with acronyms uppercase
 - **FR:comment.single-source** (P1): Marker builder MUST be the only function that builds a marker
 - **FR:comment.parse** (P1): Marker reader MUST read a marker only from the first line of a comment body
   - **FR:comment.parse.unknown** (P1): Marker reader MUST ignore fields it does not know
-  - **FR:comment.parse.case** (P1): Marker reader MUST match values case-insensitively, accept `should-fix` for `ShouldFix`, and read the earlier field names `kind` and `by`
-- **FR:comment.legacy** (P1): PR rules that match the visible prefix MUST treat a marked comment as an agent comment and MUST keep matching comments that have no marker
-  - **FR:comment.legacy.hash-commands** (P1): Hash-command reader MUST NOT count a hash command in a marked comment
+  - **FR:comment.parse.case** (P1): Marker reader MUST match values case-insensitively and accept `should-fix` for `ShouldFix`
+  - **FR:comment.parse.fields** (P1): Marker reader MUST read the earlier field names `kind` and `by`
+- **FR:comment.legacy** (P1): PR rules that match the visible prefix MUST treat a marked comment as an agent comment
+  - **FR:comment.legacy.unmarked** (P1): PR rules that match the visible prefix MUST keep matching comments that have no marker
+  - **FR:comment.legacy.hash-commands** (P1): Hash-command reader MUST ignore a hash command in a marked comment
   - **FR:comment.legacy.pass-comments** (P1): Local CI and pr-loop pass checks MUST find their prefix after the marker line
 - **FR:comment.prefix** (P1): PR rules that match the visible prefix MUST accept `⚛️ [Catalyst]`, `⚛️ [Catalyst][{platform}]`, `⚛️ [Reactor]`, and the earlier `🤖 [AI]` as the agent prefix
 - **FR:comment.pass-prefix** (P1): Local CI and pr-loop pass checks MUST accept `⚛️ [Catalyst] local CI passed` and `⚛️ [Catalyst] pr-loop passed`, and the earlier `🤖 [AI]` forms

@@ -16,11 +16,14 @@ inputs:
 
 steps:
   # @req FR:cli-pr/block.set
-  - github-pr-edit: ${{ get('pr-number') }}
+  - name: edit
+    github-pr-edit: ${{ get('pr-number') }}
     blockedBy: ${{ String(get('blocked-by')).split(',').map((s) => s.trim()).filter(Boolean) }}
 
   # @req FR:cli-pr/block.comment
-  - github-pr-comment: ${{ get('pr-number') }}
-    type: Status
-    aiPlatform: "${{ get('platform') || '' }}"
-    body: "${{ '⚛️ [Catalyst]' + (get('platform') ? '[' + get('platform') + ']' : '') + ' Blocked by ' + String(get('blocked-by')).split(',').map((s) => s.trim()).filter(Boolean).join(', ') + '. GitHub shows this PR as blocked until they land.' }}"
+  - if: "${{ get('edit').changes !== 'change nothing' }}"
+    then:
+      - github-pr-comment: ${{ get('pr-number') }}
+        type: Status
+        aiPlatform: "${{ get('platform') || '' }}"
+        body: "${{ '⚛️ [Catalyst]' + (get('platform') ? '[' + get('platform') + ']' : '') + ' Blocked by ' + String(get('blocked-by')).split(',').map((s) => s.trim()).filter(Boolean).join(', ') + '. GitHub shows this PR as blocked until they land.' }}"

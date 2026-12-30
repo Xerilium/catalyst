@@ -88,6 +88,7 @@ export class GitHubPRCommentAction extends GitHubActionBase<GitHubPRCommentConfi
   /**
    * Reply in a review thread and/or set its state, by thread node ID
    * @req FR:playbook-actions-git/github-pr-comment.thread
+   * @req FR:playbook-actions-git/github-pr-comment.thread-state
    */
   private threadOperation(config: GitHubPRCommentConfig): CommentData {
     const thread = config.thread as string;
