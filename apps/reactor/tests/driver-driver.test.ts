@@ -4355,7 +4355,7 @@ describe('a ready Autopilot PR', () => {
     const m = merger(() => ({ merged: false, reason: 'The checks are pending.' }));
     const r = rig({ board: () => rows(), executors: [m.ex] });
     await settle(r);
-    await r.driver.rebuildQueue();
+    await r.driver.refreshQueue();
     await settle(r);
     expect(m.calls).toHaveLength(2);
   });

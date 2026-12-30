@@ -2242,6 +2242,9 @@ export function createDriver(d: DriverDeps): Driver {
     /** A Refresh of the list queues what it finds and ends the short waits; a parked or gave-up PR stays. @req FR:reactor/sweep-driver/queue.refresh */
     async refreshQueue() {
       clearShortWaits();
+      // The Refresh button: a ready PR gets the merge step now, changed or not. @req FR:reactor/sweep-driver/merge.ready.refresh
+      merges.clear();
+      save();
       refreshed = true;
       await d.auto?.fill?.().catch(() => undefined);
       emit();
