@@ -35,8 +35,10 @@ AI Agent needs to post a top-level comment on a pull request so that every Catal
   > - @req FR:playbook-actions-git/github-pr-comment.marker
 - **FR:comment.thread** (P2): Command MUST reply in an existing review thread when given the thread
   > - @req FR:playbook-actions-git/github-pr-comment.thread
-- **FR:comment.thread-state** (P2): Command MUST resolve the thread or mark it as needing discussion when asked
-  > - @req FR:playbook-actions-git/github-pr-comment.thread-state
+- **FR:comment.thread-resolve** (P2): Command MUST resolve the thread when given `--thread-state resolve`
+  > - @req FR:playbook-actions-git/github-pr-comment.thread-resolve
+- **FR:comment.thread-discuss** (P2): Command MUST reopen the thread as needing discussion when given `--thread-state discuss`
+  > - @req FR:playbook-actions-git/github-pr-comment.thread-discuss
 - **FR:comment.line** (P2): Command MUST post a line comment, with its file and line, in one review with the other comments it is given
   > - @req FR:playbook-actions-git/github-pr-comment.line
 
@@ -48,7 +50,8 @@ AI Agent needs to record that a pull request waits on other pull requests or iss
 - **FR:block.@playbook** (P2): Interface: `src/resources/cli-commands/pr-block.yaml`
 - **FR:block.set** (P2): Command MUST set each blocker as a native GitHub blocked-by dependency on the PR, skipping any it already has
   > - @req FR:playbook-actions-git/github-pr-edit.blocked-by
-- **FR:block.comment** (P2): Command MUST post a comment on the PR that names each blocker, and MUST skip it when every blocker was already set
+- **FR:block.comment** (P2): Command MUST post a comment on the PR that names each blocker
+  - **FR:block.comment.skip** (P2): Command MUST NOT post the comment when every blocker was already set
 
 ## Data Model
 

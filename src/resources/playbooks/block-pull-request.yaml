@@ -21,6 +21,7 @@ steps:
     blockedBy: ${{ String(get('blocked-by')).split(',').map((s) => s.trim()).filter(Boolean) }}
 
   # @req FR:cli-pr/block.comment
+  # @req FR:cli-pr/block.comment.skip
   - if: "${{ get('edit').changes !== 'change nothing' }}"
     then:
       - github-pr-comment: ${{ get('pr-number') }}

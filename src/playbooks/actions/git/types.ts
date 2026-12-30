@@ -154,8 +154,10 @@ export interface GitHubPRCommentConfig {
   path?: string;
   /** Line comment line (right side) */
   line?: number;
+  /** Head commit SHA the line comments attach to; pins them when a push lands mid-run */
+  commit?: string;
   /** More line comments, posted in one review with the one above */
-  comments?: Array<{ path: string; line: number; body: string; type?: string; severity?: string }>;
+  comments?: Array<{ path: string; line: number; body: string; type?: string; severity?: string }> | string;
 }
 
 /**

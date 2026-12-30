@@ -76,8 +76,9 @@ Playbook author needs to create GitHub issues and add comments from playbook wor
     - `url` (string): Comment URL
   - **FR:github-pr-comment.marker** (P1): Action MUST start the comment with the Catalyst comment marker when given a `type`
   - **FR:github-pr-comment.thread** (P2): Action MUST post the body as a reply in the review thread given as `thread` (node ID)
-  - **FR:github-pr-comment.thread-state** (P2): Action MUST resolve the thread when `threadState` is `resolve` and reopen it when `discuss`; the body MAY be empty when only the state changes
-  - **FR:github-pr-comment.line** (P2): Action MUST post `path` + `line` (and any `comments`) as line comments in one `COMMENT` review
+  - **FR:github-pr-comment.thread-resolve** (P2): Action MUST resolve the thread when `threadState` is `resolve`; the body MAY be empty
+  - **FR:github-pr-comment.thread-discuss** (P2): Action MUST reopen the thread when `threadState` is `discuss`; the body MAY be empty
+  - **FR:github-pr-comment.line** (P2): Action MUST post `path` + `line` (and any `comments`) as line comments in one `COMMENT` review; a `path` comment MUST have a non-blank body, and `commit` pins them to that head SHA
 
 ### FR:pull-requests: Pull Request Actions
 

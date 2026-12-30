@@ -85,7 +85,7 @@ AI Agent needs to review a pull request for quality, correctness, and project al
   - **FR:review.post.suggestion** (P1): Line-level comments MUST include a GitHub-formatted `suggestion` code block when suggesting specific code changes
   - **FR:review.post.suggestion-span** (P2): Suggestion comments MUST span all relevant lines when a suggestion is provided
   - **FR:review.post.prefix** (P1): Every comment (body and line-level) MUST be prefixed with the AI identifier
-  - **FR:review.post.marker** (P1): AI skill MUST start every comment, review body and thread it posts with the marker from `npx catalyst pr-marker`, never one written by hand
+  - **FR:review.post.marker** (P1): AI skill MUST start every comment, review body and thread it posts with the marker from `npx catalyst pr-marker` and use no other source for it
     > - @req FR:cli-pr/marker.@cli
   - **FR:review.post.dependency** (P2): AI skill MUST set a native blocked-by dependency with `npx catalyst pr-block`, and say so in the review body, when it finds the PR waits on another PR or issue, and MUST NOT set one speculatively
     > - @req FR:cli-pr/block.@cli

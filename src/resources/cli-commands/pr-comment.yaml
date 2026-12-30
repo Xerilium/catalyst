@@ -34,6 +34,9 @@ inputs:
   - number: line
     description: Line of a line comment; needs path
     required: false
+  - string: commit
+    description: Head commit SHA the line comments attach to
+    required: false
   - string: comments
     description: 'More line comments for the same review, as JSON: [{"path":"a.ts","line":3,"body":"..."}]'
     required: false
@@ -44,11 +47,12 @@ steps:
   # @req FR:cli-pr/comment.line
   - github-pr-comment: ${{ get('pr-number') }}
     body: "${{ get('body') || '' }}"
-    type: "${{ get('type') || ((get('thread') || get('path') || get('comments')) ? 'Reply' : 'Status') }}"
+    type: "${{ get('type') || (get('thread') ? 'Reply' : (get('path') || get('comments')) ? 'Review' : 'Status') }}"
     severity: "${{ get('severity') || '' }}"
     aiPlatform: "${{ get('platform') || '' }}"
     thread: "${{ get('thread') || '' }}"
     threadState: "${{ get('thread-state') || '' }}"
     path: "${{ get('path') || '' }}"
     line: "${{ get('line') || '' }}"
-    comments: "${{ get('comments') ? JSON.parse(get('comments')) : [] }}"
+    comments: "${{ get('comments') || '' }}"
+    commit: "${{ get('commit') || '' }}"

@@ -99,8 +99,8 @@ steps:
     in: "{{feedback-analysis.value.threads}}"
     steps:
       # Post the AI-drafted response for this thread
-      - github-pr-reply: "{{pr-number}}"
-        commentId: "{{plan.commentId}}"
+      - github-pr-comment: "{{pr-number}}"
+        thread: "{{plan.threadId}}"
         type: reply
         aiPlatform: "{{ai-platform}}"
         body: |

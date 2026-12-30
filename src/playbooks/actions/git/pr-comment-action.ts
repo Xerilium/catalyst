@@ -31,6 +31,22 @@ export class GitHubPRCommentAction extends GitHubActionBase<GitHubPRCommentConfi
   static readonly primaryProperty = 'pr';
 
   protected validateConfig(config: GitHubPRCommentConfig): void {
+    if (typeof config.comments === 'string') {
+      const raw = config.comments as string;
+      if (raw.trim() === '') {
+        config.comments = undefined;
+      } else {
+        try {
+          config.comments = JSON.parse(raw);
+        } catch {
+          throw new CatalystError(
+            '--comments is not valid JSON',
+            'GitHubPRCommentConfigInvalid',
+            'Pass --comments as a JSON array of {path, line, body}',
+          );
+        }
+      }
+    }
     if (!config.pr || typeof config.pr !== 'number' || config.pr <= 0) {
       throw new CatalystError(
         'PR number is required and must be a positive integer',
@@ -62,6 +78,13 @@ export class GitHubPRCommentAction extends GitHubActionBase<GitHubPRCommentConfi
         'Use resolve or discuss',
       );
     }
+    if (config.path !== undefined && (!config.body || config.body.trim() === '')) {
+      throw new CatalystError(
+        'A line comment needs a non-blank body',
+        'GitHubPRCommentConfigInvalid',
+        'Provide a body for the path comment',
+      );
+    }
     if (config.path !== undefined && (!config.path || !Number.isInteger(config.line) || (config.line as number) <= 0)) {
       throw new CatalystError(
         'A line comment needs a path and a positive line',
@@ -69,7 +92,7 @@ export class GitHubPRCommentAction extends GitHubActionBase<GitHubPRCommentConfi
         'Provide both path and line',
       );
     }
-    for (const c of config.comments ?? []) {
+    for (const c of (config.comments as Array<{ path: string; line: number; body: string }> | undefined) ?? []) {
       if (!c.path || !Number.isInteger(c.line) || c.line <= 0 || !c.body?.trim()) {
         throw new CatalystError(
           'Each line comment needs a path, a positive line and a body',
@@ -88,7 +111,8 @@ export class GitHubPRCommentAction extends GitHubActionBase<GitHubPRCommentConfi
   /**
    * Reply in a review thread and/or set its state, by thread node ID
    * @req FR:playbook-actions-git/github-pr-comment.thread
-   * @req FR:playbook-actions-git/github-pr-comment.thread-state
+   * @req FR:playbook-actions-git/github-pr-comment.thread-resolve
+   * @req FR:playbook-actions-git/github-pr-comment.thread-discuss
    */
   private threadOperation(config: GitHubPRCommentConfig): CommentData {
     const thread = config.thread as string;
@@ -115,9 +139,10 @@ export class GitHubPRCommentAction extends GitHubActionBase<GitHubPRCommentConfi
     const repo = config.repository ?? (await this.getCurrentRepository());
     const comments = [
       ...(config.path !== undefined ? [{ path: config.path, line: config.line as number, body: config.body }] : []),
-      ...(config.comments ?? []),
+      ...((config.comments as Array<{ path: string; line: number; body: string; type?: string; severity?: string }> | undefined) ?? []),
     ].map((c) => ({ path: c.path, line: c.line, side: 'RIGHT', body: this.mark(c.body, { ...config, type: ('type' in c && c.type) || config.type, severity: ('severity' in c && c.severity) || config.severity }) }));
     const payload: Record<string, unknown> = { event: 'COMMENT', comments };
+    if (config.commit) payload.commit_id = config.commit;
     if (config.path === undefined && config.body?.trim()) payload.body = this.mark(config.body, config);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'catalyst-review-'));
     const file = path.join(dir, 'review.json');
