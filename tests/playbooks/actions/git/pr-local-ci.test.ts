@@ -344,3 +344,19 @@ jobs:
     expect(r.code).toBe('GitHubPRLocalCIConfigInvalid');
   });
 });
+
+describe('GitHubPRLocalCIAction run folder', () => {
+  // @req FR:playbook-engine/state.runs-dir.private
+  it('keeps the Catalyst run folder out of the repository CI steps', async () => {
+    process.env.CATALYST_RUNS_DIR = '/private-runs';
+    try {
+      setup();
+      await run();
+      const steps = commands.filter((c) => c.cmd === 'bash');
+      expect(steps.length).toBeGreaterThan(0);
+      for (const step of steps) { expect(step.env).not.toHaveProperty('CATALYST_RUNS_DIR'); }
+    } finally {
+      delete process.env.CATALYST_RUNS_DIR;
+    }
+  });
+});

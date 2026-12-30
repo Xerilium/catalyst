@@ -25,6 +25,10 @@ inputs:
   - boolean: skip-merge
     description: Reconcile labels and assignees but never merge. Agents that only review, update, or sweep a PR MUST pass it; without it an Autopilot PR that meets every gate merges
     required: false
+  # @req FR:cli-engine/pr.repo
+  - string: repo
+    description: Repository the PR belongs to, as owner/name; fails in a folder of another repository
+    required: false
 
 steps:
   - playbook: reconcile-pull-request-batch
@@ -34,3 +38,4 @@ steps:
       dry-run: ${{ get('dry-run') === true }}
       skip-checks: "${{ get('skip-checks') || '' }}"
       skip-merge: ${{ get('skip-merge') === true }}
+      repo: "${{ get('repo') || '' }}"

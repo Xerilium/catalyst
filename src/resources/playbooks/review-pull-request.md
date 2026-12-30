@@ -2,6 +2,8 @@
 
 Reviews a PR for quality, functional correctness, and alignment with project goals. Posts review comments with actionable suggestions. Does NOT make code changes or commit anything.
 
+Keep every scratch file (review JSON, comment bodies) in a temp folder outside the repository (`mktemp -d`).
+
 ## Inputs
 
 - **pr-number** (optional) — GitHub PR number to review. If omitted, resolved via Phase 0.

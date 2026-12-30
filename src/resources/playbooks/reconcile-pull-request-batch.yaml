@@ -20,8 +20,23 @@ inputs:
   - boolean: skip-merge
     description: Reconcile without merging any PR
     required: false
+  - string: repo
+    description: Repository the PR belongs to, as owner/name; Default the current folder's repository
+    required: false
 
 steps:
+  # The merge gates and local CI read git in the current folder, so a PR number
+  # never applies to another repository
+  # @req FR:pull-request-workflow/reconcile.batch.repo
+  - if: ${{ !!get('repo') }}
+    then:
+      - name: current
+        github-repo: ""
+      - if: ${{ (get('current').owner + '/' + get('current').name).toLowerCase() !== get('repo').toLowerCase() }}
+        then:
+          - throw: WrongRepository
+            message: "${{ 'This folder is ' + get('current').owner + '/' + get('current').name + ', not ' + get('repo') + '. Run catalyst pr from a checkout of ' + get('repo') + '.' }}"
+
   # @req FR:pull-request-workflow/reconcile.batch.number
   - if: ${{ !!get('pr-number') && get('all') !== true }}
     then:

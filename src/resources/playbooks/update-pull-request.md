@@ -22,6 +22,8 @@ Analyzes PR feedback, implements agreed changes, and posts responses. Discussion
 
 **CRITICAL**: This playbook MUST run to completion. Success is 0 threads needing replies and 0 unaddressed check-run annotations. If work remains after a phase, state progress and ask if you should continue. Never stop without completing ALL work or explicitly asking to continue with a concise status showing threads/annotations remaining.
 
+Keep every scratch file (comment bodies, test copies) in a temp folder outside the repository (`mktemp -d`).
+
 ## Inputs
 
 - **pr-number** (optional) — GitHub PR number to update. If omitted, resolved via Phase 0.

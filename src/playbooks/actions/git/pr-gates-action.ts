@@ -56,6 +56,11 @@ export function run(
   // In Actions, PR code gets no GitHub token
   // @req FR:playbook-actions-git/github-pr-gates.tests.no-token
   const env = { ...process.env };
+  // Commands in the PR's worktree keep their run files to themselves
+  // @req FR:playbook-engine/state.runs-dir.private
+  if (cwd) {
+    delete env.CATALYST_RUNS_DIR;
+  }
   if (cwd && process.env.GITHUB_ACTIONS === "true") {
     delete env.GH_TOKEN;
     delete env.GITHUB_TOKEN;

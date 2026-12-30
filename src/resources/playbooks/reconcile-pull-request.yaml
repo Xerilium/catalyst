@@ -46,7 +46,7 @@ steps:
         then:
           - display: "PR {{pr-number}} isn't open, so nothing changed."
           # A return skips `finally`, so an early exit writes the log itself
-          - file-write: ".xe/runs/pr-{{pr-number}}.md"
+          - file-write: "{{env.runsRoot}}/pr-{{pr-number}}.md"
             content: "${{ get('diag') }}"
           - return: PullRequestNotOpen
 
@@ -101,7 +101,7 @@ steps:
               - display: "{{tagged-report}}"
           - display: "PR {{pr-number}} is paused, so nothing else changed."
           # A return skips `finally`, so an early exit writes the log itself
-          - file-write: ".xe/runs/pr-{{pr-number}}.md"
+          - file-write: "{{env.runsRoot}}/pr-{{pr-number}}.md"
             content: "${{ get('diag') }}"
           - return: PullRequestPaused
 
@@ -247,6 +247,6 @@ steps:
         value: "${{ get('diag') + '\\n## Merge\\n- ' + (get('autopilot-result') ? get('autopilot-result').code + ': ' + get('autopilot-result').message : 'no result') + '\\n' }}"
     finally:
       # @req FR:pull-request-workflow/reconcile.diagnostics
-      # @req FR:pull-request-workflow/reconcile.diagnostics.path
-      - file-write: ".xe/runs/pr-{{pr-number}}.md"
+      # @req FR:pull-request-workflow/reconcile.diagnostics.location
+      - file-write: "{{env.runsRoot}}/pr-{{pr-number}}.md"
         content: "${{ get('diag') }}"

@@ -238,13 +238,32 @@ describe('package check', () => {
   // @req FR:ai-plugin/skills.ensure.allowed-tools
   it('pre-approves the bootstrap command when Bash is restricted', () => {
     const tools = parseFrontmatter(claudeSkill('pr-review')).fields.get('allowed-tools')!;
-    expect(tools).toContain(`Bash(${CLAUDE_BOOTSTRAP_COMMAND})`);
+    expect(tools).toContain(`Bash(${CLAUDE_BOOTSTRAP_COMMAND} --cache)`);
   });
 
   // @req FR:ai-plugin/skills.ensure.allowed-tools
   it('leaves unrestricted Bash grants untouched', () => {
     const tools = parseFrontmatter(claudeSkill('create')).fields.get('allowed-tools')!;
     expect(tools).not.toContain('bootstrap');
+  });
+});
+
+describe('per-user cache check', () => {
+  const PR_SKILLS = ['pr-loop', 'pr-review', 'pr-sweep', 'pr-update'];
+
+  // @req FR:ai-plugin/skills.ensure.cache
+  it.each(templateNames.filter(usesPackage))('%s allows the cache only when it is a pull request skill', (name) => {
+    const expected = PR_SKILLS.includes(name);
+    expect(claudeSkill(name).includes(`${CLAUDE_BOOTSTRAP_COMMAND} --cache`)).toBe(expected);
+    expect(portableSkill(name).includes(`${PORTABLE_BOOTSTRAP_COMMAND} --cache`)).toBe(expected);
+  });
+
+  // @req FR:ai-plugin/skills.ensure.cache.allowed-tools
+  it.each(PR_SKILLS)('%s may run the cached pull request command, but not any playbook', (name) => {
+    const tools = parseFrontmatter(claudeSkill(name)).fields.get('allowed-tools')!;
+    expect(tools).toContain(`Bash(${CLAUDE_BOOTSTRAP_COMMAND} --cache)`);
+    expect(tools).toContain(`Bash(${CLAUDE_BOOTSTRAP_COMMAND} cli pr:*)`);
+    expect(tools).not.toContain(`${CLAUDE_BOOTSTRAP_COMMAND} cli:*`);
   });
 });
 

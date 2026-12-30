@@ -13,6 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
+import { runsRoot } from '../persistence/runs-root';
 import { findUp, isCatalystPackage } from './catalyst-package';
 
 /** Name of the built-in variable */
@@ -24,6 +25,7 @@ export interface BuiltinEnv {
   packageRoot: string;
   gitRoot: string;
   xeRoot: string;
+  runsRoot: string;
   catalystRoot: string;
   home: string;
   platform: string;
@@ -62,6 +64,7 @@ function localIsoDate(date: Date): string {
  * @req FR:playbook-template-engine/context.builtins.git-root
  * @req FR:playbook-template-engine/context.builtins.xe-root
  * @req FR:playbook-template-engine/context.builtins.catalyst-root
+ * @req FR:playbook-template-engine/context.builtins.runs-root
  * @req FR:playbook-template-engine/context.builtins.home
  * @req FR:playbook-template-engine/context.builtins.platform
  * @req FR:playbook-template-engine/context.builtins.today
@@ -74,6 +77,7 @@ export function getBuiltins(cwd: string = process.cwd()): BuiltinEnv {
     projectRoot: cwd,
     ...roots(cwd),
     xeRoot: path.join(cwd, '.xe'),
+    runsRoot: runsRoot(),
     home: os.homedir(),
     platform: process.platform,
     today: localIsoDate(new Date())

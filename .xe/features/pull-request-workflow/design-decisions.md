@@ -89,3 +89,15 @@
 **Rejected**:
 
 - **Count it as failed**: A runner hiccup would hold every PR it touched until someone re-ran it.
+
+## `catalyst pr --repo` refuses another checkout
+
+**Decision**: `--repo` names the PR repository. The playbook fails when the current folder belongs to another one. The sweep works each PR from its own checkout.
+
+**Date**: 2026-12-29
+
+**Why**: Merge gates, local CI, and tests read git in the current folder.
+
+**Rejected**: `GH_REPO` redirect — GitHub calls would move while git reads stayed on the wrong repository.
+
+**Evidence**: `pr-gates-action.ts` and `pr-local-ci-action.ts` add git worktrees from the current folder.

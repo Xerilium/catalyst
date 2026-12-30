@@ -87,6 +87,7 @@ Playbook Engine needs a safe accessor function within JavaScript expressions so 
     - **FR:context.builtins.package-root.none** (P2): `env.packageRoot` MUST be an empty string when no `package.json` exists
   - **FR:context.builtins.git-root** (P2): `env.gitRoot` MUST be the enclosing git repository root, or an empty string when not inside one
   - **FR:context.builtins.xe-root** (P2): `env.xeRoot` MUST be the `.xe` folder under `env.projectRoot`
+  - **FR:context.builtins.runs-root** (P2): `env.runsRoot` MUST be the folder that holds run files: `CATALYST_RUNS_DIR`, else `.xe/runs`
   - **FR:context.builtins.catalyst-root** (P2): `env.catalystRoot` MUST be the installed `@xerilium/catalyst` package directory
   - **FR:context.builtins.home** (P3): `env.home` MUST be the user's home directory (`os.homedir()`)
   - **FR:context.builtins.platform** (P3): `env.platform` MUST be the OS platform (`process.platform`)

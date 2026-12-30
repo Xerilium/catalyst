@@ -2,6 +2,7 @@
 
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { runsRoot } from '../persistence/runs-root';
 import { CatalystError } from '@core/errors';
 
 /**
@@ -58,7 +59,7 @@ export interface ResourceLock {
 export class LockManager {
   private readonly locksDir: string;
 
-  constructor(baseDir = '.xe/runs/locks') {
+  constructor(baseDir = path.join(runsRoot(), 'locks')) {
     this.locksDir = baseDir;
   }
 
