@@ -88,7 +88,10 @@ graph TD
     cin[cli-init - deprecated]
     plg[ai-plugin]
     ss[session-status]
+    bz[ai-blitz]
     ss --> plg
+    bz --> plg
+    bz --> prw
     cin -.-> cli
     cin -.-> iw
     plg --> cs
