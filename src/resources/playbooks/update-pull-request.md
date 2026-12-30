@@ -150,7 +150,7 @@ NEVER use cryptic shorthand (e.g., "S1: Refuse `-SkipBuild` for prod") — a rea
    - **✅ Force-accepted** — implemented as requested, note original concern
    - **❓ Question** (post autonomously) — clarifying question(s)
 4. **Post replies** using `databaseId` from thread query. Use the _original_ comment ID, not a reply's ID. Every response MUST result in action — never acknowledge without acting.
-   - Review comments: `gh api repos/{owner}/{repo}/pulls/{pr-number}/comments/<comment-id>/replies -f body="<response-body>"`
+   - Review comments: `npx catalyst pr-comment {pr-number} --thread <thread-node-id> --type reply --platform {ai-platform} --body "⚛️ [Catalyst][{ai-platform}] <response-body>"` (it adds the marker; add `--thread-state resolve` to resolve)
    - General PR comments: `npx catalyst pr-comment {pr-number} --type status --platform {ai-platform} --body "⚛️ [Catalyst][{ai-platform}] <comment-body>"` (it adds the marker; do not build one by hand)
    - Check-run annotations: no reply call (no thread exists) — fix the code; confirm the fix in the Phase 7 summary comment
    - Blocker: when you find this PR waits on another PR, run `npx catalyst pr-block {pr-number} --blocked-by {owner/repo#N} --platform {ai-platform}` to set the native GitHub dependency (a blocker may be a PR or an issue), and say so in the summary. Never set it speculatively
@@ -246,7 +246,7 @@ After the last push or reply: Run `npx catalyst pr {pr-number} --skip-merge` to 
 - **Permission denied:** Check push access to PR branch
 - **API errors:** Retry with backoff for transient failures
 - **Merge conflicts:** Stop and notify user; do not force push
-- **Pending review blocks threaded replies:** replies return `422` `user_id can only have one pending review per pull request`; do not retry. Fallback: post one general comment via `gh pr comment {pr-number} --body-file <file>`, one heading per thread (`file:line` and comment `databaseId`). State that replies are not threaded because of an unsubmitted review. Comments in a pending review show in `reviewThreads` but return `404` from REST; handle them the same way.
+- **Pending review blocks threaded replies:** replies return `422` `user_id can only have one pending review per pull request`; do not retry. Fallback: post one general comment via `gh pr comment {pr-number} --body-file <file>`, starting the file with the marker from `npx catalyst pr-marker --type reply --platform {ai-platform}`, one heading per thread (`file:line` and comment `databaseId`). State that replies are not threaded because of an unsubmitted review. Comments in a pending review show in `reviewThreads` but return `404` from REST; handle them the same way.
 
 ## Success Criteria
 

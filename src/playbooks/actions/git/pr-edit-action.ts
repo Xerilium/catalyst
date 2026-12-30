@@ -180,7 +180,8 @@ export class GitHubPREditAction extends GitHubActionBase<GitHubPREditConfig, PRS
     this.changed = Object.keys(edits).length;
     const snapshot = readPullRequest((a) => this.executeGh(a), repository, config.pr);
     if (!this.dry) {
-      return snapshot;
+      // @req FR:playbook-actions-git/github-pr-edit.dry-run
+      return { ...snapshot, changes: this.changes || 'change nothing' };
     }
     // A dry run says what it would change, and returns the labels and assignees as the edit would leave them
     // @req FR:playbook-actions-git/github-pr-edit.dry-run.projected
