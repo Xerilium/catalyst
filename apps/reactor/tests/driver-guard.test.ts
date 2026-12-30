@@ -159,6 +159,6 @@ it('tells a run that a problem on its PR is its own to fix, and not to explain w
 
 // @req FR:reactor/sweep-driver/switch.never.review-request
 it('refuses a review request from a run, and still allows reading who is asked', () => {
-  for (const c of ['gh pr edit 8 --repo o/r --add-reviewer someone', "gh api -X POST repos/o/r/pulls/8/requested_reviewers -f 'reviewers[]=someone'", "gh api repos/o/r/pulls/8/requested_reviewers -f 'reviewers[]=someone'", 'gh pr create --fill --reviewer someone']) expect(checkCommand(c), c).toBeTruthy();
-  for (const c of ['gh api repos/o/r/pulls/8/requested_reviewers', 'gh pr view 8 --json reviewRequests']) expect(checkCommand(c), c).toBeFalsy();
+  for (const c of ['gh pr edit 8 --repo o/r --add-reviewer someone', "gh api -X POST repos/o/r/pulls/8/requested_reviewers -f 'reviewers[]=someone'", "gh api repos/o/r/pulls/8/requested_reviewers -f 'reviewers[]=someone'", 'gh pr create --fill --reviewer someone']) expect(checkCommand(c, none), c).toBeTruthy();
+  for (const c of ['gh api repos/o/r/pulls/8/requested_reviewers', 'gh pr view 8 --json reviewRequests']) expect(checkCommand(c, none), c).toBeFalsy();
 });
