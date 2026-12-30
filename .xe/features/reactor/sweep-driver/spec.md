@@ -367,6 +367,7 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
   - **FR:queue.totals.idle** (P1): Host MUST NOT list in Queued for AI, or count in `FR:queue.totals`, a PR that no run will act on. A PR with a merge conflict, open threads, or a failing check is the owner side's to drive, so Host MUST queue it for a run (`FR:auto.handled`) and no change mark MUST idle it
     - ~~**FR:queue.totals.blocked**~~: [deprecated: FR:queue.held] A parked or held item MUST NOT count as queued; it MUST show as `Blocked`, with its cause and what unblocks it
     - **FR:queue.held** (P0): Host MUST show a PR that no run will act on only by its state in the PR list, with its reason on the row, and MUST NOT show a `Blocked` count or row
+      - **FR:queue.held.own-wait** (P0): A cooldown or a retry wait of Reactor MUST NOT put a PR in Waiting on others: it waits on nobody
       - **FR:queue.held.owner** (P0): A state only the owner can clear (draft review, gave up, park) MUST put the PR with the owner, with the same words on every surface
     - **FR:queue.agree** (P0): The nav count, the flyout, Monitoring, and the PR list MUST show the same queued PRs: one test MUST assert that on one fixture
   - **FR:queue.rank** (P1): Each item of AI work in `view.queue.items` and in `detail.queued` MUST carry `rank`, its 1-based place in the processing order of `FR:run.order.tier` across the whole backlog (a status check and a run that is going have none), and the rows of each subgroup MUST list in that order
