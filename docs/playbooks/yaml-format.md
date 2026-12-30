@@ -251,6 +251,10 @@ This transforms to:
 }
 ```
 
+### Returned Code and Message
+
+When a function or sub-playbook ends with a `return`, its returned `code` and `message` are also available to the caller as `{{step-name.code}}` and `{{step-name.message}}`. If the child defines an output named `code` or `message`, the output wins over the returned value, so avoid those names for outputs unless you want to override them.
+
 ### Property Merging
 
 Additional properties always override object values (last-wins):
