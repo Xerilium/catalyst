@@ -77,7 +77,7 @@ const startedThread = (pr: QueueFacts, user: string) => (pr.threads ?? []).some(
 /** True when the last comment of a thread the owner started is the author's, and nobody answered. @req FR:reactor/queue/groups.changes.replied */
 export const authorReplied = (pr: QueueFacts, user: string): boolean => !same(pr.author, user) && (pr.threads ?? []).some((t) => !t.resolved && same(t.comments?.[0]?.author ?? '', user) && !!t.lastAuthor && same(t.lastAuthor, pr.author));
 /** True when the owner's review left comments that block: an open thread of the owner, a pending review comment, or a request for changes. */
-const blocking = (pr: QueueFacts, user: string): boolean => startedThread(pr, user) || !!pr.pendingReview?.comments.length || pr.reviews.some((v) => same(v.author, user) && v.state === 'CHANGES_REQUESTED');
+const blocking = (pr: QueueFacts, user: string): boolean => startedThread(pr, user) || pr.reviews.some((v) => same(v.author, user) && v.state === 'CHANGES_REQUESTED');
 /**
  * The owner's review of another person's PR: the open threads the owner started, the state of the last review, and the last note with its link.
  * @req FR:reactor/queue/rows.reviewed

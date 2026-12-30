@@ -53,7 +53,7 @@ const SEARCH_CAP = 1000;
 const LISTS = {
   reviews: { dir: 'last', size: 30, sel: 'state body url author { __typename login } commit { oid } comments(first: 20) { nodes { path body } }' },
   comments: { dir: 'last', size: 20, sel: 'body url createdAt author { __typename login }' },
-  reviewThreads: { dir: 'first', size: 30, sel: 'id isResolved isOutdated head: comments(first: 1) { nodes { body url databaseId createdAt author { __typename login } } } comments(last: 3) { nodes { body url databaseId createdAt author { __typename login } } }' },
+  reviewThreads: { dir: 'first', size: 30, sel: 'id isResolved isOutdated head: comments(first: 1) { nodes { state body url databaseId createdAt author { __typename login } } } comments(last: 3) { nodes { state body url databaseId createdAt author { __typename login } } }' },
   files: { dir: 'first', size: 100, sel: 'path additions deletions' },
 } as const;
 type ListName = keyof typeof LISTS;
@@ -113,11 +113,13 @@ const wipAtOf = (n: Node): { wipAt?: string } => {
  * @req FR:reactor/github-connection/read.review
  */
 export function factsOf(n: Node): QueueFacts {
-  const threads: PrThread[] = nodes(n.reviewThreads).map((t) => {
+  // The comments of a review not yet submitted are private: they count toward no thread, gate, or group. @req FR:reactor/queue/rows.blockers.unsubmitted
+  const sent = (c: Node) => c.state !== 'PENDING';
+  const threads: PrThread[] = nodes(n.reviewThreads).filter((t) => { const c = [...nodes(t.head), ...nodes(t.comments)]; return !c.length || c.some(sent); }).map((t) => {
     const spent = !!t.isResolved || !!t.isOutdated;
     // The first comment leads, so a thread names who started it even when it has more than three comments. @req FR:reactor/queue/rows.blockers.marker
-    const lastN = nodes(t.comments);
-    const head = nodes(t.head)[0];
+    const lastN = nodes(t.comments).filter(sent);
+    const head = nodes(t.head).filter(sent)[0];
     const all = head && !lastN.some((c) => c.url === head.url) ? [head, ...lastN] : lastN;
     const cs = all.map(comment).map((c) => (spent ? { ...c, body: cap(c.body, SPENT) } : c));
     const last = cs[cs.length - 1];
