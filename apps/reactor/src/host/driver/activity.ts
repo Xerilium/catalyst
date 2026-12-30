@@ -77,7 +77,7 @@ export interface ActivityInput {
 }
 
 /** The History rows that are noise in a PR thread, or belong to the app and not to one PR. */
-const NOISE = new Set(['pin', 'unpin', 'refresh', 'install', 'doctor', 'clean-worktrees', 'rebuild-queue', 'web-read', 'upgrade', 'feedback', 'chat', 'comment', 'update-status', 'worktree']);
+const NOISE = new Set(['pin', 'unpin', 'install', 'doctor', 'clean-worktrees', 'rebuild-queue', 'web-read', 'upgrade', 'feedback', 'chat', 'comment', 'update-status', 'worktree']);
 /** The words for what started a request. */
 export const ORIGIN_TEXT: Record<string, string> = { owner: 'Owner', 'run-now': 'Owner, Run now', autopilot: 'Owner, Autopilot', tori: 'Tori', 'auto-sweep': 'Auto-sweep', brief: 'Brief', 'follow-up': 'Sweep-driver follow-up' };
 const STATE_WORD: Record<string, string> = { requested: 'requested', queued: 'waiting', started: 'started', done: 'finished', failed: 'failed', cancelled: 'cancelled', held: 'held' };

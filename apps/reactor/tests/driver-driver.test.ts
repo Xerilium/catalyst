@@ -4360,6 +4360,16 @@ describe('a ready Autopilot PR', () => {
     expect(m.calls).toHaveLength(2);
   });
 
+  // @req FR:reactor/sweep-driver/merge.ready.refresh.one
+  it('tries the merge again when the owner refreshes that PR, even with Auto-sweep off', async () => {
+    const m = merger(() => ({ merged: false, reason: 'The checks are pending.' }));
+    const r = rig({ board: () => rows(), executors: [m.ex] });
+    await settle(r);
+    r.driver.retryMerge('o/r#8');
+    await settle(r);
+    expect(m.calls).toHaveLength(2);
+  });
+
   // @req FR:reactor/sweep-driver/merge.ready
   // @req FR:reactor/sweep-driver/merge.waits
   // @req FR:reactor/sweep-driver/merge.ready.retry

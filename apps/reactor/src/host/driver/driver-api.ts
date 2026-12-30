@@ -227,6 +227,8 @@ export interface Driver {
   /** Clears the parked, handled, and idle marks and the cooldowns, reads the board once, and writes one History entry; owner click only. @req FR:reactor/sweep-driver/queue.rebuild */
   /** A Refresh of the list: queues found work and ends the short waits. */
   refreshQueue(): Promise<void>;
+  /** The owner refreshed one PR: try its merge again. @req FR:reactor/sweep-driver/merge.ready.refresh.one */
+  retryMerge(key: string): void;
   rebuildQueue(): Promise<void>;
   /** Runs the status update of one PR again, once. @req FR:reactor/sweep-driver/decision.retry */
   /** Runs again the action of a blocked row; false when there is none. @req FR:reactor/sweep-driver/decision.cloud */

@@ -18,17 +18,17 @@ describe('the activity feed of a PR', () => {
     expect(step(rq('dropped', 'The PR merged'))[0]).toMatchObject({ state: 'cancelled' });
     expect(step(rq('done'))).toHaveLength(1);
   });
-  it('merges notes, runs, decisions, and saved notes in time order, and leaves out pin and refresh', () => {
+  it('merges notes, runs, decisions, and saved notes in time order, and leaves out pin', () => {
     const f = activityOf(base({
       notes: [note('2026-12-26T10:05:00.000Z', 'snooze', 'FH API #36: Snoozed until Monday'), note('2026-12-26T10:06:00.000Z', 'pin', 'Pinned'), note('2026-12-26T10:07:00.000Z', 'refresh', 'Refreshed'), note('2026-12-26T10:08:00.000Z', 'tori', 'Tori: Requested a sweep on FH API #36')],
       runs: [{ id: 'u1', key: KEY, kind: 'sweep', backend: 'sdk', startedAt: '2026-12-26T10:02:00.000Z', endedAt: '2026-12-26T10:04:00.000Z', status: 'failed', error: 'The checks failed', servers: 0, attempt: 1 } as never],
       decisions: [{ id: 'q1', ask: 'Which release?', at: '2026-12-26T10:03:00.000Z' }],
       comments: [{ text: 'Use the old API.', at: '2026-12-26T10:01:00.000Z', delivery: 'delivered' }],
     }));
-    expect(f.map((e) => e.id)).toEqual(['note:2026-12-26T10:01:00.000Z', 'run:u1', 'dec:q1', 'hist:2026-12-26T10:05:00.000Z:snooze', 'hist:2026-12-26T10:08:00.000Z:tori']);
+    expect(f.map((e) => e.id)).toEqual(['note:2026-12-26T10:01:00.000Z', 'run:u1', 'dec:q1', 'hist:2026-12-26T10:05:00.000Z:snooze', 'hist:2026-12-26T10:07:00.000Z:refresh', 'hist:2026-12-26T10:08:00.000Z:tori']);
     expect(f[0]).toMatchObject({ kind: 'message', state: 'delivered', actor: 'owner' });
     expect(f[1]).toMatchObject({ state: 'failed', reason: 'The checks failed', actor: 'agent' });
-    expect(f[4]).toMatchObject({ actor: 'tori' });
+    expect(f[5]).toMatchObject({ actor: 'tori' });
   });
   it('never repeats a request as a History row, and a saved note keeps the id of its message in the thread', () => {
     const f = activityOf(base({

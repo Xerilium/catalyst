@@ -112,6 +112,8 @@ export function createDriver(d: DriverDeps): Driver {
   let paused = false;
   // A Refresh with Auto-sweep off finds work once, until the queue is empty. @req FR:reactor/sweep-driver/queue.refresh
   let refreshed = false;
+  /** PRs the owner refreshed: each gets one merge step, with Auto-sweep on or off. @req FR:reactor/sweep-driver/merge.ready.refresh.one */
+  const askedMerge = new Set<string>();
   // The PRs in view at the last Start sweep go first. @req FR:reactor/sweep-driver/sweep.now.front
   let front = new Set<string>();
   const finding = () => refreshed || enabled();
@@ -988,7 +990,7 @@ export function createDriver(d: DriverDeps): Driver {
     const row = b.rows.find((r) => {
       const k = `${r.repo}#${r.number}`.toLowerCase();
       // A takeover is the owner's own click, so it merges with Auto-sweep off. @req FR:reactor/sweep-driver/merge.ready.takeover
-      if (!(finding() || r.detail?.takenOver) || !readyToMerge(r) || busy(k)) return false;
+      if (!(finding() || r.detail?.takenOver || askedMerge.has(k)) || !readyToMerge(r) || busy(k)) return false;
       const m = merges.get(k);
       return !m || m.fp !== mergeFp(r) || clock.now() - m.at >= MERGE_RETRY_MS;
     });
@@ -996,6 +998,7 @@ export function createDriver(d: DriverDeps): Driver {
     const key = `${row.repo}#${row.number}`;
     const k = key.toLowerCase();
     merging = k;
+    askedMerge.delete(k);
     merges.set(k, { ...merges.get(k), fp: mergeFp(row), at: clock.now() });
     void ex.merge!({ id: `merge:${key}`, key, kind: 'sweep', repoClass: 'catalyst', at: new Date(clock.now()).toISOString() })
       .then((r) => {
@@ -2248,6 +2251,13 @@ export function createDriver(d: DriverDeps): Driver {
       refreshed = true;
       await d.auto?.fill?.().catch(() => undefined);
       emit();
+      api.poke();
+    },
+    retryMerge(key) {
+      const k = key.toLowerCase();
+      merges.delete(k);
+      askedMerge.add(k);
+      save();
       api.poke();
     },
     async rebuildQueue() {
