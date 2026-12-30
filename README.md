@@ -30,6 +30,21 @@ npx catalyst init --platform claude,copilot        # scripts and CI: no platform
 npx catalyst init --platform claude --setup manual # only show the steps
 ```
 
+## Quality blitz
+
+`/catalyst:quality-blitz` has every role agent find problems, then fixes the blockers and should-fix items.
+
+```text
+/catalyst:quality-blitz                  # the whole product, as a draft pull request
+/catalyst:quality-blitz branch           # the current branch
+/catalyst:quality-blitz 123 engineer     # one pull request, one role
+/catalyst:quality-blitz branch loop      # repeat until each role's area is clean
+```
+
+It commits its fixes without asking first. It pushes only to work you own, and never merges. A whole-product run is the costliest.
+
+## Upgrading
+
 ### Upgrading from command files
 
 Earlier versions generated commands into `.claude/commands/`, `.github/prompts/`, and `.cursor/commands/`. After adding the plugin, run `npx catalyst init` to remove them.
