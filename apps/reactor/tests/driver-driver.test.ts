@@ -2976,7 +2976,7 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
     queue(r, 'o/r#8', 'sweep');
     await go(r);
     const notice = () => r.driver.view().notices?.find((n) => n.id === 'wip-label:o/r');
-    expect(notice()).toMatchObject({ kind: 'warning', action: { label: 'Add label', path: '/api/driver/wip-label/o/r' } });
+    expect(notice()).toMatchObject({ kind: 'info', action: { label: 'Add label', path: '/api/driver/wip-label/o/r' } });
     await r.driver.addWipLabel('o/r');
     expect(made).toEqual(['o/r']);
     expect(notice()).toBeUndefined();

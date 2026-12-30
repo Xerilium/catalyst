@@ -1129,9 +1129,9 @@ export function createDriver(d: DriverDeps): Driver {
     if (!d.wip?.create) return;
     const id = `wip-label:${repo.toLowerCase()}`;
     const name = repoLabel(repo, d.values()['queue.names']);
-    const text = `${name} has no ${d.wip.label()} label, so Reactor cannot mark a PR as being worked on.`;
+    const text = `${name} has no ${d.wip.label()} label. Reactor works without it; the label keeps other agents off a PR.`;
     // One click adds it. @req FR:reactor/sweep-driver/wip.nolabel.add
-    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'warning', text, details: { explain: text }, fix: 'Add the label.', action: { label: 'Add label', path: `/api/driver/wip-label/${repo}` } });
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'info', text, details: { explain: text }, action: { label: 'Add label', path: `/api/driver/wip-label/${repo}` } });
   } });
 
   const execute = async (w: Work, ex: SweepExecutor, e: Entry): Promise<void> => {

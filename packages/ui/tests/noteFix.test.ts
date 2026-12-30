@@ -7,8 +7,8 @@ const note = (text: string, id = 'hist:1:merge', repo = 'acme/app') => ({ id, te
 describe('the fix a note of the chat offers', () => {
   it.each([
     ['Merge waits: PR has a failed or running check: CI / Test (failed).', 'Fix checks', 'CI / Test'],
-    ['Merge waits: PR has 2 unresolved review threads.', 'Resolve threads', 'threads'],
-    ['Merge waits: PR has requested changes.', 'Address changes', 'changes'],
+    ['Merge waits: PR has 2 unresolved review threads.', 'Address feedback', '/catalyst:pr-sweep 7'],
+    ['Merge waits: PR has requested changes.', 'Address feedback', '/catalyst:pr-sweep 7'],
     ['Merge waits: PR needs a clean pr-loop: no "passed" comment for abc1234.', 'Run PR loop', '/catalyst:pr-loop 7'],
     ["Merge waits: PR can't merge yet (merge state: blocked).", 'Find blocker', 'blocks the merge'],
     ['Merge waits: PR can\'t merge yet (merge state: dirty).', 'Rebase', 'Rebase'],
@@ -18,7 +18,7 @@ describe('the fix a note of the chat offers', () => {
     expect(noteFix(note(text))).toMatchObject({ label, prompt: expect.stringContaining(part) });
   });
   it('adds a missing WIP label with no agent', () => {
-    expect(noteFix(note('Adding the Status: WIP label failed: acme/app has no label "Status: WIP". Add the label to the repo first.'))).toEqual({ label: 'Add label', post: '/api/driver/wip-label/acme/app' });
+    expect(noteFix(note('acme/app has no Status: WIP label. Reactor works without it; the label keeps other agents off a PR.'))).toEqual({ label: 'Add label', post: '/api/driver/wip-label/acme/app' });
   });
   it('offers nothing for what only a person or time can settle', () => {
     for (const t of ["Merge waits: PR needs a code owner's approval.", 'Merge waits: PR needs more approvals.', 'Merge waits: PR has a failed or running check: CI / Test (running).', 'Merge waits: PR is still being worked on.', 'Refresh', 'Held: You have a draft review, so no AI action runs until you publish or delete it']) expect(noteFix(note(t)), t).toBeUndefined();

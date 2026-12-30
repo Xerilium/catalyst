@@ -4,7 +4,7 @@ export type NoteFix = { label: string } & ({ prompt: string; post?: never } | { 
 export function noteFix(ev: { text: string; key: string }): NoteFix | undefined {
   const text = ev.text;
   const [repo = '', n = ''] = ev.key.split('#');
-  if (/label failed: .* has no label /.test(text)) return { label: 'Add label', post: `/api/driver/wip-label/${repo}` };
+  if (/ has no .* label\. Reactor works without it/.test(text)) return { label: 'Add label', post: `/api/driver/wip-label/${repo}` };
   const kept = /kept the worktree .*it has (uncommitted changes|commits that are not pushed)/.exec(text);
   if (kept) {
     return kept[1] === 'uncommitted changes'
@@ -15,8 +15,8 @@ export function noteFix(ev: { text: string; key: string }): NoteFix | undefined 
   if (!why) return undefined;
   const checks = /failed or running check: (.*)\.$/.exec(why)?.[1];
   if (checks) return /\(failed\)/.test(checks) ? { label: 'Fix checks', prompt: `Find why these checks of this PR fail and fix them: ${checks.replace(/ \(failed\)/g, '')}.` } : undefined;
-  if (/unresolved review thread/.test(why)) return { label: 'Resolve threads', prompt: 'Address the open review threads of this PR and resolve them.' };
-  if (/requested changes/.test(why)) return { label: 'Address changes', prompt: 'Address the requested changes on this PR.' };
+  // Open threads and requested changes are one job, and a sweep does it.
+  if (/unresolved review thread|requested changes/.test(why)) return { label: 'Address feedback', prompt: `/catalyst:pr-sweep ${n} autonomous` };
   if (/clean pr-loop/.test(why)) return { label: 'Run PR loop', prompt: `/catalyst:pr-loop ${n}` };
   if (/merge state: (dirty|behind)|conflict/i.test(why)) return { label: 'Rebase', prompt: 'Rebase this PR on its base branch and resolve the conflicts.' };
   if (/merge state: blocked/.test(why)) return { label: 'Find blocker', prompt: 'Find what blocks the merge of this PR, fix what you can, and say what is left.' };

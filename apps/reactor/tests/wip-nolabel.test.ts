@@ -14,6 +14,8 @@ describe('a repo with no WIP label', () => {
     for (let n = 1; n <= 5; n++) expect(await run(`o/none#${n}`)).toBe(false);
     expect(calls).toHaveLength(1);
     expect(notes).toHaveLength(1);
+    // A missing label stops nothing, so the note informs and never reports a failure.
+    expect(notes[0]).toMatchObject({ level: 'info', outcome: 'done', text: expect.stringContaining('works without it') });
     expect(logs).toEqual(['driver.wip']);
     await run('o/has#1');
     expect(calls).toHaveLength(2);

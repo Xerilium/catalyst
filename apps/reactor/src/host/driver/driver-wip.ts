@@ -49,8 +49,13 @@ export function createWip({ d, log, addNote, noLabel, now = Date.now }: WipDeps 
       if (!r.added) return true;
       d.registry.update(e.runId, { wip: d.wip.label() });
     } catch (x) {
-      if (/has no label/i.test(x instanceof Error ? x.message : String(x))) { missing.set(repoOf(w.key), now()); noLabel?.(w.key.slice(0, w.key.indexOf('#'))); }
-      wipFailed(w.key, `Adding the ${d.wip.label()} label`, x);
+      if (!/has no label/i.test(x instanceof Error ? x.message : String(x))) { wipFailed(w.key, `Adding the ${d.wip.label()} label`, x); return false; }
+      // No label stops nothing, so it is information, not a failure. @req FR:reactor/sweep-driver/wip.nolabel
+      const repo = w.key.slice(0, w.key.indexOf('#'));
+      missing.set(repoOf(w.key), now());
+      noLabel?.(repo);
+      log('driver.wip', { key: w.key, what: 'no label' });
+      addNote({ key: w.key, kind: 'action', action: 'wip', outcome: 'done', level: 'info', repo, text: `${repo} has no ${d.wip.label()} label. Reactor works without it; the label keeps other agents off a PR.` });
     }
     return false;
   };
