@@ -33,11 +33,28 @@ describe("workflow-closure action", () => {
   });
 
   // @req FR:workflow-context/closure.input
-  it("should declare rollout-id, execution-mode, and pr-type inputs", () => {
+  it("should declare rollout-id as optional, workflow-id as its substitute, execution-mode, and pr-type", () => {
     expect(content).toMatch(/## Inputs/);
-    expect(content).toMatch(/rollout-id/);
+    expect(content).toMatch(/`rollout-id` \(optional\)/);
+    expect(content).toMatch(/`workflow-id` \(required when `rollout-id` is omitted\)/);
     expect(content).toMatch(/execution-mode/);
     expect(content).toMatch(/pr-type/);
+  });
+
+  // @req FR:workflow-context/closure.rollout-less
+  // @req FR:workflow-context/rollout-less.contract
+  it("should define an explicit rollout-less fallback for follow-on, Q3b, cleanup, and branch naming", () => {
+    expect(content).toMatch(/never improvise|do not improvise/i);
+    // Follow-on work has no rollout to scan and no queued runs
+    expect(content).toMatch(/\*\*Rollout-less\*\*: no rollout to scan/i);
+    // Q3b has no valid options without a rollout, so it is skipped outright
+    expect(content).toMatch(/\*\*Rollout-less\*\*: SKIP Q3b/);
+    // "Start next run" and "Add to rollout" options drop out
+    expect(content).toMatch(/"Start next run" \(omit when rollout-less\)/);
+    expect(content).toMatch(/"Add to rollout" \(omit when rollout-less\)/);
+    // Cleanup and branch naming fall back explicitly
+    expect(content).toMatch(/rollout-less: nothing to clean here/i);
+    expect(content).toMatch(/rollout-less: `xe\/\{workflow-id\}`/);
   });
 
   // @req FR:workflow-context/closure.save

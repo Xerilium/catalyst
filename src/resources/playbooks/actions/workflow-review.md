@@ -6,8 +6,11 @@ Present completed work as a formatted console summary, then loop on user input u
 
 ## Inputs
 
-- `rollout-id`: In-progress rollout ID; rollout file at `.xe/rollouts/rollout-{rollout-id}.md`
+- `rollout-id` (optional): In-progress rollout ID; rollout file at `.xe/rollouts/rollout-{rollout-id}.md`
+- `workflow-id` (required when `rollout-id` is omitted): Kebab-case label for the workflow being reviewed (e.g. `init`); substitutes for `rollout-id` everywhere it appears
 - `execution-mode`: `interactive`, `checkpoint-review`, `spec-review`, `final-review`, or `autonomous`
+
+‼️ **Rollout-less callers** — single-pass playbooks that never create a rollout (e.g. `start-initialization.md`) — MUST omit `rollout-id` and pass `workflow-id`. Every rollout-derived step below carries an explicit **Rollout-less** fallback; follow it, never improvise one.
 
 ## Instructions
 
@@ -31,6 +34,8 @@ Write the summary to console below. Use `path:line` format for file references. 
 - **Cleanup**: {rollout plan, temp files to delete}
 - **External issues**: {bugs in other features, missing capabilities, spec gaps}
 ```
+
+**Rollout-less**: header reads `## Review: {workflow-id}`; Cleanup lists temp files only (no rollout plan); Findings also carries any Boy Scout entries the audit returned.
 
 ### 2. Recap
 
@@ -59,7 +64,7 @@ If `autonomous`, skip this step — proceed directly to closure.
 
 Handle non-done responses by complexity, then re-prompt and STOP again:
 
-- **Simple tweaks / new tasks**: Execute, mark the task `[x]` in the rollout
+- **Simple tweaks / new tasks**: Execute, mark the task `[x]` in the rollout (rollout-less: execute only — there is no task list to mark)
 - **Spec changes**: Return to the calling playbook for recovery; it re-invokes this action after
 
 After a change, re-emit ONLY the abbreviated recap (§2) + `Anything else, or **done** to wrap up?`, not the full body — the body already scrolled. Then STOP.
@@ -68,4 +73,4 @@ After a change, re-emit ONLY the abbreviated recap (§2) + `Anything else, or **
 
 - [ ] Formatted summary + recap written to console (every mode)
 - [ ] User signaled done — literally or via finalize-intent — under `interactive`, `checkpoint-review`, `spec-review`, `final-review`; loop skipped under `autonomous`
-- [ ] Rollout ready for closure (no presentation deltas pending)
+- [ ] Rollout ready for closure, or (rollout-less) no presentation deltas pending

@@ -178,8 +178,12 @@ describe("start-initialization.md playbook validation", () => {
     });
   });
 
-  // No FR:workflow.continuity — init does not maintain a rollout/Active State (overhead disproportionate to single-pass workflow)
-  describe("No rollout overhead", () => {
+  // @req FR:init-workflow/workflow.rollout-less
+  // @req FR:workflow-context/rollout-less.contract
+  // @req FR:workflow-context/rollout-less.substitute
+  // @req FR:workflow-context/rollout-less.declare
+  // @req FR:workflow-context/rollout-less.output
+  describe("FR:workflow.rollout-less: No rollout overhead", () => {
     it("should NOT reference workflow-state.md (no Active State maintenance)", () => {
       expect(content).not.toMatch(/workflow-state\.md/);
     });
@@ -187,6 +191,30 @@ describe("start-initialization.md playbook validation", () => {
     it("should NOT reference any rollout file", () => {
       expect(content).not.toMatch(/rollout-init\.md/);
       expect(content).not.toMatch(/\.xe\/rollouts\//);
+    });
+
+    it("should declare rollout-less mode at the closure call site rather than leaving it inferred", () => {
+      const phase3 =
+        content.split(/## Phase 3: Review/)[1]?.split(/^## /m)[0] || "";
+      expect(phase3).toMatch(/rollout-less/i);
+      expect(phase3).toMatch(/creates no rollout|no rollout plan/i);
+      expect(phase3).toMatch(/omit `rollout-id`/i);
+      expect(phase3).toMatch(/NOT improvise|never improvise/i);
+    });
+
+    it("should pass each closure action the substitute input it declares", () => {
+      const phase3 =
+        content.split(/## Phase 3: Review/)[1]?.split(/^## /m)[0] || "";
+      // audit takes source-context; review and closure take workflow-id
+      expect(phase3).toMatch(/workflow-audit\.md with `source-context`/);
+      expect(phase3).toMatch(/workflow-review\.md with `workflow-id` = `init`/);
+      expect(phase3).toMatch(/workflow-closure\.md with `workflow-id` = `init`/);
+    });
+
+    it("should carry the rollout-less invocation into success criteria", () => {
+      const criteria =
+        content.split(/## Success criteria/)[1]?.split(/^## /m)[0] || "";
+      expect(criteria).toMatch(/rollout-less/i);
     });
   });
 
