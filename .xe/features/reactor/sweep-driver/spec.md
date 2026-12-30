@@ -50,6 +50,7 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
   - **FR:switch.state.pause** (P1): Host MUST start or resume no background sweep and no retry while paused, MUST let each run that goes finish, and MUST still run the first try of each request the owner asks for
     - **FR:switch.state.keep** (P1): Host MUST NOT stop a run that is going when the owner pauses
 - **FR:switch.never** (P1): Host MUST NOT let a run merge by hand, take a PR out of draft, add or remove a label, or push to the default branch
+  - **FR:switch.never.review-request** (P0): A run MUST NOT request or re-request a review; only the owner does, in Reactor
   - **FR:switch.never.prompt** (P1): Host MUST keep these rules out of the prompt, which is the command alone, and MUST refuse those steps by the tool lists and the guard (`FR:switch.never.tools`, `FR:switch.never.hook`), because Catalyst owns the rules of a run
   - **FR:run.trailer** (P1): Every run MUST end each commit message with exactly one `Co-authored-by: Catalyst Reactor <catalyst-noreply@xerilium.com>` line in place of a `Catalyst AI` line: a run on this Mac MUST get it in `CATALYST_DRIVER_TRAILER` in its environment, and a cloud run in its prompt
   - **FR:switch.never.curl** (P1): The deny list MUST refuse a curl or wget to a GitHub API host, with or without a header, and MUST NOT refuse a header sent to the app under test
