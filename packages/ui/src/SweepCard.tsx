@@ -283,7 +283,7 @@ function Options({ host, driver, values, save, testing, onTest }: { host: QueueH
       {/* Bot PRs count as the owner's, so they do not wait forever. @req FR:reactor/board-page/settings.adoptbots */}
       <div className="rx-srow">
         <span className="rx-grow"><Labeled info={S.sAdoptBotsInfo}>{S.sAdoptBots}</Labeled></span>
-        <Switch checked={values['queue.adoptBots'] !== 'false'} aria-label={S.sAdoptBots} onChange={(_, d) => void save({ 'queue.adoptBots': String(d.checked) }, S.sToastAuto)} />
+        <Switch checked={values['queue.adoptBots'] === 'true'} aria-label={S.sAdoptBots} onChange={(_, d) => void save({ 'queue.adoptBots': String(d.checked) }, S.sToastAuto)} />
       </div>
       {/* Resolve answered threads by itself, unless turned off. @req FR:reactor/sweep-driver/settings.card.autoresolve */}
       <div className="rx-srow">

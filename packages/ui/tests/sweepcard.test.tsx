@@ -126,15 +126,15 @@ describe('the AI platform row of the Sweep card', () => {
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.runIn': 'cloud' }));
   });
   /** @req FR:reactor/board-page/settings.adoptbots */
-  it('offers Drive bot PRs in Options, on by default, with its info, and saves the switch', async () => {
+  it('offers Drive bot PRs in Options, off by default, with its info, and saves the switch', async () => {
     const user = userEvent.setup();
     const r = rig({ preflight: vi.fn(async () => ({ ok: true, checks: [] })) });
     const card = await show(r.h, driver(r.h as never, VIEW));
     await options(user);
     const sw = within(card).getByRole('switch', { name: 'Work on bot PRs (Dependabot, Renovate)' });
-    expect(sw).toBeChecked();
+    expect(sw).not.toBeChecked();
     await user.click(sw);
-    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.adoptBots': 'false' }));
+    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.adoptBots': 'true' }));
   });
   /** @req FR:reactor/sweep-driver/settings.card.cleanup */
   it('cleans up working folders on one click and says how many it removed', async () => {

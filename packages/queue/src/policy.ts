@@ -54,7 +54,7 @@ export const DEFAULT_POLICY: PrPolicy = {
   agentPrefixes: ['🤖 [AI]', '⚛️ [Catalyst]'],
   waitPhrases: ['hold', 'on hold', 'wait for', 'wait until', 'my ack', 'ack first', 'until i ack', "don't merge", 'do not merge'],
   labels: { autopilot: 'Status: 🤖 Autopilot', wip: 'Status: 🚧 WIP', paused: 'Status: ⏸️ Paused' },
-  adoptBots: true,
+  adoptBots: false,
   bots: ['dependabot[bot]', 'renovate[bot]'],
   excludeRepos: [],
   emoji: {},
