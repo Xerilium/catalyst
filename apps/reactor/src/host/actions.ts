@@ -33,6 +33,8 @@ export interface Actions {
   dropLabel(key: string, label: string, o?: { reread?: boolean }): Promise<boolean>;
   /** Adds a label to a PR with no PR re-read, and says whether it was added (false when the PR had it). Never creates the label. @req FR:reactor/sweep-driver/wip.start */
   ensureLabel(key: string, label: string): Promise<{ added: boolean }>;
+  /** Creates the WIP label in a repo, on the owner's click. @req FR:reactor/sweep-driver/wip.nolabel.add */
+  createWipLabel?(repo: string, name: string): Promise<void>;
   /** Whether the PR has the label now; a read, never an add. @req FR:reactor/sweep-driver/wip.held.status */
   hasLabel?(key: string, label: string): Promise<boolean>;
   /** Runs the failed jobs of a workflow run of a PR again. @req FR:reactor/sweep-driver/checks.rerun */
@@ -362,6 +364,9 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
         } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
         throw new ActionError(400, 'That is not an action.');
       } finally { busy.delete(key); }
+    },
+    async createWipLabel(repo, name) {
+      try { await (await signedIn()).createLabel(repo, { name, color: '000000', description: 'Someone is working on this now; automation skips it' }); } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
     },
     async hasLabel(key, label) {
       keyed(key);

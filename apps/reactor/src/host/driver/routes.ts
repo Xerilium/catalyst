@@ -176,6 +176,14 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         json(res, 200, { key, requests: driver.requests(key) });
         return true;
       }
+      // Add the WIP label to a repo, on the owner's click. @req FR:reactor/sweep-driver/wip.nolabel.add
+      const label = path.match(/^\/api\/driver\/wip-label\/([\w.-]+\/[\w.-]+)$/);
+      if (label) {
+        if (method !== 'POST') { no(res); return true; }
+        try { await driver.addWipLabel(label[1]!); } catch (e) { json(res, 502, { message: e instanceof Error ? e.message : 'GitHub refused the label.' }); return true; }
+        json(res, 200, driver.view());
+        return true;
+      }
       // Start anyway: the requests that wait for memory start once. @req FR:reactor/sweep-driver/run.now.load
       if (path === '/api/driver/start-anyway') {
         if (method !== 'POST') { no(res); return true; }

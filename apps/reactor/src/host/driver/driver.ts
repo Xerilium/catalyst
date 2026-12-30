@@ -1104,7 +1104,14 @@ export function createDriver(d: DriverDeps): Driver {
   let decisionsCount = 0;
   let decisionsStamp = '';
   const decisionsAt = (n: number): string => { if (n !== decisionsCount) { decisionsCount = n; decisionsStamp = new Date(clock.now()).toISOString(); } return decisionsStamp; };
-  const { wipFailed, wipOn, wipOff } = createWip({ d, log, addNote });
+  const { wipFailed, wipOn, wipOff, found: wipLabelFound } = createWip({ d, log, addNote, noLabel: (repo) => {
+    if (!d.wip?.create) return;
+    const id = `wip-label:${repo.toLowerCase()}`;
+    const name = repoLabel(repo, d.values()['queue.names']);
+    const text = `${name} has no ${d.wip.label()} label, so Reactor cannot mark a PR as being worked on.`;
+    // One click adds it. @req FR:reactor/sweep-driver/wip.nolabel.add
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'warning', text, details: { explain: text }, fix: 'Add the label.', action: { label: 'Add label', path: `/api/driver/wip-label/${repo}` } });
+  } });
 
   const execute = async (w: Work, ex: SweepExecutor, e: Entry): Promise<void> => {
     // @req FR:reactor/sweep-driver/cloud.track.timeout
@@ -2300,6 +2307,15 @@ export function createDriver(d: DriverDeps): Driver {
       refreshed = true;
       await d.auto?.fill?.().catch(() => undefined);
       record({ key: 'queue', kind: 'action', action: 'rebuild-queue', what: 'Rebuild queue', outcome: 'done' });
+      emit();
+      api.poke();
+    },
+    async addWipLabel(repo) {
+      if (!d.wip?.create) return;
+      await d.wip.create(repo);
+      wipLabelFound(repo);
+      runNotices.delete(`wip-label:${repo.toLowerCase()}`);
+      record({ key: repo, kind: 'action', action: 'wip-label', what: `Added the ${d.wip.label()} label`, outcome: 'done' });
       emit();
       api.poke();
     },

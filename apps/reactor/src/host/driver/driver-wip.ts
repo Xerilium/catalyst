@@ -12,13 +12,15 @@ import { NO_LABEL_MS } from '../limits';
 export { NO_LABEL_MS };
 
 export interface WipDeps {
-  d: { values: () => Record<string, string>; registry: Registry; wip?: { ensure(key: string): Promise<{ added: boolean }>; has?(key: string): Promise<boolean>; label(): string; drop(key: string): Promise<unknown> } };
+  d: { values: () => Record<string, string>; registry: Registry; wip?: { ensure(key: string): Promise<{ added: boolean }>; has?(key: string): Promise<boolean>; label(): string; drop(key: string): Promise<unknown>; create?(repo: string): Promise<void> } };
   log: (event: string, fields: Record<string, unknown>) => void;
   addNote: (n: Omit<Note, 'at'>) => void;
+  /** A repo lacks the WIP label, so the owner can be offered to add it. */
+  noLabel?: (repo: string) => void;
 }
 
 
-export function createWip({ d, log, addNote, now = Date.now }: WipDeps & { now?: () => number }) {
+export function createWip({ d, log, addNote, noLabel, now = Date.now }: WipDeps & { now?: () => number }) {
   /** The repos that have no WIP label: Reactor says so once and tries no more until the time passes. @req FR:reactor/sweep-driver/wip.nolabel */
   const missing = new Map<string, number>();
   const repoOf = (key: string) => key.slice(0, key.indexOf('#')).toLowerCase();
@@ -47,7 +49,7 @@ export function createWip({ d, log, addNote, now = Date.now }: WipDeps & { now?:
       if (!r.added) return true;
       d.registry.update(e.runId, { wip: d.wip.label() });
     } catch (x) {
-      if (/has no label/i.test(x instanceof Error ? x.message : String(x))) missing.set(repoOf(w.key), now());
+      if (/has no label/i.test(x instanceof Error ? x.message : String(x))) { missing.set(repoOf(w.key), now()); noLabel?.(w.key.slice(0, w.key.indexOf('#'))); }
       wipFailed(w.key, `Adding the ${d.wip.label()} label`, x);
     }
     return false;
@@ -66,5 +68,5 @@ export function createWip({ d, log, addNote, now = Date.now }: WipDeps & { now?:
     if (other) { d.registry.update(other.id, { wip: r.wip }); d.registry.update(runId, { wip: '' }); return; }
     try { await d.wip.drop(r.key); d.registry.update(runId, { wip: '' }); } catch (x) { wipFailed(r.key, `Removing the ${r.wip} label`, x); }
   };
-  return { wipFailed, wipOn, wipOff };
+  return { wipFailed, wipOn, wipOff, /** The label is there now: the next run adds it. */ found: (repo: string) => { missing.delete(repo.toLowerCase()); } };
 }

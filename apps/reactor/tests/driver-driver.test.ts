@@ -2968,6 +2968,20 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
   };
   const go = async (r: ReturnType<typeof rig>) => { await r.driver.tick(); await flush(); };
 
+  // @req FR:reactor/sweep-driver/wip.nolabel.add
+  it('offers to add a missing WIP label, and adds it on the click', async () => {
+    const w = wipRig({ addFails: true });
+    const made: string[] = [];
+    const r = rig({ wip: { ...w.wip, create: async (repo: string) => { made.push(repo); } } });
+    queue(r, 'o/r#8', 'sweep');
+    await go(r);
+    const notice = () => r.driver.view().notices?.find((n) => n.id === 'wip-label:o/r');
+    expect(notice()).toMatchObject({ kind: 'warning', action: { label: 'Add label', path: '/api/driver/wip-label/o/r' } });
+    await r.driver.addWipLabel('o/r');
+    expect(made).toEqual(['o/r']);
+    expect(notice()).toBeUndefined();
+  });
+
   // @req FR:reactor/sweep-driver/wip.start
   // @req FR:reactor/sweep-driver/wip.end
   it('adds WIP before the run, records it on the run, and removes it before the run ends, for each status', async () => {

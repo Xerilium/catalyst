@@ -77,7 +77,7 @@ export interface DriverDeps {
    * The WIP label of a PR, which Reactor owns during an AI run. `ensure` answers whether it added the label; `drop` takes it off.
    * @req FR:reactor/sweep-driver/wip
    */
-  wip?: { label(): string; /** Whether the PR has the label; a read that never adds it, for a status update. @req FR:reactor/sweep-driver/wip.held.status */ has?(key: string): Promise<boolean>; ensure(key: string): Promise<{ added: boolean }>; drop(key: string): Promise<void> };
+  wip?: { label(): string; /** Whether the PR has the label; a read that never adds it, for a status update. @req FR:reactor/sweep-driver/wip.held.status */ has?(key: string): Promise<boolean>; ensure(key: string): Promise<{ added: boolean }>; /** Creates the label in a repo, on the owner's click. */ create?(repo: string): Promise<void>; drop(key: string): Promise<void> };
   /** Kills the process tree of a run Reactor started, and nothing else. @req FR:reactor/sweep-driver/stop.all.force */
   kill?: (run: Run) => void;
   /** The lazy review briefs. @req FR:reactor/sweep-driver/brief.lazy */
@@ -213,6 +213,8 @@ export interface Driver {
   /** Marks a click that takes time as running until the returned function is called. @req FR:reactor/sweep-driver/flyout.quick */
   quick(): () => void;
   /** Takes the WIP label that Reactor added off a PR, after a failed removal. @req FR:reactor/sweep-driver/wip.stale */
+  /** Creates the WIP label in a repo, on the owner's click. @req FR:reactor/sweep-driver/wip.nolabel.add */
+  addWipLabel(repo: string): Promise<void>;
   removeWip(key: string): Promise<{ ok: boolean; reason?: string }>;
   /** Calls `fn` after each pass of the sweep: the worklist fill of Auto-sweep, and a manual sweep. @req FR:reactor/tori/run.sweep */
   onPass(fn: () => void | Promise<void>): void;
