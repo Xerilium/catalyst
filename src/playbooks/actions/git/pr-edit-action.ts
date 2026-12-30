@@ -136,6 +136,14 @@ export class GitHubPREditAction extends GitHubActionBase<GitHubPREditConfig, PRS
     // @req FR:playbook-actions-git/github-pr-edit.blocked-by
     const blockers = [...new Set((config.blockedBy ?? []).filter((b) => b !== null && String(b).trim() !== '') as (string | number)[])]
       .map((b) => parseBlocker(b, repository));
+    const self = blockers.find((b) => b.repo === repository && b.number === config.pr);
+    if (self) {
+      throw new CatalystError(
+        `PR ${config.pr} cannot block itself`,
+        'GitHubPREditConfigInvalid',
+        'Name a different PR or issue as the blocker',
+      );
+    }
     const toBlock: { repo: string; number: number; id: string }[] = [];
     if (blockers.length) {
       const have = this.executeGh(['api', `repos/${repository}/issues/${config.pr}/dependencies/blocked_by`, '--jq', '.[].id'])
@@ -153,17 +161,15 @@ export class GitHubPREditAction extends GitHubActionBase<GitHubPREditConfig, PRS
 
     // Nothing to change: no edit, so reruns on an unchanged PR stay quiet
     // @req FR:playbook-actions-git/github-pr-edit.dry-run
-    this.changes = '';
     this.dry = config.dryRun === true;
-    if (config.dryRun) {
-      this.changes = Object.entries(edits)
-        .map(([key, value]) => {
-          const words = key.replace(/([A-Z])/g, ' $1').toLowerCase();
-          const what = Array.isArray(value) ? value.join(', ') : String(value);
-          return `${VALUES.some(([k]) => k === key) ? 'set ' : ''}${words}${key === 'removeMilestone' ? '' : ` ${what}`}`;
-        })
-        .join('; ');
-    } else {
+    this.changes = Object.entries(edits)
+      .map(([key, value]) => {
+        const words = key.replace(/([A-Z])/g, ' $1').toLowerCase();
+        const what = Array.isArray(value) ? value.join(', ') : String(value);
+        return `${VALUES.some(([k]) => k === key) ? 'set ' : ''}${words}${key === 'removeMilestone' ? '' : ` ${what}`}`;
+      })
+      .join('; ');
+    if (!config.dryRun) {
       if (args.length) {
         this.executeGh(['pr', 'edit', String(config.pr), '-R', repository, ...args]);
       }

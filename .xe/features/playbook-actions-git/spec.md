@@ -75,7 +75,8 @@ Playbook author needs to create GitHub issues and add comments from playbook wor
     - `id` (number): Comment ID
     - `url` (string): Comment URL
   - **FR:github-pr-comment.marker** (P1): Action MUST start the comment with the Catalyst comment marker when given a `type`
-  - **FR:github-pr-comment.thread** (P2): Action MUST post the body as a reply in the review thread given as `thread` (node ID), and MUST resolve it or reopen it when `threadState` is `resolve` or `discuss`; the body MAY be empty when only the state changes
+  - **FR:github-pr-comment.thread** (P2): Action MUST post the body as a reply in the review thread given as `thread` (node ID)
+  - **FR:github-pr-comment.thread-state** (P2): Action MUST resolve the thread when `threadState` is `resolve` and reopen it when `discuss`; the body MAY be empty when only the state changes
   - **FR:github-pr-comment.line** (P2): Action MUST post `path` + `line` (and any `comments`) as line comments in one `COMMENT` review
 
 ### FR:pull-requests: Pull Request Actions
@@ -284,6 +285,7 @@ Playbook author needs to change any editable property of a pull request so that 
   - Dry-Run (bool?) — Report the changes without making them; defaults to `false`
   - Repository (string?) — Repository in 'owner/repo' format; defaults to the current repository
 - **FR:github-pr-edit.blocked-by** (P2): Action MUST set each Blocked-By PR or issue as a native GitHub blocked-by dependency, skipping any the PR already has
+  - **FR:github-pr-edit.blocked-by.self** (P2): Action MUST reject a blocker that is the PR itself with `GitHubPREditConfigInvalid`
 - **FR:github-pr-edit.dry-run** (P2): Action MUST return each change it would make as `changes`, instead of making it, when Dry-Run is set
   - **FR:github-pr-edit.dry-run.projected** (P2): Action MUST return the labels and assignees as the edit would leave them when Dry-Run is set
 - **FR:github-pr-edit.assignees** (P1): Action MUST add and remove assignees until the PR's assignees match Assignees exactly

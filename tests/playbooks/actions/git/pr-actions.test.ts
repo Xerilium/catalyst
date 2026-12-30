@@ -767,6 +767,12 @@ describe('GitHubPREditAction', () => {
     expect(result.code).not.toBe('Success');
   });
 
+  // @req FR:playbook-actions-git/github-pr-edit.blocked-by.self
+  it('rejects a PR as its own blocker', async () => {
+    const result = await new GitHubPREditAction().execute({ pr: 5, repository: 'o/r', blockedBy: ['#5'] });
+    expect(result.code).toBe('GitHubPREditConfigInvalid');
+  });
+
   // @req FR:playbook-actions-git/github-pr-edit.input
   it('edits the title, body, base, milestone, reviewers, and projects too', async () => {
     await new GitHubPREditAction().execute({
