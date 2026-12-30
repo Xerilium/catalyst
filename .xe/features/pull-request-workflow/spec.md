@@ -641,6 +641,7 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     > - @req FR:playbook-actions-git/github-pr-get.approved
     > - @req FR:playbook-actions-git/github-pr-get.review-required
   - **FR:autopilot.gates.code-owner** (P1): Playbook MUST refuse a PR when a changed file has a code owner but none of its owners approved
+    - **FR:autopilot.gates.code-owner.named** (P1): The refusal MUST name who must approve and the first file that waits, with the count of the other files
     > - @req FR:playbook-actions-git/github-pr-get.code-owner-approved
   - **FR:autopilot.gates.loop** (P2): Playbook MUST refuse a PR without a pr-loop pass comment when a clean pr-loop is required
     > - @req FR:playbook-actions-git/github-pr-get.loop-review

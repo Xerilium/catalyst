@@ -135,6 +135,7 @@ steps:
   # refuses the PR when `refused` is true. The first refused gate ends the check.
   # @req FR:pull-request-workflow/autopilot.gates
   # @req FR:pull-request-workflow/autopilot.gates.order
+  # @req FR:pull-request-workflow/autopilot.gates.code-owner.named
   - function: check-merge-gates
     steps:
       - for-each: gate
@@ -193,7 +194,10 @@ steps:
           # @req FR:pull-request-workflow/autopilot.gates.policy.waiver
           - refused: ${{ !get('pr').codeOwnerApproved && !get('policy').waived }}
             code: PullRequestNotCodeOwnerApproved
-            message: PR needs a code owner's approval.
+            message: >-
+              ${{ get('pr').codeOwnerMissing.files.length ? 'PR needs ' + get('pr').codeOwnerMissing.who + ' approval for ' + get('pr').codeOwnerMissing.files[0]
+              + (get('pr').codeOwnerMissing.files.length === 1 ? '.' : ' and ' + (get('pr').codeOwnerMissing.files.length - 1) + (get('pr').codeOwnerMissing.files.length === 2 ? ' more file.' : ' more files.'))
+              : "PR needs a code owner's approval." }}
           # With no review rule, a clean pr-loop on the head commit stands in for human review
           # @req FR:pull-request-workflow/autopilot.gates.loop
           - refused: ${{ get('pr').loopReview && !get('pr').loopPassUrl }}

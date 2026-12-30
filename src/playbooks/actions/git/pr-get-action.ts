@@ -514,6 +514,14 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     if (e.event === 'ready_for_review' && e.created_at > readyAt) {readyAt = e.created_at;}
   }
   const unresolved = threads.filter((t) => !t.resolved);
+  // The files that still wait for a code owner, with who may approve each
+  // @req FR:playbook-actions-git/github-pr-get.code-owner-missing
+  const waiting = changedFiles.map((file, i) => ({ file, users: (ownersPerFile[i] ?? []).filter((o) => o.startsWith('@') && !o.includes('/')).map((o) => o.slice(1)).filter((o) => !isAuthor(o)) }))
+    .filter((w) => w.users.length && !w.users.some((o) => approvers.includes(o.toLowerCase())));
+  const codeOwnerMissing = {
+    who: [...new Set(waiting.map((w) => w.users.map((u) => `${u}'s`).join(' or ')))].join(' and '),
+    files: waiting.map((w) => w.file),
+  };
   const states = [...checks.values()].map((c) => c.state);
   // @req FR:playbook-actions-git/github-pr-get.checks-passed.none
   // Right after a push, no check has registered yet; wait only when an active workflow would run on this PR
@@ -648,6 +656,7 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
       const others = users.filter((o) => !isAuthor(o));
       return !others.length || others.some((o) => approvers.includes(o.toLowerCase()));
     }),
+    codeOwnerMissing,
     // @req FR:playbook-actions-git/github-pr-get.changes-requested
     changesRequested: reviews.some((r) => r.state === 'CHANGES_REQUESTED'),
     checksFailed: checkStates.includes('fail'),

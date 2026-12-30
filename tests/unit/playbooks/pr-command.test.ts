@@ -654,7 +654,7 @@ describe("pr command (reconcile)", () => {
       ["PR has a failed or running check: c1 (failed).", { checks: ["SUCCESS", "FAILURE"] }],
       ["PR has a failed or running check: w0.yml (no check reported yet).", { checks: [], workflows: 1 }],
       ["PR has requested changes.", { reviews: [approval, { login: "rev", state: "CHANGES_REQUESTED" }] }],
-      ["PR needs a code owner's approval.", { codeowners: "* @someone" }],
+      ["PR needs someone's approval for src/a.ts.", { codeowners: "* @someone" }],
       ["PR has 2 unresolved review threads.", { threads: [unresolved("rev", "me"), unresolved("rev", "me")] }],
       ["PR is waiting on its author (me).", { labels: [AUTOPILOT, ATTENTION] }],
     ])("says %s", async (message, over) => {
@@ -743,6 +743,17 @@ describe("pr command (reconcile)", () => {
     it("merges when the signed-in user authored it, ignoring case", async () => {
       await reconcile({ ...ready, viewer: "Me" });
       expect(merged()).toHaveLength(1);
+    });
+
+    // @req FR:pull-request-workflow/autopilot.gates.code-owner.named
+    it.each([
+      ["one owner and two files", "* @msbrett", ["changelog.md", "src/a.ts"], "PR needs msbrett's approval for changelog.md and 1 more file."],
+      ["a choice of owners and one file", "* @a @b", ["x.md"], "PR needs a's or b's approval for x.md."],
+      ["an owner for each file", "a.md @a\nb.md @b\nc.md @b", ["a.md", "b.md", "c.md"], "PR needs a's and b's approval for a.md and 2 more files."],
+    ])("names who must approve which files: %s", async (_n, codeowners, files, message) => {
+      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      await reconcile({ labels: [AUTOPILOT], codeowners, files });
+      expect(log.mock.calls.map((c) => String(c[0]))).toContain(`PR 5 isn't merging. ${message}`);
     });
 
     // @req FR:pull-request-workflow/autopilot.merge.identity.bot
@@ -1146,7 +1157,7 @@ describe("pr command (reconcile)", () => {
       async (_case, codeowners, files, reviews, merges) => {
         const { said } = await hold({ labels: [AUTOPILOT], codeowners, files, reviews });
         expect(merged()).toHaveLength(merges);
-        if (!merges) { expect(said).toContain("code owner"); }
+        if (!merges) { expect(said).toContain("needs bob's approval"); }
       },
     );
 
@@ -1191,7 +1202,7 @@ describe("pr command (reconcile)", () => {
       it("holds a PR that was active within the window", async () => {
         const { said } = await hold({ ...owned, labels: [AUTOPILOT], reviews: [], createdAt: daysAgo(3) });
         expect(merged()).toEqual([]);
-        expect(said).toContain("PR needs a code owner's approval.");
+        expect(said).toContain("PR needs owner's approval for src/a.ts.");
       });
 
       // @req FR:pull-request-workflow/autopilot.gates.policy.waiver
@@ -1328,7 +1339,7 @@ describe("pr command (reconcile)", () => {
         const { said } = await hold({ ...e2e, reviews: [], codeowners: "* @owner" });
         expect(commands()).toEqual([]);
         expect(merged()).toEqual([]);
-        expect(said).toContain("code owner");
+        expect(said).toContain("needs owner's approval");
       });
 
       // @req FR:pull-request-workflow/autopilot.gates.policy.tests

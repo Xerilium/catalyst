@@ -392,6 +392,8 @@ export interface PRSnapshot {
   changesRequested: boolean;
   /** Every changed file that a user in CODEOWNERS owns has an owner who approved */
   codeOwnerApproved: boolean;
+  /** Who must still approve, as words, and the files that wait */
+  codeOwnerMissing: { who: string; files: string[] };
   /** A check on the head commit failed */
   checksFailed: boolean;
   /** Each check that failed or is running, and each workflow that has not reported a check yet */

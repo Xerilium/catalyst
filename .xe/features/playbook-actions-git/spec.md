@@ -218,6 +218,7 @@ Playbook author needs a pull request's live state from its number alone so that 
       > - @req FR:github-pr-get.local-ci.author
       > - @req FR:github-pr-get.local-ci.fresh
   - **FR:github-pr-get.code-owner-approved** (P1): Action MUST report code-owner approval when every changed file owned by a non-author user has an owner's approval
+    - **FR:github-pr-get.code-owner-missing** (P1): Action MUST report who must still approve and the files that wait
   - **FR:github-pr-get.changes-requested** (P1): Action MUST report changes as requested when any reviewer's latest review requests changes
   - **FR:github-pr-get.awaiting-author** (P1): Action MUST count an unresolved thread as waiting on the author when its last comment isn't the author's
     - **FR:github-pr-get.awaiting-author.self** (P1): Action MUST count a thread with only the author's comments as waiting on the author
