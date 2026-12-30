@@ -1,5 +1,5 @@
 /**
- * Tests for the team review skill and playbook.
+ * Tests for the quality blitz skill and playbook.
  *
  * Both are prompt templates, so these tests lock the rules the review runs by.
  */
@@ -19,20 +19,20 @@ const ROLES = [
   "product-manager",
 ];
 
-describe("team-review skill", () => {
-  const template = read("ai-plugin/skills/team-review.md");
+describe("quality-blitz skill", () => {
+  const template = read("ai-plugin/skills/quality-blitz.md");
   const { fields, body } = parseFrontmatter(template);
 
-  // @req FR:ai-team-review/team.@ai-skill
-  it("is published as /catalyst:team-review and runs the playbook", () => {
-    expect(fields.get("name")).toBe('"team-review"');
+  // @req FR:ai-blitz/blitz.@ai-skill
+  it("is published as /catalyst:quality-blitz and runs the playbook", () => {
+    expect(fields.get("name")).toBe('"quality-blitz"');
     expect(body).toContain(
-      "@node_modules/@xerilium/catalyst/playbooks/review-team.md",
+      "@node_modules/@xerilium/catalyst/playbooks/quality-blitz.md",
     );
-    expect(renderSkill("team-review", template, "claude")).toContain("bootstrap");
+    expect(renderSkill("quality-blitz", template, "claude")).toContain("bootstrap");
   });
 
-  // @req FR:ai-team-review/team.input
+  // @req FR:ai-blitz/blitz.input
   it("names every role in the argument hint", () => {
     for (const role of ROLES) {
       expect(fields.get("argument-hint")).toContain(role);
@@ -40,18 +40,18 @@ describe("team-review skill", () => {
   });
 });
 
-describe("review-team playbook", () => {
-  const playbook = read("playbooks/review-team.md");
+describe("quality-blitz playbook", () => {
+  const playbook = read("playbooks/quality-blitz.md");
   const has = (...patterns: RegExp[]) => {
     for (const pattern of patterns) {
       expect(playbook).toMatch(pattern);
     }
   };
 
-  // @req FR:ai-team-review/team.input
-  // @req FR:ai-team-review/team.input.unknown
-  // @req FR:ai-team-review/team.input.announce
-  // @req FR:ai-team-review/team.clean
+  // @req FR:ai-blitz/blitz.input
+  // @req FR:ai-blitz/blitz.input.unknown
+  // @req FR:ai-blitz/blitz.input.announce
+  // @req FR:ai-blitz/blitz.clean
   it("resolves the target before it starts", () => {
     has(
       /default: the whole product/,
@@ -62,19 +62,19 @@ describe("review-team playbook", () => {
     );
   });
 
-  // @req FR:ai-team-review/team.roles
+  // @req FR:ai-blitz/blitz.roles
   it.each(ROLES)("starts the %s agent", (role) => {
     expect(playbook).toContain(`\`catalyst:${role}\``);
     expect(playbook).toContain(`\`catalyst-${role}\``);
   });
 
-  // @req FR:ai-team-review/team.roles.parallel
-  // @req FR:ai-team-review/team.roles.fallback
-  // @req FR:ai-team-review/team.roles.lane
-  // @req FR:ai-team-review/team.roles.independent
-  // @req FR:ai-team-review/team.roles.files
-  // @req FR:ai-team-review/team.roles.data
-  // @req FR:ai-team-review/team.roles.read-only
+  // @req FR:ai-blitz/blitz.roles.parallel
+  // @req FR:ai-blitz/blitz.roles.fallback
+  // @req FR:ai-blitz/blitz.roles.lane
+  // @req FR:ai-blitz/blitz.roles.independent
+  // @req FR:ai-blitz/blitz.roles.files
+  // @req FR:ai-blitz/blitz.roles.data
+  // @req FR:ai-blitz/blitz.roles.read-only
   it("runs the lanes apart on saved files", () => {
     has(
       /all in one message, so they run at the same time/,
@@ -87,12 +87,12 @@ describe("review-team playbook", () => {
     );
   });
 
-  // @req FR:ai-team-review/team.coverage
-  // @req FR:ai-team-review/team.coverage.scope
-  // @req FR:ai-team-review/team.coverage.missing
-  // @req FR:ai-team-review/team.coverage.split
-  // @req FR:ai-team-review/team.coverage.gaps
-  // @req FR:ai-team-review/team.verdict.gaps
+  // @req FR:ai-blitz/blitz.coverage
+  // @req FR:ai-blitz/blitz.coverage.scope
+  // @req FR:ai-blitz/blitz.coverage.missing
+  // @req FR:ai-blitz/blitz.coverage.split
+  // @req FR:ai-blitz/blitz.coverage.gaps
+  // @req FR:ai-blitz/blitz.verdict.gaps
   it("covers every discipline across the whole target", () => {
     has(
       /cover every discipline across the whole target/,
@@ -108,18 +108,18 @@ describe("review-team playbook", () => {
     }
   });
 
-  // @req FR:ai-team-review/team.rendered
-  // @req FR:ai-team-review/team.rendered.missing
+  // @req FR:ai-blitz/blitz.rendered
+  // @req FR:ai-blitz/blitz.rendered.missing
   it("uses only screenshots of the target", () => {
     has(/only when the running code matches the target/, /design review read source only/);
   });
 
-  // @req FR:ai-team-review/team.verify
-  // @req FR:ai-team-review/team.verify.unconfirmed
-  // @req FR:ai-team-review/team.merge
-  // @req FR:ai-team-review/team.merge.severity
-  // @req FR:ai-team-review/team.merge.conflict
-  // @req FR:ai-team-review/team.rank
+  // @req FR:ai-blitz/blitz.verify
+  // @req FR:ai-blitz/blitz.verify.unconfirmed
+  // @req FR:ai-blitz/blitz.merge
+  // @req FR:ai-blitz/blitz.merge.severity
+  // @req FR:ai-blitz/blitz.merge.conflict
+  // @req FR:ai-blitz/blitz.rank
   it("verifies, merges, and ranks", () => {
     has(
       /Check each blocker and should-fix finding against the target's source/,
@@ -132,12 +132,12 @@ describe("review-team playbook", () => {
     );
   });
 
-  // @req FR:ai-team-review/team.fix
-  // @req FR:ai-team-review/team.fix.owner
-  // @req FR:ai-team-review/team.fix.serial
-  // @req FR:ai-team-review/team.fix.decisions
-  // @req FR:ai-team-review/team.fix.tests
-  // @req FR:ai-team-review/team.fix.failed
+  // @req FR:ai-blitz/blitz.fix
+  // @req FR:ai-blitz/blitz.fix.owner
+  // @req FR:ai-blitz/blitz.fix.serial
+  // @req FR:ai-blitz/blitz.fix.decisions
+  // @req FR:ai-blitz/blitz.fix.tests
+  // @req FR:ai-blitz/blitz.fix.failed
   it("fixes confirmed findings one owner at a time", () => {
     has(
       /Fix every confirmed blocker and should-fix finding/,
@@ -149,30 +149,61 @@ describe("review-team playbook", () => {
     );
   });
 
-  // @req FR:ai-team-review/team.product
-  // @req FR:ai-team-review/team.product.draft
-  // @req FR:ai-team-review/team.branch
-  // @req FR:ai-team-review/team.branch.push
-  // @req FR:ai-team-review/team.pr
-  // @req FR:ai-team-review/team.pr.own
-  // @req FR:ai-team-review/team.pr.other
-  // @req FR:ai-team-review/team.never
+  // @req FR:ai-blitz/blitz.product
+  // @req FR:ai-blitz/blitz.product.draft
+  // @req FR:ai-blitz/blitz.branch
+  // @req FR:ai-blitz/blitz.branch.push
+  // @req FR:ai-blitz/blitz.pr
+  // @req FR:ai-blitz/blitz.pr.own
+  // @req FR:ai-blitz/blitz.pr.other
+  // @req FR:ai-blitz/blitz.never
   it("delivers by target and never merges", () => {
     has(
-      /git switch -c xe\/team-review-\{yyyy-mm-dd\} origin\/\{default\}/,
+      /git switch -c xe\/quality-blitz-\{yyyy-mm-dd\} origin\/\{default\}/,
       /open a draft PR/,
       /commit stays on the branch/,
       /only when the branch has an upstream/,
-      /Phases 5 to 7 of @node_modules\/@xerilium\/catalyst\/playbooks\/review-pull-request\.md/,
+      /Phases 6 and 7 of @node_modules\/@xerilium\/catalyst\/playbooks\/review-pull-request\.md/,
       /push to the PR branch when the user authored it/,
       /another person's PR, post each fix as a `suggestion` block/,
-      /\*\*Never\*\* merge, force-push, or add labels/,
+      /\*\*Never\*\* merge, approve, or force-push/,
     );
   });
 
-  // @req FR:ai-team-review/team.verdict
-  // @req FR:ai-team-review/team.verdict.incomplete
-  // @req FR:ai-team-review/team.output
+  // @req FR:ai-blitz/blitz.pr.sweep
+  // @req FR:ai-blitz/blitz.never.labels
+  it("takes its pull request rules from the sweep", () => {
+    has(/sweep-pull-requests\.md apply/, /Add no label except the sweep's WIP claim/);
+  });
+
+  // @req FR:ai-blitz/blitz.peer
+  // @req FR:ai-blitz/blitz.peer.handoff
+  // @req FR:ai-blitz/blitz.peer.once
+  // @req FR:ai-blitz/blitz.peer.final
+  // @req FR:ai-blitz/blitz.peer.disagree
+  it("bounds reviews between roles", () => {
+    has(
+      /ask that role to review it before it counts as done/,
+      /handoff that names the owning role\. Never fix it/,
+      /Ask at most once per item in a round/,
+      /does not pass the request on/,
+      /stays open at the round limit is a decision for the user/,
+    );
+  });
+
+  // @req FR:ai-blitz/blitz.loop
+  // @req FR:ai-blitz/blitz.loop.stop
+  it("loops each role until its area is clean, with limits", () => {
+    has(
+      /again for each role that still has a blocker or should-fix/,
+      /Phase 3 exit conditions and round limit of @node_modules\/@xerilium\/catalyst\/playbooks\/loop-pull-request\.md/,
+      /Never post its pr-loop pass comment/,
+    );
+  });
+
+  // @req FR:ai-blitz/blitz.verdict
+  // @req FR:ai-blitz/blitz.verdict.incomplete
+  // @req FR:ai-blitz/blitz.output
   it("reports a verdict, findings, decisions, coverage, and notes", () => {
     has(/stays unfixed, a selected role did not finish/);
     for (const part of ["**Verdict:**", "**Blockers**", "**Decisions:**", "**Coverage:**", "**Notes:**"]) {

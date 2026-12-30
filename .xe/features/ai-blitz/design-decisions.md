@@ -1,4 +1,4 @@
-# Design Decisions: ai-team-review
+# Design Decisions: ai-blitz
 
 ## One command that reuses pr-review and the role agents
 
@@ -6,7 +6,7 @@
 
 **Date**: 2026-12-30
 
-**Why**: `pr-review` is one reviewer on one pull request and changes no code. A team review also takes a branch or the whole product, and fixes what it finds.
+**Why**: `pr-review` is one reviewer on one pull request and changes no code. A quality blitz also takes a branch or the whole product, and fixes what it finds.
 
 **Rejected**:
 
@@ -37,3 +37,27 @@
 **Rejected**:
 
 - **Push to any writable branch** — can overwrite or surprise the author.
+
+## Pull request and loop rules come from pr-sweep and pr-loop
+
+**Decision**: On a pull request the command follows the `pr-sweep` rules, and `loop` uses the `pr-loop` exit rules. It points to those playbooks and does not restate them.
+
+**Date**: 2026-12-30
+
+**Why**: One home for each rule. The command stays stricter in two places: it never merges and never force-pushes.
+
+**Rejected**:
+
+- **Run the whole `pr-loop` once per role** — five loops would post five reviews and edit one branch at the same time.
+
+## Peer review is one bounded request
+
+**Decision**: A fix in another role's area gets one review from that role per round. The reviewer answers and does not pass it on.
+
+**Date**: 2026-12-30
+
+**Why**: Unbounded requests between agents can cycle. Open disagreements go to the developer.
+
+**Rejected**:
+
+- **Every role reviews every fix** — five times the cost for little gain.

@@ -1,4 +1,4 @@
-# Playbook: Team Review
+# Playbook: Quality Blitz
 
 Find and fix problems with every role agent. Roles review at the same time, each in its own lane, and together cover every discipline across the whole target. Their findings merge into one ranked list, and the team fixes the blockers and should-fix items.
 
@@ -6,11 +6,14 @@ Find and fix problems with every role agent. Roles review at the same time, each
 
 - **target** (optional) — a pull request number, `#number`, or URL; `branch` (the current branch) or a branch name (default: the whole product)
 - **roles** (optional) — `architect`, `content-strategist`, `creative-director`, `engineer`, `product-manager` (default: all five)
+- **loop** (optional) — repeat review and fix rounds until each role's area is clean (default: one round)
 - **ai-platform** (optional) — platform name for comment prefixes (default: "AI")
 
 The request is the approval to review and fix. Do not ask before you start.
 
-**Never** merge, force-push, or add labels.
+**Never** merge, approve, or force-push. Add no label except the sweep's WIP claim.
+
+For a PR target, the rules in @node_modules/@xerilium/catalyst/playbooks/sweep-pull-requests.md apply: its Labels and Phase 2 (claim), its own-worktree and fork-code rules, what its update pass escalates, and its review pass. Where this playbook is stricter, this playbook wins.
 
 ## Process
 
@@ -22,7 +25,7 @@ The request is the approval to review and fix. Do not ask before you start.
 
 | Target  | Set up                                                                                                                                  | What to review                  |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| product | `git fetch origin`, then `git switch -c xe/team-review-{yyyy-mm-dd} origin/{default}`                                                   | `.xe/`, source, tests, and docs |
+| product | `git fetch origin`, then `git switch -c xe/quality-blitz-{yyyy-mm-dd} origin/{default}`                                                   | `.xe/`, source, tests, and docs |
 | branch  | `git switch {branch}`. Stop when it is the default branch                                                                               | `git diff origin/{default}...`  |
 | PR      | `gh pr view {number} --json author,headRefName,headRefOid,state`. Check out (`gh pr checkout {number}`) only when the user authored it | `gh pr diff {number}`           |
 
@@ -68,6 +71,7 @@ What to read: {saved diff and file paths, or project directories}
 
 Rules:
 - Review only what your role owns. Another role covers the rest.
+- Report a problem outside your area as a handoff that names the owning role. Never fix it.
 - Cover everything your role owns in the target, not only changed lines.
 - Report required work that is absent, such as a missing requirement, decision, test, state, or doc.
 - Do not edit, create, or delete files. Do not post, commit, or change anything.
@@ -87,6 +91,8 @@ End with what you checked, what you did not check and why, and one verdict: Appr
 
 ### Step 3: Verify, merge, and rank
 
+Give each handoff to the owning role once; it confirms or rejects the finding and does not pass it on. Then:
+
 1. Check each blocker and should-fix finding against the target's source (the saved files or the checked-out code). Drop a finding the source disproves. List a blocker you cannot confirm or disprove under Notes.
 2. Report one finding for each problem. Combine findings with the same cause, and list every role that raised it. Keep the highest severity of the combined findings.
 3. When roles give opposing fixes, make it a decision for the user. Show both and recommend one.
@@ -101,13 +107,19 @@ Fix every confirmed blocker and should-fix finding. Leave for the user: suggesti
 
 Give each fix to the role that owns the file: code and tests to `engineer`, copy to `content-strategist`, product docs and specs to `product-manager`, architecture and engineering docs to `architect`, design direction to `creative-director`. Run one fixing role at a time. Tell it to fix only the listed findings and not to commit.
 
+**Peer review:** when a fix touches another role's area, ask that role to review it before it counts as done. Ask at most once per item in a round. The reviewer approves or objects and does not pass the request on. An objection that stays open at the round limit is a decision for the user: take out that fix.
+
 Then run the project's tests and checks. Take out each fix that fails, and report it as unfixed. Commit the passing fixes.
+
+### Loop
+
+Only with `loop`, and never for another person's PR. After Step 4, run Steps 2 to 4 again for each role that still has a blocker or should-fix finding, or whose area a fix changed. Reviews run in parallel and fixes stay one at a time. Stop each role, and the whole loop, by the Phase 3 exit conditions and round limit of @node_modules/@xerilium/catalyst/playbooks/loop-pull-request.md. Never post its pr-loop pass comment.
 
 ### Step 5: Deliver
 
 - **product:** push the branch and open a draft PR with the report as its body. When nothing was fixed, delete the empty branch.
 - **branch:** commit stays on the branch. Push only when the branch has an upstream. Post nothing.
-- **PR:** push to the PR branch when the user authored it. Then follow Phases 5 to 7 of @node_modules/@xerilium/catalyst/playbooks/review-pull-request.md to post one review of the open findings, with `{head-sha}` set to the current head. List the fixed findings in the review body. Post the clean marker only when the reviewed head had no findings. For another person's PR, post each fix as a `suggestion` block.
+- **PR:** push to the PR branch when the user authored it. Then follow Phases 6 and 7 of @node_modules/@xerilium/catalyst/playbooks/review-pull-request.md, without its consultation as in an autonomous sweep, to post one review of the open findings, with `{head-sha}` set to the current head. List the fixed findings in the review body. Post the clean marker only when the reviewed head had no findings. For another person's PR, post each fix as a `suggestion` block.
 
 ### Step 6: Report
 

@@ -234,7 +234,7 @@ _Strategic intent: ship a complete spec-driven workflow with multi-platform AI s
 - **cli-init** — [spec](cli-init/spec.md) — _deprecated: replaced by the plugin; install flow tracked in #137_
 - **ai-plugin** — [spec](ai-plugin/spec.md) — shipped (PR #128); replaces per-platform command generation
 - **session-status** — [spec](session-status/spec.md)
-- **ai-team-review** — [spec](ai-team-review/spec.md) — `/catalyst:team-review`: every role agent finds and fixes problems
+- **ai-blitz** — [spec](ai-blitz/spec.md) — `/catalyst:quality-blitz`: every role agent finds and fixes problems
 
 #### Open follow-ups (POC)
 
@@ -249,7 +249,7 @@ _Strategic intent: AI-orchestrated multi-feature workflows with PR-based checkpo
 
 #### Wave 2.1
 
-- **role-based-subagents** (Large) — _Specialized agent implementations (PM, Architect, Engineer) for automated reviews._ Team review shipped early as `ai-team-review`.
+- **role-based-subagents** (Large) — _Specialized agent implementations (PM, Architect, Engineer) for automated reviews._ Quality blitz shipped early as `ai-blitz`.
   - Scope: subagent definitions per role; usable locally or in autonomous workflows; role-specific prompts and tools.
   - Dependencies: ai-provider (may move to Prime — confirm before starting)
 - **config-settings** (Medium) — _Catalog of every Catalyst setting in `.xe/config/catalyst.json` and `CATALYST_*` variables, with one lookup function._
