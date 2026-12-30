@@ -10,7 +10,7 @@ import { ChatTabPresence, useReplyNote, usePresenceOf } from './AgentPresence';
 import { Popover, PopoverSurface, PopoverTrigger } from './genesis';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement, type KeyboardEvent as ReactKey, type PointerEvent, type ReactNode } from 'react';
 import type { ActionKind, PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { Checkmark24Regular, PanelRight24Regular, ArrowClockwise24Regular, ArrowLeft24Regular, ArrowRight24Regular, Bot24Regular, Broom24Regular, Button, ChevronDown16Regular, ChevronRight16Regular, ClipboardTaskListLtr24Regular, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal24Regular, Open16Regular, Open24Regular, ProgressBar, Spinner, ToggleButton } from './genesis';
+import { Checkmark16Regular, Checkmark24Regular, PanelRight24Regular, ArrowClockwise24Regular, ArrowLeft24Regular, ArrowRight24Regular, Bot24Regular, Broom24Regular, Button, ChevronDown16Regular, ChevronRight16Regular, ClipboardTaskListLtr24Regular, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open16Regular, Open24Regular, ProgressBar, Spinner, ToggleButton } from './genesis';
 import type { QueueHost } from './host';
 import type { Platform } from './platform';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
@@ -412,6 +412,22 @@ function useChatTab(host: ChatHost | undefined, row: QueueRow | undefined, chatO
 const approveOffered = (row: QueueRow): boolean => (extraOf(row).validActions ? extraOf(row).validActions!.includes('approve') : true);
 const withoutChat = (p: SelectProps): SelectProps => { const { chat: _chat, ...rest } = p; return rest; };
 
+/** Approve and merge, with Approve only in its menu. @req FR:reactor/board-page/act.bot @req FR:reactor/board-page/look.split */
+export function BotApprove({ onPick }: { onPick: (k: 'approve' | 'approve-merge') => void }) {
+  return (
+    <span className="rx-split2" role="group" aria-label={S['act_approve-merge']}>
+      <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S['act_approve-merge']} title={S['act_approve-merge']} data-testid="strip-approve" icon={<Checkmark24Regular />} onClick={() => onPick('approve-merge')} />
+      <Menu>
+        <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.approveMore} title={S.approveMore} icon={<ChevronDown16Regular />} /></MenuTrigger>
+        <MenuPopover className="rx-menu"><MenuList>
+          <MenuItem icon={<Checkmark16Regular />} onClick={() => onPick('approve-merge')}>{S['act_approve-merge']}</MenuItem>
+          <MenuItem icon={<Checkmark16Regular />} onClick={() => onPick('approve')}>{S.act_approveOnly}</MenuItem>
+        </MenuList></MenuPopover>
+      </Menu>
+    </span>
+  );
+}
+
 // @req FR:reactor/board-page/read.toolbar
 function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, toggle, strip, chatTab, chatOn, onHeaderHost, agentHost }: { /** The agent of the PR shows as a chip beside the actions. */ agentHost?: ChatHost; /** Chat shows: the second row is the header of the chat. */ chatOn?: boolean; onHeaderHost?: (el: HTMLElement | null) => void; /** Adds the Chat tab, and picks a tab of the pane. */ chatTab?: (k: PaneTab) => void; state: PaneState; /** The PR strip: absent when the PR is not listed. */ strip?: { data: StripData; open: boolean; toggle: () => void }; /** The PR the header names, on either tab. */ address: string; row?: QueueRow; /** Every repo of the row's collection. */ repos: string[]; icons?: Record<string, string>; onFilter?: (repos: string[]) => void; pane: (c: PaneCommand) => void; onAct?: (row: QueueRow, kind: string) => void; /** The pane toggle, at the end of the first row. */ toggle: () => void }) {
   const chatExtras = useChatTab(agentHost, row, chatOn, () => chatTab?.('chat'));
@@ -443,11 +459,15 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
         <div className="rx-tbr">
           {strip && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={strip.open ? S.paneStripHide : S.paneStripShow} title={strip.open ? S.paneStripHide : S.paneStripShow} aria-expanded={strip.open} icon={strip.open ? <ChevronDown16Regular /> : <ChevronRight16Regular />} onClick={strip.toggle} />}
           {row && mine && onAct && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_sweep} title={S.act_sweep} icon={<Broom24Regular />} onClick={() => onAct(row, 'sweep')} />}
-          {row && mine && onAct && offersAutopilot(row) && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_autopilot} title={S.act_autopilot} icon={<Bot24Regular />} onClick={() => onAct(row, 'autopilot')} />}
+          {row && mine && onAct && offersAutopilot(row) && !row.detail?.bot && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_autopilot} title={S.act_autopilot} icon={<Bot24Regular />} onClick={() => onAct(row, 'autopilot')} />}
           {/* Approve is the primary command on a PR of someone else, as Autopilot is on a PR of the owner. Review, Loop, and Loop then Autopilot are in the menu only. @req FR:reactor/app/pane.toolbar.actions.order */}
-          {row && !mine && onAct && approveOffered(row) && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_approve} title={S.act_approve} data-testid="strip-approve" icon={<Checkmark24Regular />} onClick={() => onAct(row, 'approve')} />}
+          {row && !mine && !row.detail?.bot && onAct && approveOffered(row) && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_approve} title={S.act_approve} data-testid="strip-approve" icon={<Checkmark24Regular />} onClick={() => onAct(row, 'approve')} />}
+          {/* A bot PR: one split button, the primary command first in its own menu. @req FR:reactor/board-page/act.bot @req FR:reactor/board-page/look.split */}
+          {row?.detail?.bot && onAct && approveOffered(row) && (
+            <BotApprove onPick={(k) => onAct(row, k)} />
+          )}
           {/* The action menu sits left of the PR and Chat toggle, so the Chat item is not in it. @req FR:reactor/app/pane.toolbar.actions.order */}
-          {row && strip?.data.select && <ActionMenu {...withoutChat(strip.data.select)} strip omit={['sweep', 'autopilot', 'approve']} own={mine} {...(extraOf(row).validActions ? { valid: extraOf(row).validActions } : {})} applied={appliedOf(row)} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
+          {row && strip?.data.select && <ActionMenu {...withoutChat(strip.data.select)} strip omit={['sweep', 'autopilot', 'approve', 'approve-merge']} own={mine} {...(extraOf(row).validActions ? { valid: extraOf(row).validActions } : {})} applied={appliedOf(row)} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
           {(state.tabs || chatTab) && (
             <PrimaryToggle<PaneTab> label={S.paneTabs} role="tablist" className="rx-pvtabs" value={chatOn ? 'chat' : state.tabs?.active ?? 'pr'} onPick={(k) => (chatTab ? chatTab(k) : pane({ type: 'tab', tab: k as 'pr' | 'server' }))} items={tabItems(!!state.tabs, !!chatTab)} extras={chatExtras} />
           )}

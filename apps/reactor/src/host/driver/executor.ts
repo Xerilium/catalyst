@@ -236,6 +236,8 @@ export interface UiExecutorDeps {
   agent?: (w: Work) => { model?: string; effort?: string; appendSystem?: string; instructions?: string };
   /** True when Reactor may push a rebased branch: the repo allows a push to the PR's own branch. @req FR:reactor/sweep-driver/prep.push */
   canPush?: (w: Work) => boolean;
+  /** Whether the owner took over this bot PR. */
+  takenOver?: (key: string) => boolean;
   /** The signed-in owner, whom no run mentions. @req FR:reactor/sweep-driver/switch.publish.owner */
   owner?: () => string | undefined;
   /** Rebases a PR branch that pins an older Catalyst before any run. Off for a host with no `gh`. @req FR:reactor/sweep-driver/prep */
@@ -311,7 +313,7 @@ const NO_OWN = "Reactor's own Catalyst is not available. Update or reinstall Rea
  * @req FR:reactor/sweep-driver/switch.never.tools
  * @req FR:reactor/sweep-driver/live.send
  */
-export function createUiExecutor({ names, runners, lists, runtime, settings = () => undefined, worktrees, env = process.env, merge, bundled = () => undefined, declares = declaresCatalyst, log = () => undefined, folderId = stableFolder, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined, agent = () => ({}), canPush = () => false, prepBranch = false, history, owner }: UiExecutorDeps): SweepExecutor {
+export function createUiExecutor({ names, runners, lists, runtime, settings = () => undefined, worktrees, env = process.env, merge, bundled = () => undefined, declares = declaresCatalyst, log = () => undefined, folderId = stableFolder, takenOver = () => false, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined, agent = () => ({}), canPush = () => false, prepBranch = false, history, owner }: UiExecutorDeps): SweepExecutor {
   // An install that failed is a History entry; each step with no AI reports. @req FR:reactor/sweep-driver/context.history.complete
   const ensure: typeof deps.ensure = async (...a) => {
     const r = await deps.ensure(...a);
@@ -339,10 +341,11 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
     const run = (c: string, a: string[], o: { cwd: string }) => exec!(c, a, { ...o, env: runEnv(env), signal });
     const info = await run('gh', ['pr', 'view', n, '-R', repo, '--json', 'headRefName,baseRefName,isCrossRepository,author'], { cwd: dir });
     if (info.code !== 0) return undefined;
-    const j = JSON.parse(info.out) as { headRefName?: string; baseRefName?: string; isCrossRepository?: boolean; author?: { login?: string } };
+    const j = JSON.parse(info.out) as { headRefName?: string; baseRefName?: string; isCrossRepository?: boolean; author?: { login?: string; is_bot?: boolean } };
     // A push goes only to a same-repo PR that the signed-in user wrote. @req FR:reactor/sweep-driver/prep.push
     const me = await once('me', async () => (await run('gh', ['api', 'user', '--jq', '.login'], { cwd: dir })).out.trim());
-    const mine = !!me && j.author?.login?.toLowerCase() === me.toLowerCase();
+    // A bot PR the owner took over is theirs as well. @req FR:reactor/sweep-driver/prep.push.takeover
+    const mine = (!!me && j.author?.login?.toLowerCase() === me.toLowerCase()) || (j.author?.is_bot === true && takenOver(w.key));
     if (!j.headRefName || !j.baseRefName) return undefined;
     const def = await once(`default ${repo.toLowerCase()}`, async () => (await run('gh', ['repo', 'view', '-R', repo, '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'], { cwd: dir })).out.trim());
     ownedMemo.set(w.key.toLowerCase(), { at: Date.now(), v: !j.isCrossRepository && mine });

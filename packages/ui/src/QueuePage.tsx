@@ -839,9 +839,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     // The first Loop of a session says what it costs. @req FR:reactor/actions/loop.cost
     if ((kind === 'loop' || kind === 'loop-autopilot') && !(await askLoop())) return;
     // Focus holds the action 8 seconds with Undo, so it asks no confirm. @req FR:reactor/focus/card.primary.confirm
-    if (!noConfirm && (kind === 'approve' || kind === 'request-changes')) {
+    if (!noConfirm && (kind === 'approve' || kind === 'approve-merge' || kind === 'request-changes')) {
       const rc = kind === 'request-changes';
-      const ask = { message: rc ? S.requestDialog : S.approveDialog, detail: t(rc ? 'requestDetail' : 'approveDetail', { pr: prName(row.repo, row.number), title: row.detail?.subject ?? row.title }), confirm: rc ? S.requestGo : S.approveGo, cancel: S.approveCancel };
+      const merge = kind === 'approve-merge';
+      const ask = { message: rc ? S.requestDialog : merge ? S.approveMergeDialog : S.approveDialog, detail: t(rc ? 'requestDetail' : merge ? 'approveMergeDetail' : 'approveDetail', { pr: prName(row.repo, row.number), title: row.detail?.subject ?? row.title }), confirm: rc ? S.requestGo : merge ? S['act_approve-merge'] : S.approveGo, cancel: S.approveCancel };
       const ok = await askConfirm(ask);
       if (!ok) return;
     }
@@ -909,7 +910,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     // An action the host does at once is done when it answers, so it shows no spinner. @req FR:reactor/chat/read.activity.live
     if (!progressive) dropPending();
     // The pane shows GitHub, so it reloads when the step changed the PR it shows. @req FR:reactor/board-page/read.act
-    if (pane.active === key && (kind === 'approve' || kind === 'autopilot' || flag)) pane.reload();
+    if (pane.active === key && (kind === 'approve' || kind === 'approve-merge' || kind === 'autopilot' || flag)) pane.reload();
     return failed === undefined ? undefined : { failed };
   };
   /** The button of a fix that Reactor offers: its route, else its page link. @req FR:reactor/focus/review.fix */
@@ -1085,7 +1086,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const filtered = needsMe || !!ps.pinnedOnly || sel.repos.length > 0 || sel.milestones.length > 0;
 
   /** The action menu props of a row, shared by the row and the pane strip. */
-  const selectOf = (r: QueueRow, key: string): SelectProps => ({ kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x), ...(host.chat ? { chat: () => requestChat(r) } : {}) });
+  const selectOf = (r: QueueRow, key: string): SelectProps => ({ bot: !!r.detail?.bot, kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x), ...(host.chat ? { chat: () => requestChat(r) } : {}) });
   const stripOf = (r: QueueRow): StripData => ({ now: now(), saved: savedFor(rowKey(r), r), select: host.setAction ? selectOf(r, rowKey(r)) : undefined, open });
 
   /**

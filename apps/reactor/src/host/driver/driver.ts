@@ -976,7 +976,7 @@ export function createDriver(d: DriverDeps): Driver {
    * @req FR:reactor/sweep-driver/merge.ready.retry
    */
   const mergeReadyPrs = () => {
-    if (merging || paused || !finding()) return;
+    if (merging || paused) return;
     const ex = d.executors.find((x) => x.merge);
     const b = d.board?.();
     if (!ex || !b) return;
@@ -987,7 +987,8 @@ export function createDriver(d: DriverDeps): Driver {
     }
     const row = b.rows.find((r) => {
       const k = `${r.repo}#${r.number}`.toLowerCase();
-      if (!readyToMerge(r) || busy(k)) return false;
+      // A takeover is the owner's own click, so it merges with Auto-sweep off. @req FR:reactor/sweep-driver/merge.ready.takeover
+      if (!(finding() || r.detail?.takenOver) || !readyToMerge(r) || busy(k)) return false;
       const m = merges.get(k);
       return !m || m.fp !== mergeFp(r) || clock.now() - m.at >= MERGE_RETRY_MS;
     });

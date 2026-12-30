@@ -220,12 +220,20 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
       const loopKind = k === 'loop' || (k as string) === 'loop-autopilot';
       // Loop costs many tokens: Tori only proposes it, and the owner's click on the card is the start. Auto-sweep never starts one. @req FR:reactor/actions/loop.cost.owner
       if (loopKind && obj(body) && body.source === 'tori' && body.confirmed !== true) throw new ActionError(409, `Blocked: Tori only proposes a Loop. You start it from the card or the menu of ${at}.`);
-      if (k === 'autopilot' || k === 'approve' || k === 'request-changes' || loopKind) {
+      const merging = k === 'approve-merge';
+      // Tori never takes a bot PR over: the owner's click does. @req FR:reactor/actions/approve.bot.merge
+      if (merging && obj(body) && body.source === 'tori' && body.confirmed !== true) throw new ActionError(409, `Blocked: Tori only proposes this. You start it from the card or the menu of ${at}.`);
+      if (k === 'autopilot' || k === 'approve' || merging || k === 'request-changes' || loopKind) {
         const w = await signedIn();
         const mine = (adopted?.adopted?.() ?? []).some((x) => x.toLowerCase() === key.toLowerCase()) || await (async () => { try { const [by, me] = await Promise.all([w.authoredBy(repo, n), w.me()]); return by.login.toLowerCase() === me.toLowerCase(); } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; } })();
+        // A bot PR is approved, never put on Autopilot by itself. @req FR:reactor/actions/approve.bot
+        const bot = k === 'approve' || merging || k === 'autopilot' || (k as string) === 'loop-autopilot' ? await w.authoredBy(repo, n).then((by) => by.bot).catch(() => false) : false;
+        if (merging && !bot) throw new ActionError(409, `Blocked: Approve and merge is only for bot PRs. ${at} is by a person.`);
+        if (bot && (k === 'autopilot' || (k as string) === 'loop-autopilot')) throw new ActionError(409, `Blocked: Use Approve and merge for ${at}, which a bot wrote.`);
+        if (merging && !(await dep.autopilotAvailable(repo).catch(() => true))) throw new ActionError(409, NOT_AVAILABLE);
         if (k === 'autopilot' && !mine) throw new ActionError(409, `Blocked: Autopilot is only for your own PRs. ${at} is by someone else.`);
         if (loopKind && !mine) throw new ActionError(409, `Blocked: Loop is only for your own PRs. ${at} is by someone else.`);
-        if (k !== 'autopilot' && !loopKind && mine) throw new ActionError(409, `Blocked: You cannot ${k === 'approve' ? 'approve' : 'request changes on'} your own PR. ${at} is yours.`);
+        if (k !== 'autopilot' && !loopKind && !(bot && (k === 'approve' || merging)) && mine) throw new ActionError(409, `Blocked: You cannot ${k === 'approve' ? 'approve' : 'request changes on'} your own PR. ${at} is yours.`);
         // Loop then Autopilot is for a PR that has no Autopilot yet. @req FR:reactor/actions/loop.autopilot
         if ((k as string) === 'loop-autopilot' && await (async () => { try { const names = autopilotLabel() ? [autopilotLabel()!] : labelNames('autopilot', (await w.repoInfo(repo)).labels); for (const nm of names) if (await w.hasLabel(repo, n, nm)) return true; return false; } catch { return false; } })()) throw new ActionError(409, `Blocked: ${at} has Autopilot on already. Use Loop alone.`);
       }
@@ -313,6 +321,19 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
         }
         const w = await signedIn();
         try {
+          // The owner takes the bot PR over: approve, then Autopilot applied by the owner, last. The driver's merge step does the rest. @req FR:reactor/actions/approve.bot.merge
+          if (k === 'approve-merge') {
+            await w.markReady(repo, n).catch((e: unknown) => { if (!(e instanceof WriteError && e.status === 409)) throw e; });
+            await w.approve(repo, n);
+            const name = autopilotLabel();
+            const names = name ? [name] : labelNames('autopilot', (await w.repoInfo(repo)).labels);
+            for (const nm of names) if (await w.hasLabel(repo, n, nm)) { await w.setLabel(repo, n, 'autopilot', 'remove', name); break; }
+            await w.setLabel(repo, n, 'autopilot', 'add', name);
+            adopted?.handOff(key, false);
+            adopted?.adopt(key, true);
+            await reread(key);
+            return { key, kind: k, message: `Approved ${at} and turned on Autopilot. Reactor merges it once its checks pass.` };
+          }
           if (k === 'approve') {
             await w.approve(repo, n);
             await reread(key);

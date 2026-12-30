@@ -57,6 +57,7 @@ import { createCloudRoutes, reconcileCloud } from './executor-cloud-routes';
 import { createCloudSetup, loadPty, terminalApp } from './executor-cloud-setup';
 import { createCloudStore } from './executor-cloud-store';
 import { createContextStore } from './context';
+import { adoptedStore } from '../adopted';
 import { createStatusPlanner } from './status';
 import { commandFor, GitHubWriter, repoClassOf } from '@xerilium/catalyst-queue/write';
 import { TERSE_PROMPT, terseOn } from '@xerilium/catalyst-queue/terse';
@@ -202,6 +203,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       prepBranch: true,
       history: (e) => driver.record(e),
       canPush: () => !/^(false|off|no|0)$/i.test((values()['queue.agent.pushRebase'] ?? '').trim()),
+      takenOver: (key) => adoptedStore(env).adopted().some((k) => k.toLowerCase() === key.toLowerCase()),
       env,
       log: write,
       // The output of a run goes to a file, so the run keeps working when Reactor quits. @req FR:reactor/sweep-driver/run.survive

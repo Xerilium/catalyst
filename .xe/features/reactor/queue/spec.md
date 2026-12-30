@@ -159,6 +159,8 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - Reactor MUST NOT run `catalyst pr` on a handed-off PR
 - **FR:rows.assignee** (P1): Row MUST carry `assignee`, the login that is assigned or handed the PR, only when that is not the owner; `assignedToMe`, when the owner is an assignee; and `handedOff`, when the owner handed the PR off and it is still with another person
 - **FR:rows.adopted** (P1): Queue MUST treat a PR as the owner's own when the owner adopted it or when it is a bot PR in a repo of the owner (`queue.adoptBots`, off by default, for the bots in `queue.bots`, `dependabot[bot]` and `renovate[bot]` by default); Row MUST carry `adopted: 'bot'` for it, and Queue MUST NOT adopt the PR of a person by policy
+- **FR:rows.bot** (P1): Row MUST mark a PR that a bot wrote, and mark it taken over when the owner adopted it and it has Autopilot
+  - **FR:rows.bot.approve-again** (P1): Row MUST ask the owner to approve again, and rank it as an approval, when a push came after their approval of a taken-over bot PR
   - **FR:rows.adopted.fork** (P1): Queue MUST NOT adopt a bot PR whose branch is in a fork by policy, since Reactor cannot push to it
   - **FR:rows.adopted.assign** (P2): Host MUST assign each adopted bot PR to the owner once, through the owner's own action, three at a time; a refusal of GitHub leaves the local mark in `adopted.json` under `~/.xe/reactor`
   - **FR:groups.others.review** (P1): Needs review: Queue MUST show here, before Pending changes, a PR that waits on another person's review: the owner's Autopilot PR whose state is waiting on a reviewer (`detail.waitingReview` names them), when Reactor has no work on it that starts now; a PR here MUST NOT be a PR the owner can act on, and the sweep MUST treat it as an Autopilot PR
@@ -232,6 +234,7 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
   - **FR:rows.fields.mine** (P1): Row MUST carry `mine`, true when the signed-in user wrote the PR
   - **FR:valid.actions** (P1): Row detail MUST carry `validActions`, the actions that apply to the PR: never approve or request changes on a PR the signed-in user wrote, autopilot also on a draft and never on a PR that has it, and snooze always
   - **FR:valid.author** (P0): `validActions` and `doNext` MUST offer approve and request changes only on the PR of someone else, and Autopilot only on the PR of the owner, never both on one PR; review fits both; the groups of review MUST hold only the PRs of others, and the groups of Autopilot only the PRs of the owner
+  - **FR:valid.bot** (P1): `validActions` MUST offer `approve-merge` and `approve` on a bot PR, and never `autopilot` or `loop-autopilot` there
   - **FR:valid.loop** (P1): `validActions` MUST list `loop` on a PR the owner authored, and `loop-autopilot` there only while Autopilot is not on; neither on the PR of someone else
   - **FR:valid.actions.run-now** (P2): Queue MUST offer `run-now` on a PR that waits in the queue for the AI, in the review or update sub-group, and on no other
   - **FR:rows.doNext** (P1): Row detail MUST carry `doNext`, one plain phrase of what to do next that is never empty and never says there is no recommendation, such as "Review it, then approve or request changes"

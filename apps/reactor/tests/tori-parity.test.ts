@@ -18,6 +18,7 @@ const PATH: Record<ActionKind, Path> = {
   done: { tool: 'pin_or_snooze' },
   'run-now': { tool: 'start_anyway' },
   approve: { propose: 'approve' },
+  'approve-merge': { propose: 'approve-merge' },
   'request-changes': { propose: 'request-changes' },
   autopilot: { propose: 'autopilot' },
   loop: { propose: 'loop' },

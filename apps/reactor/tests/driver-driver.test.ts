@@ -4380,6 +4380,18 @@ describe('a ready Autopilot PR', () => {
     expect(m.calls).toHaveLength(3);
   });
 
+  // @req FR:reactor/sweep-driver/merge.ready.takeover
+  it('merges a bot PR the owner took over with Auto-sweep off, and no other', async () => {
+    const run = async (detail: Record<string, unknown>) => {
+      const m = merger(() => ({ merged: true }));
+      const r = rig({ board: () => rows(detail), executors: [m.ex], values: { 'queue.agent.auto': 'false' } });
+      await settle(r);
+      return m.calls;
+    };
+    expect(await run({ takenOver: true })).toEqual(['o/r#8']);
+    expect(await run({})).toEqual([]);
+  });
+
   // @req FR:reactor/sweep-driver/merge.ready
   it.each([
     ['no Autopilot label', { applied: [] }],

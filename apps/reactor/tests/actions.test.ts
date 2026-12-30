@@ -55,6 +55,63 @@ describe('nextMonday', () => {
   });
 });
 
+describe('approve and merge a bot PR', () => {
+  const botBy = (over: Parameters<typeof stubWriter>[0] = {}) => {
+    const order: string[] = [];
+    const writer = stubWriter({
+      me: vi.fn(async () => 'dev'),
+      authoredBy: vi.fn(async () => ({ login: 'dependabot[bot]', bot: true, fork: false })),
+      approve: vi.fn(async () => { order.push('approve'); }),
+      setLabel: vi.fn(async (_r: string, _n: number, _k: string, op?: string) => { order.push(`label ${op}`); return { label: 'Autopilot', added: op !== 'remove' }; }),
+      ...over,
+    });
+    const adopt = vi.fn();
+    return { order, writer, adopt, m: make({ writer: async () => writer, adopted: { adopt, handOff: vi.fn(), adopted: () => [] } }) };
+  };
+
+  // @req FR:reactor/actions/approve.bot.merge
+  it('approves, adds Autopilot, and takes the PR over, with no sweep of its own', async () => {
+    const { m, order, adopt } = botBy();
+    const r = await m.a.act('o/r#5', { kind: 'approve-merge' });
+    expect(order).toEqual(['approve', 'label add']);
+    expect(adopt).toHaveBeenCalledWith('o/r#5', true);
+    expect(m.dispatcher.list()).toEqual([]);
+    expect(m.refreshed).toEqual(['o/r#5']);
+    expect(r.message).toContain('Approved');
+  });
+
+  // @req FR:reactor/actions/approve.bot.merge
+  it('applies Autopilot again when someone else put it on, so the owner applied it last', async () => {
+    const { m, order } = botBy({ hasLabel: vi.fn(async () => true) });
+    await m.a.act('o/r#5', { kind: 'approve-merge' });
+    expect(order).toEqual(['approve', 'label remove', 'label add']);
+  });
+
+  // @req FR:reactor/actions/approve.bot
+  it('approves only, with no label and no takeover', async () => {
+    const { m, order, adopt } = botBy();
+    await m.a.act('o/r#5', { kind: 'approve' });
+    expect(order).toEqual(['approve']);
+    expect(adopt).not.toHaveBeenCalled();
+  });
+
+  // @req FR:reactor/actions/approve.bot
+  it('approves a bot PR the owner already took over', async () => {
+    const writer = stubWriter({ authoredBy: vi.fn(async () => ({ login: 'dependabot[bot]', bot: true, fork: false })) });
+    const m = make({ writer: async () => writer, adopted: { adopt: vi.fn(), handOff: vi.fn(), adopted: () => ['o/r#5'] } });
+    await m.a.act('o/r#5', { kind: 'approve' });
+    expect(writer.approve).toHaveBeenCalled();
+    await expect(m.a.act('o/r#5', { kind: 'autopilot' })).rejects.toMatchObject({ status: 409 });
+  });
+
+  // @req FR:reactor/actions/approve.bot.merge
+  it('refuses Approve and merge on the PR of a person, and from Tori without the owner click', async () => {
+    const person = make({ writer: async () => stubWriter({ authoredBy: vi.fn(async () => ({ login: 'other', bot: false, fork: false })) }) });
+    await expect(person.a.act('o/r#5', { kind: 'approve-merge' })).rejects.toMatchObject({ status: 409 });
+    await expect(botBy().m.a.act('o/r#5', { kind: 'approve-merge', source: 'tori' })).rejects.toMatchObject({ status: 409 });
+  });
+});
+
 describe('the people to assign', () => {
   // @req FR:reactor/actions/assign.pick
   it('lists the people who can be assigned in a repo, and refuses a name that is no repo', async () => {

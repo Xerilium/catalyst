@@ -1059,16 +1059,16 @@ describe('PR prep in the ui executor', () => {
   it('skips the permission prompt only on a PR the owner wrote in the repo itself, and keeps the allow list for any other PR', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'reactor-own-'));
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ devDependencies: { '@xerilium/catalyst': '0.3.3' } }));
-    const bypassFor = async (author: string, cross: boolean) => {
+    const bypassFor = async (author: string, cross: boolean, bot = false, taken = false) => {
       const run = async (cmd: string, args: string[]) => {
         if (args.includes('--version')) return { code: 0, out: '1.0.0' };
         if (cmd === 'gh' && args[0] === 'api') return { code: 0, out: 'me\n' };
         if (cmd === 'gh' && args[0] === 'repo') return { code: 0, out: 'dev\n' };
-        if (cmd === 'gh') return { code: 0, out: JSON.stringify({ headRefName: 'xe/b', baseRefName: 'dev', isCrossRepository: cross, author: { login: author } }) };
+        if (cmd === 'gh') return { code: 0, out: JSON.stringify({ headRefName: 'xe/b', baseRefName: 'dev', isCrossRepository: cross, author: { login: author, is_bot: bot } }) };
         return { code: 0, out: '' };
       };
       const c = fakeRunner('cli', { result: { ok: true } });
-      const ex = exec([c.r], { worktrees: { prepare: async () => ({ dir, cleanup: async () => undefined }) }, canPush: () => false, exec: run, deps: createDeps({ exists: () => true, version: () => '1.0.0', stamp: () => 's' }) });
+      const ex = exec([c.r], { worktrees: { prepare: async () => ({ dir, cleanup: async () => undefined }) }, canPush: () => false, takenOver: () => taken, exec: run, deps: createDeps({ exists: () => true, version: () => '1.0.0', stamp: () => 's' }) });
       await ex.run(work(), ctx().c);
       seen.push(c.specs[0]!.env?.REACTOR_DEFAULT_BRANCH);
       return c.specs[0]!.bypass;
@@ -1079,6 +1079,10 @@ describe('PR prep in the ui executor', () => {
     expect(seen[0]).toBe('dev');
     expect(await bypassFor('someone', false)).toBeUndefined();
     expect(await bypassFor('me', true)).toBeUndefined();
+    // A bot PR the owner took over is theirs to push to. @req FR:reactor/sweep-driver/prep.push.takeover
+    expect(await bypassFor('app/dependabot', false, true, true)).toBe(true);
+    expect(await bypassFor('app/dependabot', false, true)).toBeUndefined();
+    expect(await bypassFor('someone', false, false, true)).toBeUndefined();
   });
   // @req FR:reactor/sweep-driver/prep.order
   it('rebases a branch with an old Catalyst before the session starts, and stops the run with the conflict files when the rebase conflicts', async () => {

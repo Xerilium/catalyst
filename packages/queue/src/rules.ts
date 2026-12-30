@@ -161,6 +161,15 @@ export function excluded(pr: QueueFacts, list: string[] = []): boolean {
 }
 
 /** True when the repo belongs to an owner the policy reads (the user's own when none). */
+/** A bot wrote the PR; GitHub's author type gives the login its `[bot]` end. @req FR:reactor/queue/rows.bot */
+export const botPr = (pr: Pick<QueueFacts, 'author'>, ctx: Pick<RuleCtx, 'user'>): boolean => /\[bot\]$/i.test(pr.author) && !same(pr.author, ctx.user);
+
+/** The owner took over this bot PR with Approve and merge. @req FR:reactor/queue/rows.bot */
+export const takenOver = (pr: QueueFacts, ctx: RuleCtx): boolean => botPr(pr, ctx) && !!ctx.adopted?.has(`${pr.repo}#${pr.number}`.toLowerCase()) && isAutopilot(pr, ctx.policy);
+
+/** A push came after the owner's approval of a PR they took over, so it holds until they approve again. @req FR:reactor/queue/rows.bot.approve-again */
+export const approveAgain = (pr: QueueFacts, ctx: RuleCtx): boolean => takenOver(pr, ctx) && !approvedByMe(pr, ctx.user) && pr.reviews.some((v) => same(v.author, ctx.user) && ['APPROVED', 'DISMISSED'].includes(v.state));
+
 /** The PR is the owner's: they wrote it, or adopted it. @req FR:reactor/queue/rows.adopted */
 export const owned = (pr: Pick<QueueFacts, 'author' | 'repo' | 'number' | 'fork'>, ctx: Pick<RuleCtx, 'user' | 'adopted' | 'policy'>): boolean => same(pr.author, ctx.user) || !!ctx.adopted?.has(`${pr.repo}#${pr.number}`.toLowerCase()) || botOwned(pr, ctx);
 
@@ -261,6 +270,7 @@ export function nextActionOf(pr: QueueFacts, ctx: RuleCtx, group: PrGroup): Acti
   const ci = ciOf(pr.checks);
   // Only another person's PR waits for the owner's approval; the owner never approves their own. @req FR:reactor/queue/groups.others.mine
   if (group === 'waiting' && !same(pr.author, ctx.user) && !pr.draft && (ci === 'passing' || ci === 'none') && pr.mergeable !== 'CONFLICTING' && !approvedByMe(pr, ctx.user)) return 'approve';
+  if (botPr(pr, ctx) && owned(pr, ctx) && !approvedByMe(pr, ctx.user) && !pr.draft) return 'approve';
   if (owned(pr, ctx) && !isAutopilot(pr, ctx.policy) && !hasLabel(pr, ctx.policy.labels.paused) && !pr.draft) {
     // An outdated thread that is not resolved still blocks the merge, so it is open here too. @req FR:reactor/queue/rows.blockers.answered
     const open = (pr.threads ?? []).filter((t) => !t.resolved);

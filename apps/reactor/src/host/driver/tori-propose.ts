@@ -9,7 +9,7 @@ import type { Decision } from '../decisions';
 
 /** The actions of the page that only the owner's Confirm runs: each goes through the same host path and guard as its button. @req FR:reactor/chat/tori.parity */
 export const OWNER_KINDS = ['ready', 'live', 'blocker', 'priority', 'stretch', 'assign-me', 'hand-off', 'assign-back', 're-request-review'] as const;
-export const PROPOSALS = ['approve', 'request-changes', 'comment', 'close', 'setting', 'autopilot', 'loop', 'loop-autopilot', ...OWNER_KINDS] as const;
+export const PROPOSALS = ['approve', 'approve-merge', 'request-changes', 'comment', 'close', 'setting', 'autopilot', 'loop', 'loop-autopilot', ...OWNER_KINDS] as const;
 export type ProposalKind = (typeof PROPOSALS)[number];
 /** What Tori never does, with any text: the host blocks each one with the plain reason. */
 export const NEVER = /^(merge|label|add-label|remove-label|push|permission|permission-mode|delete|force-push)$/i;
@@ -21,6 +21,7 @@ export interface Proposal { kind: ProposalKind; key: string; text: string; paylo
 
 const WORDS: Record<ProposalKind, (label: string, t: string) => string> = {
   approve: (l) => `Approve ${l}?`,
+  'approve-merge': (l) => `Approve ${l} and merge it? It merges once its checks pass.`,
   'request-changes': (l, t) => `Request changes on ${l} with this text: ${t}`,
   comment: (l, t) => `Post this comment on ${l} as you: ${t}`,
   close: (l) => `Close ${l} without merging?`,
@@ -129,6 +130,7 @@ export function createToriActs(d: ToriHostDeps) {
       const [repo, n] = split(t.key);
       switch (t.kind) {
         case 'approve': return run(() => d.act(t.key, { kind: 'approve' }), 'Approved.');
+        case 'approve-merge': return run(() => d.act(t.key, { kind: 'approve-merge', source: 'tori', confirmed: true }), 'Approved and turned on Autopilot.');
         case 'request-changes': return run(() => d.act(t.key, { kind: 'request-changes', body: t.text }), 'Requested changes.');
         case 'comment': return run(() => d.comment(t.key, t.text), 'Posted the comment.');
         case 'close': return run(() => d.close(repo, n), 'Closed the PR.');

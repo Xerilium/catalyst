@@ -348,6 +348,7 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - **FR:act.now.error** (P1): Page MUST show the host's message in an alert line when an action fails, and MUST put the row back as it was
   - **FR:act.now.flag** (P2): Select MUST offer `Remove {name}` in place of the label action when the row has the flag
   - **FR:act.now.approve** (P1): Page MUST ask the owner to confirm before it sends Approve
+- **FR:act.bot** (P1): A bot PR MUST offer one split action, `Approve and merge` first and `Approve only` after, with no separate Autopilot; a taken-over PR that changed after the approval MUST say `Approve again`
   - **FR:act.request** (P1): The action menu MUST offer `Request changes` (flat icon) only on the PR of another person in Recommend: Request changes; Page MUST ask the owner to confirm first, send `{kind: 'request-changes'}`, show the host message, and not hold the PR.
     > - @req FR:reactor/actions/approve.review
 

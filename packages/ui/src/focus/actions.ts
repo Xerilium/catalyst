@@ -37,7 +37,7 @@ export function cardActions(r: QueueRow, hasQuestion: boolean): { primary: CardA
   // Approve is for the PR of someone else and Autopilot for the PR of the owner, never both; the host says which apply, and the owner of the PR decides only when it says nothing. @req FR:reactor/focus/layout.actions.valid
   const mine = !!r.detail?.mine;
   // @req FR:reactor/focus/card.nomerge.actions
-  const applies = (k: ActionKind) => (valid ? valid.includes(k) : mine ? k !== 'approve' && k !== 'request-changes' : k !== 'autopilot' && k !== 'loop' && k !== 'loop-autopilot') && !(r.detail?.applied ?? []).includes(k as never) && (!r.labelActions || ['approve', 'request-changes', 'done', 'hand-off', 'loop', 'loop-autopilot'].includes(k) || r.labelActions.includes(k as never));
+  const applies = (k: ActionKind) => (valid ? valid.includes(k) : mine ? k !== 'approve' && k !== 'request-changes' : k !== 'autopilot' && k !== 'loop' && k !== 'loop-autopilot') && !(r.detail?.applied ?? []).includes(k as never) && (!r.labelActions || ['approve', 'approve-merge', 'request-changes', 'done', 'hand-off', 'loop', 'loop-autopilot'].includes(k) || r.labelActions.includes(k as never));
   const verdict = hasQuestion ? undefined : verdictOf(r);
   // The primary button follows the verdict. @req FR:reactor/focus/review.primary
   // A fix that Reactor offers has a button and no question. @req FR:reactor/focus/review.fix
@@ -53,13 +53,16 @@ export function cardActions(r: QueueRow, hasQuestion: boolean): { primary: CardA
   const step = hasQuestion ? undefined : classify(r).step;
   const byStep: CardAction | undefined = step === 'stalled' ? A('assist', 'Assign to AI') : step === 'autopilot' && applies('autopilot') ? A('autopilot', TURN_ON) : step === 'publish' && applies('approve') ? A('approve', 'Publish draft review') : undefined;
   // @req FR:reactor/focus/card.primary.map
-  const primary: CardAction = fix ?? byStep ?? draftPilot ?? byVerdict ?? (
+  const first: CardAction = fix ?? byStep ?? draftPilot ?? byVerdict ?? (
     hasQuestion || r.action === 'decide' ? ANSWER
     : r.action === 'approve' || r.action === 'publish' ? (applies('approve') ? A('approve', 'Approve') : REVIEW)
     : r.action === 'validate' ? A('done', 'Mark live test done')
     : r.action === 'autopilot' ? (draft ? A('ready', 'Take out of draft') : offersAutopilot(r) && applies('autopilot') ? A('autopilot', TURN_ON) : REVIEW)
     : REVIEW);
-  const pool: CardAction[] = [A('approve', 'Approve'), A('request-changes', 'Request changes'), A('autopilot', TURN_ON), A('ready', 'Take out of draft'), A('assign-me', 'Assign to me'), A('hand-off', 'Assign or hand off'), A('done', 'Done')]
+  // On a bot PR, Approve and merge leads and plain Approve is beside it. @req FR:reactor/board-page/act.bot
+  const bot = !!r.detail?.bot;
+  const primary: CardAction = bot && step !== 'publish' && first.id === 'approve' && applies('approve-merge') ? A('approve-merge', actionName('approve-merge')) : first;
+  const pool: CardAction[] = [A('approve', bot ? S.act_approveOnly : 'Approve'), A('request-changes', 'Request changes'), A('autopilot', TURN_ON), A('ready', 'Take out of draft'), A('assign-me', 'Assign to me'), A('hand-off', 'Assign or hand off'), A('done', 'Done')]
     .filter((a) => a.id !== primary.id && applies(a.kind!) && (a.kind !== 'autopilot' || offersAutopilot(r)) && (a.kind !== 'ready' || draft) && (a.kind !== 'assign-me' || step === 'stalled'));
   // Loop and Loop then Autopilot sit in More for the PR of the owner, after the 3 alternatives, and never as the primary. @req FR:reactor/actions/loop.menu
   const loops = [A('review', actionName('review')), A('loop', actionName('loop')), A('loop-autopilot', actionName('loop-autopilot'))].filter((l) => mine && l.id !== primary.id && applies(l.kind!) && (l.kind !== 'loop-autopilot' || offersAutopilot(r)));

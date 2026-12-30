@@ -87,7 +87,7 @@ export const TYPE_NAME: Record<RowType, string> = {
 /** The contract of the button of a fix Reactor offers: call `route`, or open `link` in the page when the fix is page-only. @req FR:reactor/sweep-driver/decision.cta.action */
 export interface CtaAction { kind: 'retry' | 'sign-in' | 'update-catalyst' | 'fix-with-ai' | 'run-local' | 'open-pr' | 'open-session' | 'start-auto-sweep' | 'open-settings' | 'open-monitoring'; label: string; route?: { method: 'POST' | 'PUT'; path: string; body?: Record<string, unknown> }; link?: 'settings:account' | 'settings' | 'monitoring' | 'pr'; /** The page `open-session` opens. */ url?: string }
 
-export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'ready', 'request-changes', 'pin', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist', 'assign-me', 'hand-off', 'assign-back', 're-request-review', 'run-now', 'loop', 'loop-autopilot'] as const;
+export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'ready', 'request-changes', 'pin', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist', 'assign-me', 'hand-off', 'assign-back', 're-request-review', 'run-now', 'loop', 'loop-autopilot', 'approve-merge'] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 /** The kinds that set a label on the PR, one click to add and one to remove. @req FR:reactor/actions/label */
 export const FLAG_KINDS = ['live', 'blocker', 'priority', 'stretch'] as const;
@@ -108,7 +108,7 @@ export const DISPATCH_KINDS = ['review', 'sweep', 'assist', 'loop'] as const;
 export type DispatchKind = (typeof DISPATCH_KINDS)[number];
 /** The icon of each kind. @req FR:reactor/actions/set.kinds.text */
 export const ACTION_ICON: Record<ActionKind, string> = {
-  'run-now': '▶️', done: '✅', review: '🔍', snooze: '💤', approve: '👍', ready: '🚀', 'request-changes': '✋', pin: '📌', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', 'assign-me': '🙋', 'hand-off': '🤝', 're-request-review': '🔁', 'assign-back': '↩️', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒', loop: '🔁', 'loop-autopilot': '🔁',
+  'run-now': '▶️', done: '✅', review: '🔍', snooze: '💤', approve: '👍', 'approve-merge': '👍', ready: '🚀', 'request-changes': '✋', pin: '📌', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', 'assign-me': '🙋', 'hand-off': '🤝', 're-request-review': '🔁', 'assign-back': '↩️', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒', loop: '🔁', 'loop-autopilot': '🔁',
 };
 
 /** One-line description of each kind. @req FR:reactor/actions/set.kinds.text */
@@ -120,6 +120,7 @@ export const ACTION_TEXT: Record<ActionKind, string> = {
   snooze: 'Snooze: Pause until Monday',
   'run-now': 'Run now: Start the AI on it now, ahead of the queue',
   approve: 'Approve: Submit my approval',
+  'approve-merge': 'Approve and merge: Approve this bot PR, then merge it',
   ready: 'Take out of draft: Make the draft ready for review',
   'assign-me': 'Assign to me: It is my turn',
   'hand-off': 'Hand off: Assign it to someone else',
@@ -391,6 +392,12 @@ export interface RowDetail {
   handedOff?: boolean;
   /** A bot PR that Reactor assigned to the owner, or marked as the owner's own. @req FR:reactor/queue/rows.adopted */
   adopted?: 'bot';
+  /** A bot wrote the PR, so it is approved rather than put on Autopilot. @req FR:reactor/queue/rows.bot */
+  bot?: boolean;
+  /** The owner took the bot PR over with Approve and merge. */
+  takenOver?: boolean;
+  /** A push came after the owner's approval. @req FR:reactor/queue/rows.bot.approve-again */
+  approveAgain?: boolean;
   /** Each action label the PR has: Autopilot and the flags, so the menu can hide an applied one. @req FR:reactor/queue/rows.fields.applied */
   applied?: LabelActionKind[];
   /** When the owner's snooze ends, ISO 8601. @req FR:reactor/queue/groups.snoozed.until */

@@ -26,6 +26,12 @@ export function validActionsOf(r: QueueRow): ActionKind[] {
   // Loop runs review and update rounds on the owner's own PR; Loop then Autopilot only while Autopilot is off. @req FR:reactor/queue/valid.loop
   if (fitsAuthor('loop', mine)) out.push('loop');
   if (fitsAuthor('loop-autopilot', mine) && !d?.applied?.includes('autopilot')) out.push('loop-autopilot');
+  // A bot PR is approved, never put on Autopilot by itself. @req FR:reactor/queue/valid.bot
+  if (d?.bot) {
+    for (let i = out.length - 1; i >= 0; i--) if (out[i] === 'autopilot' || out[i] === 'loop-autopilot') out.splice(i, 1);
+    if (!out.includes('approve')) out.push('approve');
+    out.push('approve-merge');
+  }
   if (d?.draft) out.push('ready');
   if (!d?.draft) out.push('done');
   // A PR that waits in the queue for the AI can start now. @req FR:reactor/queue/valid.actions.run-now

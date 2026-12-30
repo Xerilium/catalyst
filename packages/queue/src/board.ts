@@ -5,7 +5,7 @@ import { FLAG_KINDS, GROUP_ORDER, LEGACY_GROUP_ID, flagOfLabel, isNeedsMe, type 
 import { cardOf, isBare, isQuestion } from './card';
 import { cleanText } from './clean';
 import { parseComment, severityLine, type Severity } from './marker';
-import { specLinesOf, approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, handedTo, owned, same, stateOf, withOther, type RuleCtx } from './rules';
+import { specLinesOf, approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, handedTo, owned, same, stateOf, withOther, type RuleCtx, approveAgain, botPr, takenOver } from './rules';
 import { words } from './strings';
 import { placeOf } from './need';
 import { prExcluded } from './exclude';
@@ -296,6 +296,9 @@ function autopilotPlace(pr: QueueFacts, ctx: RuleCtx, st: ReturnType<typeof stat
 }
 function autopilotGroup(pr: QueueFacts, ctx: RuleCtx, st: ReturnType<typeof stateOf>): GroupId {
   const { p } = autopilotPlace(pr, ctx, st);
+  // With no work left, the owner's new approval is the next move. @req FR:reactor/queue/rows.bot.approve-again
+  const b = blockersOf(pr, ctx.user);
+  if (approveAgain(pr, ctx) && !(b?.conflict || b?.threads || b?.checks || b?.changes)) return 'approval';
   // A PR that waits on a gate has no run to act on it, so it is not in Queued for AI. @req FR:reactor/queue/groups.sweep
   return p.place === 'waiting' ? 'waiting-review' : 'pending';
 }
@@ -507,6 +510,8 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       mine: owned(pr, ctx) ? true : undefined,
       assignee: handedTo(pr, ctx) || (pr.assignees.length && !pr.assignees.some((a) => same(a, ctx.user)) ? pr.assignees[0] : undefined), assignedToMe: pr.assignees.some((a) => same(a, ctx.user)) || undefined, handedOff: handedTo(pr, ctx) !== undefined || undefined, adopted: !same(pr.author, ctx.user) && owned(pr, ctx) ? 'bot' as const : undefined,
       applied: appliedOf(pr, ctx),
+      // @req FR:reactor/queue/rows.bot @req FR:reactor/queue/rows.bot.approve-again
+      bot: botPr(pr, ctx) || undefined, takenOver: takenOver(pr, ctx) || undefined, approveAgain: approveAgain(pr, ctx) || undefined,
     }),
   };
 }

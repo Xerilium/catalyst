@@ -170,6 +170,7 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {d.draftReview && <span className="rx-qwhy" title={S.draftReview}>{S.draftReview}</span>}
       {park}
       {d.stalled && <span className="rx-stall" role="img" aria-label={stalledText(d.stalled)} title={stalledText(d.stalled)} tabIndex={0}><ClockAlarm16Regular /></span>}
+      {d.approveAgain && <Tag className="rx-ask" title={S.approveAgainTip}>{S.approveAgain}</Tag>}
       {group === 'waiting-draft' && d.draft && <Tag title={S.dDraftLine}>{S.draftChip}</Tag>}
       {(group === 'review' || group === 'unreviewed') && d.eta && !d.verdict && <Tag title={S.etaWord}>{t('eta', { eta: etaText(d.eta) })}</Tag>}
       {/* An open question is a prominent Answer button, not a dim tag. @req FR:reactor/decisions/interview */}
@@ -319,7 +320,7 @@ function CommentArea({ draft, saved, onDraft, onSave, onClear, onCancel, autoFoc
 }
 
 /** What the row does with the action menu. */
-export interface SelectProps { /** The PR waits in the queue for the AI, so it can start now. */ runNow?: boolean; /** Opens the in-app chat with the agent of the PR; absent when the host has no chat. @req FR:reactor/board-page/act.chat */ chat?: () => void; kind?: ActionKind; /** The label actions the repo or the PR has a label for; the others are left out. */ labels?: readonly LabelActionKind[]; /** The flags the PR has now. */ flags?: FlagKind[]; /** The action the host is doing. */ busy?: ActionKind; hasComment: boolean; open: boolean; onOpen: (open: boolean) => void; onPick: (v: ActionKind | 'comment' | '') => void }
+export interface SelectProps { /** The PR waits in the queue for the AI, so it can start now. */ runNow?: boolean; /** Opens the in-app chat with the agent of the PR; absent when the host has no chat. @req FR:reactor/board-page/act.chat */ chat?: () => void; kind?: ActionKind; /** The label actions the repo or the PR has a label for; the others are left out. */ labels?: readonly LabelActionKind[]; /** The flags the PR has now. */ flags?: FlagKind[]; /** The action the host is doing. */ busy?: ActionKind; hasComment: boolean; open: boolean; onOpen: (open: boolean) => void; onPick: (v: ActionKind | 'comment' | '') => void; /** A bot wrote the PR: Approve and merge stands where Autopilot would. @req FR:reactor/board-page/act.bot */ bot?: boolean }
 
 /**
  * The action menu: an emoji button, then each action with its name and its one-line description.
@@ -350,7 +351,7 @@ export const AiGateContext = createContext<AiGate>({ ready: true });
 
 /** The flat icon of each action kind, in the menu and on the select. @req FR:reactor/board-page/act.select.words */
 const KIND_ICON: Record<ActionKind, typeof Eye16Regular> = {
-  're-request-review': Eye16Regular, done: Checkmark16Regular, review: Eye16Regular, snooze: ClockAlarm16Regular, approve: ThumbLike16Regular, 'request-changes': ThumbDislike16Regular, pin: Pin16Regular, 'assign-me': PersonAdd16Regular, 'hand-off': PersonArrowRight16Regular, 'assign-back': ArrowUndo16Regular, ready: CheckmarkCircle16Regular, autopilot: Bot16Regular, sweep: Broom16Regular,
+  're-request-review': Eye16Regular, done: Checkmark16Regular, review: Eye16Regular, snooze: ClockAlarm16Regular, approve: ThumbLike16Regular, 'approve-merge': ThumbLike16Regular, 'request-changes': ThumbDislike16Regular, pin: Pin16Regular, 'assign-me': PersonAdd16Regular, 'hand-off': PersonArrowRight16Regular, 'assign-back': ArrowUndo16Regular, ready: CheckmarkCircle16Regular, autopilot: Bot16Regular, sweep: Broom16Regular,
   'run-now': Play16Regular, loop: ArrowRepeatAll16Regular, 'loop-autopilot': ArrowRepeatAll16Regular, live: Beaker16Regular, refresh: ArrowClockwise16Regular, assist: Wand16Regular, blocker: ErrorCircle16Regular, priority: Star16Regular, stretch: Rocket16Regular,
 };
 export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICON[kind] ?? Flash16Regular; return <I aria-hidden />; };
@@ -374,11 +375,13 @@ const FLAG_ITEMS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
 const OTHERS_ONLY: readonly ActionKind[] = ['approve'];
 const OWN_ONLY: readonly ActionKind[] = ['sweep', 'autopilot', 'loop', 'loop-autopilot'];
 // @req FR:reactor/board-page/act.menu.shared
-export function ActionMenu({ runNow = false, chat, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false, strip = false, omit = [], valid }: SelectProps & { /** The actions the host says are valid for this PR; Review, Loop, and Loop then Autopilot show only when it lists them. */ valid?: readonly ActionKind[] } & { /** The trigger of the PR strip: a toolbar icon button with its own open state. */ strip?: boolean; /** Kinds to leave out: the ones the host already shows. */ omit?: readonly ActionKind[]; /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
+export function ActionMenu({ runNow = false, chat, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false, strip = false, omit = [], valid, bot = false }: SelectProps & { /** The actions the host says are valid for this PR; Review, Loop, and Loop then Autopilot show only when it lists them. */ valid?: readonly ActionKind[] } & { /** The trigger of the PR strip: a toolbar icon button with its own open state. */ strip?: boolean; /** Kinds to leave out: the ones the host already shows. */ omit?: readonly ActionKind[]; /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
   // Only what applies: no Review or Approve on the owner's PR, no Sweep or Autopilot on another's, and no flag the PR already has. @req FR:reactor/board-page/act.select.applies
-  const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !applied.includes(k) && (!own || !OWN_AGENT_KINDS.includes(k) || (valid ? valid.includes(k) : true)) && (k !== 'loop-autopilot' || !applied.includes('autopilot')) && (k !== 'request-changes' || (canRequest && !own)) && (k !== 'ready' || (draft && own)) && k !== 'assign-me' && k !== 'assign-back' && !omit.includes(k) && (k !== 'run-now' || runNow));
+  // A bot PR is approved, never put on Autopilot by itself. @req FR:reactor/board-page/act.bot
+  const ofBot = (k: ActionKind) => (bot ? k !== 'autopilot' && k !== 'loop-autopilot' : k !== 'approve-merge');
+  const choices = rowChoices(labels).filter((k) => ofBot(k) && (gate.ready || !AI_KINDS.includes(k)) && !(bot && (k === 'approve' || k === 'approve-merge') ? [] : own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !applied.includes(k) && (!own || !OWN_AGENT_KINDS.includes(k) || (valid ? valid.includes(k) : true)) && (k !== 'loop-autopilot' || !applied.includes('autopilot')) && (k !== 'request-changes' || (canRequest && !own)) && (k !== 'ready' || (draft && own)) && k !== 'assign-me' && k !== 'assign-back' && !omit.includes(k) && (k !== 'run-now' || runNow));
   const fix = menuFix(gate.fix);
   const has = (k: ActionKind) => choices.includes(k);
   const barKinds = (['refresh', own ? 'autopilot' : 'review', 'comment', 'pin'] as const).filter((k) => (k === 'comment' ? gate.ready : has(k)));
@@ -400,7 +403,7 @@ export function ActionMenu({ runNow = false, chat, kind, labels, flags = [], bus
     }
     if (k === 'live' && flags.includes('live')) return <MenuItem key={k} icon={<Dismiss16Regular />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{S.act_unlive}</MenuItem>;
     if (k === 'loop' || k === 'loop-autopilot') return <MenuItem key={k} icon={<KindIcon kind={k} />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{actionName(k)}</MenuItem>;
-    return <MenuItem key={k} icon={<KindIcon kind={k} />} title={k === 'autopilot' && draft ? S.autopilotDraftHint : actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{actionName(k)}</MenuItem>;
+    return <MenuItem key={k} icon={<KindIcon kind={k} />} title={k === 'autopilot' && draft ? S.autopilotDraftHint : actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{bot && k === 'approve' ? S.act_approveOnly : actionName(k)}</MenuItem>;
   };
   // Left and Right move along the bar, Down leaves it for the list, and Up from the first list item comes back. @req FR:reactor/board-page/act.select.bar.keys
   const onBarKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -418,7 +421,7 @@ export function ActionMenu({ runNow = false, chat, kind, labels, flags = [], bus
   // The flag shows only while no importance is set; a set one shows its own filled icon. @req FR:reactor/board-page/act.select.importance.state
   const importance = FLAG_ITEMS.find((k) => flags.includes(k as FlagKind));
   const ImportanceIcon = importance === 'blocker' ? ErrorCircle16Filled : importance === 'priority' ? Star16Filled : importance === 'stretch' ? Rocket16Filled : Flag16Regular;
-  const list = [has('sweep') && 'sweep', ...OWN_AGENT_KINDS.map((k) => own && has(k) && k), has('approve') && 'approve', has('ready') && 'ready', has('live') && 'live', has('assist') && 'assist', has('request-changes') && 'request-changes', flagKinds.length > 0 && 'flag'].filter(Boolean) as (ActionKind | 'flag')[];
+  const list = [has('sweep') && 'sweep', ...OWN_AGENT_KINDS.map((k) => own && has(k) && k), has('approve-merge') && 'approve-merge', has('approve') && 'approve', has('ready') && 'ready', has('live') && 'live', has('assist') && 'assist', has('request-changes') && 'request-changes', flagKinds.length > 0 && 'flag'].filter(Boolean) as (ActionKind | 'flag')[];
   const [stripOpen, setStripOpen] = useState(false);
   const menuOpen = strip ? stripOpen : open;
   const setMenuOpen = strip ? setStripOpen : onOpen;
@@ -551,7 +554,7 @@ function BoardRowView({ row, group, now, open, active, tabbable, viewed, expande
           <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span>
         </span>
         <span data-cell="chips" className="rx-rpin"><Pinned row={row} group={group} /></span>
-        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} own={d?.mine ?? !d?.author} {...(extraOf(row).validActions ? { valid: extraOf(row).validActions } : {})} applied={appliedOf(row)} canRequest={group === 'review'} pinned={!!d?.pinned} draft={!!d?.draft} runNow={d?.queued?.sub === 'review' || d?.queued?.sub === 'update'} />}</span>
+        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} bot={!!d?.bot} own={d?.mine ?? !d?.author} {...(extraOf(row).validActions ? { valid: extraOf(row).validActions } : {})} applied={appliedOf(row)} canRequest={group === 'review'} pinned={!!d?.pinned} draft={!!d?.draft} runNow={d?.queued?.sub === 'review' || d?.queued?.sub === 'update'} />}</span>
       </div>
       {/* The host handled a comment or request of the owner: a quiet line, for any PR. @req FR:reactor/board-page/row.ack */}
       {d?.ack && (
