@@ -9,9 +9,9 @@ Find and fix problems with every role agent. Roles review at the same time, each
 - **loop** (optional) — repeat review and fix rounds until each role's area is clean (default: one round)
 - **ai-platform** (optional) — platform name for comment prefixes (default: "AI")
 
-The request is the approval to review and fix. Do not ask before you start, fix, or post.
+The request is the approval to review and fix. Do not ask before you start, fix, or post. The one question allowed is about a pending review of yours: submit, discard, or stop.
 
-**Never** merge, approve, or force-push. Add no label except the sweep's WIP claim.
+**Never** merge, approve, or force-push. Add no label yourself except the sweep's WIP claim; `catalyst pr` sets its own.
 
 For a PR target, the rules in @node_modules/@xerilium/catalyst/playbooks/sweep-pull-requests.md apply: its Labels and Phase 2 (claim), its fork-code rules, and its review pass. Skip a paused PR. Where this playbook is stricter, this playbook wins.
 
@@ -20,16 +20,16 @@ For a PR target, the rules in @node_modules/@xerilium/catalyst/playbooks/sweep-p
 ### Step 1: Resolve the target
 
 1. Stop and list the valid values when an argument is not a target, a role name, or `loop`, when there is more than one target, or when the target does not exist.
-2. Stop when the working tree has uncommitted changes (`git status --porcelain`). Ask the user to commit them first.
+2. Run `git fetch origin`. Stop when the working tree has uncommitted changes (`git status --porcelain`). Ask the user to commit them first.
    A branch with an open PR is that PR target. A branch without one that holds commits by another author is read-only: review it by reading, run none of its code, and report fixes in the console.
 3. Print one line before any change: `Reviewing {target} with {roles}` plus what the run will write (commits, push, draft PR, or review).
-4. Run `git fetch origin`. Set up by target. `{default}` is the default branch: `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`.
+4. Set up by target. `{default}` is the default branch: `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`.
 
 | Target  | Set up                                                                                                                                  | What to review                  |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | product | `git switch -c xe/quality-blitz-{yyyy-mm-dd} --no-track origin/{default}`; add `-2`, `-3` when the name exists | `.xe/`, source, tests, and docs |
 | branch  | `git switch {branch}`. Stop when it is the default branch                                                                               | `git diff origin/{default}...`  |
-| PR      | `gh pr view {number} --json author,headRefName,headRefOid,state,url`. Stop unless it is open and in this repository. Check for a pending review by Phase 1 of @node_modules/@xerilium/catalyst/playbooks/review-pull-request.md. Then add a worktree at its head (`git worktree add`); for another person's PR, only to read | `gh pr diff {number}` |
+| PR      | `gh pr view {number} --json author,headRefName,headRefOid,state,url`. Stop unless it is open and in this repository. Check for a pending review by Phase 1 of @node_modules/@xerilium/catalyst/playbooks/review-pull-request.md. Then `git fetch origin pull/{number}/head` and `git worktree add --detach {new-path} {headRefOid}`; for another person's PR, only to read | `gh pr diff {number}` |
 
 Stop and tell the user when the target has no changes to review.
 
@@ -57,7 +57,7 @@ When the target has a user interface, take screenshots for the creative director
 | UX, visual design, accessibility | `creative-director` |
 | Content, copy, user and developer docs | `content-strategist` |
 
-Start one agent for each selected role, all in one message, so they run at the same time. Never give one role another role's findings. When the target is too large for one agent to read, split it by area and start one agent of that role for each area.
+Start one agent for each selected role, all in one message, so they run at the same time. In its first review, never give a role another role's findings. When the target is too large for one agent to read, split it by area and start one agent of that role for each area.
 
 When the platform cannot start agents, review one role at a time yourself. Read `node_modules/@xerilium/catalyst/agents/{role}.md` first (in the Catalyst repo, `src/resources/ai-plugin/agents/{role}.md`), and note that the lanes were not independent.
 
@@ -105,7 +105,7 @@ Skip this step for a read-only target: another person's PR or branch.
 
 Fix every confirmed blocker and should-fix finding. Leave for the user: suggestions, decisions, and, on every target, whatever the sweep's update pass escalates (scope or design, customers or reliability, UI, UX or public API, security or legal posture), plus changes to a requirement or recorded decision.
 
-Run the project's tests and checks first, to know what already fails.
+Install dependencies, then run the project's tests and checks, to know what already fails. When they cannot run, fix nothing and report why.
 
 Give each fix to the role that owns the file: code and tests to `engineer`, copy to `content-strategist`, product docs and specs to `product-manager`, architecture and engineering docs to `architect`, design direction to `creative-director`. Start an unselected owner only for that fix or review. Run one fixing role at a time. Tell it to fix only the listed findings and not to commit.
 
@@ -115,13 +115,13 @@ Then run the project's tests and checks. Take out each fix that adds a failure, 
 
 ### Loop
 
-Only with `loop`, and never for another person's PR. After Step 4, run Steps 2 to 4 again for each role that still has a blocker or should-fix finding to fix, or whose area a fix changed. First rebuild the saved diff, files, and screenshots from the local head. Findings left for the user do not keep the loop running. Give each later round the earlier findings left for the user, so it does not report them as new. Reviews run in parallel and fixes stay one at a time. Stop each role, and the whole loop, by the Phase 3 exit conditions and round limit of @node_modules/@xerilium/catalyst/playbooks/loop-pull-request.md. Never post its pr-loop pass comment.
+Only with `loop`, and never for a read-only target. After Step 4, run Steps 2 to 4 again for each role that still has a blocker or should-fix finding to fix, or whose area a fix changed. First rebuild the saved diff, files, and screenshots from the local head. Findings left for the user do not keep the loop running. Give each later round the earlier findings left for the user, so it does not report them as new. Reviews run in parallel and fixes stay one at a time. Stop each role, and the whole loop, by the Phase 3 exit conditions and round limit of @node_modules/@xerilium/catalyst/playbooks/loop-pull-request.md. Never post its pr-loop pass comment.
 
 ### Step 5: Deliver
 
 - **product:** push with `git push -u origin {branch}` and open a draft PR. Its body starts with `⚛️ [Catalyst][{ai-platform}]` and holds the report, without details of open security findings. When nothing was fixed, switch back and delete the empty branch.
 - **branch:** the commit stays on the branch. Push only when the branch has an upstream. Post nothing.
-- **PR:** push to the PR branch when the user authored it. Then follow Phases 6 and 7 of @node_modules/@xerilium/catalyst/playbooks/review-pull-request.md, without its consultation as in an autonomous sweep, to post one review of the open findings, with `{head-sha}` set to the reviewed head, or to the head this run pushed. Also list in the review body the fixed findings and each finding outside the diff. Post the clean marker only when all five roles finished with nothing unchecked, unconfirmed, or found. For another person's PR, post each fix as a `suggestion` block.
+- **PR:** push to the PR branch when the user authored it (`git push origin HEAD:{headRefName}`). Then follow Phases 6 and 7 of @node_modules/@xerilium/catalyst/playbooks/review-pull-request.md, without its consultation as in an autonomous sweep, to post one review of the open findings, with `{head-sha}` set to the reviewed head, or to the head this run pushed. Also list in the review body the fixed findings and each finding outside the diff; this overrides the summary-only body rule. Post the clean marker only when all five roles finished with nothing unchecked, unconfirmed, or found. For another person's PR, post each fix as a `suggestion` block.
 
 ### Step 6: Report
 

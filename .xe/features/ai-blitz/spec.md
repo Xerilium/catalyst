@@ -35,7 +35,7 @@ Developer needs every role to hunt for problems in the same work at once so that
   - **FR:blitz.input.unknown** (P2): Command MUST stop on an argument that is not a target, a role name, or `loop`
   - **FR:blitz.input.announce** (P3): Command MUST print the resolved target and roles before it starts
   - **FR:blitz.input.missing** (P2): Command MUST stop when the target does not exist or has nothing to review
-  - **FR:blitz.input.consent** (P1): Command MUST treat the request as approval to review, fix, and post without consultation
+  - **FR:blitz.input.consent** (P1): Command MUST treat the request as approval to review, fix, and post, asking only about a pending review
 - **FR:blitz.clean** (P1): Command MUST stop when the working tree has uncommitted changes
 - **FR:blitz.roles** (P1): Command MUST start one agent for each selected role
   > - @req FR:agents/architect/agent.@ai-agent
@@ -71,6 +71,7 @@ Developer needs every role to hunt for problems in the same work at once so that
   - **FR:blitz.fix.serial** (P2): Command MUST run one fixing role at a time
   - **FR:blitz.fix.decisions** (P1): Command MUST leave unfixed each finding that needs a developer decision
   - **FR:blitz.fix.tests** (P1): Command MUST run the project's tests and checks before it commits a fix
+  - **FR:blitz.fix.untestable** (P1): Command MUST fix nothing when the project's tests cannot run
   - **FR:blitz.fix.failed** (P1): Command MUST leave out each fix that fails a test or check
 - **FR:blitz.peer** (P2): Command MUST ask the owning role to review a fix that touches its area before the fix counts as done
   - **FR:blitz.peer.handoff** (P2): Command MUST give an issue outside a role's area to the owning role instead of letting the finder fix it
@@ -88,18 +89,20 @@ Developer needs every role to hunt for problems in the same work at once so that
   - **FR:blitz.product.draft** (P2): Command MUST open a draft pull request for product fixes
 - **FR:blitz.branch** (P2): Command MUST commit branch fixes on the reviewed branch
   - **FR:blitz.branch.push** (P2): Command MUST push branch fixes only when the branch has an upstream
-  - **FR:blitz.branch.other** (P1): Command MUST NOT run, commit to, or push a branch that holds another author's work
+  - **FR:blitz.branch.other** (P1): Command MUST NOT run, commit to, or push a branch without an open pull request that holds another author's work
+  - **FR:blitz.branch.pr** (P2): Command MUST treat a branch with an open pull request as that pull request
 - **FR:blitz.pr** (P2): Command MUST post pull request results by the `pr-review` posting rules
   > - @req FR:pull-request-workflow/review
   - **FR:blitz.pr.sweep** (P1): Command MUST act on a pull request only as `pr-sweep` rules allow
     > - @req FR:pull-request-workflow/sweep
+  - **FR:blitz.pr.body** (P2): Command MUST list fixed findings and findings outside the diff in the review body
   - **FR:blitz.pr.open** (P1): Command MUST stop on a pull request that is not open
   - **FR:blitz.pr.clean** (P1): Command MUST post the clean marker only when all five roles finished with full coverage and no findings
   - **FR:blitz.pr.own** (P1): Command MUST push fixes to a pull request only when the developer authored it
   - **FR:blitz.pr.other** (P2): Command MUST post suggested changes on a pull request that another person authored
 - **FR:blitz.never** (P1): Command MUST NOT merge, approve, or force-push
   - **FR:blitz.never.pass** (P1): Command MUST NOT post the `pr-loop` pass comment
-  - **FR:blitz.never.labels** (P1): Command MUST NOT add any label except the sweep's claim label
+  - **FR:blitz.never.labels** (P1): Command MUST NOT add any label itself except the sweep's claim label
 - **FR:blitz.verdict** (P2): Command MUST give `Request changes` when a blocker or should-fix finding stays unfixed
   - **FR:blitz.verdict.unconfirmed** (P1): Command MUST give `Request changes` when a blocker stays unconfirmed
   - **FR:blitz.verdict.incomplete** (P2): Command MUST give `Request changes` when a selected role did not finish
