@@ -51,7 +51,7 @@ export function contextBlock(a: Attached): string {
  */
 const CONTEXT_TOOLS = /^(?:Read|Glob|Grep|LS|TodoWrite|AskUserQuestion)$|(?:^|__)(?:read_web_page|file_catalyst_issue|request_sweep|request_review|assign_to_ai|pin_or_snooze|refresh|message_agent|answer_decision|resolve_review_threads|start_anyway|propose_action)$/;
 
-const READERS = new Set(['cat', 'head', 'tail', 'ls', 'grep', 'rg', 'jq', 'wc', 'sort', 'uniq', 'cut', 'tr', 'echo', 'date', 'pwd', 'stat', 'file', 'basename', 'dirname', 'column', 'nl', 'tac', 'diff']);
+const READERS = new Set(['cd', 'cat', 'head', 'tail', 'ls', 'grep', 'rg', 'jq', 'wc', 'sort', 'uniq', 'cut', 'tr', 'echo', 'date', 'pwd', 'stat', 'file', 'basename', 'dirname', 'column', 'nl', 'tac', 'diff']);
 const GH_READ = /^gh (?:pr (?:view|list|checks|diff|status)|issue (?:view|list|status)|run (?:view|list)|repo view|release (?:view|list)|workflow (?:view|list)|search )/;
 const GIT_READ = /^git (?:-C \S+ )?(?:log|diff|show|status|blame|rev-parse|rev-list|ls-files|ls-tree|grep|shortlog|describe|cat-file|merge-base|remote -v|config --get\S*|branch(?: (?:-a|-r|-v|-vv|-l|--list|--show-current|--contains \S+))*|tag(?: (?:-l|--list))?|stash list|worktree list)(?: |$)/;
 
