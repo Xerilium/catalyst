@@ -146,6 +146,16 @@ export interface GitHubPRCommentConfig {
   severity?: string;
   /** AI platform for the marker `platform` field */
   aiPlatform?: string;
+  /** Review thread node ID; the body is posted as a reply in that thread */
+  thread?: string;
+  /** With `thread`: resolve it, or reopen it as needing discussion */
+  threadState?: 'resolve' | 'discuss';
+  /** Line comment file; needs `line` */
+  path?: string;
+  /** Line comment line (right side) */
+  line?: number;
+  /** More line comments, posted in one review with the one above */
+  comments?: Array<{ path: string; line: number; body: string }>;
 }
 
 /**
