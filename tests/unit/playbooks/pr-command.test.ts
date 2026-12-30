@@ -275,6 +275,7 @@ beforeEach(() => {
   ghFile.mockReset().mockImplementation(((file: string, args: string[]) => answer(args, file)) as any);
   ghShell.mockReset().mockImplementation(((command: string) => {
     gh.push(command);
+    if (command.includes("--json name,owner")) { return JSON.stringify({ name: "r", owner: { login: "o" } }); }
     if (command.includes("repo view")) { return JSON.stringify({ nameWithOwner: "o/r" }); }
     if (command.includes("pr comment")) { return "https://github.com/o/r/pull/5#issuecomment-1"; }
     return "{}";
@@ -1659,8 +1660,8 @@ describe("pr command: finops-hubs parity", () => {
     it("sweep-pull-requests.md never mentions --skip-merge and reconciles with plain catalyst pr", () => {
       const text = pb("sweep-pull-requests.md");
       expect(text).not.toContain("skip-merge");
-      expect(text).toMatch(/Per candidate, first run `npx catalyst pr \{pr-number\}` to reconcile it/);
-      expect(text).toMatch(/then run `npx catalyst pr \{pr-number\}` to reconcile labels/);
+      expect(text).toMatch(/Per candidate, first run `npx catalyst pr \{pr-number\} --repo \{owner\}\/\{repo\}` to reconcile it/);
+      expect(text).toMatch(/then run `npx catalyst pr \{pr-number\} --repo \{owner\}\/\{repo\}` to reconcile labels/);
     });
   });
 
@@ -1698,7 +1699,7 @@ describe("pr command: finops-hubs parity", () => {
 
   describe("diagnostics", () => {
     // @req FR:pull-request-workflow/reconcile.diagnostics
-    // @req FR:pull-request-workflow/reconcile.diagnostics.path
+    // @req FR:pull-request-workflow/reconcile.diagnostics.location
     it("writes the inputs, rule values, the rule that fired, the changes, and the merge outcome", async () => {
       await reconcile({ threads: [unresolved("rev")], labels: [AUTOPILOT] });
       const log = prLog();
@@ -1787,6 +1788,41 @@ describe("pr command: finops-hubs parity", () => {
       expect(result.status).toBe("failed");
       expect(fake.labels).toEqual([REVIEW]);
     });
+  });
+});
+
+describe("pr command: any repo", () => {
+  afterEach(() => { delete process.env.CATALYST_RUNS_DIR; });
+
+  // @req FR:pull-request-workflow/reconcile.diagnostics.location
+  // @req FR:playbook-template-engine/context.builtins.runs-root
+  it("writes the log to the run folder CATALYST_RUNS_DIR names, not the repository", async () => {
+    const outside = mkdtempSync(path.join(tmpdir(), "pr-runs-"));
+    process.env.CATALYST_RUNS_DIR = outside;
+    github();
+    const playbook = await PlaybookProvider.getInstance().loadPlaybook(PR_COMMAND);
+    await new Engine().run(playbook, { "pr-number": 5 });
+    expect(fs.readFileSync(path.join(outside, "pr-5.md"), "utf8")).toContain("# Reconcile PR 5");
+    expect(fs.existsSync(path.join(runsDir, ".xe"))).toBe(false);
+    rmSync(outside, { recursive: true, force: true });
+  });
+
+  // @req FR:pull-request-workflow/reconcile.batch.repo
+  // @req FR:cli-engine/pr.repo
+  it("changes nothing when --repo names another repository", async () => {
+    github();
+    const result = await run(PR_COMMAND, { "pr-number": 5, repo: "other/repo" });
+    expect(result.status).toBe("failed");
+    expect(JSON.stringify(result.error)).toContain("other/repo");
+    expect(edits()).toEqual([]);
+  });
+
+  // @req FR:pull-request-workflow/reconcile.batch.repo
+  it("reconciles when --repo names the current repository in any case", async () => {
+    github();
+    const result = await run(PR_COMMAND, { "pr-number": 5, repo: "O/R" });
+    expect(result.status).toBe("completed");
+    expect(fake.labels).toEqual([REVIEW]);
   });
 });
 

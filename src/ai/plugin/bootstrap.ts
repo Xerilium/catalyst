@@ -6,6 +6,9 @@
  * the minimum the plugin declares. Runs from the `catalyst-bootstrap` binary
  * and from the package check at the top of each skill.
  *
+ * With `--cache`, a repository that doesn't use Catalyst gets the package in a
+ * per-user cache instead, and `cli <args>` runs the CLI from there.
+ *
  * Imports only Node.js built-ins: the plugin copies this file standalone and
  * runs it before any dependency is installed.
  *
@@ -13,6 +16,7 @@
  */
 
 import { spawnSync } from 'child_process';
+import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -215,8 +219,8 @@ function isYarnClassic(root: string, version: string | undefined): boolean {
 
 /**
  * @req FR:ai-plugin/bootstrap.restore
- * @req FR:ai-plugin/bootstrap.add
- * @req FR:ai-plugin/bootstrap.add.workspace-root
+ * @req FR:ai-plugin/bootstrap.adopt
+ * @req FR:ai-plugin/bootstrap.adopt.workspace-root
  */
 export function planInstall(root: string): InstallPlan {
   const { name: pm, version } = detectPackageManager(root);
@@ -564,6 +568,160 @@ function ensurePackage(root: string, minVersion: string | undefined, runner: Run
 }
 
 /**
+ * True when the repository has `.xe/`, declares or has installed the package,
+ * or is the package. Searches from the start directory up to the git root.
+ *
+ * @req FR:ai-plugin/bootstrap.cache.detect
+ */
+export function usesCatalyst(start: string): boolean {
+  const from = path.resolve(start);
+  const gitRoot = findGitRoot(from);
+  for (let dir = from; ; dir = path.dirname(dir)) {
+    const pkg = readPackageJson(dir);
+    if (exists(path.join(dir, '.xe')) || isInstalled(dir) || declaresCatalyst(pkg) || pkg?.name === PACKAGE_NAME) { return true; }
+    if (!gitRoot || dir === gitRoot || path.dirname(dir) === dir) { return false; }
+  }
+}
+
+/** @req FR:ai-plugin/bootstrap.cache.location */
+export function cacheRoot(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): string {
+  if (env.CATALYST_CACHE_DIR) { return path.resolve(env.CATALYST_CACHE_DIR); }
+  if (env.XDG_CACHE_HOME) { return path.join(env.XDG_CACHE_HOME, 'catalyst'); }
+  if (platform === 'win32' && env.LOCALAPPDATA) { return path.join(env.LOCALAPPDATA, 'catalyst'); }
+  return path.join(os.homedir(), '.cache', 'catalyst');
+}
+
+/** Folder for a repository's run files, outside the repository. @req FR:ai-plugin/bootstrap.run.state */
+export function runsDir(start: string, env: NodeJS.ProcessEnv): string {
+  const root = realPath(findGitRoot(path.resolve(start)) ?? start);
+  const hash = createHash('sha256').update(root).digest('hex').slice(0, 12);
+  return path.join(cacheRoot(env), 'state', `${path.basename(root)}-${hash}`, 'runs');
+}
+
+/**
+ * Version of the running plugin or package: the plugin manifest beside the
+ * script, else the nearest `@xerilium/catalyst` package.json above it.
+ *
+ * @req FR:ai-plugin/bootstrap.cache.version
+ */
+function ownVersion(scriptDir: string): string | undefined {
+  const manifest = manifestVersion(path.join(scriptDir, '..'));
+  if (manifest) { return manifest; }
+  for (let dir = path.resolve(scriptDir); ; dir = path.dirname(dir)) {
+    const pkg = readPackageJson(dir);
+    if (pkg?.name === PACKAGE_NAME) { return pkg.version; }
+    if (path.dirname(dir) === dir) { return undefined; }
+  }
+}
+
+/**
+ * The package folder in the cache, installing it first when absent. npm runs
+ * inside a fresh folder, then the folder is renamed into place, so a failed or
+ * parallel run never leaves a partial package.
+ *
+ * @req FR:ai-plugin/bootstrap.cache
+ * @req FR:ai-plugin/bootstrap.cache.isolation
+ * @req FR:ai-plugin/bootstrap.cache.concurrent
+ */
+function ensureCached(
+  scriptDir: string,
+  env: NodeJS.ProcessEnv,
+  runner: Runner,
+): { dir: string } | { error: string } {
+  const version = ownVersion(scriptDir);
+  if (!version || !new RegExp(`^${VERSION}$`).test(version)) {
+    return { error: "Catalyst: Couldn't tell which version of the plugin is running." };
+  }
+  const packages = path.join(cacheRoot(env), 'packages');
+  const target = path.join(packages, version);
+  const dir = path.join(target, 'node_modules', PACKAGE_NAME);
+  if (isInstalled(target)) { return { dir }; }
+
+  fs.mkdirSync(packages, { recursive: true });
+  const staging = fs.mkdtempSync(path.join(packages, `.${version}-`));
+  try {
+    const args = ['install', '--prefix', '.', '--no-save', '--ignore-scripts', '--no-audit', '--no-fund', `${PACKAGE_NAME}@${version}`];
+    const result = runner('npm', args, staging);
+    if (!isInstalled(staging)) {
+      const detail = oneLine(result.stderr || result.stdout || result.error?.message || `exit code ${result.status}`);
+      return { error: `Catalyst: Couldn't cache ${PACKAGE_NAME}@${version} with npm: ${detail}` };
+    }
+    // A leftover folder without the package would block the rename
+    if (!isInstalled(target)) { fs.rmSync(target, { recursive: true, force: true }); }
+    try {
+      fs.renameSync(staging, target);
+    } catch (err) {
+      if (!isInstalled(target)) { throw err; }
+    }
+    return { dir };
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
+}
+
+/**
+ * @req FR:ai-plugin/bootstrap.cache.no-write
+ * @req FR:ai-plugin/bootstrap.cache.report
+ */
+function useCache(start: string, scriptDir: string, env: NodeJS.ProcessEnv, runner: Runner): BootstrapResult {
+  const cached = ensureCached(scriptDir, env, runner);
+  if ('error' in cached) { return { exitCode: 1, message: cached.error }; }
+  return {
+    exitCode: 0,
+    message:
+      `Catalyst: This repo doesn't use Catalyst, so nothing is written to it. ` +
+      `Read node_modules/${PACKAGE_NAME}/ paths from ${cached.dir}/. ` +
+      `Run npx catalyst <args> as: node "${path.join(scriptDir, 'bootstrap.js')}" cli <args>. ` +
+      `Write .xe/runs/ files to ${runsDir(start, env)}/.`,
+  };
+}
+
+/** Runs the Catalyst CLI and returns its exit code; injectable for tests. */
+export type Spawner = (args: string[], cwd: string, env: NodeJS.ProcessEnv) => number;
+
+const defaultSpawner: Spawner = (args, cwd, env) =>
+  spawnSync(process.execPath, args, { cwd, env, stdio: 'inherit' }).status ?? 1;
+
+/** The CLI launcher a Catalyst repository already has, as `npx` would find it. */
+function projectLauncher(start: string): string | undefined {
+  for (let dir = path.resolve(start); ; dir = path.dirname(dir)) {
+    const pkgDir = isSelf(dir) ? dir : isInstalled(dir) ? path.join(dir, 'node_modules', PACKAGE_NAME) : undefined;
+    if (pkgDir) { return path.join(pkgDir, 'launchers', 'catalyst.js'); }
+    if (path.dirname(dir) === dir) { return undefined; }
+  }
+}
+
+/**
+ * Run the Catalyst CLI: the repository's own when it uses Catalyst, else the
+ * cached one with its run files in the cache.
+ *
+ * @req FR:ai-plugin/bootstrap.run
+ * @req FR:ai-plugin/bootstrap.run.project
+ * @req FR:ai-plugin/bootstrap.run.cached
+ * @req FR:ai-plugin/bootstrap.run.state
+ */
+function runCli(
+  args: string[],
+  options: { cwd: string; scriptDir: string; env: NodeJS.ProcessEnv; runner: Runner; spawner: Spawner },
+): number {
+  const { cwd, scriptDir, env, runner, spawner } = options;
+  if (usesCatalyst(cwd)) {
+    const launcher = projectLauncher(cwd);
+    if (!launcher) {
+      console.log(`Catalyst: This repo uses Catalyst but ${PACKAGE_NAME} isn't installed. Run: ${planInstall(resolveProjectRoot(cwd)).pm} install`);
+      return 1;
+    }
+    return spawner([launcher, ...args], cwd, env);
+  }
+  const cached = ensureCached(scriptDir, env, runner);
+  if ('error' in cached) {
+    console.log(cached.error);
+    return 1;
+  }
+  return spawner([path.join(cached.dir, 'launchers', 'catalyst.js'), ...args], cwd, { ...env, CATALYST_RUNS_DIR: runsDir(cwd, env) });
+}
+
+/**
  * Ensure the project's Catalyst package is installed and new enough for the
  * plugin that invoked this script.
  *
@@ -580,9 +738,14 @@ export function bootstrap(options: {
   /** Directory of the running script, to find the plugin manifest beside it */
   scriptDir?: string;
   env?: NodeJS.ProcessEnv;
+  /** Use the per-user cache when the repository doesn't use Catalyst */
+  cache?: boolean;
 }): BootstrapResult {
   const { runner = defaultRunner } = options;
   try {
+    if (options.cache && !usesCatalyst(options.start)) {
+      return useCache(options.start, options.scriptDir ?? __dirname, options.env ?? process.env, runner);
+    }
     const root = resolveProjectRoot(options.start);
     const pin = checkPluginPin({ root, scriptDir: options.scriptDir, env: options.env });
     if (pin.exitCode !== 0) { return pin; }
@@ -605,10 +768,20 @@ export function bootstrap(options: {
  *
  * @req FR:ai-plugin/bootstrap.@cli
  */
-export function main(argv: string[], env: NodeJS.ProcessEnv = process.env, runner?: Runner): number {
+export function main(
+  argv: string[],
+  env: NodeJS.ProcessEnv = process.env,
+  runner?: Runner,
+  options: { cwd?: string; scriptDir?: string; spawner?: Spawner } = {},
+): number {
+  const { cwd = process.cwd(), scriptDir = __dirname, spawner = defaultSpawner } = options;
+  // Everything after `cli` belongs to the Catalyst CLI, which runs where the caller is
+  if (argv[0] === 'cli') {
+    return runCli(argv.slice(1), { cwd, scriptDir, env, runner: runner ?? defaultRunner, spawner });
+  }
   const flag = argv.indexOf('--min-version');
-  const minVersion = flag === -1 ? declaredMinVersion(__dirname) : argv[flag + 1];
-  const result = bootstrap({ start: resolveStartDir(env, process.cwd()), minVersion, runner, scriptDir: __dirname, env });
+  const minVersion = flag === -1 ? declaredMinVersion(scriptDir) : argv[flag + 1];
+  const result = bootstrap({ start: resolveStartDir(env, cwd), minVersion, runner, scriptDir, env, cache: argv.includes('--cache') });
   if (result.message) { console.log(result.message); }
   return result.exitCode;
 }

@@ -10,6 +10,7 @@ const mockedFs = jest.mocked(fsPromises);
 import { mkdirSync, rmSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { StatePersistence } from '@playbooks/persistence/state-persistence';
+import { runsRoot } from '../../../../src/playbooks/persistence/runs-root';
 import type { PlaybookState } from '@playbooks/types/state';
 
 describe('StatePersistence', () => {
@@ -617,5 +618,16 @@ describe('StatePersistence', () => {
 
       expect(await persistence.listActiveRuns()).toEqual([]);
     });
+  });
+});
+
+describe('run folder', () => {
+  afterEach(() => { delete process.env.CATALYST_RUNS_DIR; });
+
+  // @req FR:playbook-engine/state.runs-dir
+  it('defaults to .xe/runs and follows CATALYST_RUNS_DIR', () => {
+    expect(runsRoot()).toBe('.xe/runs');
+    process.env.CATALYST_RUNS_DIR = '/elsewhere';
+    expect(runsRoot()).toBe('/elsewhere');
   });
 });

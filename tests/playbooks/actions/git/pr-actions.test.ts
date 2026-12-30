@@ -1222,3 +1222,20 @@ describe('loop review', () => {
     expect((await read()).loopPassUrl).toBe('');
   });
 });
+
+// @req FR:playbook-engine/state.runs-dir.private
+describe("PR test commands and the run folder", () => {
+  it("keeps the Catalyst run folder out of commands run in the PR's worktree", async () => {
+    const { run } = await import("@playbooks/actions/git/pr-gates-action");
+    const show = ["-e", "process.stdout.write(String(process.env.CATALYST_RUNS_DIR || \"none\"))"];
+    process.env.CATALYST_RUNS_DIR = "/private-runs";
+    try {
+      (jest.requireMock("child_process") as { execFileSync: jest.Mock }).execFileSync.mockImplementationOnce(
+        jest.requireActual<typeof import("child_process")>("child_process").execFileSync as never,
+      );
+      expect(run("node", show, process.cwd()).stdout).toBe("none");
+    } finally {
+      delete process.env.CATALYST_RUNS_DIR;
+    }
+  });
+});

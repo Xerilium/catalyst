@@ -10,6 +10,9 @@ import * as os from 'os';
 import * as path from 'path';
 import {
   PACKAGE_NAME,
+  cacheRoot,
+  runsDir,
+  usesCatalyst,
   applicablePluginInstalls,
   bootstrap,
   declaredMinVersion,
@@ -252,7 +255,7 @@ describe('planInstall', () => {
     expect(planInstall(tmp)).toMatchObject({ action: 'restore', pm, args });
   });
 
-  // @req FR:ai-plugin/bootstrap.add
+  // @req FR:ai-plugin/bootstrap.adopt
   it.each([
     ['package-lock.json', 'npm', ['install', '--save-dev', PACKAGE_NAME]],
     ['pnpm-lock.yaml', 'pnpm', ['add', '-D', PACKAGE_NAME]],
@@ -264,7 +267,7 @@ describe('planInstall', () => {
     expect(planInstall(tmp)).toMatchObject({ action: 'add', pm, args });
   });
 
-  // @req FR:ai-plugin/bootstrap.add
+  // @req FR:ai-plugin/bootstrap.adopt
   it('adds with npm in a project without package.json', () => {
     expect(planInstall(tmp)).toMatchObject({
       action: 'add',
@@ -273,7 +276,7 @@ describe('planInstall', () => {
     });
   });
 
-  // @req FR:ai-plugin/bootstrap.add.workspace-root
+  // @req FR:ai-plugin/bootstrap.adopt.workspace-root
   it('passes -w when adding at a pnpm workspace root', () => {
     pkg('.', { name: 'mono' });
     write('pnpm-workspace.yaml', 'packages: []\n');
@@ -281,13 +284,13 @@ describe('planInstall', () => {
     expect(planInstall(tmp).args).toEqual(['add', '-D', '-w', PACKAGE_NAME]);
   });
 
-  // @req FR:ai-plugin/bootstrap.add.workspace-root
+  // @req FR:ai-plugin/bootstrap.adopt.workspace-root
   it('passes -W when adding at a Yarn classic workspace root', () => {
     pkg('.', { name: 'mono', workspaces: ['packages/*'], packageManager: 'yarn@1.22.22' });
     expect(planInstall(tmp).args).toEqual(['add', '-D', '-W', PACKAGE_NAME]);
   });
 
-  // @req FR:ai-plugin/bootstrap.add.workspace-root
+  // @req FR:ai-plugin/bootstrap.adopt.workspace-root
   it('omits the workspace flag for Yarn Berry', () => {
     pkg('.', { name: 'mono', workspaces: ['packages/*'] });
     write('yarn.lock', '');
@@ -870,5 +873,162 @@ describe('plugin pin check', () => {
     expect(code).toBe(1);
     expect(log).toHaveBeenCalledWith(expect.stringContaining(FIX_SETTINGS));
     log.mockRestore();
+  });
+});
+
+describe('per-user cache', () => {
+  let cache: string;
+  let scripts: string;
+  let env: NodeJS.ProcessEnv;
+  const VERSION = '1.2.3';
+
+  beforeEach(() => {
+    cache = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'catalyst-cache-')));
+    env = { CATALYST_CACHE_DIR: cache, CLAUDE_CONFIG_DIR: path.join(cache, 'claude') };
+    // A plugin copy of the bootstrap, beside its manifest
+    const plugin = path.join(cache, 'plugin');
+    scripts = path.join(plugin, 'scripts');
+    fs.mkdirSync(path.join(plugin, '.claude-plugin'), { recursive: true });
+    fs.mkdirSync(scripts, { recursive: true });
+    fs.writeFileSync(path.join(plugin, '.claude-plugin', 'plugin.json'), JSON.stringify({ version: VERSION }));
+  });
+
+  afterEach(() => fs.rmSync(cache, { recursive: true, force: true }));
+
+  /** A package manager that "installs" into the folder it runs in */
+  function installer(): Runner & { calls: Call[] } {
+    const calls: Call[] = [];
+    const runner = ((command: string, args: string[], cwd: string): RunResult => {
+      calls.push({ command, args, cwd });
+      const dir = path.join(cwd, 'node_modules', PACKAGE_NAME);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: PACKAGE_NAME, version: VERSION }));
+      return { status: 0, stderr: '' };
+    }) as Runner & { calls: Call[] };
+    runner.calls = calls;
+    return runner;
+  }
+
+  const cachedPackage = () => path.join(cache, 'packages', VERSION, 'node_modules', PACKAGE_NAME);
+  const snapshot = () => fs.readdirSync(tmp, { recursive: true }).map(String).sort();
+  const check = (runner: Runner) => bootstrap({ start: tmp, cache: true, runner, scriptDir: scripts, env });
+
+  // @req FR:ai-plugin/bootstrap.cache
+  // @req FR:ai-plugin/bootstrap.cache.no-write
+  // @req FR:ai-plugin/bootstrap.cache.version
+  it('installs the plugin version into the cache and writes nothing into the repo', () => {
+    pkg('.', { name: 'app' });
+    const before = snapshot();
+    const runner = installer();
+    expect(check(runner).exitCode).toBe(0);
+    expect(snapshot()).toEqual(before);
+    expect(runner.calls[0].args).toContain(`${PACKAGE_NAME}@${VERSION}`);
+    expect(fs.existsSync(path.join(cachedPackage(), 'package.json'))).toBe(true);
+  });
+
+  // @req FR:ai-plugin/bootstrap.cache.isolation
+  it('runs the package manager inside the cache', () => {
+    const runner = installer();
+    check(runner);
+    expect(runner.calls[0].command).toBe('npm');
+    expect(runner.calls[0].cwd.startsWith(cache)).toBe(true);
+  });
+
+  // @req FR:ai-plugin/bootstrap.cache.report
+  it('reports the package, the CLI command, and the run folder', () => {
+    const { message } = check(installer());
+    expect(message).toContain(cachedPackage());
+    expect(message).toContain(`node "${path.join(scripts, 'bootstrap.js')}" cli`);
+    expect(message).toContain(runsDir(tmp, env));
+  });
+
+  // @req FR:ai-plugin/bootstrap.cache.concurrent
+  it('reuses a filled cache and leaves no partial folder', () => {
+    check(installer());
+    const again = installer();
+    check(again);
+    expect(again.calls).toEqual([]);
+    expect(fs.readdirSync(path.join(cache, 'packages'))).toEqual([VERSION]);
+  });
+
+  // @req FR:ai-plugin/bootstrap.cache
+  it('fails without a partial folder when the install fails', () => {
+    const result = check(fakeRunner([{ status: 1, stderr: 'npm ERR! E404' }]));
+    expect(result.exitCode).toBe(1);
+    expect(result.message).toContain('E404');
+    expect(fs.readdirSync(path.join(cache, 'packages'))).toEqual([]);
+  });
+
+  // @req FR:ai-plugin/bootstrap.cache.detect
+  it.each([
+    ['.xe/', () => mkdir('.xe')],
+    ['a declared package', () => pkg('.', { devDependencies: { [PACKAGE_NAME]: '1.0.0' } })],
+    ['an installed package', () => installCatalyst()],
+    ['the package itself', () => pkg('.', { name: PACKAGE_NAME })],
+  ])('treats a repo with %s as using Catalyst, from a subfolder too', (_, set) => {
+    set();
+    expect(usesCatalyst(mkdir('src/deep'))).toBe(true);
+  });
+
+  // @req FR:ai-plugin/bootstrap.cache.detect
+  // @req FR:ai-plugin/bootstrap.adopt
+  it('installs into the repo as before without --cache or when it uses Catalyst', () => {
+    expect(usesCatalyst(tmp)).toBe(false);
+    mkdir('.xe');
+    const runner = fakeRunner();
+    check(runner);
+    expect(runner.calls[0]).toMatchObject({ args: ['install', '--save-dev', PACKAGE_NAME], cwd: tmp });
+  });
+
+  // @req FR:ai-plugin/bootstrap.cache.location
+  it.each([
+    [{ CATALYST_CACHE_DIR: '/c' }, 'linux', '/c'],
+    [{ XDG_CACHE_HOME: '/x' }, 'linux', path.join('/x', 'catalyst')],
+    [{ LOCALAPPDATA: '/l' }, 'win32', path.join('/l', 'catalyst')],
+    [{}, 'darwin', path.join(os.homedir(), '.cache', 'catalyst')],
+  ])('locates the cache from %j on %s', (vars, platform, expected) => {
+    expect(cacheRoot(vars, platform as NodeJS.Platform)).toBe(expected);
+  });
+
+  describe('cli', () => {
+    const spawned: Array<{ args: string[]; env: NodeJS.ProcessEnv }> = [];
+    const spawner = (args: string[], _cwd: string, vars: NodeJS.ProcessEnv): number => {
+      spawned.push({ args, env: vars });
+      return 7;
+    };
+    const cli = (args: string[], runner: Runner) =>
+      main(['cli', ...args], env, runner, { cwd: tmp, scriptDir: scripts, spawner });
+
+    beforeEach(() => { spawned.length = 0; });
+
+    // @req FR:ai-plugin/bootstrap.run
+    // @req FR:ai-plugin/bootstrap.run.cached
+    // @req FR:ai-plugin/bootstrap.run.state
+    it('runs the cached CLI with run files in the cache', () => {
+      expect(cli(['pr', '5', '--skip-merge'], installer())).toBe(7);
+      expect(spawned[0].args).toEqual([path.join(cachedPackage(), 'launchers', 'catalyst.js'), 'pr', '5', '--skip-merge']);
+      expect(spawned[0].env.CATALYST_RUNS_DIR).toBe(runsDir(tmp, env));
+      expect(runsDir(tmp, env).startsWith(path.join(cache, 'state'))).toBe(true);
+    });
+
+    // @req FR:ai-plugin/bootstrap.run.project
+    it("runs the repo's own CLI when the repo uses Catalyst", () => {
+      installCatalyst();
+      const runner = installer();
+      cli(['pr'], runner);
+      expect(runner.calls).toEqual([]);
+      expect(spawned[0].args[0]).toBe(path.join(tmp, 'node_modules', PACKAGE_NAME, 'launchers', 'catalyst.js'));
+      expect(spawned[0].env.CATALYST_RUNS_DIR).toBeUndefined();
+    });
+
+    // @req FR:ai-plugin/bootstrap.run.project
+    it('says how to install when a Catalyst repo has no CLI', () => {
+      mkdir('.xe');
+      const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+      expect(cli(['pr'], installer())).toBe(1);
+      expect(log.mock.calls[0][0]).toContain('npm install');
+      expect(spawned).toEqual([]);
+      log.mockRestore();
+    });
   });
 });

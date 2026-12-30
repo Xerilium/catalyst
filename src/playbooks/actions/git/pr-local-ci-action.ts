@@ -146,7 +146,10 @@ export function planSteps(
           return;
         }
         const stepEnv = envOf(step.env, label, skipped);
-        steps.push({ label, run: step.run, cwd, env: { ...process.env, CI: 'true', ...flowEnv, ...jobEnv, ...stepEnv } });
+        // The repository's CI never sees where Catalyst keeps its run files
+        // @req FR:playbook-engine/state.runs-dir.private
+        const { CATALYST_RUNS_DIR: _private, ...inherited } = process.env;
+        steps.push({ label, run: step.run, cwd, env: { ...inherited, CI: 'true', ...flowEnv, ...jobEnv, ...stepEnv } });
       });
       // A job that runs no step locally proves nothing, like a skipped one
       if (steps.length === before) {

@@ -3,6 +3,7 @@ import { join } from 'path';
 import type { PlaybookState } from '../types/state';
 import { StateError } from '../types/state';
 import { atomicWrite } from './atomic-write';
+import { runsRoot } from './runs-root';
 
 /**
  * State persistence class
@@ -36,9 +37,9 @@ export class StatePersistence {
   /**
    * Create a new StatePersistence instance
    *
-   * @param runsDir - Base directory for active runs (default: '.xe/runs')
+   * @param runsDir - Base directory for active runs (default: the run folder, see {@link runsRoot})
    */
-  constructor(runsDir = '.xe/runs') {
+  constructor(runsDir = runsRoot()) {
     this.runsDir = runsDir;
     this.historyDir = join(runsDir, 'history');
   }

@@ -21,6 +21,34 @@ describe("Pull Request Workflow", () => {
     return match![0];
   }
 
+  describe("repositories without Catalyst", () => {
+    const read = (name: string) => readFile(join(PLAYBOOKS_DIR, name), "utf-8");
+
+    /**
+     * @req FR:pull-request-workflow/review.footprint
+     * @req FR:pull-request-workflow/update.footprint
+     */
+    it.each(["review-pull-request.md", "update-pull-request.md"])("%s keeps scratch files outside the repository", async (name) => {
+      expect(await read(name)).toMatch(/outside the repository/);
+    });
+
+    /**
+     * @req FR:pull-request-workflow/sweep.repo
+     * @req FR:pull-request-workflow/sweep.repo.clone
+     * @req FR:pull-request-workflow/sweep.repo.cli
+     * @req FR:pull-request-workflow/sweep.footprint
+     */
+    it("sweeps each PR from its own repository", async () => {
+      const content = await read("sweep-pull-requests.md");
+      expect(content).toMatch(/checkout of the PR's repository/);
+      expect(content).toContain("gh repo clone");
+      expect(content).toContain("catalyst pr {pr-number} --repo {owner}/{repo}");
+      expect(content).not.toMatch(/catalyst pr \{pr-number\}(?! --repo)/);
+      expect(content).toContain("sweep-{owner}-{repo}-{pr-number}.json");
+      expect(content).toMatch(/worktrees[^\n]*outside the repository/i);
+    });
+  });
+
   describe("review-pull-request.md playbook", () => {
     const playbookPath = join(PLAYBOOKS_DIR, "review-pull-request.md");
 
@@ -1307,7 +1335,7 @@ describe("Pull Request Workflow", () => {
     it(
       "should keep a per-PR breadcrumb",
       matches(
-        /`\.xe\/runs\/sweep-\{pr-number\}\.json` per PR[\s\S]*not in the pass worktree/,
+        /`\.xe\/runs\/sweep-\{owner\}-\{repo\}-\{pr-number\}\.json` per PR[\s\S]*not in the pass worktree/,
       ),
     );
 
@@ -1959,7 +1987,7 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/sweep.autonomy.merge-via-pr */
     it(
       "merges only through catalyst pr and its own gates",
-      sm(/Never merge a PR except through `npx catalyst pr \{pr-number\}` and its own gates/),
+      sm(/Never merge a PR except through `npx catalyst pr \{pr-number\} --repo \{owner\}\/\{repo\}` and its own gates/),
     );
     it("has no Autopilot or health phase", async () => {
       const text = await readFile(sp, "utf-8");
@@ -2005,7 +2033,7 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/sweep.lifecycle.before */
     it(
       "sweep reconciles each PR before reading its state",
-      has("sweep-pull-requests.md", /Per candidate, first run `npx catalyst pr \{pr-number\}` to reconcile it[\s\S]*Then fetch once/),
+      has("sweep-pull-requests.md", /Per candidate, first run `npx catalyst pr \{pr-number\} --repo \{owner\}\/\{repo\}` to reconcile it[\s\S]*Then fetch once/),
     );
     /** @req FR:pull-request-workflow/sweep.lifecycle.after */
     /** @req FR:pull-request-workflow/sweep.lifecycle */
@@ -2014,7 +2042,7 @@ describe("Pull Request Workflow", () => {
       "sweep reconciles every PR it touched",
       has(
         "sweep-pull-requests.md",
-        /After a PR's last change \(push, reply, or review\), and for every other PR in scope: remove this run.s WIP label first, then run `npx catalyst pr \{pr-number\}` to reconcile labels\/assignees before the report/,
+        /After a PR's last change \(push, reply, or review\), and for every other PR in scope: remove this run.s WIP label first, then run `npx catalyst pr \{pr-number\} --repo \{owner\}\/\{repo\}` to reconcile labels\/assignees before the report/,
       ),
     );
     /** @req FR:pull-request-workflow/sweep.lifecycle.hold.behind */

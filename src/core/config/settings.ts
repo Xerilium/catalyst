@@ -169,9 +169,13 @@ const ENV = {
   // @req FR:config-settings/$config-env
   CATALYST_ACP_COMMAND: str("", "Command that starts an ACP agent"),
   // @req FR:config-settings/$config-env
+  CATALYST_CACHE_DIR: str("", "Per-user cache for repositories without Catalyst"),
+  // @req FR:config-settings/$config-env
   CATALYST_CHECKS_TOKEN: str("", "GitHub token for check runs"),
   // @req FR:config-settings/$config-env
   CATALYST_DIAGNOSTICS: bool(false, "Show framework logs"),
+  // @req FR:config-settings/$config-env
+  CATALYST_RUNS_DIR: str("", "Folder for run state and logs, in place of .xe/runs"),
 };
 
 type Values<T> = {

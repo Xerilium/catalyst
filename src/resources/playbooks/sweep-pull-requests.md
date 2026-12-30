@@ -11,6 +11,17 @@ Works every open PR that involves the user, routed by the user's role in each, t
 - **execution-mode** (optional) — `autonomous` (default) or `interactive`. `interactive` keeps the delegated workflows' own consultation, like the review and update commands.
 - **ai-platform** (optional) — AI platform name for comment prefixes. Defaults to "AI".
 
+## Repositories
+
+The search spans repositories, and `gh` and `catalyst pr` act on the current folder's repository. So:
+
+- Work each PR from a checkout of the PR's repository: the current repository, else a clone you already have, else `gh repo clone {owner}/{repo} "$(mktemp -d)/{repo}"`
+- Run `cd` into that checkout as its own command before any other command for the PR
+- Run `catalyst pr` with `--repo {owner}/{repo}`, so it stops in a wrong folder
+- Read that repository's labels and config, not the current one's
+- In another repository, run `npx catalyst` the way its own package check says; a repo without Catalyst uses the skill's cached command
+- Keep worktrees and scratch files outside the repository
+
 ## Labels
 
 Use the repo's label names, never hardcoded ones. Per label: `labels.names.{id}` in `.xe/config/catalyst.json` if set; else the simple name when `labels.style` is `simple`; else the standard name (`key-value`, `custom`, and any other style use standard names).
@@ -40,7 +51,7 @@ gh search prs --state open --author @me -- -label:"{paused}" --json repository,n
 gh search prs --state open --review-requested @me --draft=false -- -label:"{paused}" --json repository,number,title,url,labels,updatedAt
 ```
 
-Per candidate, first run `npx catalyst pr {pr-number}` to reconcile it, so labels are current. Then fetch once: `gh pr view {pr} --json reviews,title,url,author,isDraft,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,isCrossRepository,labels,updatedAt`. Fetch unresolved threads for authored PRs only.
+Per candidate, first run `npx catalyst pr {pr-number} --repo {owner}/{repo}` to reconcile it, so labels are current. Then fetch once: `gh pr view {pr} --repo {owner}/{repo} --json reviews,title,url,author,isDraft,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,isCrossRepository,labels,updatedAt`. Fetch unresolved threads for authored PRs only.
 
 Then drop what the query can't express:
 
@@ -61,11 +72,11 @@ Never update a PR another agent is updating.
 
 ### Phase 3: Work each PR
 
-Work every PR the same way, Autopilot or Blocked or not. Each PR takes exactly one pass, in its own subagent and its own fresh worktree off the PR head (`git fetch` + `git worktree add`). NEVER recycle worktrees/folders! If the intended worktree path already exists, pick a new unused path (add a suffix like `-2`) instead of failing the pass or reusing the folder. Carry forward only the result summary, never the transcript. A PR gets one retry in total, whether the subagent failed or stalled.
+Work every PR the same way, Autopilot or Blocked or not. Each PR takes exactly one pass, in its own subagent and its own fresh worktree off the PR head (`git fetch` + `git worktree add`), created outside the repository. NEVER recycle worktrees/folders! If the intended worktree path already exists, pick a new unused path (add a suffix like `-2`) instead of failing the pass or reusing the folder. Carry forward only the result summary, never the transcript. A PR gets one retry in total, whether the subagent failed or stalled.
 
 **Silent subagents:** each subagent shows activity at least every 30 minutes (a push, comment, commit, or file written in its worktree). Check every 15 minutes with a background timer, never by blocking. With no activity for 45 minutes, stop it, release its worktree and WIP label (Phase 2 Finish), claim the PR again with the WIP label, then retry once in a fresh worktree from its breadcrumb. If the retry fails or stalls, report the PR as `Stalled`. Never try a third time.
 
-**Breadcrumb:** the sweep (never the subagent) writes `.xe/runs/sweep-{pr-number}.json` per PR in the repo where the sweep started, not in the pass worktree. It holds the head SHA, the retry count, and the last step the sweep saw: claimed, pass started, pass returned, reconciled. Read it only when its head SHA matches the PR head; else overwrite it on a fresh pass. The retry count lasts the whole run: a PR that used its retry is reported, not retried, in the next iteration. Delete the file when a pass ends cleanly with no retry; else keep it for the run.
+**Breadcrumb:** the sweep (never the subagent) writes `.xe/runs/sweep-{owner}-{repo}-{pr-number}.json` per PR in the repo where the sweep started (or the run folder the package check named), not in the pass worktree. It holds the head SHA, the retry count, and the last step the sweep saw: claimed, pass started, pass returned, reconciled. Read it only when its head SHA matches the PR head; else overwrite it on a fresh pass. The retry count lasts the whole run: a PR that used its retry is reported, not retried, in the next iteration. Delete the file when a pass ends cleanly with no retry; else keep it for the run.
 
 - **User authored it** → Execute @node_modules/@xerilium/catalyst/playbooks/update-pull-request.md (update pass)
 - **User reviews it** → Execute @node_modules/@xerilium/catalyst/playbooks/review-pull-request.md (review pass)
@@ -100,7 +111,7 @@ Never discard or overwrite uncommitted work you did not create. If the PR's bran
 
 Stash only in this pass's own worktree, on a PR whose WIP label this run added. Never stash in the main repo folder.
 
-Never approve a PR, never add the Autopilot label yourself, and never merge the base branch in. Never merge a PR except through `npx catalyst pr {pr-number}` and its own gates.
+Never approve a PR, never add the Autopilot label yourself, and never merge the base branch in. Never merge a PR except through `npx catalyst pr {pr-number} --repo {owner}/{repo}` and its own gates.
 
 Fork PRs from someone without write access to the repo: never execute their code without confirmation. If no one can answer (an unattended run), treat it as declined: review by reading only, never run the head another way, and report that checks were not run locally.
 
@@ -117,7 +128,7 @@ Part of every PR's one pass, authored or reviewed, even when nothing else needs 
 
 #### Reconcile
 
-After a PR's last change (push, reply, or review), and for every other PR in scope: remove this run's WIP label first, then run `npx catalyst pr {pr-number}` to reconcile labels/assignees before the report. It merges an Autopilot PR that meets every gate.
+After a PR's last change (push, reply, or review), and for every other PR in scope: remove this run's WIP label first, then run `npx catalyst pr {pr-number} --repo {owner}/{repo}` to reconcile labels/assignees before the report. It merges an Autopilot PR that meets every gate.
 
 When it says `isn't merging` on an Autopilot PR you authored, fix the blocker the PR owns, push, and run it again: an unresolved thread, a failing or pending check, a failing Playwright test or console error, a `catalyst check` finding, or a merge state other than `CLEAN`. Per `mergeStateStatus`: `BEHIND` or `DIRTY` → rebase (resolve the conflict); `UNSTABLE` → fix the failing non-required check; `BLOCKED` → name the unmet rule after the other fixes; `UNKNOWN` → read again after a short wait, and report it if it persists; any other state, such as `DRAFT` → report it. Report any other hold, such as a missing code-owner approval, as the next action.
 

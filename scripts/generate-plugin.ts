@@ -166,6 +166,16 @@ const IN_REPO_NOTE =
   '/` path from `src/resources/` instead.';
 
 /**
+ * Appended when the skill may run from the per-user cache. The bootstrap prints
+ * the folders and the command; this says they hold for the whole run.
+ *
+ * @req FR:ai-plugin/skills.ensure.cache
+ */
+const CACHE_NOTE =
+  ' When it says the repo doesn\'t use Catalyst, follow its paths and command for the whole run,' +
+  ' pass them to every subagent, and write nothing else into the repo.';
+
+/**
  * The package check at the top of every skill that reaches into the package.
  *
  * Claude skills run the bootstrap unconditionally: it is the only place the
@@ -180,15 +190,17 @@ const IN_REPO_NOTE =
  * @req FR:ai-plugin/skills.ensure
  * @req FR:ai-plugin/skills.ensure.min-version
  */
-function packageCheck(target: Target): string {
+function packageCheck(target: Target, cache: boolean): string {
+  const flag = cache ? ' --cache' : '';
+  const note = (cache ? CACHE_NOTE : '') + IN_REPO_NOTE;
   if (target === 'claude') {
     return (
-      `> **Setup**: Run \`${CLAUDE_BOOTSTRAP_COMMAND}\` before continuing. It installs ` +
+      `> **Setup**: Run \`${CLAUDE_BOOTSTRAP_COMMAND}${flag}\` before continuing. It installs ` +
       `\`${PACKAGE_NAME}\` if the project is missing it and stops with upgrade instructions if the ` +
-      `installed version is older than this plugin requires, or with the exact settings fix if the loaded plugin is older than the repo's pin. Stop if it reports an error.${IN_REPO_NOTE}`
+      `installed version is older than this plugin requires, or with the exact settings fix if the loaded plugin is older than the repo's pin. Stop if it reports an error.${note}`
     );
   }
-  return `> **Setup**: If \`node_modules/${PACKAGE_NAME}/package.json\` doesn't exist, run \`${PORTABLE_BOOTSTRAP_COMMAND}\` before continuing.${IN_REPO_NOTE}`;
+  return `> **Setup**: If \`node_modules/${PACKAGE_NAME}/package.json\` doesn't exist, run \`${PORTABLE_BOOTSTRAP_COMMAND}${flag}\` before continuing.${note}`;
 }
 
 /**
@@ -215,6 +227,7 @@ function transformBody(body: string, target: Target): string {
 export function renderSkill(name: string, template: string, target: Target): string {
   const { fields, body } = parseFrontmatter(template);
   const needsCheck = usesPackage(template);
+  const cache = fields.get('runs-without-xe') === 'true';
   const description = unquote(fields.get('description') ?? '');
 
   const lines: string[] = [];
@@ -224,7 +237,11 @@ export function renderSkill(name: string, template: string, target: Target): str
       let value = fields.get(key);
       if (value === undefined) {continue;}
       if (key === 'allowed-tools' && needsCheck && !splitTools(value).includes('Bash')) {
-        value = `${value}, Bash(${CLAUDE_BOOTSTRAP_COMMAND})`;
+        // @req FR:ai-plugin/skills.ensure.cache.allowed-tools
+        const commands = cache
+          ? ['--cache', 'cli pr:*', 'cli check:*', 'cli deps:*'].map((args) => `${CLAUDE_BOOTSTRAP_COMMAND} ${args}`)
+          : [CLAUDE_BOOTSTRAP_COMMAND];
+        value = [value, ...commands.map((command) => `Bash(${command})`)].join(', ');
       }
       // Hints like `[pr-number] [max-rounds]` aren't valid unquoted YAML
       lines.push(`${key}: ${key === 'argument-hint' ? yamlString(unquote(value)) : value}`);
@@ -234,7 +251,7 @@ export function renderSkill(name: string, template: string, target: Target): str
   }
 
   const content = transformBody(body.replace(/^\n+/, ''), target);
-  const sections = needsCheck ? [packageCheck(target), content] : [content];
+  const sections = needsCheck ? [packageCheck(target, cache), content] : [content];
   return `---\n${lines.join('\n')}\n---\n\n${sections.join('\n\n')}`;
 }
 
