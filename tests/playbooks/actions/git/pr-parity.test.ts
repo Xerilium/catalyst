@@ -18,7 +18,7 @@ const baseView = {
   number: 5, title: 'T', url: 'u', author: { login: 'me' }, isDraft: false, state: 'OPEN',
   headRefOid: 'abc1234', headRefName: 'b', baseRefName: 'main',
   labels: [{ name: 'x' }], assignees: [{ login: 'me' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN',
-  latestReviews: [{ author: { login: 'rev' }, state: 'APPROVED' }],
+  latestOpinionatedReviews: [{ author: { login: 'rev' }, state: 'APPROVED' }],
   statusCheckRollup: [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }],
 };
 const noThreads = JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } });
@@ -60,6 +60,7 @@ const github = (fake: Fake = {}) => {
       const views = fake.views ?? [baseView];
       return JSON.stringify(views[Math.min(viewCalls++, views.length - 1)]);
     }
+    if (a.includes('latestOpinionatedReviews(')) { return JSON.stringify({ data: { repository: { pullRequest: { latestOpinionatedReviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: baseView.latestOpinionatedReviews ?? [] } } } } }); }
     if (a.includes('graphql')) { return noThreads; }
     if (a.includes('/files')) { return JSON.stringify([[{ filename: 'a.ts' }]]); }
     if (a.includes('contents/.xe/config/catalyst.json')) {

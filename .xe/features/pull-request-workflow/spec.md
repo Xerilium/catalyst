@@ -460,7 +460,8 @@ PR participants need each PR's labels and assignees to show its state and who ac
       > - @req FR:playbook-actions-git/github-pr-get.code-owner-approved
       - **FR:reconcile.sync.ready.approver.fallback** (P1): Playbook MUST count any human reviewer's approval as sign-off when no code owners are configured
     - **FR:reconcile.sync.ready.coexist** (P1): Playbook MUST apply the Ready label whether or not the Needs Attention label applies
-    - **FR:reconcile.sync.ready.changes** (P1): Playbook MUST apply the Ready label only when no reviewer's latest review requests changes
+    - **FR:reconcile.sync.ready.changes** (P1): Playbook MUST apply the Ready label only when no reviewer's verdict requests changes
+      > - @req FR:playbook-actions-git/github-pr-get.verdict
     - **FR:reconcile.sync.ready.live-test** (P1): Playbook MUST NOT apply the Ready label to a PR with the Needs Live Test label
       > - @req FR:repo-labels/catalog.needs-live-test
   - **FR:reconcile.sync.needs-review** (P1): Playbook MUST apply Needs Review to a non-draft PR that gets neither Needs Attention nor Ready
@@ -631,7 +632,8 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
       > - @req FR:playbook-actions-git/github-pr-get.checks-blocking
     - **FR:autopilot.gates.checks.local** (P1): Playbook MUST refuse a PR without a local CI pass comment when the check source is `local`, or `remote-local` with CI reporting nothing, and the comment can't be added
       > - @req FR:playbook-actions-git/github-pr-get.local-ci
-  - **FR:autopilot.gates.changes-requested** (P1): Playbook MUST refuse a PR when a reviewer's latest review requests changes
+  - **FR:autopilot.gates.changes-requested** (P1): Playbook MUST refuse a PR when a reviewer's verdict requests changes
+    > - @req FR:playbook-actions-git/github-pr-get.verdict
     > - @req FR:playbook-actions-git/github-pr-get.changes-requested
   - **FR:autopilot.gates.approval** (P1): Playbook MUST refuse a PR whose approvals don't meet the review rules the repository sets for the base branch
     > - @req FR:playbook-actions-git/github-pr-get.approved

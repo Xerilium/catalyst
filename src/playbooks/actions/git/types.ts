@@ -360,7 +360,7 @@ export interface PRSnapshot {
   baseRef: string;
   labels: string[];
   assignees: string[];
-  /** Latest review per reviewer */
+  /** Each reviewer's approval or change request; comment-only reviewers are left out */
   reviews: { author: string; state: string; bot: boolean }[];
   /** Latest run per check: pass, fail, pending, or skip (skipped/cancelled) */
   checks: { name: string; state: 'pass' | 'fail' | 'pending' | 'skip' }[];
@@ -382,9 +382,9 @@ export interface PRSnapshot {
   approved: boolean;
   /** The repository's rules for the base branch require a review */
   reviewRequired: boolean;
-  /** Code owners whose latest review doesn't approve */
+  /** Code owners whose verdict isn't an approval */
   pendingCodeOwners: string[];
-  /** A reviewer's latest review requests changes */
+  /** A reviewer's verdict requests changes */
   changesRequested: boolean;
   /** Every changed file that a user in CODEOWNERS owns has an owner who approved */
   codeOwnerApproved: boolean;

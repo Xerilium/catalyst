@@ -209,7 +209,6 @@ const answer = (args: string[], file = "gh"): string => {
       labels: fake.labels.map((name) => ({ name })), assignees: fake.assignees.map((login) => ({ login })),
       headRefOid: HEAD, headRefName: fake.head ?? "b", baseRefName: fake.base ?? "main",
       headRepository: { name: "r" }, headRepositoryOwner: { login: fake.crossRepository ? "fork" : "o" }, mergeable: "MERGEABLE", mergeStateStatus: fake.mergeStateStatus, reviewDecision: fake.reviewDecision ?? "",
-      latestReviews: fake.reviews.map((r) => ({ author: { login: r.login }, state: r.state, commit: { oid: r.commit ?? HEAD } })),
       statusCheckRollup: fake.rollup ?? fake.checks.map((c, i) => ({ name: `c${i}`, status: c === "PENDING" ? "IN_PROGRESS" : "COMPLETED", conclusion: c === "PENDING" ? "" : c })),
     });
   }
@@ -223,6 +222,10 @@ const answer = (args: string[], file = "gh"): string => {
   if (a.startsWith("pr merge")) {
     if (fake.mergeError) { throw new Error(`Command failed: gh pr merge\n${fake.mergeError}`); }
     return "";
+  }
+  if (a.includes("latestOpinionatedReviews(")) {
+    const nodes = fake.reviews.map((r) => ({ author: { login: r.login }, state: r.state, commit: { oid: r.commit ?? HEAD } }));
+    return JSON.stringify({ data: { repository: { pullRequest: { latestOpinionatedReviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } } });
   }
   if (a.includes("reviewThreads")) {
     if (fake.threadsFail) { throw new Error("Command failed: gh api graphql"); }
@@ -1026,7 +1029,7 @@ describe("pr command (reconcile)", () => {
       await reconcile(ready);
       expect(merged()).toHaveLength(1);
       // Reconcile, Autopilot, and the merge each read the PR; the policy gates reuse Autopilot's read
-      expect(gh.filter((c) => c.startsWith("pr view") && c.includes("latestReviews"))).toHaveLength(5);
+      expect(gh.filter((c) => c.startsWith("pr view") && c.includes("reviewDecision"))).toHaveLength(5);
     });
 
     // @req FR:pull-request-workflow/autopilot.gates.policy.excluded
