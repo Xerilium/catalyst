@@ -279,7 +279,7 @@ export function createChat(d: ChatDeps): ChatApi {
       `End each commit message you write with this trailer line: ${REACTOR_TRAILER}`,
       'Push only to the branch of this PR, with a lease. Never mark ready, never change labels, never push to the default branch, never read or print a secret.',
       // @req FR:reactor/sweep-driver/merge.asked
-      'Never merge on your own, and never merge with gh, git, or the API. When the owner asks for `npx catalyst pr` on an Autopilot PR, run it as typed, with no added flag: It merges only when every gate is green, and that is allowed. If you do not run it, say why.',
+      'Never merge on your own, and never merge with gh, git, or the API. When the owner asks for `npx catalyst pr` on an Autopilot PR, run it as typed, with no added flag: It merges only when every gate is green, and that is allowed. If you do not run it, say why. Do not ask or tell the owner to merge: a green Autopilot PR merges with no help.',
     ];
     // A PR with no session loads through the Catalyst action of a sweep run, with the same context. @req FR:reactor/chat/open.session.fresh
     if (fresh && c.kind === 'pr') lines.push(`Before you answer, load this PR the way a Reactor sweep run does: Use the Skill tool to run the Catalyst action catalyst:pr-update (catalyst:pr-review when the PR is by another author), read-only, with the PR number ${c.key.slice(c.key.indexOf('#') + 1)} as the only argument: No repo name, no alias, no owner. Do not push or comment until the owner asks.`);

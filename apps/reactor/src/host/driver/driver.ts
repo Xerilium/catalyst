@@ -957,7 +957,7 @@ export function createDriver(d: DriverDeps): Driver {
   };
   /** Each ready PR the merge step looked at: what the board showed, when, and why it did not merge. */
   const merges = new Map<string, { fp: string; at: number; why?: string; ran?: boolean }>();
-  const mergeFp = (r: import('@xerilium/catalyst-queue/schema').QueueRow) => JSON.stringify([rowActivity(r) ?? '', r.detail?.ci ?? '', r.detail?.mergeState ?? '', r.detail?.applied ?? []]);
+  const mergeFp = (r: import('@xerilium/catalyst-queue/schema').QueueRow) => JSON.stringify([rowActivity(r) ?? '', r.detail?.head ?? '', r.detail?.ci ?? '', r.detail?.mergeState ?? '', r.detail?.applied ?? []]);
   /** A cost prefilter only: it must never skip a PR that `catalyst pr` would merge. @req FR:reactor/sweep-driver/merge.ready @req FR:reactor/sweep-driver/merge.ready.prefilter */
   /** Why the prefilter gives a PR no merge step; undefined when it gets one. */
   const notReady = (r: import('@xerilium/catalyst-queue/schema').QueueRow): string | undefined => {
@@ -1783,6 +1783,11 @@ export function createDriver(d: DriverDeps): Driver {
       entries.delete(runId);
       (e as Entry & { release?: () => void }).release?.();
       emit();
+      // A chat that made a commit: read the PR again, so the board and the merge step see it. @req FR:reactor/sweep-driver/merge.ready.after.chat
+      if (o.commits?.length && r.key.includes('#') && !stopped) {
+        const before = api.rowPrint(r.key);
+        void (d.loop?.reread(r.key) ?? Promise.resolve()).catch(() => undefined).then(() => api.retryMerge(r.key, before));
+      }
       if (!stopped) void api.tick();
     },
     stopRun(runId) { api.cancel(runId); },
@@ -2272,7 +2277,7 @@ export function createDriver(d: DriverDeps): Driver {
       const row = rowOf(k);
       // The chat says what the click did: the change it found, and the merge step. @req FR:reactor/sweep-driver/merge.ready.refresh.outcome
       if (row) {
-        const no = notReady(row) ?? (paused ? 'the queue is paused' : busy(k) ? 'a run is working on the PR' : undefined);
+        const no = notReady(row) ?? (paused ? 'the queue is paused' : merging !== k && busy(k) ? 'a run is working on the PR' : undefined);
         const change = before === undefined || before === mergeFp(row) ? 'No change' : 'Updated';
         record({ key, kind: 'check', action: 'refresh-result' as never, what: `${change}. ${no ? `No merge check: ${no}.` : 'Running the merge check.'}`, outcome: 'done' });
       }

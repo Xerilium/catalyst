@@ -4397,6 +4397,45 @@ describe('a ready Autopilot PR', () => {
     expect(m.calls).toHaveLength(0);
   });
 
+  // @req FR:reactor/sweep-driver/merge.ready.after.chat
+  it('rereads the PR and tries the merge when a chat turn made a commit', async () => {
+    let now = rows({ ci: 'failing', head: 'a' });
+    const read: string[] = [];
+    const m = merger(() => ({ merged: false, reason: 'The checks are pending.' }));
+    const r = rig({ board: () => now, executors: [m.ex], loop: { reread: async (k: string) => { read.push(k); now = rows({ head: 'b' }); }, autopilot: async () => undefined } });
+    await settle(r);
+    const turn = r.driver.chat.begin('o/r#8') as { ok: boolean; runId: string };
+    expect(turn).toMatchObject({ ok: true });
+    await r.driver.chat.end(turn.runId, { ok: true, changed: true, commits: ['Fix the docs'] });
+    await flush();
+    await settle(r);
+    expect(read).toEqual(['o/r#8']);
+    expect(r.driver.activity('o/r#8').map((e) => e.text)).toContainEqual(expect.stringContaining('Updated. Running the merge check.'));
+  });
+
+  // @req FR:reactor/sweep-driver/merge.ready.after.chat
+  it('does not reread the PR for a chat turn with no commit', async () => {
+    const read: string[] = [];
+    const m = merger(() => ({ merged: false, reason: 'x' }));
+    const r = rig({ board: () => rows(), executors: [m.ex], loop: { reread: async (k: string) => { read.push(k); }, autopilot: async () => undefined } });
+    await settle(r);
+    const turn = r.driver.chat.begin('o/r#8') as { runId: string };
+    await r.driver.chat.end(turn.runId, { ok: true, changed: true });
+    await settle(r);
+    expect(read).toEqual([]);
+  });
+
+  // @req FR:reactor/sweep-driver/merge.ready.retry
+  it('tries the merge again for any new commit on the PR', async () => {
+    let now = rows({ head: 'a' });
+    const m = merger(() => ({ merged: false, reason: 'x' }));
+    const r = rig({ board: () => now, executors: [m.ex] });
+    await settle(r);
+    now = rows({ head: 'b' });
+    await settle(r);
+    expect(m.calls).toHaveLength(2);
+  });
+
   // @req FR:reactor/sweep-driver/merge.ready
   // @req FR:reactor/sweep-driver/merge.waits
   // @req FR:reactor/sweep-driver/merge.ready.retry

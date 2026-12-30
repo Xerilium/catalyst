@@ -110,6 +110,7 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
   - **FR:merge.ready** (P0): While the queue is not paused, Host MUST run the step, with no AI, for each PR of the owner that the board shows with Autopilot and that `catalyst pr` can merge, one at a time, with no other run on that PR
     - **FR:merge.ready.takeover** (P1): The merge step MUST try a taken-over bot PR with Auto-sweep off
     - **FR:merge.ready.after** (P1): Host MUST try the merge again as soon as a run on the PR ends and the WIP label is off
+      - **FR:merge.ready.after.chat** (P0): After a chat turn that made a commit, and only then, Host MUST read the PR again and then try the merge; any new commit on the PR MUST try it again
     - **FR:merge.ready.prefilter** (P0): Host MUST skip a PR before that step only for a draft, a merge state of `BLOCKED`, `BEHIND`, `DIRTY`, or `DRAFT`, an open review thread, requested changes, a conflict, or a draft review of the owner
   - **FR:merge.ready.retry** (P0): Host MUST try such a PR again when it changes, and else every 30 minutes, until it leaves the board
   - **FR:merge.ready.refresh** (P0): A manual Refresh MUST try the step again for each ready PR, changed or not
