@@ -436,6 +436,15 @@ describe('Kitchen Sink Playbook', () => {
     });
   });
 
+  describe('Temp File Isolation', () => {
+    // A shared CI runner's temp dir holds many thousands of entries, and each
+    // listing of it takes seconds.
+    it('should never list the whole OS temp directory', () => {
+      const playbook = fs.readFileSync(kitchenSinkPath, 'utf-8');
+      expect(playbook).not.toMatch(/path: temp:\/\/\s*$/m);
+    });
+  });
+
   describe('End-to-End Execution', () => {
     /**
      * TRUE E2E TEST: Actually run the playbook and verify it completes
@@ -479,6 +488,6 @@ describe('Kitchen Sink Playbook', () => {
 
       expect(hasThrow).toBe(true);
       expect(hasTry).toBe(true);
-    }, 180000); // Runs real shells and scripts; ~4 s locally, but 60 s+ on the loaded shared CI runner
+    }, 180000); // Runs real shells and scripts, which are far slower on the loaded shared CI runner
   });
 });

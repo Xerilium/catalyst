@@ -401,7 +401,7 @@ steps:
 
   # Let's create a launch checklist (basic write)
   - name: checklist-write
-    file-write: temp://catalyst-demo-checklist.txt
+    file-write: temp://catalyst-demo/checklist.txt
     content: |
       🚀 {{product-name}} Launch Checklist
       ====================================
@@ -415,7 +415,7 @@ steps:
       ⏳ Files being processed...
 
   # Advanced write with encoding and replace
-  - file-write: temp://catalyst-demo-config.json
+  - file-write: temp://catalyst-demo/config.json
     content: |
       {
         "product": "{{product-name}}",
@@ -429,7 +429,7 @@ steps:
       launching: "🚀 LAUNCHING 🚀" # Fun find/replace before writing!
 
   # Write markdown with front matter (only works for .md files)
-  - file-write: temp://catalyst-demo-notes.md
+  - file-write: temp://catalyst-demo/notes.md
     frontMatter:
       title: "{{product-name}} Launch Notes"
       date: "{{launch-date}}"
@@ -469,11 +469,11 @@ steps:
 
   # Read our checklist back (default UTF-8 encoding)
   - name: checklist-content
-    file-read: temp://catalyst-demo-checklist.txt
+    file-read: temp://catalyst-demo/checklist.txt
 
   # Read with explicit encoding
   - name: config-content
-    file-read: temp://catalyst-demo-config.json
+    file-read: temp://catalyst-demo/config.json
     encoding: utf8
 
   - log-verbose: "File read complete"
@@ -485,7 +485,7 @@ steps:
   # Reading a file that may not exist? ignoreMissing hands back null instead
   # of FileNotFound, so "optional config" doesn't need a try/catch.
   - name: understudy-notes
-    file-read: temp://catalyst-demo-understudy.txt
+    file-read: temp://catalyst-demo/understudy.txt
     ignoreMissing: true
 
   - if: ${{ get('understudy-notes') === null }}
@@ -500,7 +500,7 @@ steps:
   # file-delete removes a file and returns true on success.
   # We'll delete the config file we just created and read.
   - name: config-deleted
-    file-delete: temp://catalyst-demo-config.json
+    file-delete: temp://catalyst-demo/config.json
 
   - log-verbose: "Deleted config file: {{config-deleted}}"
     action: file-ops
@@ -508,7 +508,7 @@ steps:
   # Delete it again. Already gone counts as done, so cleanup is safe to rerun.
   # The result is false (nothing deleted). Set ignoreMissing: false to fail.
   - name: config-deleted-again
-    file-delete: temp://catalyst-demo-config.json
+    file-delete: temp://catalyst-demo/config.json
 
   - log-verbose: "🔁 Encore delete: {{config-deleted-again}} (already gone, no fuss)"
     action: file-ops
@@ -527,11 +527,12 @@ steps:
   #   absolute → full filesystem paths (great for piping to other tools)
 
   # Roll call: which demo files survived our Act II tornado?
-  # Pattern matches our breadcrumbs (catalyst-demo-* in the OS temp dir).
+  # The demo keeps its breadcrumbs in its own temp subfolder. Listing the OS
+  # temp dir itself means reading everything every other program left there.
   - name: surviving-demo-files
     file-list:
-      path: temp://
-      pattern: "catalyst-demo-*"
+      path: temp://catalyst-demo
+      pattern: "*"
 
   - log-info: "🎬 Survivors of Act II: {{surviving-demo-files.length}} demo file(s) still on stage"
     action: file-ops
@@ -562,7 +563,7 @@ steps:
   # Empty results aren't errors — they're just empty arrays. No drama.
   - name: nonexistent-pattern
     file-list:
-      path: temp://
+      path: temp://catalyst-demo
       pattern: "*.this-extension-does-not-exist"
 
   - if: ${{ get('nonexistent-pattern').length === 0 }}
@@ -574,8 +575,8 @@ steps:
   # matches more than one pattern still only shows up once.
   - name: text-and-notes
     file-list:
-      path: temp://
-      pattern: ["catalyst-demo-*.txt", "catalyst-demo-*.md"]
+      path: temp://catalyst-demo
+      pattern: ["*.txt", "*.md"]
 
   - log-info: "🎟️ Casting call: {{text-and-notes.length}} .txt/.md demo file(s) answered"
     action: file-ops
@@ -583,7 +584,7 @@ steps:
   # Listing a stage that was never built? ignoreMissing → empty array.
   - name: phantom-stage
     file-list:
-      path: temp://catalyst-demo-phantom-stage
+      path: temp://catalyst-demo/phantom-stage
       ignoreMissing: true
 
   - log-verbose: "👻 Phantom stage roll call: {{phantom-stage.length}} (it was never built)"
@@ -600,12 +601,12 @@ steps:
 
   # Build a little backstage with one prop in it.
   - file-write:
-      path: temp://catalyst-demo-backstage/props/top-hat.txt
+      path: temp://catalyst-demo/backstage/props/top-hat.txt
       content: "🎩 Do not lose this hat."
 
   # Try a gentle strike. The prop's still there, so the set stays up.
   - name: gentle-strike
-    dir-remove: temp://catalyst-demo-backstage
+    dir-remove: temp://catalyst-demo/backstage
     onlyEmpty: true
 
   - log-verbose: "🎩 Gentle strike removed the set? {{gentle-strike}} (props still backstage)"
@@ -613,7 +614,7 @@ steps:
 
   # Full strike: the set, the props, the hat. All of it.
   - name: full-strike
-    dir-remove: temp://catalyst-demo-backstage
+    dir-remove: temp://catalyst-demo/backstage
     recursive: true
 
   - log-info: "🧹 Full strike removed the set? {{full-strike}} (the hat is gone, sorry)"
@@ -644,7 +645,7 @@ steps:
   # Pretty-print is on by default — your future self will thank you.
   - name: manifest-write
     json-write:
-      path: temp://catalyst-demo-manifest.json
+      path: temp://catalyst-demo/manifest.json
       value: "{{manifest}}"
 
   - log-verbose: "📝 Wrote manifest: {{manifest-write.path}} ({{manifest-write.bytesWritten}} bytes, prettied up)"
@@ -653,7 +654,7 @@ steps:
   # Compact mode for when you're optimizing for wire size, not human eyes.
   - name: compact-write
     json-write:
-      path: temp://catalyst-demo-compact.json
+      path: temp://catalyst-demo/compact.json
       value: "{{manifest}}"
       pretty: false
 
@@ -664,7 +665,7 @@ steps:
   # parse happens for you. Type preservation — arrays stay arrays, numbers
   # stay numbers, deep objects stay deep.
   - name: loaded-manifest
-    json-read: temp://catalyst-demo-manifest.json
+    json-read: temp://catalyst-demo/manifest.json
 
   - log-verbose: "📖 Loaded manifest: product='{{loaded-manifest.product}}', team size={{loaded-manifest.team.size}}, {{loaded-manifest.features.length}} features"
     action: file-ops
@@ -674,12 +675,12 @@ steps:
   # No "SyntaxError at position 14" mysteries. Wrap in `try` to catch and
   # branch on the specific code instead of letting the playbook abort.
   - file-write:
-      path: temp://catalyst-demo-bad.json
+      path: temp://catalyst-demo/bad.json
       content: "{ not actually json"
 
   - try:
       - name: bad-json-attempt
-        json-read: temp://catalyst-demo-bad.json
+        json-read: temp://catalyst-demo/bad.json
     catch:
       - code: JsonParseError
         steps:
@@ -698,7 +699,7 @@ steps:
   # First call: section doesn't exist anywhere. Action creates it.
   - name: gi-new
     gitignore-edit:
-      path: temp://catalyst-demo-gitignore
+      path: temp://catalyst-demo/gitignore
       header: "Build outputs"
       add:
         - "build/"
@@ -711,7 +712,7 @@ steps:
   # changed=false, bytesWritten=0, file untouched. Idempotency for free.
   - name: gi-noop
     gitignore-edit:
-      path: temp://catalyst-demo-gitignore
+      path: temp://catalyst-demo/gitignore
       header: "Build outputs"
       add:
         - "build/"
@@ -724,7 +725,7 @@ steps:
   # in beside the existing patterns — no duplicate "Build outputs" header.
   - name: gi-merge
     gitignore-edit:
-      path: temp://catalyst-demo-gitignore
+      path: temp://catalyst-demo/gitignore
       header: "Build outputs"
       add:
         - "dist/"
@@ -735,7 +736,7 @@ steps:
   # Fourth call: remove a pattern. Section stays, just one less line.
   - name: gi-remove
     gitignore-edit:
-      path: temp://catalyst-demo-gitignore
+      path: temp://catalyst-demo/gitignore
       header: "Build outputs"
       remove:
         - "*.log"
@@ -1157,10 +1158,10 @@ steps:
       echo "Launch Date: $LAUNCH_DATE"
 
       # Create a temp file
-      echo "{{product-name}} deployment manifest" > temp://catalyst-demo-manifest.txt
-      echo "Environment: {{environment}}" >> temp://catalyst-demo-manifest.txt
+      echo "{{product-name}} deployment manifest" > temp://catalyst-demo/manifest.txt
+      echo "Environment: {{environment}}" >> temp://catalyst-demo/manifest.txt
 
-      cat temp://catalyst-demo-manifest.txt
+      cat temp://catalyst-demo/manifest.txt
     env:
       PRODUCT_NAME: "{{product-name}}"
       DEPLOY_ENV: "{{environment}}"
@@ -1937,7 +1938,7 @@ steps:
   # NOTE: We use \{{ and \}} to write literal template markers
   # that should NOT be resolved by the parent playbook.
   - name: create-hello-world
-    file-write: temp://catalyst-demo-hello-world.yaml
+    file-write: temp://catalyst-demo/hello-world.yaml
     content: |
       name: hello-world
       description: A delightfully cheeky hello world playbook
@@ -1960,7 +1961,7 @@ steps:
 
   # Now execute our freshly-created playbook
   - name: greeting-result
-    playbook: temp://catalyst-demo-hello-world.yaml
+    playbook: temp://catalyst-demo/hello-world.yaml
     inputs:
       name: "{{product-name}} Launch Team"
 
@@ -1968,11 +1969,11 @@ steps:
     action: nested-playbook
 
   # Clean up temporary playbook
-  - file-delete: temp://catalyst-demo-hello-world.yaml
+  - file-delete: temp://catalyst-demo/hello-world.yaml
 
   # Verify the file was actually deleted
   - name: playbook-deleted
-    file-exists: temp://catalyst-demo-hello-world.yaml
+    file-exists: temp://catalyst-demo/hello-world.yaml
 
   - if: "{{playbook-deleted}}"
     then:
@@ -2159,14 +2160,16 @@ steps:
   # cleaned up count as deleted, so no try/catch needed.
   - name: demo-leftovers
     file-list:
-      path: temp://
-      pattern: "catalyst-demo-*"
+      path: temp://catalyst-demo
+      pattern: "**/*"
       relativeTo: absolute
 
   - for-each: leftover
     in: ${{ get('demo-leftovers') }}
     steps:
       - file-delete: "{{leftover}}"
+
+  - dir-remove: temp://catalyst-demo
 
   - log-verbose: "✅ All temp files cleaned up"
     action: cleanup
