@@ -23,7 +23,7 @@ const view = {
   number: 5, title: 'T', url: 'u',
   author: { login: 'me' }, isDraft: false, state: 'OPEN', headRefOid: 'abc1234', headRefName: 'b', baseRefName: 'main',
   labels: [{ name: 'x' }], assignees: [{ login: 'me' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN',
-  latestReviews: [{ author: { login: 'rev' }, state: 'APPROVED' }, { author: { login: 'github-actions[bot]' }, state: 'COMMENTED' }],
+  latestOpinionatedReviews: [{ author: { login: 'rev' }, state: 'APPROVED' }, { author: { login: 'github-actions[bot]' }, state: 'COMMENTED' }],
   statusCheckRollup: [
     { name: 'ci', status: 'COMPLETED', conclusion: 'FAILURE' },
     { name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' },
@@ -31,6 +31,8 @@ const view = {
     { context: 'legacy', state: 'SUCCESS' },
   ],
 };
+/** The verdict query's answer for a view fixture */
+const verdictPage = (of: { latestOpinionatedReviews?: object[] }) => JSON.stringify({ data: { repository: { pullRequest: { latestOpinionatedReviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: of.latestOpinionatedReviews ?? [] } } } } });
 const page = (hasNext: boolean, resolved: boolean) => JSON.stringify({
   data: { repository: { pullRequest: { reviewThreads: {
     pageInfo: { hasNextPage: hasNext, endCursor: 'c1' },
@@ -63,6 +65,7 @@ const github = (opts: { view?: object; codeowners?: string | null; merge?: () =>
     if (said) { return JSON.stringify([opts.said?.[said[1] as keyof Said] ?? []]); }
     if (a.includes('--json commits')) { return JSON.stringify({ commits: [{ messageHeadline: 'feat: A', authors: [{ name: 'Me', email: 'me@x.com' }] }] }); }
     if (a.startsWith('pr view')) { return JSON.stringify(opts.view ?? view); }
+    if (a.includes('latestOpinionatedReviews(')) { return verdictPage(opts.view ?? view); }
     if (a.includes('graphql')) { return a.includes('endCursor=c1') ? page(false, true) : page(false, true); }
     if (a.includes('/files')) { return JSON.stringify([[{ filename: 'src/a.ts' }], [{ filename: 'b.md' }]]); }
     if (a.includes('contents/')) {
@@ -160,6 +163,7 @@ describe('GitHubPRGetAction', () => {
       const a = args.join(' ');
       if (a.startsWith('pr view')) { return JSON.stringify(view); }
       if (/\/(comments|reviews|events) /.test(a)) { return '[[]]'; }
+      if (a.includes('latestOpinionatedReviews(')) { return verdictPage(view); }
       if (a.includes('graphql')) { return a.includes('endCursor=c1') ? page(false, true) : page(true, false); }
       if (a.includes('/files')) { return JSON.stringify([[{ filename: 'src/a.ts' }], [{ filename: 'b.md' }]]); }
       if (a.includes('contents/.github/CODEOWNERS')) { return '*.ts @ts-owner'; }
@@ -193,6 +197,7 @@ describe('GitHubPRGetAction', () => {
     gh.mockImplementation(((_: string, args: string[]) => {
       const a = args.join(' ');
       if (a.startsWith('pr view')) { return JSON.stringify(view); }
+      if (a.includes('latestOpinionatedReviews(')) { return verdictPage(view); }
       if (a.includes('graphql')) {
         return JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [
           thread(false, ['rev', 'fix'], ['me', 'done']),
@@ -217,6 +222,7 @@ describe('GitHubPRGetAction', () => {
     gh.mockImplementation(((_: string, args: string[]) => {
       const a = args.join(' ');
       if (a.startsWith('pr view')) { return JSON.stringify(view); }
+      if (a.includes('latestOpinionatedReviews(')) { return verdictPage(view); }
       if (a.includes('graphql')) {
         return JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [
           { isResolved: false, comments: { totalCount: 101, nodes: [{ author: { login: 'me' }, body: 'done' }] } },
@@ -382,17 +388,62 @@ describe('GitHubPRGetAction', () => {
 
   // @req FR:playbook-actions-git/github-pr-get.approved
   it('is not approved without a human approval or with a change request', async () => {
-    const reviewed = (latestReviews: object[]) => {
-      github({ view: { ...view, latestReviews } });
+    const reviewed = (latestOpinionatedReviews: object[]) => {
+      github({ view: { ...view, latestOpinionatedReviews } });
       return new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' }).then((r) => (r.value as any).approved);
     };
     expect(await reviewed([{ author: { login: 'copilot-pull-request-reviewer' }, state: 'APPROVED' }])).toBe(false);
     expect(await reviewed([{ author: { login: 'rev' }, state: 'APPROVED' }, { author: { login: 'x' }, state: 'CHANGES_REQUESTED' }])).toBe(false);
   });
 
+  // @req FR:playbook-actions-git/github-pr-get.verdict
+  // @req FR:playbook-actions-git/github-pr-get.verdict.comment
+  // @req FR:playbook-actions-git/github-pr-get.verdict.rerequest
+  it('reads verdicts from the list GitHub keeps through comments and re-requests', async () => {
+    github();
+    await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' });
+    // `latestReviews`, the only list `gh pr view` offers, loses a verdict in both cases
+    expect(calls().some((c) => c.includes('latestReviews'))).toBe(false);
+    expect(calls().filter((c) => c.includes('latestOpinionatedReviews('))).toHaveLength(1);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.verdict
+  // @req FR:playbook-actions-git/github-pr-get.paginate
+  it('reads every page of verdicts', async () => {
+    github();
+    const answer = gh.getMockImplementation() as (file: string, args: string[]) => string;
+    const verdicts = (login: string, state: string, endCursor: string | null) => JSON.stringify({ data: { repository: { pullRequest: {
+      latestOpinionatedReviews: { pageInfo: { hasNextPage: !!endCursor, endCursor }, nodes: [{ author: { login }, state }] },
+    } } } });
+    gh.mockImplementation(((file: string, args: string[]) => {
+      const a = args.join(' ');
+      if (!a.includes('latestOpinionatedReviews(')) { return answer(file, args); }
+      return a.includes('endCursor=r1') ? verdicts('x', 'CHANGES_REQUESTED', null) : verdicts('rev', 'APPROVED', 'r1');
+    }) as any);
+    const pr = (await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value as PRSnapshot;
+    expect(pr.reviews.map((r) => r.author)).toEqual(['rev', 'x']);
+    expect(pr.changesRequested).toBe(true);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.changes-requested
+  it('reports changes requested until no verdict requests them', async () => {
+    const requested = async (state: string) => {
+      github({ view: { ...view, latestOpinionatedReviews: [{ author: { login: 'rev' }, state }] } });
+      return ((await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value as PRSnapshot).changesRequested;
+    };
+    expect(await requested('CHANGES_REQUESTED')).toBe(true);
+    expect(await requested('APPROVED')).toBe(false);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.approved.default
+  it('does not count an app account without a bot suffix as a human', async () => {
+    github({ view: { ...view, latestOpinionatedReviews: [{ author: { login: 'github-actions', __typename: 'Bot' }, state: 'APPROVED' }] } });
+    expect((await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value).toMatchObject({ approved: false });
+  });
+
   // @req FR:playbook-actions-git/github-pr-get.approved.any-commit
   it('counts an approval given on an older commit', async () => {
-    github({ view: { ...view, headRefOid: 'def5678', latestReviews: [{ author: { login: 'rev' }, state: 'APPROVED', commit: { oid: 'abc1234' } }] } });
+    github({ view: { ...view, headRefOid: 'def5678', latestOpinionatedReviews: [{ author: { login: 'rev' }, state: 'APPROVED', commit: { oid: 'abc1234' } }] } });
     expect((await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value).toMatchObject({ approved: true });
   });
 
@@ -673,8 +724,8 @@ describe('GitHubPRGetAction', () => {
   // @req FR:playbook-actions-git/github-pr-get.approved
   // @req FR:playbook-actions-git/github-pr-get.review-required
   it('follows GitHub\'s review decision when the repository sets review rules', async () => {
-    const decided = async (reviewDecision: string, latestReviews = view.latestReviews) => {
-      github({ view: { ...view, reviewDecision, latestReviews } });
+    const decided = async (reviewDecision: string, latestOpinionatedReviews = view.latestOpinionatedReviews) => {
+      github({ view: { ...view, reviewDecision, latestOpinionatedReviews } });
       return (await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value as any;
     };
     // Two approvals required, one given
@@ -1069,7 +1120,7 @@ describe('github-pr-gates waiver', () => {
     gh.mockClear();
     const result = await new GitHubPRGatesAction().execute({ pr: 5, repository: 'o/r', snapshot });
     expect(result.value).toMatchObject({ pass: false });
-    expect(calls().some((c) => c.startsWith('pr view 5') && c.includes('latestReviews'))).toBe(false);
+    expect(calls().some((c) => c.startsWith('pr view 5') && c.includes('latestOpinionatedReviews'))).toBe(false);
     expect((await new GitHubPRGatesAction().execute({ pr: 6, repository: 'o/r', snapshot })).code).toBe('GitHubPRGatesConfigInvalid');
   });
 });

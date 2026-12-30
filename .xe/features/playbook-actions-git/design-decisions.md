@@ -75,3 +75,15 @@
 **Why**: A title like "logs no console.error" held passing runs. Playwright prints browser console output only when a test logs it, in no fixed shape, so matching every other line fails closed.
 
 **Rejected**: Match only a fixed `console.error:` shape, which misses errors a test logs its own way. Reading the JSON reporter needs a reporter flag the repository's own script may not pass.
+
+## Reviewer verdicts come from GitHub's latest opinionated reviews
+
+**Decision**: Approvals and change requests come from GraphQL `latestOpinionatedReviews`, including reviewers without write access.
+
+**Date**: 2026-12-30
+
+**Why**: `latestReviews`, the only list `gh pr view` offers, drops a reviewer asked to review again and replaces a verdict with a later comment. Either hides an approval or a change request GitHub still counts.
+
+**Rejected**: Derive verdicts from the full review history, which copies GitHub's dismissal rules. `writersOnly: true`, which also drops verdicts in repositories with no review rule, where any human approval counts today.
+
+**Evidence**: A re-requested approver was missing from `latestReviews` but `APPROVED` in `latestOpinionatedReviews`, with `reviewDecision` `APPROVED`. Dismissed reviews were absent from it on public pull requests.

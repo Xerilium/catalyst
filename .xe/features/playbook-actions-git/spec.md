@@ -177,6 +177,10 @@ Playbook author needs a pull request's live state from its number alone so that 
     - A timeout error MUST state the time limit that was reached
 
 - **FR:github-pr-get.derived** (P1): Action MUST return each fact a playbook branches on as a separate field
+  - **FR:github-pr-get.verdict** (P1): Action MUST take each reviewer's verdict from GitHub's latest opinionated reviews
+    - A verdict is an approval or a change request; a dismissed review is neither
+    - **FR:github-pr-get.verdict.comment** (P1): Action MUST keep a verdict after its reviewer comments
+    - **FR:github-pr-get.verdict.rerequest** (P1): Action MUST keep a verdict after its reviewer is asked to review again
   - **FR:github-pr-get.approved** (P1): Action MUST report a PR as approved when GitHub says its approvals meet the base branch's review rules
     - Review rules set how many approvals and code-owner approvals a PR needs
     - **FR:github-pr-get.approved.default** (P1): Action MUST report a PR with no review rule as approved when a human approves and no reviewer requests changes
@@ -218,12 +222,12 @@ Playbook author needs a pull request's live state from its number alone so that 
       > - @req FR:github-pr-get.local-ci.author
       > - @req FR:github-pr-get.local-ci.fresh
   - **FR:github-pr-get.code-owner-approved** (P1): Action MUST report code-owner approval when every changed file owned by a non-author user has an owner's approval
-  - **FR:github-pr-get.changes-requested** (P1): Action MUST report changes as requested when any reviewer's latest review requests changes
+  - **FR:github-pr-get.changes-requested** (P1): Action MUST report changes as requested when any reviewer's verdict requests changes
   - **FR:github-pr-get.awaiting-author** (P1): Action MUST count an unresolved thread as waiting on the author when its last comment isn't the author's
     - **FR:github-pr-get.awaiting-author.self** (P1): Action MUST count a thread with only the author's comments as waiting on the author
     - **FR:github-pr-get.awaiting-author.marker** (P1): Action MUST count a thread whose last comment carries 🧭 as waiting on the author
     - **FR:github-pr-get.awaiting-author.partial** (P1): Action MUST count a thread as having only the author's comments only when it read every comment in the thread
-  - **FR:github-pr-get.pending-code-owners** (P1): Action MUST report as pending every code owner, other than the author, whose latest review doesn't approve
+  - **FR:github-pr-get.pending-code-owners** (P1): Action MUST report as pending every code owner, other than the author, whose verdict isn't an approval
   - **FR:github-pr-get.owned-by-others** (P1): Action MUST report whether a changed file has an owner other than the PR author, ignoring case
     - A team or email owner is never the author
   - **FR:github-pr-get.code-owners** (P1): Action MUST report the same code owners for each changed file that GitHub would request a review from
@@ -305,7 +309,7 @@ Playbook author needs to merge a pull request from its number alone, under the s
       > - @req FR:github-pr-get.local-ci
   - **FR:github-pr-merge.gates.code-owners** (P1): Action MUST refuse a PR without code-owner approval when code owners are configured for files changed in the PR
     > - @req FR:github-pr-get.code-owner-approved
-  - **FR:github-pr-merge.gates.changes-requested** (P1): Action MUST refuse a PR when a reviewer's latest review requests changes
+  - **FR:github-pr-merge.gates.changes-requested** (P1): Action MUST refuse a PR when a reviewer's verdict requests changes
     > - @req FR:github-pr-get.changes-requested
   - **FR:github-pr-merge.gates.threads** (P1): Action MUST refuse a PR with an unresolved review thread
   - **FR:github-pr-merge.gates.merge-state** (P1): Action MUST refuse a PR unless GitHub reports its merge state as `CLEAN`, `HAS_HOOKS`, or `UNSTABLE`
@@ -548,7 +552,7 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
     - Allowed: `OPEN`, `CLOSED`, `MERGED`
   - `headSha` (string), `headRef` (string), `baseRef` (string)
   - `labels` (string[]), `assignees` (string[])
-  - `reviews` ({ `author` (string), `state` (string), `bot` (bool) }[]) — Latest review per reviewer
+  - `reviews` ({ `author` (string), `state` (string), `bot` (bool) }[]) — Verdict per reviewer, per FR:github-pr-get.verdict; comment-only reviewers are left out
   - `checks` ({ `name` (string), `state` (string) }[]) — Latest run per check
     - Allowed state: `pass`, `fail`, `pending`, `skip`
   - `threads` ({ `resolved` (bool), `comments` ({ `author` (string), `body` (string) }[]) }[]) — Every review thread

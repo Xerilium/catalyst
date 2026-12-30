@@ -24,6 +24,19 @@ const THREADS = `query($owner: String!, $name: String!, $pr: Int!, $endCursor: S
   }
 }`;
 
+// `gh pr view` only offers `latestReviews`, which drops a re-requested reviewer
+// and lets a later comment replace a verdict
+const VERDICTS = `query($owner: String!, $name: String!, $pr: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $pr) {
+      latestOpinionatedReviews(first: 100, after: $endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { author { login __typename } state }
+      }
+    }
+  }
+}`;
+
 /** The parts of `gh pr view --json` this action reads */
 interface PRView {
   number: number;
@@ -42,11 +55,15 @@ interface PRView {
   /** Null when the head's fork is gone */
   headRepository?: { name: string } | null;
   headRepositoryOwner?: { login: string } | null;
-  latestReviews?: { author?: { login: string }; state: string }[];
   statusCheckRollup?: { name?: string; context?: string; workflowName?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string }[];
   mergeable: string;
   mergeStateStatus: string;
   reviewDecision?: string;
+}
+
+interface VerdictPage {
+  pageInfo: { hasNextPage: boolean; endCursor: string | null };
+  nodes: { author?: { login: string; __typename?: string } | null; state: string }[];
 }
 
 interface ThreadPage {
@@ -293,7 +310,7 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   const view: PRView = JSON.parse(
     gh([
       'pr', 'view', pr, '-R', repository, '--json',
-      'number,title,url,author,isDraft,state,labels,assignees,headRefOid,headRefName,baseRefName,baseRefOid,headRepository,headRepositoryOwner,latestReviews,reviewDecision,statusCheckRollup,mergeable,mergeStateStatus',
+      'number,title,url,author,isDraft,state,labels,assignees,headRefOid,headRefName,baseRefName,baseRefOid,headRepository,headRepositoryOwner,reviewDecision,statusCheckRollup,mergeable,mergeStateStatus',
     ]),
   );
 
@@ -319,6 +336,22 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     }
     cursor = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
   } while (cursor);
+
+  // @req FR:playbook-actions-git/github-pr-get.verdict
+  // @req FR:playbook-actions-git/github-pr-get.verdict.comment
+  // @req FR:playbook-actions-git/github-pr-get.verdict.rerequest
+  // @req FR:playbook-actions-git/github-pr-get.paginate
+  const verdicts: VerdictPage['nodes'] = [];
+  let after: string | null = null;
+  do {
+    const args = ['api', 'graphql', '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `pr=${pr}`, '-f', `query=${VERDICTS}`];
+    if (after) {
+      args.push('-f', `endCursor=${after}`);
+    }
+    const page: VerdictPage = JSON.parse(gh(args)).data.repository.pullRequest.latestOpinionatedReviews;
+    verdicts.push(...page.nodes);
+    after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+  } while (after);
 
   // Whether the base branch is gone; any failure but a 404 can't tell, so it counts as there
   let baseMissing = false;
@@ -437,10 +470,11 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   } catch {
     viewer = '';
   }
-  const reviews = (view.latestReviews ?? []).map((r) => ({
+  // GraphQL logins of apps lack the `[bot]` suffix, so their account type marks them too
+  const reviews = verdicts.map((r) => ({
     author: r.author?.login ?? '',
     state: r.state,
-    bot: BOT.test(r.author?.login ?? ''),
+    bot: r.author?.__typename === 'Bot' || BOT.test(r.author?.login ?? ''),
   }));
   const approvers = reviews.filter((r) => r.state === 'APPROVED').map((r) => r.author.toLowerCase());
 
