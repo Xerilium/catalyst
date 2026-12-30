@@ -209,11 +209,6 @@ steps:
           - refused: ${{ !get('policy').pass && (get('policy').code !== 'NotVerified' || get('merge-identity')) }}
             code: ${{ get('policy').code || '' }}
             message: ${{ get('policy').message || '' }}
-          # Last: the reconcile assigns reviewers while another gate holds the PR, and the waiver leaves its code owner
-          # @req FR:pull-request-workflow/autopilot.gates.assignee
-          - refused: ${{ get('merge-identity') && get('pr').assignedToOthers && !get('policy').waived }}
-            code: PullRequestAssigned
-            message: "${{ 'PR is assigned to ' + get('pr').assignees.join(', ') + '.' }}"
         steps:
           - if: "${{ get('gate').label ? get('pr-labels').includes(get('labels')[get('gate').label]) : get('gate').refused }}"
             then:

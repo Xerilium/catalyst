@@ -107,7 +107,7 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
   - **FR:merge.asked** (P0): The system prompt of a PR chat MUST tell the agent to run `npx catalyst pr {number}` as typed when the owner asks for it on an Autopilot PR, and to merge no other way
   - **FR:merge.ready** (P0): While the queue is not paused, Host MUST run the step, with no AI, for each PR of the owner that the board shows with Autopilot and that `catalyst pr` can merge, one at a time, with no other run on that PR
     - **FR:merge.ready.after** (P1): Host MUST try the merge again as soon as a run on the PR ends and the WIP label is off
-    - **FR:merge.ready.prefilter** (P0): Host MUST skip a PR before that step only for a draft, a merge state of `BLOCKED`, `BEHIND`, `DIRTY`, or `DRAFT`, an open review thread, requested changes, a conflict, a draft review of the owner, or another assignee
+    - **FR:merge.ready.prefilter** (P0): Host MUST skip a PR before that step only for a draft, a merge state of `BLOCKED`, `BEHIND`, `DIRTY`, or `DRAFT`, an open review thread, requested changes, a conflict, or a draft review of the owner
   - **FR:merge.ready.retry** (P0): Host MUST try such a PR again when it changes, and else every 30 minutes, until it leaves the board
   - **FR:merge.ready.refresh** (P0): A manual Refresh MUST try the step again for each ready PR, changed or not
   - **FR:merge.waits** (P1): A step that does not merge MUST show its reason on the PR as `Merge waits: {reason}` and write it once to History
@@ -117,7 +117,7 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
   - **FR:merge.read** (P0): Host MUST NOT run the step while a person wrote a comment or a review after the last sweep of the PR started
     - **FR:merge.read.sweep** (P0): Host MUST queue one sweep of the PR for such a comment, and run the step as usual after it
     - **FR:merge.read.person** (P1): A comment or review of a bot, of an agent, or of Reactor MUST NOT count, and Host MUST NOT match the words of a comment
-    - **FR:merge.bar.interim** (P1): Until the Catalyst release of each repo has FR:pull-request-workflow/autopilot.gates.review-pending and autopilot.gates.assignee, Host MUST refuse a PR with a draft review of the owner or with assignees that leave out the author and the owner
+    - **FR:merge.bar.interim** (P1): Until the Catalyst release of each repo has FR:pull-request-workflow/autopilot.gates.review-pending, Host MUST refuse a PR with a draft review of the owner, and no PR for its assignees
   - ~~**FR:merge.gates**~~: [deprecated: FR:merge.bar] Host MUST allow that step only when every gate is green and the PR is not a draft
     - ~~**FR:merge.gates.none**~~: [deprecated: FR:merge.bar] A PR with no checks MUST NOT be refused for that: the step runs, and `catalyst pr` decides
   - ~~**FR:merge.hold**~~: [deprecated: FR:merge.bar] Host MUST check for a hold right before that step: a comment of the owner or the chief of staff that asks to wait, or a hold label

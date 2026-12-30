@@ -156,8 +156,8 @@ describe('merge step', () => {
     expect(m.calls).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/merge.bar.interim
-  it('refuses a draft review of the owner and another assignee until Catalyst does', async () => {
-    for (const f of [facts({ draftReview: true }), facts({ assignedAway: true })]) {
+  it('refuses a draft review of the owner until Catalyst does', async () => {
+    for (const f of [facts({ draftReview: true })]) {
       const m = merger(f);
       expect((await m.go()).merged).toBe(false);
       expect(m.calls).toEqual([]);
@@ -233,13 +233,11 @@ describe('PR facts reader', () => {
   it('maps gh output and uses only read commands', async () => {
     const calls: string[][] = [];
     const view = (o: object) => async (_c: string, a: string[]) => { calls.push(a); return a[1] === 'user' ? 'me\n' : a[0] === 'api' ? '' : JSON.stringify({ labels: [{ name: 'Autopilot' }], author: { login: 'Me' }, ...o }); };
-    expect(await ghFacts(view({}))('o/r#7')).toEqual({ owned: true, labels: ['Autopilot'], draftReview: false, assignedAway: false });
-    expect(calls[0]).toEqual(['pr', 'view', '7', '--repo', 'o/r', '--json', 'labels,author,isCrossRepository,assignees,reviews']);
+    expect(await ghFacts(view({}))('o/r#7')).toEqual({ owned: true, labels: ['Autopilot'], draftReview: false });
+    expect(calls[0]).toEqual(['pr', 'view', '7', '--repo', 'o/r', '--json', 'labels,author,isCrossRepository,reviews']);
     // @req FR:reactor/sweep-driver/status.deps.token.owner
     expect((await ghFacts(view({ isCrossRepository: true }))('o/r#7')).owned).toBe(false);
     expect((await ghFacts(view({ reviews: [{ state: 'PENDING' }] }))('o/r#7')).draftReview).toBe(true);
-    expect((await ghFacts(view({ assignees: [{ login: 'other' }] }))('o/r#7')).assignedAway).toBe(true);
-    expect((await ghFacts(view({ assignees: [{ login: 'other' }, { login: 'me' }] }))('o/r#7')).assignedAway).toBe(false);
   });
 });
 

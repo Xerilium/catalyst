@@ -158,7 +158,7 @@ function taskBody(w: Work): string {
 }
 
 /** What the guard reads of a PR. */
-export interface PrFacts { /** The PR is in the repo itself and the signed-in owner wrote it: only then does Reactor pass the sign-in to the install. @req FR:reactor/sweep-driver/status.deps.token.owner */ owned?: boolean; labels: string[]; /** The signed-in owner has a review that is not published. @req FR:reactor/sweep-driver/merge.bar.interim */ draftReview?: boolean; /** The PR has assignees, and neither the author nor the owner is one. @req FR:reactor/sweep-driver/merge.bar.interim */ assignedAway?: boolean; /** When a person last wrote a comment or a review, in ms. @req FR:reactor/sweep-driver/merge.read */ personAt?: number }
+export interface PrFacts { /** The PR is in the repo itself and the signed-in owner wrote it: only then does Reactor pass the sign-in to the install. @req FR:reactor/sweep-driver/status.deps.token.owner */ owned?: boolean; labels: string[]; /** The signed-in owner has a review that is not published. @req FR:reactor/sweep-driver/merge.bar.interim */ draftReview?: boolean; /** When a person last wrote a comment or a review, in ms. @req FR:reactor/sweep-driver/merge.read */ personAt?: number }
 
 /** The last message of `catalyst pr` that says why it did not merge; nothing after a merge. @req FR:reactor/sweep-driver/merge.waits.catalyst */
 export function refusalOf(out: string): string | undefined {
@@ -200,9 +200,8 @@ export async function mergeStep(o: { key: string; request?: string; /** The star
   const f = await d.facts(o.key);
   // The fresh read decides, never the board. @req FR:reactor/sweep-driver/merge.label.fresh
   if (!f.labels.some((l) => l.toLowerCase() === d.autopilotLabel.toLowerCase())) { d.log('merge.skipped', { ...base, reason: 'no Autopilot label' }); return { merged: false, off: true, reason: `The PR does not have the ${d.autopilotLabel} label.` }; }
-  // A release of Catalyst with these two gates makes them redundant. @req FR:reactor/sweep-driver/merge.bar.interim
+  // A release of Catalyst with this gate makes it redundant. @req FR:reactor/sweep-driver/merge.bar.interim
   if (f.draftReview) return refuse('You have a draft review on the PR.');
-  if (f.assignedAway) return refuse('The PR is assigned to another user.');
   // AI reads a hold, so a sweep goes first. @req FR:reactor/sweep-driver/merge.read
   if (f.personAt && f.personAt > Math.max(o.since ?? 0, d.readAt?.(o.key) ?? 0)) return { ...refuse('A comment waits for AI to read it.'), unread: f.personAt };
   const n = o.key.slice(o.key.indexOf('#') + 1);
@@ -240,12 +239,10 @@ export async function mergeStep(o: { key: string; request?: string; /** The star
 export function ghFacts(gh: (cmd: string, args: string[]) => Promise<string>): (key: string) => Promise<PrFacts> {
   return async (key) => {
     const i = key.indexOf('#');
-    const raw = JSON.parse(await gh('gh', ['pr', 'view', key.slice(i + 1), '--repo', key.slice(0, i), '--json', 'labels,author,isCrossRepository,assignees,reviews'])) as {
-      author?: { login?: string }; isCrossRepository?: boolean; labels?: { name: string }[]; assignees?: { login?: string }[]; reviews?: { state?: string }[];
+    const raw = JSON.parse(await gh('gh', ['pr', 'view', key.slice(i + 1), '--repo', key.slice(0, i), '--json', 'labels,author,isCrossRepository,reviews'])) as {
+      author?: { login?: string }; isCrossRepository?: boolean; labels?: { name: string }[]; reviews?: { state?: string }[];
     };
     const me = raw.author?.login ? (await gh('gh', ['api', 'user', '--jq', '.login']).catch(() => '')).trim() : '';
-    const theirs = [raw.author?.login, me].filter(Boolean).map((l) => l!.toLowerCase());
-    const assignees = raw.assignees ?? [];
     const n = key.slice(i + 1);
     const times: number[] = [];
     // GitHub marks a bot; an agent and Reactor mark their own text. @req FR:reactor/sweep-driver/merge.read.person
@@ -262,7 +259,6 @@ export function ghFacts(gh: (cmd: string, args: string[]) => Promise<string>): (
       labels: (raw.labels ?? []).map((l) => l.name),
       // GitHub lists a pending review only to the user who wrote it.
       draftReview: (raw.reviews ?? []).some((r) => r.state === 'PENDING'),
-      assignedAway: assignees.length > 0 && !assignees.some((a) => theirs.includes((a.login ?? '').toLowerCase())),
     };
   };
 }

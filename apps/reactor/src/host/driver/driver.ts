@@ -959,7 +959,7 @@ export function createDriver(d: DriverDeps): Driver {
   /** A cost prefilter only: it must never skip a PR that `catalyst pr` would merge. @req FR:reactor/sweep-driver/merge.ready @req FR:reactor/sweep-driver/merge.ready.prefilter */
   const readyToMerge = (r: import('@xerilium/catalyst-queue/schema').QueueRow): boolean => {
     const x = r.detail;
-    return !!x?.mine && (!!x.autopilot || !!x.applied?.includes('autopilot')) && !x.draft && !x.draftReview && !x.assignee && !['BLOCKED', 'BEHIND', 'DIRTY', 'DRAFT'].includes(x.mergeState ?? '') && !x.blockers?.threads && !x.blockers?.changes && !x.blockers?.conflict;
+    return !!x?.mine && (!!x.autopilot || !!x.applied?.includes('autopilot')) && !x.draft && !x.draftReview && !['BLOCKED', 'BEHIND', 'DIRTY', 'DRAFT'].includes(x.mergeState ?? '') && !x.blockers?.threads && !x.blockers?.changes && !x.blockers?.conflict;
   };
   /** The PR says why it did not merge, once in the History for each reason. @req FR:reactor/sweep-driver/merge.waits */
   const mergeWaiting = (key: string, why: string) => {

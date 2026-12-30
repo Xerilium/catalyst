@@ -4377,12 +4377,19 @@ describe('a ready Autopilot PR', () => {
     ['requested changes', { blockers: { changes: ['rev'] } }],
     ['a blocked merge state', { mergeState: 'BLOCKED' }],
     ['a draft review', { draftReview: true }],
-    ['another assignee', { assignee: 'rev' }],
   ])('is not tried with %s', async (_n, detail) => {
     const m = merger(() => ({ merged: true }));
     const r = rig({ board: () => rows(detail), executors: [m.ex] });
     await settle(r);
     expect(m.calls).toEqual([]);
+  });
+
+  // @req FR:reactor/sweep-driver/merge.ready.prefilter
+  it('is tried with another assignee, who holds no merge', async () => {
+    const m = merger(() => ({ merged: true }));
+    const r = rig({ board: () => rows({ assignee: 'rev' }), executors: [m.ex] });
+    await settle(r);
+    expect(m.calls).toEqual(['o/r#8']);
   });
 
   // @req FR:reactor/sweep-driver/merge.ready.prefilter

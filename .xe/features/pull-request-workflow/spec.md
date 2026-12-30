@@ -625,7 +625,8 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     > - @req FR:repo-labels/catalog.wip
   - **FR:autopilot.gates.draft** (P1): Playbook MUST refuse a draft PR
   - **FR:autopilot.gates.review-pending** (P1): Playbook MUST refuse a PR with a review from the merge identity that is not published
-  - **FR:autopilot.gates.assignee** (P1): Playbook MUST refuse a PR assigned only to users other than the author and the signed-in user, unless the approval waiver applies
+  - ~~**FR:autopilot.gates.assignee**~~: [deprecated: FR:autopilot.gates.no-assignee] Playbook refused a PR assigned only to users other than the author and the signed-in user
+  - **FR:autopilot.gates.no-assignee** (P1): Playbook MUST NOT refuse a PR for its assignees: an assignee asks for attention and holds no merge
   - **FR:autopilot.gates.merge-state** (P1): Playbook MUST refuse a PR unless GitHub reports its merge state as `CLEAN`, `HAS_HOOKS`, or `UNSTABLE`
   - **FR:autopilot.gates.checks** (P1): Playbook MUST refuse a PR with a check that failed or is still running
     > - @req FR:playbook-actions-git/github-pr-get.checks-passed

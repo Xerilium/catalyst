@@ -717,10 +717,8 @@ describe("pr command (reconcile)", () => {
     });
 
     // @req FR:pull-request-workflow/autopilot.gates.review-pending
-    // @req FR:pull-request-workflow/autopilot.gates.assignee
     it.each([
       ["PullRequestReviewPending", { pendingReview: true }],
-      ["PullRequestAssigned", { assignees: ["rev"] }],
     ])("returns %s", async (code, over) => {
       const log = jest.spyOn(console, "log").mockImplementation(() => {});
       github({ ...ready, ...over } as Partial<Fake>);
@@ -730,10 +728,10 @@ describe("pr command (reconcile)", () => {
       expect(merged()).toHaveLength(0);
     });
 
-    // @req FR:pull-request-workflow/autopilot.gates.assignee
-    it("merges a PR assigned to the author among others", async () => {
+    // An assignee asks for attention and holds no merge. @req FR:pull-request-workflow/autopilot.gates.no-assignee
+    it("merges a PR assigned to someone else", async () => {
       const log = jest.spyOn(console, "log").mockImplementation(() => {});
-      github({ ...ready, assignees: ["rev", "Me"] });
+      github({ ...ready, assignees: ["rev"] });
       await run(AUTOPILOT_PLAYBOOK);
       log.mockRestore();
       expect(merged()).toHaveLength(1);
