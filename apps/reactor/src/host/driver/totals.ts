@@ -35,5 +35,5 @@ export function heldOf(why: string | undefined): { place?: QueueItem['place'] } 
   if (merge === undefined) return undefined;
   // A run is queued for these, or will be. @req FR:reactor/sweep-driver/merge.waits.loop @req FR:reactor/sweep-driver/merge.read.sweep
   if (/pr-loop|PR loop|waits for AI/.test(merge)) return {};
-  return /code owner|needs .+'s approval|more approvals|failed or running check|waiting on its author|requested changes|review thread|merge state|is paused|is blocked|manual verification/.test(merge) ? waits(text) : owner(text);
+  return /code owner|needs .+'s approval|more approvals|failed or running check|waiting on its author|requested changes|review thread|merge state|is stacked|merge queue|still merging|is paused|is blocked|manual verification/.test(merge) ? waits(text) : owner(text);
 }

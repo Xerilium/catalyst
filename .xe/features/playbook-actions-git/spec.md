@@ -316,6 +316,9 @@ Playbook author needs to merge a pull request from its number alone, under the s
   - **FR:github-pr-merge.gates.threads** (P1): Action MUST refuse a PR with an unresolved review thread
   - **FR:github-pr-merge.gates.merge-state** (P1): Action MUST refuse a PR unless GitHub reports its merge state as `CLEAN`, `HAS_HOOKS`, or `UNSTABLE`
     - A PR that conflicts with its base is `DIRTY`
+- **FR:github-pr-merge.stack** (P1): Action MUST merge a stacked PR with GitHub's asynchronous merge API
+  - **FR:github-pr-merge.stack.bottom** (P0): Action MUST ask for it only for the bottom open PR of the stack, at the head it read, and poll until it ends
+  - **FR:github-pr-merge.stack.above** (P0): Action MUST NOT ask for it for a higher PR, since it merges every PR below, and MUST name the PR below in the refusal
 - **FR:github-pr-merge.head-sha** (P1): Action MUST merge only the head commit it read, failing the merge if a push lands in between
 - **FR:github-pr-merge.delete-branch** (P2): Action MUST leave head-branch deletion to the repository's setting unless Delete-Branch is set
 - **FR:github-pr-merge.trailers** (P1): Action MUST write only trailers in the body of a squash or merge commit

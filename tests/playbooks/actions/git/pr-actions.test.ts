@@ -989,6 +989,49 @@ describe('GitHubPRMergeAction', () => {
     expect(calls().some((c) => c.startsWith('pr merge'))).toBe(false);
   });
 
+  // @req FR:playbook-actions-git/github-pr-merge.stack
+  describe('a stacked PR', () => {
+    const STACKED = 'GraphQL: This pull request is part of a stack and must be merged using the asynchronous merge REST API.';
+    const stack = (base: string, states: object[]) => {
+      github({ view: { ...view, statusCheckRollup: [] } });
+      const rest = gh.getMockImplementation() as unknown as (f: string, a: string[]) => string;
+      let poll = 0;
+      gh.mockImplementation(((file: string, args: string[]) => {
+        const a = args.join(' ');
+        if (a.startsWith('pr merge')) { throw Object.assign(new Error('Command failed: gh pr merge'), { stderr: STACKED }); }
+        if (a === 'api repos/o/r/pulls/5') { return JSON.stringify({ base: { ref: base }, stack: { base: { ref: 'main' } } }); }
+        if (a.startsWith('pr list')) { return JSON.stringify([{ number: 4 }]); }
+        if (a.includes('merge-async')) { return JSON.stringify(states[Math.min(poll++, states.length - 1)]); }
+        return rest(file, args);
+      }) as any);
+    };
+    const run = () => new GitHubPRMergeAction().execute({ pr: 5, repository: 'o/r', retryDelaySeconds: 0 });
+    const asked = () => calls().filter((c) => c.includes('merge-async'));
+
+    // @req FR:playbook-actions-git/github-pr-merge.stack.bottom
+    it('merges the bottom PR with the asynchronous API at the head it read, and polls until it ends', async () => {
+      stack('main', [{ status: 'pending', details: { uuid: 'u-1' } }, { status: 'merged', details: { sha: 'f00' } }]);
+      expect((await run()).value).toEqual({ merged: true });
+      expect(asked()[0]).toContain('-X PUT repos/o/r/pulls/5/merge-async');
+      expect(asked()[0]).toContain('sha=abc1234');
+      expect(asked()[0]).toContain('merge_method=squash');
+      expect(asked()[1]).toBe('api repos/o/r/pulls/5/merge-async/u-1');
+    });
+
+    // @req FR:playbook-actions-git/github-pr-merge.stack.bottom
+    it('says what GitHub said when the asynchronous merge fails', async () => {
+      stack('main', [{ status: 'failed', details: { message: 'Required status check is missing.' } }]);
+      expect((await run()).value).toMatchObject({ merged: false, code: 'PullRequestMergeFailed', message: expect.stringContaining('Required status check is missing.') });
+    });
+
+    // @req FR:playbook-actions-git/github-pr-merge.stack.above
+    it('never asks to merge a higher PR, and names the PR below it', async () => {
+      stack('feature-a', []);
+      expect((await run()).value).toMatchObject({ merged: false, code: 'PullRequestStacked', message: 'PR is stacked. Merge PR 4 below it first.' });
+      expect(asked()).toEqual([]);
+    });
+  });
+
   // @req FR:playbook-actions-git/github-pr-merge.head-sha
   it('refuses when the PR head is not the expected sha', async () => {
     github({ view: { ...view, statusCheckRollup: [] } });
