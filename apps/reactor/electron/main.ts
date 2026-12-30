@@ -12,7 +12,7 @@ import { buildHost } from './host-core';
 import { inProcessLink, isolatedLink, type HostLink } from './host-link';
 import { refusal } from '../src/host/webread';
 import { shouldOffer, updateSkip } from './update';
-import { allowedAgent, allowedNavigation, badgeOf, trustedSender, windowPrefs } from './policy';
+import { allowedAgent, allowedNavigation, badgeOf, allowedPermission, trustedSender, windowPrefs } from './policy';
 import { openRoute, parsePaneCommand } from './pane';
 import { createPane } from './paneview';
 import { createPageReader } from './webread';
@@ -160,9 +160,9 @@ async function open() {
   const { link, log } = await openHost();
   const origin = link.origin;
   trusted = origin;
-  session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
-  // Only the board page may write the clipboard (Copy link); every other check fails.
-  session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin) => permission === 'clipboard-sanitized-write' && trustedSender(requestingOrigin, origin));
+  // @req FR:reactor/app/host.isolation.permission
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, done, details) => done(allowedPermission(permission, details.requestingUrl, origin)));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin) => allowedPermission(permission, requestingOrigin, origin));
   app.setAboutPanelOptions(aboutOptions(CATALYST_VERSION, ICON));
   // A plain `electron .` run shows the Electron icon in the Dock; show the Reactor icon. @req FR:reactor/app/host.icon
   if (!app.isPackaged) app.dock?.setIcon(nativeImage.createFromPath(ICON));

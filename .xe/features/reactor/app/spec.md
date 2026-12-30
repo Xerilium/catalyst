@@ -86,6 +86,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.isolation.context** (P1): Window MUST turn context isolation on
   - **FR:host.isolation.node** (P1): Window MUST turn Node integration off
   - **FR:host.isolation.sandbox** (P1): Window MUST turn the sandbox on
+  - **FR:host.isolation.permission** (P1): Window MUST grant the page of its own origin the sanitized clipboard write, in both the permission check and the permission request of Electron (a Copy button asks through the request), and MUST refuse every other permission
 - **FR:host.navigate** (P1): Window MUST refuse navigation away from the host address
   - **FR:host.navigate.popup** (P1): Window MUST deny every new window
 - **FR:host.name** (P2): Shell MUST name the app `Reactor` in the window title, the menu, the installer, and the launcher

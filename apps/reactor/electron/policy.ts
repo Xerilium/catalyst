@@ -19,6 +19,12 @@ export function allowedExternal(url: unknown): boolean {
 export const trustedSender = (senderUrl: string, origin: string): boolean => !!origin && allowedNavigation(senderUrl, origin);
 
 /**
+ * The one permission the board page has: to write the clipboard, for its Copy buttons and Copy link.
+ * @req FR:reactor/app/host.isolation.permission
+ */
+export const allowedPermission = (permission: string, url: string, origin: string): boolean => permission === 'clipboard-sanitized-write' && trustedSender(url, origin);
+
+/**
  * A `claude://` address opens in its handler app.
  * @req FR:reactor/app/host.bridge.agent
  */
