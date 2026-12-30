@@ -1342,6 +1342,13 @@ describe("Pull Request Workflow", () => {
       matches(/\*\*Filter:\*\* drop any PR with a WIP label this run did not apply/),
     );
 
+    /** @req FR:pull-request-workflow/sweep.wip.filter */
+    it(
+      "should count a WIP label the caller added for this run as its own",
+      matches(/A label the caller says it added for this run counts as applied by this run/),
+    );
+
+
     /** @req FR:pull-request-workflow/sweep.wip.stale */
     it(
       "should remove stale WIP with no commit in 24 hours and no session",

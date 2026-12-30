@@ -142,3 +142,10 @@ describe('the hardened guard', () => {
     expect(checkPath(resolveReal(join(work, 'ok', 'a.txt'), fs), resolveReal(work, fs), '')).toBeUndefined();
   });
 });
+
+// A target repo may run an older sweep skill that drops every PR with a WIP label it did not add, so the note must win alone. @req FR:reactor/sweep-driver/run.wip-own
+it('says Reactor added the WIP label for this run, so it counts as added by the run and the PR is never skipped', () => {
+  expect(GUARD_NOTE).toContain('Reactor added the WIP label on this PR for this run');
+  expect(GUARD_NOTE).toContain('counts as added by this run');
+  expect(GUARD_NOTE).toMatch(/never skip/);
+});

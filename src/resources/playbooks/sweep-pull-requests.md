@@ -55,7 +55,7 @@ Order the queue by release label: blocker, priority, none, stretch. Within each,
 Never update a PR another agent is updating.
 
 - **Stale WIP:** remove the WIP label from any PR with no commit in 24 hours and no local or remote session on its worktree (`git worktree list`, open sessions).
-- **Filter:** drop any PR with a WIP label this run did not apply. Re-read its labels before starting each PR's pass.
+- **Filter:** drop any PR with a WIP label this run did not apply. A label the caller says it added for this run counts as applied by this run, so work that PR. Re-read its labels before starting each PR's pass.
 - **Start:** add the WIP label when you start sweeping a PR, and add the PR to this run's own list.
 - **Finish:** remove the WIP label when the PR's pass ends, whether it succeeds or fails, before reconciling it. A leftover WIP label holds the Autopilot merge.
 

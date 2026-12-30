@@ -275,7 +275,7 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
   > - @req FR:repo-labels/catalog.wip
   - **FR:sweep.wip.stale** (P1): Command MUST remove WIP from a PR with no commit for 24 hours and no session on its worktree
     - Sessions include local and remote ones
-  - **FR:sweep.wip.filter** (P1): Command MUST filter out any PR that has a WIP label it did not apply
+  - **FR:sweep.wip.filter** (P1): Command MUST filter out any PR that has a WIP label it did not apply; a label the caller says it added for the run counts as applied by the run
   - **FR:sweep.wip.start** (P1): Command MUST apply the WIP label when starting to sweep a PR
   - **FR:sweep.wip.finish** (P1): Command MUST remove the WIP label when a PR's pass ends, whether it succeeds or fails, before reconciling the PR
 - **FR:sweep.route** (P1): Command MUST route each PR by the user's role
