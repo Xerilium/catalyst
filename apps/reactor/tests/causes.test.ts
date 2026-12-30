@@ -18,7 +18,7 @@ describe('the registry of systemic causes', () => {
     expect(causeCode('')).toBeUndefined();
   });
   it('says when a usage limit resets, and the retry time of the others', () => {
-    expect(causeReason('usage limit reached, resets at 3pm.')).toBe(`Your Claude usage limit is reached. It resets 3pm. Reactor retries every ${RECHECK_MS / 60_000} min.`);
+    expect(causeReason('usage limit reached, resets at 3pm.')).toBe(`Your Claude usage limit is reached. It resets 3pm. Reactor tries again every ${RECHECK_MS / 60_000} min.`);
     expect(causeReason('overloaded')).toContain(`${RECHECK_MS / 60_000} min`);
   });
   it('is info for a cause Reactor retries by itself, an error for one the owner fixes, with the fix it offers', () => {
@@ -37,7 +37,7 @@ describe('the GitHub sign-in cause', () => {
   it('is found in a GitHub sign-in failure, says GitHub, and is no Claude sign-in', () => {
     for (const e of ['GitHub rejected your sign-in. Run `gh auth login` and try again.', 'gh: Bad credentials (HTTP 401)', "fatal: Authentication failed for 'https://github.com/o/r.git/'"]) {
       expect(causeCode(e), e).toBe('signin');
-      expect(causeReason(e), e).toBe('GitHub sign-in expired. Sign in to GitHub and Reactor retries.');
+      expect(causeReason(e), e).toBe('GitHub sign-in expired. Sign in to GitHub and Reactor tries again.');
     }
     expect(causeReason('Not logged in · Please run /login')).toContain('Claude Code is not signed in');
     expect(causeCode('The app returns HTTP 401 for a bad page')).toBeUndefined();
@@ -48,7 +48,7 @@ describe('the GitHub sign-in cause', () => {
 describe('the cause of a state file that cannot be saved', () => {
   it('names a full disk and a folder that cannot be written in plain words, both as the disk cause', () => {
     expect(causeCode('Reactor cannot save its files. The folder is not writable.')).toBe('disk');
-    expect(causeReason('Reactor cannot save its files. The folder is not writable.')).toBe('Reactor cannot save its files. The folder is not writable. Fix it and Reactor retries.');
+    expect(causeReason('Reactor cannot save its files. The folder is not writable.')).toBe('Reactor cannot save its files. The folder is not writable. Fix it and Reactor tries again.');
     expect(causeReason('ENOSPC: no space left on device')).toContain('disk is full');
   });
 });

@@ -689,7 +689,7 @@ describe('the queue of the host', () => {
     counts: { running: 1, runningAi: 1, queuedRequests: 2, worklist: 3, parked: 1, groups: {} },
     items: [
       { key: 'acme/app#1', kind: 'review', source: 'request', state: 'waiting', why: 'waits for a free session' },
-      { key: 'acme/app#7', kind: 'sweep', source: 'worklist', state: 'waiting', why: 'parked until the PR changes' },
+      { key: 'acme/app#7', kind: 'sweep', source: 'worklist', state: 'waiting', why: 'waiting for the PR to change' },
     ],
     sweepActive: [{ key: 'acme/app#3', reactorRun: true }, { key: 'acme/app#9', reactorRun: false, agent: 'desktop' }],
     ...over,

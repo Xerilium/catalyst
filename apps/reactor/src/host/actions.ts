@@ -269,7 +269,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
               if (k !== 'assign-me' || !(e instanceof WriteError) || ![403, 404, 422].includes(e.status) || !(adopted && (await w.authoredBy(repo, n)).bot)) throw e;
               adopted.adopt(key, true);
               await reread(key);
-              return { key, kind: k, message: `Took over ${at}. GitHub would not assign it, so Reactor keeps the mark.` };
+              return { key, kind: k, message: `${at} is yours in Reactor. Assign yourself on GitHub too.` };
             }
             if (k === 'hand-off') { adopted?.handOff(key, true, who); adopted?.adopt(key, false); dep.release(key); }
             else { adopted?.handOff(key, false); }
@@ -394,7 +394,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
       const gone = s.actions.find((x) => x.key === key);
       clearTimeout(timers.get(key));
       save({ ...s, actions: s.actions.filter((x) => x.key !== key) });
-      if (gone && DISPATCH.has(gone.kind)) dispatcher?.cancel(key, gone.kind as DispatchKind, { reason: 'The owner cleared it.', by: 'owner' });
+      if (gone && DISPATCH.has(gone.kind)) dispatcher?.cancel(key, gone.kind as DispatchKind, { reason: 'You cleared it.', by: 'owner' });
     },
     setComment(key, body) {
       keyed(key);

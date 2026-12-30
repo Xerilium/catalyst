@@ -68,7 +68,7 @@ describe('the cause of a failed package or catalyst command', () => {
     ['npm error code ENOTFOUND\nnpm error network request to https://registry.npmjs.org/x failed', 'Reactor could not reach the package registry. Check your network.'],
     ['npm ERR! code ETIMEDOUT', 'Reactor could not reach the package registry. Check your network.'],
     ['npm error code ECONNRESET', 'Reactor could not reach the package registry. Check your network.'],
-    ['npm error code E401\nnpm error Unable to authenticate', 'The package registry denied access.'],
+    ['npm error code E401\nnpm error Unable to authenticate', 'The package registry denied access. Check your token.'],
     ['npm error code E403\nnpm error 403 Forbidden - GET https://npm.pkg.github.com/x', 'The package registry npm.pkg.github.com denied access.'],
     ['npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/@x%2fy', 'The package @x/y was not found in the registry.'],
     // GitHub Packages answers 404 for a missing version and for a package it will not give: neither is claimed, and the package is named.
@@ -76,14 +76,14 @@ describe('the cause of a failed package or catalyst command', () => {
     ['npm error 404 Not Found - GET https://npm.pkg.github.com/@acme%2fcatalog', 'The package @acme/catalog is missing from npm.pkg.github.com, or access to it is denied.'],
     ['npm error 403 Forbidden - GET https://npm.pkg.github.com/download/@acme/catalog/2.0.0/abc', 'The package registry npm.pkg.github.com denied access to @acme/catalog 2.0.0.'],
     ['npm error code ETARGET\nnpm error notarget No matching version found for @xerilium/catalyst@9.9.9', 'A package version was not found in the registry.'],
-    ['npm error code ERESOLVE\nnpm error ERESOLVE unable to resolve dependency tree', 'The repo has conflicting dependencies.'],
-    ['npm error code ENOTEMPTY\nnpm error syscall rename', 'A folder blocked the install.'],
-    ['npm error code ENOSPC\nnpm error nospc no space left on device', 'The disk is full.'],
+    ['npm error code ERESOLVE\nnpm error ERESOLVE unable to resolve dependency tree', 'Fix the conflicting dependencies in this repo.'],
+    ['npm error code ENOTEMPTY\nnpm error syscall rename', 'A folder blocked the install. Try again.'],
+    ['npm error code ENOSPC\nnpm error nospc no space left on device', 'The disk is full. Free some space.'],
     ['npm error code EACCES\nnpm error syscall mkdir', 'Reactor cannot write to a folder in the repo. Check its permissions.'],
     ['zsh: pnpm: command not found', 'pnpm is not installed.'],
     ['Error: spawn yarn ENOENT', 'yarn is not installed.'],
     // The reason `catalyst` itself prints is the cause, with its code.
-    ['ERROR: CLI.Main: Playbook "x/pr.yaml" failed: GitHub resource not found (PlaybookExecutionFailed)\n  ↳ GitHub resource not found (GitHubPRGetNotFound)\n\nCheck that the repository, issue, or PR exists', 'Catalyst stopped: GitHub resource not found (GitHubPRGetNotFound).'],
+    ['ERROR: CLI.Main: Playbook "x/pr.yaml" failed: GitHub resource not found (PlaybookExecutionFailed)\n  ↳ GitHub resource not found (GitHubPRGetNotFound)\n\nCheck that the repository, issue, or PR exists', 'Catalyst stopped: GitHub resource not found. Open the log.'],
     ['npm error could not determine executable to run', 'Catalyst is not installed in the repo.'],
   ])('names the cause of %s', (out, cause) => {
     expect(causeOf(out)).toBe(cause);

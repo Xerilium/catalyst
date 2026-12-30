@@ -435,7 +435,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The test runs from the menu and says how it went. @req FR:reactor/sweep-driver/verify.page
   const runTest = async () => {
     const v = await driver?.verify();
-    if (v) flash(v.ok ? { text: t('aiVerified', { s: Math.max(1, Math.round(v.durationMs / 1000)) }), key: 'ai-test' } : { text: t('aiVerifyFailed', { error: v.error ?? '' }), key: 'ai-test', error: true });
+    if (v) flash(v.ok ? { text: t('aiVerified', { s: Math.max(1, Math.round(v.durationMs / 1000)) }), key: 'ai-test' } : { text: t('aiVerifyFailed', { error: (v.error || 'No reason given').replace(/\.+$/, '') }), key: 'ai-test', error: true });
   };
   // The PRs Auto-sweep parked, for their row chip and details. @req FR:reactor/board-page/open.rows.parked
   const parked = useMemo(() => parkedMap(driver?.view?.parked), [driver?.view?.parked]);

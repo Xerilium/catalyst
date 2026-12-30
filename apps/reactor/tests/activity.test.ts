@@ -45,9 +45,9 @@ describe('the activity feed of a PR', () => {
   });
   it('carries who ended a request, and says no cause was recorded for an ended row with none', () => {
     const at = '2026-12-26T10:00:00.000Z';
-    const f = activityOf(base({ requests: [{ id: 'a', kind: 'sweep', status: 'cancelled', at, trail: [{ at, state: 'cancelled', reason: 'The owner stopped it.', by: 'owner' }] }, { id: 'b', kind: 'review', status: 'cancelled', at, trail: [{ at, state: 'dropped' }] }] }));
-    expect(f.find((e) => e.id === 'req:a')).toMatchObject({ state: 'cancelled', by: 'owner', reason: 'The owner stopped it.' });
-    expect(f.find((e) => e.id === 'req:a')!.trail).toEqual([{ at, state: 'cancelled', reason: 'The owner stopped it.', by: 'owner' }]);
+    const f = activityOf(base({ requests: [{ id: 'a', kind: 'sweep', status: 'cancelled', at, trail: [{ at, state: 'cancelled', reason: 'You stopped it.', by: 'owner' }] }, { id: 'b', kind: 'review', status: 'cancelled', at, trail: [{ at, state: 'dropped' }] }] }));
+    expect(f.find((e) => e.id === 'req:a')).toMatchObject({ state: 'cancelled', by: 'owner', reason: 'You stopped it.' });
+    expect(f.find((e) => e.id === 'req:a')!.trail).toEqual([{ at, state: 'cancelled', reason: 'You stopped it.', by: 'owner' }]);
     const who = activityOf(base({ requests: [{ id: 'c', kind: 'sweep', status: 'cancelled', at, trail: [{ at, state: 'dropped', by: 'superseded' }] }] }));
     expect(who[0]).toMatchObject({ reason: 'Replaced by a newer request.', by: 'superseded' });
     const b = f.find((e) => e.id === 'req:b')!;
@@ -61,11 +61,11 @@ describe('the activity feed of a PR', () => {
   it('shows a request and the run that served it as one row with the final state and a trail', () => {
     const at = '2026-12-26T10:00:00.000Z';
     const f = activityOf(base({
-      requests: [{ id: 'r9', kind: 'sweep', status: 'cancelled', at, trail: [{ at, state: 'requested' }, { at: '2026-12-26T10:00:05.000Z', state: 'cancelled', reason: 'The owner stopped it.', by: 'owner' }] }],
-      runs: [{ id: 'u9', key: KEY, kind: 'sweep', request: 'r9', backend: 'sdk', startedAt: '2026-12-26T10:00:02.000Z', endedAt: '2026-12-26T10:00:05.000Z', status: 'cancelled', error: 'The owner stopped it.', by: 'owner', servers: 0, attempt: 1 } as never],
+      requests: [{ id: 'r9', kind: 'sweep', status: 'cancelled', at, trail: [{ at, state: 'requested' }, { at: '2026-12-26T10:00:05.000Z', state: 'cancelled', reason: 'You stopped it.', by: 'owner' }] }],
+      runs: [{ id: 'u9', key: KEY, kind: 'sweep', request: 'r9', backend: 'sdk', startedAt: '2026-12-26T10:00:02.000Z', endedAt: '2026-12-26T10:00:05.000Z', status: 'cancelled', error: 'You stopped it.', by: 'owner', servers: 0, attempt: 1 } as never],
     }));
     expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ id: 'req:r9', state: 'cancelled', by: 'owner', reason: 'The owner stopped it.' });
+    expect(f[0]).toMatchObject({ id: 'req:r9', state: 'cancelled', by: 'owner', reason: 'You stopped it.' });
     expect(f[0]!.trail!.map((x) => x.state)).toEqual(['requested', 'started', 'cancelled']);
   });
   it('drops a row with no human label and reports it, and repeats of the same words in one minute', () => {
@@ -82,13 +82,13 @@ describe('the activity feed of a PR', () => {
   it('gives each row a one-line summary and a detail block of only what Reactor recorded, and never repeats the PR', () => {
     const at = '2026-12-26T10:00:00.000Z';
     const f = activityOf(base({
-      requests: [{ id: 'r1', kind: 'sweep', status: 'cancelled', at, origin: 'run-now', command: '/catalyst:pr-sweep 36 autonomous', trail: [{ at, state: 'requested' }, { at: '2026-12-26T10:00:09.000Z', state: 'cancelled', reason: 'The owner stopped it.', by: 'owner' }] },
+      requests: [{ id: 'r1', kind: 'sweep', status: 'cancelled', at, origin: 'run-now', command: '/catalyst:pr-sweep 36 autonomous', trail: [{ at, state: 'requested' }, { at: '2026-12-26T10:00:09.000Z', state: 'cancelled', reason: 'You stopped it.', by: 'owner' }] },
         { id: 'r2', kind: 'assist', status: 'queued', at: '2026-12-26T10:10:00.000Z', trail: [{ at: '2026-12-26T10:10:00.000Z', state: 'requested' }] }],
-      runs: [{ id: 'u1', key: KEY, kind: 'sweep', request: 'r1', backend: 'sdk', startedAt: '2026-12-26T10:00:02.000Z', endedAt: '2026-12-26T10:00:09.000Z', status: 'cancelled', error: 'The owner stopped it.', by: 'owner', sessionId: 's-1', outcome: 'Fixed the lint errors.', command: '/catalyst:pr-sweep 36 autonomous', ranWith: 'claude -p', servers: 0, attempt: 1 } as never],
+      runs: [{ id: 'u1', key: KEY, kind: 'sweep', request: 'r1', backend: 'sdk', startedAt: '2026-12-26T10:00:02.000Z', endedAt: '2026-12-26T10:00:09.000Z', status: 'cancelled', error: 'You stopped it.', by: 'owner', sessionId: 's-1', outcome: 'Fixed the lint errors.', command: '/catalyst:pr-sweep 36 autonomous', ranWith: 'claude -p', servers: 0, attempt: 1 } as never],
       notes: [note('2026-12-26T10:20:00.000Z', 'snooze', 'FH API #36: Snoozed until Monday')],
     }));
     const a = f.find((e) => e.id === 'req:r1')!;
-    expect(a.summary).toBe('Sweep cancelled: The owner stopped it.');
+    expect(a.summary).toBe('Sweep cancelled: You stopped it.');
     expect(a.detail).toEqual({ trigger: 'Owner, Run now', asked: '/catalyst:pr-sweep 36 autonomous', queuedAt: '2026-12-26T10:00:00.000Z', request: 'r1', startedAt: '2026-12-26T10:00:02.000Z', endedAt: '2026-12-26T10:00:09.000Z', durationMs: 7000, runId: 'u1', sessionId: 's-1', outcome: 'Fixed the lint errors.', ranWith: 'claude -p' });
     const b = f.find((e) => e.id === 'req:r2')!;
     expect(b.summary).toBe('Assist requested');

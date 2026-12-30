@@ -158,7 +158,7 @@ Project Maintainer needs an update to keep every setting and every piece of stat
 - **FR:keep.migrate** (P1): At start, before any store is read, Host MUST run each migration from the kept schema number to its own, in order, and each migration MUST be safe to run twice
   - **FR:keep.migrate.backup** (P1): Before the first migration, Host MUST copy every state file, with no cache, log, or work tree, to `~/.xe/reactor/backups/{schema}-{time}/` and MUST keep the last 3 copies
   - **FR:keep.migrate.fail** (P0): When a migration fails, Host MUST restore the copy, start no run, and show one line with `Open log` and `Quit`
-- **FR:keep.newer** (P0): When the kept schema number is above its own, Host MUST write nothing to the settings folder and MUST show `This data is from a newer Reactor.` with `Get the latest Reactor` and `Quit`
+- **FR:keep.newer** (P0): When the kept schema number is above its own, Host MUST write nothing to the settings folder and MUST show `This data is from a newer Reactor. Get the latest Reactor to open it.` with `Get the latest Reactor` and `Quit`
 - **FR:keep.previous** (P1): A release MUST read the settings folder of the previous `stable` release with no loss
 - **FR:keep.cache** (P2): Host MUST drop a cache file of an older schema and MUST NOT migrate it
 - **FR:keep.corrupt** (P1): When a state file does not parse, Host MUST rename it to `{name}.corrupt-{time}`, log it, start with an empty one, and raise one notice

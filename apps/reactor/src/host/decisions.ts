@@ -107,8 +107,8 @@ function shaped(d: Decision): Decision {
 /** An approval that an earlier build saved with no card gets one; every other old shape is restated. */
 function upgrade(d: Decision): Decision {
   if (askCard(d.set)) return d;
-  if (d.kind === 'credential') return { ...d, set: ownSet(d.key, 'Did you give Reactor access to the package registry?', d.problem, ['Retry now', d.ask], 'Leave this PR') };
-  if (d.kind === 'run-blocked' && d.blocker?.type === 'needs-local') return { ...d, set: ownSet(d.key, d.ask.endsWith('?') ? d.ask : `${d.ask}?`, d.problem, ['Run on this Mac', 'The run needs something that is only on this Mac.'], 'Leave it') };
+  if (d.kind === 'credential') return { ...d, set: ownSet(d.key, 'Ready to try the package registry again?', d.problem, ['Try again', d.ask], 'Leave this PR') };
+  if (d.kind === 'run-blocked' && d.blocker?.type === 'needs-local') return { ...d, set: ownSet(d.key, d.ask.endsWith('?') ? d.ask : `${d.ask}?`, d.problem, ['Run on this computer', 'The run needs something that is only on this computer.'], 'Leave it') };
   return d;
 }
 

@@ -128,7 +128,7 @@ export function createVerifier({ executor, file = verifyFile(), now = Date.now, 
     proof() {
       // A proof holds until something drops it, with no time limit. @req FR:reactor/sweep-driver/verify.proof
       if (standing()) return { ok: true };
-      if (failedLast()) return { ok: false, reason: state.last!.error ? `The AI test failed: ${state.last!.error.replace(/\.$/, '')}.` : 'The AI test failed. No reason was given.', failed: true };
+      if (failedLast()) return { ok: false, reason: state.last!.error ? `The AI test failed: ${state.last!.error.replace(/\.$/, '')}.` : 'The AI test failed with no reason. Select Check again.', failed: true };
       return { ok: true, pending: true, reason: NEED_TEST };
     },
     everProven: () => !!state.proof || !!state.dropped,
@@ -142,7 +142,7 @@ export function createVerifier({ executor, file = verifyFile(), now = Date.now, 
     notice() {
       if (!failedLast()) return undefined;
       const last = state.last!;
-      return { id: 'verify:ai', at: last.at, kind: 'error', text: 'The AI test failed.', details: { explain: last.error ? `The AI test failed: ${last.error.replace(/\.$/, '')}.` : 'The AI test failed. No reason was given.', runLog: true }, fix: fixOf(last.error), action: { label: 'Check again', path: '/api/driver/verify' } };
+      return { id: 'verify:ai', at: last.at, kind: 'error', text: 'The AI test failed.', details: { explain: last.error ? `The AI test failed: ${last.error.replace(/\.$/, '')}.` : 'The AI test failed with no reason. Select Check again.', runLog: true }, fix: fixOf(last.error), action: { label: 'Check again', path: '/api/driver/verify' } };
     },
   };
 }

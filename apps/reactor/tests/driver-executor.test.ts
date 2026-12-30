@@ -344,7 +344,7 @@ describe('cli runner', () => {
     };
     expect((await run(['{"type":"result","is_error":true,"errors":["Error: gh pr view failed: HTTP 502"]}'])).error).toBe('The agent reported an error: Error: gh pr view failed: HTTP 502.');
     expect((await run(['{"type":"result","is_error":true}'], 'Error: token ghp_abcdefghijklmnopqrstuvwxyz0123 was refused\n')).error).not.toContain('ghp_');
-    expect((await run(['{"type":"result","is_error":true}'], 'npm error code ENOSPC\n')).error).toBe('The disk is full.');
+    expect((await run(['{"type":"result","is_error":true}'], 'npm error code ENOSPC\n')).error).toBe('The disk is full. Free some space.');
     expect((await run(['{"type":"result","is_error":true,"subtype":"error_max_turns"}'])).error).toBe('The agent reported an error: error max turns.');
     expect((await run(['{"type":"result","is_error":true}'])).error).toBe('The agent reported an error.');
   });
@@ -1175,7 +1175,7 @@ describe('the tools of a run in its own folder', () => {
     const c = fakeRunner('cli', { result: { ok: true, report: 'I cannot resolve the 6 review threads because gh api is blocked here; allow gh api or resolve them yourself.' } });
     const out = await exec([c.r]).run(work({ kind: 'sweep' }), ctx().c);
     expect(out).toMatchObject({ status: 'failed', noRetry: true, refused: [expect.objectContaining({ tool: 'Bash' })] });
-    expect(out.error).toContain('does not allow');
+    expect(out.error).toContain('does not give');
   });
   // @req FR:reactor/sweep-driver/doctor.known
   it('adds what the doctor allowed for this install to every run, and the bypass with it', async () => {

@@ -74,7 +74,7 @@ describe('install Catalyst', () => {
     expect(npm[0]!.env.NODE_AUTH_TOKEN).toBeUndefined();
     expect(npm[1]!.env.NODE_AUTH_TOKEN).toBe('tok');
     const bad = shell({ fail: (c) => (c.cmd === 'npm' ? { code: 1, out: 'E401' } : undefined) });
-    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, message: 'The package registry denied access.', detail: { details: expect.stringContaining('E401') } });
+    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, message: 'The package registry denied access. Check your token.', detail: { details: expect.stringContaining('E401') } });
     expect(bad.removed).toEqual(['/tmp/clone', '/tmp/clone.body.md', '/tmp/clone.gh']);
   });
   it('uses the package manager of the repo', async () => {
@@ -105,7 +105,7 @@ describe('install Catalyst', () => {
   // @req FR:reactor/app/host.install.root
   it('names the cause when the add still reaches a workspace root without the flag', async () => {
     const s = shell({ files: ['pnpm-lock.yaml'], fail: (c) => (c.args[0] === 'add' ? { code: 1, out: ' ERR_PNPM_ADDING_TO_ROOT  Running this command will add the dependency to the workspace root' } : undefined) });
-    await expect(s.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'The repo is a workspace, and Reactor must add Catalyst to its root.' });
+    await expect(s.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Add Catalyst to the root of this workspace repo.' });
   });
   // @req FR:reactor/app/host.install.pm
   it('adds the package and runs catalyst init with the package manager the owner picked, and says when it is not installed', async () => {
@@ -241,7 +241,7 @@ describe('a failure the owner can act on', () => {
     const e = await odd.api.upgrade({ repo: 'acme/web', version: '0.4.2' }).catch((x: unknown) => x as ActionError);
     expect(e).toMatchObject({ status: 502, message: 'Could not upgrade Catalyst in acme / web.', detail: { generic: true, details: 'npm error something we do not know' } });
     const full = shell({ fail: (c) => (c.args.includes('init') ? { code: 1, out: 'Error: ENOSPC: no space left on device, write' } : undefined) });
-    await expect(full.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'The disk is full.' });
+    await expect(full.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'The disk is full. Free some space.' });
     const init = shell({ fail: (c) => (c.args.includes('init') ? { code: 1, out: 'boom' } : undefined) });
     await expect(init.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Could not install Catalyst in acme / web.', detail: { generic: true } });
     // A module that does not load names the plain cause, and a clone with no copy of its own runs no catalyst. @req FR:reactor/sweep-driver/status.deps

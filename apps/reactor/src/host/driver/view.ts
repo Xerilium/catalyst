@@ -8,6 +8,7 @@ import { isAutopilotRow, mergeReady } from '@xerilium/catalyst-queue/need';
 import { DRAFT_WHY, NOOP_WHY } from './scheduler';
 import { MEM_WAIT } from './governor';
 import { BY_TEXT } from './activity';
+import { PARKED_WHY } from './scheduler';
 import type { Work } from './executor';
 import type { Clock, DriverDeps } from './driver';
 import type { QueueItem, QueueSnapshot } from './types';
@@ -136,7 +137,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why: why ?? holdWhy(w.key), sub: w.kind === 'review' ? 'review' as const : 'update' as const, ...tagOf(w.key, true) });
     }
     // Parked work is no item to run: it shows with its cause and is no count. @req FR:reactor/sweep-driver/park.repeat
-    for (const p of repeats.values()) if (p.parked && !ids.has(`${p.src === 'worklist' ? 'auto:' : ''}${p.key}`)) items.push({ key: p.key, kind: p.kind, source: p.src === 'worklist' ? 'worklist' : p.src === 'status' ? 'status' : 'request', state: 'waiting', why: p.wip ? 'held by the WIP label' : `parked: ${p.error}` });
+    for (const p of repeats.values()) if (p.parked && !ids.has(`${p.src === 'worklist' ? 'auto:' : ''}${p.key}`)) items.push({ key: p.key, kind: p.kind, source: p.src === 'worklist' ? 'worklist' : p.src === 'status' ? 'status' : 'request', state: 'waiting', why: p.wip ? 'held by the WIP label' : `${PARKED_WHY}: ${p.error}` });
     const rows = d.board?.()?.rows ?? [];
     const groups: Record<string, number> = {};
     const pinned = new Set((d.pinned?.() ?? []).map((k) => k.toLowerCase()));
@@ -170,7 +171,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
                 const next = /^waits for/.test(why);
         items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(next ? { sub: 'update' as const, ...tagOf(`${r.repo}#${r.number}`, true) }: {}) });
       } else if (why && why !== 'in the worklist') {
-        const parked = why.startsWith('parked');
+        const parked = why.startsWith(PARKED_WHY);
         // The draft-review guard puts the PR in Needs review > Draft review; it has no item. @req FR:reactor/sweep-driver/queue.waiting.gone
         if (why === DRAFT_WHY) continue;
         const key = `${r.repo}#${r.number}`;

@@ -55,7 +55,7 @@ describe('AI test from the menu', () => {
   it('says why the test failed', async () => {
     const { user } = await open({ ok: false, error: 'Claude Code is not signed in.' });
     await user.click(screen.getByRole('menuitem', { name: /Run a test$/ }));
-    expect(await screen.findByText('The AI test failed: Claude Code is not signed in.')).toBeTruthy();
+    expect(await screen.findByText('The AI test failed: Claude Code is not signed in. Try the test again.')).toBeTruthy();
   });
 
   /** @req FR:reactor/sweep-driver/verify.page */

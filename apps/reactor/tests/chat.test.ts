@@ -751,7 +751,7 @@ describe('Tori', () => {
     await r.chat.send(x.view.chatId, { text: 'go' });
     await vi.waitFor(() => expect(r.calls).toHaveLength(1));
     const q = (input: Record<string, unknown>) => r.calls[0]!.o.canUseTool('mcp__reactor__file_catalyst_issue', input, { signal: new AbortController().signal });
-    expect(await q({ title: 'Need X', body: 'why' })).toMatchObject({ behavior: 'deny', message: expect.stringMatching(/confirm of the owner.*asking the owner in the chat/) });
+    expect(await q({ title: 'Need X', body: 'why' })).toMatchObject({ behavior: 'deny', message: expect.stringMatching(/Ask for a confirm in the chat.*asking the owner in the chat/) });
     expect(await q({ title: 'Need X', body: 'why', confirmed: true })).toMatchObject({ behavior: 'allow' });
   });
     // @req FR:reactor/chat/reset

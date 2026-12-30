@@ -646,10 +646,10 @@ export function createDriver(d: DriverDeps): Driver {
 
 
   /** The reason of a failed run that gave none: the last reason of its request, else this sentence. @req FR:reactor/sweep-driver/run.reason */
-  const noReason = (exitCode?: number) => `The run ended without saying why${exitCode === undefined ? '' : ` (exit code ${exitCode})`}. Open its log to see the last lines.`;
+  const noReason = () => 'The run stopped with no reason given. Open the log.';
   const lastReason = (id: string): string | undefined => [...(d.dispatcher.trail?.(id) ?? [])].reverse().find((t) => t.reason)?.reason;
   const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number, noRetry?: boolean, more: { setup?: SetupNeed; offerLocal?: boolean; blocker?: import('./blocker').Blocker; wipHeld?: boolean; refused?: boolean; waits?: string[] } = {}) => {
-    if (!clip(error) && (status === 'failed' || status === 'timeout')) error = lastReason(w.id) ?? noReason(exitCode);
+    if (!clip(error) && (status === 'failed' || status === 'timeout')) error = lastReason(w.id) ?? noReason();
     // A PR that has someone else's WIP label holds the work: no try, back to pending, and a wait that doubles. @req FR:reactor/sweep-driver/wip.held
     if (more.wipHeld) {
       const label = d.wip?.label() ?? 'WIP';
@@ -738,14 +738,14 @@ export function createDriver(d: DriverDeps): Driver {
     else if (status === 'done') cancelledAt.delete(w.id);
     save();
     const final = gaveUp ? 'gaveup' : status;
-    d.registry.finish(e.runId, final, { ...(clip(error) ? { error: clip(error)! } : e.why === 'cancel' ? { error: 'The owner stopped it.' } : {}), ...(endedBy(e.why, status) ? { by: endedBy(e.why, status)! } : {}), ...(failed ? { attempt: n } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
+    d.registry.finish(e.runId, final, { ...(clip(error) ? { error: clip(error)! } : e.why === 'cancel' ? { error: 'You stopped it.' } : {}), ...(endedBy(e.why, status) ? { by: endedBy(e.why, status)! } : {}), ...(failed ? { attempt: n } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
     if (e.why !== 'shutdown') {
       // A request with tries left goes back to queued, and a saved comment stays. @req FR:reactor/sweep-driver/run.retry
       // A worklist item has no request: it stays for a retry, and leaves the worklist once it ends for good. @req FR:reactor/sweep-driver/auto.retries
       // A check that can never succeed never parks the PR: the action still runs. @req FR:reactor/sweep-driver/status.permanent
       if (isAuto(w.id) && failed && w.kind === 'update-status' && d.status?.blocked?.(w.key)) d.auto?.ended(w.key, 'cancelled', clip(error));
       else if (isAuto(w.id)) { if (!(failed && !gaveUp)) d.auto?.ended(w.key, gaveUp ? 'gaveup' : status === 'done' ? 'done' : 'cancelled', clip(error)); }
-      else if (!comment) { if (failed && !gaveUp) { d.dispatcher.note?.(w.id, 'failed', `${clip(error) ?? 'The run failed'}; it tries again`); d.dispatcher.release(w.id); } else { const by = endedBy(e.why, status); d.dispatcher.finish(w.id, status === 'done' ? 'done' : status === 'cancelled' ? 'cancelled' : 'failed', status === 'done' ? undefined : clip(error) ?? (e.why === 'cancel' ? 'The owner stopped it.' : status === 'cancelled' ? undefined : 'The run failed'), by); } noted.delete(w.id); }
+      else if (!comment) { if (failed && !gaveUp) { d.dispatcher.note?.(w.id, 'failed', `${clip(error) ?? 'The run failed'}; it tries again`); d.dispatcher.release(w.id); } else { const by = endedBy(e.why, status); d.dispatcher.finish(w.id, status === 'done' ? 'done' : status === 'cancelled' ? 'cancelled' : 'failed', status === 'done' ? undefined : clip(error) ?? (e.why === 'cancel' ? 'You stopped it.' : status === 'cancelled' ? undefined : 'The run failed'), by); } noted.delete(w.id); }
       else if (status === 'done') { const c = d.comments.list().find((x) => x.key === w.key && `comment:${x.key}:${x.at}` === cid); if (c) { d.comments.consume(c); d.acked?.(w.key, 'Your comment was handled.'); } }
     }
     // A failed action parks and holds no other PR; only the owner pauses. @req FR:reactor/sweep-driver/breaker @req FR:reactor/sweep-driver/park
@@ -756,7 +756,7 @@ export function createDriver(d: DriverDeps): Driver {
     // A run that ended done handled the PR: it comes back only once the PR changes. @req FR:reactor/sweep-driver/auto.handled.any
     if (status === 'done' && w.kind !== 'update-status' && e.why !== 'shutdown') d.auto?.handled?.(w.key);
     // A cloud run the owner may run on this Mac asks in a notice in its place. @req FR:reactor/sweep-driver/cloud.local.breaker
-    if (gaveUp && !more.offerLocal && !more.blocker && !more.refused && e.why !== 'shutdown') addNote({ key: w.key, kind: 'status', level: 'error', text: `Reactor stopped trying ${prLabel(w.key, d.values()['queue.names'])} after repeated failures. Auto-sweep tries again later.`, ...(clip(error) ? { items: [clip(error)!] } : {}) });
+    if (gaveUp && !more.offerLocal && !more.blocker && !more.refused && e.why !== 'shutdown') addNote({ key: w.key, kind: 'status', level: 'error', text: `${prLabel(w.key, d.values()['queue.names'])}: ${isAuto(w.id) || w.id.startsWith('status:') ? 'Retrying later' : 'The run failed'}. Open the PR to check it.`, ...(clip(error) ? { items: [clip(error)!] } : {}) });
     if (gaveUp && (more.offerLocal || more.blocker) && e.why !== 'shutdown') offer(w, e.runId, error, more.blocker);
     if (status === 'done') for (const [id, o] of offers) if (o.key.toLowerCase() === w.key.toLowerCase()) { offers.delete(id); runNotices.delete(`local:${id}`); }
     if (failed && !gaveUp) log('driver.retry', { key: w.key, request: w.id, run: e.runId, attempt: n, ...(clip(error) ? { error: clip(error) } : {}) });
@@ -780,8 +780,8 @@ export function createDriver(d: DriverDeps): Driver {
       const work = { kind: w.kind as 'review' | 'sweep' | 'assist' | 'comment', repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}) };
       const base = { key: w.key, tag: 'Decide', proposal: '', blocker, work, ...(session ? { session } : {}) };
       if (blocker.type === 'needs-local') {
-        const ask = `Run ${label} on this Mac?`;
-        d.decisions.raise({ ...base, kind: 'run-blocked', ask, problem: why ? `${why}.` : 'The run needs something that is on this Mac.', set: ownSet(w.key, ask, why ? `${why}.` : 'The run needs something that is on this Mac.', ['Run on this Mac', 'The run needs something that is only on this Mac.'], 'Leave it') });
+        const ask = `Run ${label} on this computer?`;
+        d.decisions.raise({ ...base, kind: 'run-blocked', ask, problem: why ? `${why}.` : 'The run needs something that is on this computer.', set: ownSet(w.key, ask, why ? `${why}.` : 'The run needs something that is on this computer.', ['Run on this computer', 'The run needs something that is only on this computer.'], 'Leave it') });
       } else if (!d.decisions.open(w.key) && !d.decisions.pendingWork().some((x) => x.key.toLowerCase() === w.key.toLowerCase())) {
         // No card from the report: one run restates what blocks it. @req FR:reactor/decisions/card.restate
         d.decisions.raise({ ...base, kind: 'ai-question', ask: `What should happen with ${label}?`, problem: [why ? `The run stopped: ${why}.` : 'The run stopped with no result.', ...blocker.steps, blocker.link ?? ''].filter(Boolean).join('\n') });
@@ -791,14 +791,14 @@ export function createDriver(d: DriverDeps): Driver {
       return;
     }
     // Short text; the cause and the fix go in the details. @req FR:reactor/board-page/notify.pr.short
-    runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'error', text: prNotice(prLabel(w.key, d.values()['queue.names']), 'Cloud run stopped.'), details: { explain: `The cloud run of ${prLabel(w.key, d.values()['queue.names'])} stopped${clip(error) ? `: ${clip(error)!.replace(/\.$/, '')}.` : ' with no result.'} Run it on this Mac, or open the session to take over.`, ...(clip(error) ? { cause: clip(error)! } : {}), runLog: true }, fix: 'Run it locally, or open the session to take over.', action: { label: 'Run locally', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
+    runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'error', text: prNotice(prLabel(w.key, d.values()['queue.names']), 'Cloud run stopped.'), details: { explain: `The cloud run of ${prLabel(w.key, d.values()['queue.names'])} stopped${clip(error) ? `: ${clip(error)!.replace(/\.$/, '')}.` : ' with no result.'} Run it on this computer, or open the session to take over.`, ...(clip(error) ? { cause: clip(error)! } : {}), runLog: true }, fix: 'Run it on this computer, or open the session.', action: { label: 'Run on this computer', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
     emit();
   };
 
   /** One notice and one History entry when no run could give a question the card shape. @req FR:reactor/decisions/card.restate */
   const noQuestion = (key: string, cause?: string) => {
-    record({ key, kind: 'check', action: 'answer', what: 'A question for you could not be put as a choice', outcome: 'failed', ...(cause ? { cause } : {}) });
-    addNote({ key, kind: 'status', level: 'warning', text: `Reactor could not turn the question on ${prLabel(key, d.values()['queue.names'])} into a choice. Open the PR.` });
+    record({ key, kind: 'check', action: 'answer', what: 'Question left on the PR', outcome: 'failed', ...(cause ? { cause } : {}) });
+    addNote({ key, kind: 'status', level: 'warning', text: `${prLabel(key, d.values()['queue.names'])} has a question for you. Open the PR.` });
   };
   /** A question in the report of any run is a card, or a restate run when it has another shape. @req FR:reactor/decisions/card.run */
   const raiseAsked = (w: Work, report: string | undefined) => {
@@ -955,8 +955,8 @@ export function createDriver(d: DriverDeps): Driver {
     const name = repoLabel(repo, d.values()['queue.names']);
     // The fix is on the side of Reactor or GitHub, never a change to the repo. @req FR:reactor/sweep-driver/notice.fix.reactor
     const fix = 'Update or reinstall Reactor, or merge on GitHub.';
-    const text = `Reactor cannot merge PRs in ${name}: Its own Catalyst is not available. ${fix}`;
-    runNotices.set(`merge:${repo.toLowerCase()}`, { id: `merge:${repo.toLowerCase()}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text, details: { explain: text }, fix, action: { label: 'Open details', open: 'details' } });
+    const text = `Cannot merge in ${name}. Update Reactor or merge on GitHub.`;
+    runNotices.set(`merge:${repo.toLowerCase()}`, { id: `merge:${repo.toLowerCase()}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text, details: { explain: `Part of Reactor is missing. ${fix}` }, fix, action: { label: 'Open details', open: 'details' } });
     record({ key, kind: 'check', action: 'merge' as never, what: 'Merge', outcome: 'failed', cause: why });
   };
   /** Each ready PR the merge step looked at: what the board showed, when, and why it did not merge. */
@@ -1087,7 +1087,7 @@ export function createDriver(d: DriverDeps): Driver {
       // @req FR:reactor/sweep-driver/decision.pin
       // A stale pin is work for AI, queued with no card. @req FR:reactor/decisions/card.retired.work
       if (pin) d.decisions.raise({ key: w.key, kind: 'stale-pin', tag: 'Update the PR', ask: 'Update the PR, so it pins a version the registry has', problem: error!, proposal: '', task: stalePinTask(pin[1]!, pin[2]!) });
-      else d.decisions.raise({ key: w.key, kind: 'credential', tag: 'Registry access', set: ownSet(w.key, mine ? 'Did you run gh auth refresh -s read:packages?' : `Did you add a token for ${denied![1]} to ~/.npmrc?`, `${denied![1]} denied your sign-in access to ${denied![2] ?? `a package ${label} needs`}.`, ['Retry now', mine ? 'Reactor cannot sign in for you, so run the command first.' : 'Reactor cannot make a token for you, so add it first.'], 'Leave this PR'), ask: mine ? 'Run gh auth refresh -s read:packages, then select Retry' : `Add a token for ${denied![1]} to ~/.npmrc, then select Retry`, problem: `${denied![1]} denied your sign-in access to ${denied![2] ?? `a package ${label} needs`}.${mine ? '' : ' Reactor does not use your gh sign-in for a PR by someone else.'}`, proposal: mine ? 'Run the command in a terminal and approve it on GitHub.' : 'The token needs the read:packages scope.' });
+      else d.decisions.raise({ key: w.key, kind: 'credential', tag: 'Registry access', set: ownSet(w.key, `Ready to try ${denied![1]} again?`, `${denied![1]} needs more access to read ${denied![2] ?? `a package ${label} needs`}.`, ['Try again', mine ? 'Run the command first.' : 'Add the token first.'], 'Leave this PR'), ask: mine ? 'Run gh auth refresh -s read:packages, then select Try again' : `Add a token for ${denied![1]} to ~/.npmrc, then select Try again`, problem: `${denied![1]} needs more access to read ${denied![2] ?? `a package ${label} needs`}.${mine ? '' : ' Reactor does not use your gh sign-in for a PR by someone else.'}`, proposal: mine ? 'Run the command in a terminal and approve it on GitHub.' : 'The token needs the read:packages scope.' });
       record({ key: w.key, kind: 'check', action: 'update-status', what: 'Status update', outcome: 'failed', ...(error ? { cause: error } : {}) });
       runNotices.delete(`status:${w.key}`);
       return;
@@ -1111,7 +1111,7 @@ export function createDriver(d: DriverDeps): Driver {
     const id = `catalyst:${(branchOld ? w.key : repo).toLowerCase()}`;
     const name = repoLabel(repo, d.values()['queue.names']);
     const have = /^Catalyst (\S+) in /.exec(error ?? '')?.[1];
-    const text = n.kind === 'build' ? (error ?? `Catalyst could not build itself in ${repo}. Reactor did not run.`).replaceAll(repo, name) : n.need ? `${name} needs Catalyst ${n.need} or later to read ${prLabel(w.key, d.values()['queue.names'])}. Reactor did not update its status.` : branchOld ? `The branch of ${prLabel(w.key, d.values()['queue.names'])} uses Catalyst${have ? ` ${have}` : ''}, which has no pr command. Reactor did not update its status.` : n.kind === 'wrong' ? `The catalyst command in ${name} comes from another package. Reactor did not run.` : n.kind === 'old' ? `Catalyst in ${name} is too old to update PRs. Reactor did not run.` : `Catalyst is not installed in ${name}. Reactor did not run.`;
+    const text = n.kind === 'build' ? (error ?? `Catalyst could not build itself in ${repo}. Reactor did not run.`).replaceAll(repo, name) : n.need ? `${name} needs Catalyst ${n.need} or later to read ${prLabel(w.key, d.values()['queue.names'])}. Reactor did not update its status.` : branchOld ? `Update the branch of ${prLabel(w.key, d.values()['queue.names'])} to get a newer Catalyst.` : n.kind === 'wrong' ? `${name} has a different catalyst command. Remove that package, then try again.` : n.kind === 'old' ? `Upgrade Catalyst in ${name} so Reactor can update PRs.` : `Install Catalyst in ${name} to start runs.`;
     details.set(id, { key: w.key, output: n.details ?? error ?? text });
     // A build that fails is tried once more; the second failure is a Needs decision row with the cause. @req FR:reactor/sweep-driver/decision.build
     if (n.kind === 'build' && d.decisions && !buildTried.has(repo.toLowerCase())) {
@@ -1285,7 +1285,7 @@ export function createDriver(d: DriverDeps): Driver {
       // A refused step, or a report that asks the owner to allow one, is a fault of Reactor: no retry, and the doctor looks at it. @req FR:reactor/sweep-driver/run.survive.refused
       const complaint = res.ok && res.report ? PERMISSION_COMPLAINT.exec(res.report)?.[0] : undefined;
       const refused = res.refused?.length ? res.refused : complaint ? [{ tool: 'Bash', target: complaint.slice(0, 160) }] : undefined;
-      const error = e.why === 'timeout' ? (w.kind === 'loop' ? `Timed out after ${Math.round(wall / 60_000)} min` : `The run went past its time limit of ${Math.round(wall / 60_000)} min, so Reactor stopped it.`) : complaint ? 'The AI reported that a step was blocked by permissions, so Reactor treats the run as failed. Reactor looks at the cause.' : res.error;
+      const error = e.why === 'timeout' ? (w.kind === 'loop' ? `Timed out after ${Math.round(wall / 60_000)} min` : `The run went past its time limit of ${Math.round(wall / 60_000)} min, so Reactor stopped it.`) : complaint ? 'A step needs permission. Reactor is finding the cause.' : res.error;
       stopTimer();
       const status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : res.cancelled ? 'cancelled' : res.ok && !refused ? 'done' : 'failed';
       if (res.sessionId) d.registry.update(r.id, { sessionId: res.sessionId });
@@ -1426,10 +1426,10 @@ export function createDriver(d: DriverDeps): Driver {
       stallNoticed = true;
       const q = queueNow();
       log('driver.stall', { backlog, minutes: Math.floor(for_ / 60_000), recovered: true, counts: q.counts, totals: q.totals, items: q.items.slice(0, 20) });
-      const text = `No run started in ${Math.floor(for_ / 60_000)} min, and Reactor found no cause.`;
+      const text = `No run started in ${Math.floor(for_ / 60_000)} min. Select Try again.`;
       addNote({ key: 'driver-stall', kind: 'status', level: 'error', text });
       // @req FR:reactor/sweep-driver/notice.action
-      runNotices.set('stall', { id: 'stall', at: new Date(clock.now()).toISOString(), kind: 'error', text, details: { explain: 'Retry lifts every wait. If it happens again, send feedback with the log.', runLog: true }, action: retryAction('stall') });
+      runNotices.set('stall', { id: 'stall', at: new Date(clock.now()).toISOString(), kind: 'error', text, details: { explain: 'Try again restarts all waiting runs. If this repeats, send feedback.', runLog: true }, action: retryAction('stall') });
       emit();
     }
   };
@@ -1451,7 +1451,7 @@ export function createDriver(d: DriverDeps): Driver {
     const retrying = [...failedAt.keys()].filter((id) => clock.now() - failedAt.get(id)! < BACKOFF_MS).length;
     if (retrying) by.set('waiting after a failed try', retrying);
     const parked = d.auto?.parked?.().length ?? 0;
-    if (parked) by.set('parked until the PR changes', parked);
+    if (parked) by.set('waiting for the PR to change', parked);
     return [...by].map(([k, n]) => `${n} ${n === 1 ? 'item' : 'items'}: ${k}`).join('; ');
   };
   /** The holds of the last look, by work id: the cause a governor or a gate gave. */
@@ -1500,7 +1500,7 @@ export function createDriver(d: DriverDeps): Driver {
     else attachReport(id, res?.report);
   };
   /** The one action of a blocked notice. @req FR:reactor/sweep-driver/notice.action */
-  const retryAction = (id: string) => ({ label: 'Retry', path: `/api/driver/notices/${encodeURIComponent(id)}/retry` });
+  const retryAction = (id: string) => ({ label: 'Try again', path: `/api/driver/notices/${encodeURIComponent(id)}/retry` });
   /** Starts again the work a notice is about: no wait, no park, and the request asked again. */
   const restart = (id: string, origin: 'owner' | 'follow-up'): boolean => {
     if (id === 'stall') { cancelledAt.clear(); failedAt.clear(); gaveUp.clear(); runNotices.delete(id); emit(); api.poke(); return true; }
@@ -1951,13 +1951,13 @@ export function createDriver(d: DriverDeps): Driver {
       const signNotice: Notice | undefined = authCheck || aiSign || sysSign ? (() => {
         const kind = authCheck?.signIn ?? (EXPIRED_ERROR.test(aiText0 ?? '') || d.verifier?.everProven?.() ? 'expired' : 'none');
         const detail = aiSign ? aiText0.replace(/^The AI test failed:\s*/, '') : sysSign ? (sys!.error ?? '') : '';
-        return { id: 'signin', at: aiNotice0?.at ?? stamp, kind: 'error', text: kind === 'expired' ? 'Sign in expired. AI actions wait for sign-in.' : 'Not signed in. AI actions wait for sign-in.', details: { explain: 'Claude Code is not signed in, so AI actions wait. Sign in to Claude Code to continue.', ...(detail ? { cause: detail } : {}), runLog: true }, action: { label: 'Sign in', path: '/api/driver/sign-in' } };
+        return { id: 'signin', at: aiNotice0?.at ?? stamp, kind: 'error', text: kind === 'expired' ? 'Sign-in expired. Sign in to resume AI actions.' : 'Sign in to Claude Code to use AI actions.', details: { explain: 'Claude Code is not signed in, so AI actions wait. Sign in to Claude Code to continue.', ...(detail ? { cause: detail } : {}), runLog: true }, action: { label: 'Sign in', path: '/api/driver/sign-in' } };
       })() : undefined;
       const otherChecks = checks.filter((c) => c.id !== 'auth' || !signNotice);
       const checkText = otherChecks.length ? `AI actions are off. ${otherChecks.map((c) => c.reason).join(' ')}` : undefined;
       const blockNotices: Notice[] = [
         // One network notice stands for every failure while the network is down. @req FR:reactor/sweep-driver/notice.network
-        ...(netDown() ? [{ id: 'network', at: (sys?.code === 'network' ? sys.at : undefined) ?? new Date(netAt ?? clock.now()).toISOString(), kind: 'info' as const, text: 'No network. Reactor retries when it is back.', ...(sys?.code === 'network' && sys.error ? { details: { explain: 'Reactor cannot reach the network, so it started no new runs. It tries again when the network is back.', cause: sys.error } } : {}) }] : []),
+        ...(netDown() ? [{ id: 'network', at: (sys?.code === 'network' ? sys.at : undefined) ?? new Date(netAt ?? clock.now()).toISOString(), kind: 'info' as const, text: 'No network. Reactor tries again when it is back.', ...(sys?.code === 'network' && sys.error ? { details: { explain: 'Reactor cannot reach the network, so it started no new runs. It tries again when the network is back.', cause: sys.error } } : {}) }] : []),
         ...(sys && !sysSign && sys.code !== 'network' ? [breakerNotice(sys)] : []),
         ...(checkText ? [{ id: 'check', at: stamp, kind: 'error' as const, text: 'AI actions are off. Open Setup to fix it.', details: { explain: checkText, runLog: false }, action: { label: 'Open setup', open: 'auto-setup' as const } }] : []),
         ...[...prompts.values()].map((p): Notice => ({ id: p.id, at: p.at, kind: 'error', text: p.text, action: { label: 'Set up', path: `/api/driver/prompts/${encodeURIComponent(p.id)}` } })),
@@ -2006,7 +2006,7 @@ export function createDriver(d: DriverDeps): Driver {
       const on = enabled();
       const verify = d.verifier?.view();
       const fly = flyoutData();
-      const holdCause = netDown() ? { code: 'network' as const, text: 'No network. Reactor retries when it is back.' } : sys && holding() ? { code: sys.code ?? 'other' as const, text: sys.reason } : undefined;
+      const holdCause = netDown() ? { code: 'network' as const, text: 'No network. Reactor tries again when it is back.' } : sys && holding() ? { code: sys.code ?? 'other' as const, text: sys.reason } : undefined;
       // What limits the work, with the reason of each, and the time of each phase over the last day. @req FR:reactor/sweep-driver/monitor.limiters @req FR:reactor/sweep-driver/monitor.phases
       const lim = limiters({ starveMs: STARVE_MS, backoffMs: BACKOFF_MS, resolves: MAX_RESOLVES, botWaitMs: BOT_REBASE_WAIT_MS, resolveRestMs: RESOLVE_REST_MS, statusLimitMs: STATUS_LIMIT_MS, checkFreshMs: CHECK_FRESH_MS, updateReview: UPDATE_REVIEW_RATIO });
       const ph = phaseStats(d.registry.list() as never, clock.now());
@@ -2187,7 +2187,7 @@ export function createDriver(d: DriverDeps): Driver {
       save();
       resolves.delete(k);
       reruns.delete(k);
-      for (const r of d.dispatcher.list()) if (r.key.toLowerCase() === k && (r.status === 'queued' || r.status === 'claimed')) d.dispatcher.cancel?.(r.key, r.kind, { reason: 'The owner cleared it.', by: 'owner' });
+      for (const r of d.dispatcher.list()) if (r.key.toLowerCase() === k && (r.status === 'queued' || r.status === 'claimed')) d.dispatcher.cancel?.(r.key, r.kind, { reason: 'You cleared it.', by: 'owner' });
       let stopped = 0;
       for (const e of inflight.values()) if (e.key.toLowerCase() === k && !e.ac.signal.aborted) { e.why = 'cancel'; e.ac.abort(); stopped++; }
       log('driver.release', { key, stopped });

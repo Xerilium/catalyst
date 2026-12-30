@@ -57,19 +57,19 @@ export function redact(output: string | undefined, home: string = homedir()): st
 
 /** The causes a package or `catalyst` command shows in its output, in plain words, first match wins. @req FR:reactor/sweep-driver/cause */
 const CAUSES: [RegExp, string][] = [
-  [/ERR_PNPM_ADDING_TO_ROOT|adding to the root|workspace root/i, 'The repo is a workspace, and Reactor must add Catalyst to its root.'],
-  [/\bENOSPC\b|no space left on device/i, 'The disk is full.'],
-  [/\bENOTEMPTY\b|directory not empty/i, 'A folder blocked the install.'],
+  [/ERR_PNPM_ADDING_TO_ROOT|adding to the root|workspace root/i, 'Add Catalyst to the root of this workspace repo.'],
+  [/\bENOSPC\b|no space left on device/i, 'The disk is full. Free some space.'],
+  [/\bENOTEMPTY\b|directory not empty/i, 'A folder blocked the install. Try again.'],
   [/\bEACCES\b|\bEPERM\b|permission denied/i, 'Reactor cannot write to a folder in the repo. Check its permissions.'],
-  [/\bE401\b|\bE403\b|\bENEEDAUTH\b|\b401 Unauthorized\b|\b403 Forbidden\b|ERR_PNPM_FETCH_40[13]/i, 'The package registry denied access.'],
+  [/\bE401\b|\bE403\b|\bENEEDAUTH\b|\b401 Unauthorized\b|\b403 Forbidden\b|ERR_PNPM_FETCH_40[13]/i, 'The package registry denied access. Check your token.'],
   [/\bE404\b|\bETARGET\b|No matching version|NO_MATCHING_VERSION|\bnotarget\b|Couldn't find any versions|ERR_PNPM_FETCH_404|404 Not Found/i, 'A package version was not found in the registry.'],
-  [/\bERESOLVE\b|ERR_PNPM_PEER_DEP|conflicting peer dependency|unable to resolve dependency tree/i, 'The repo has conflicting dependencies.'],
+  [/\bERESOLVE\b|ERR_PNPM_PEER_DEP|conflicting peer dependency|unable to resolve dependency tree/i, 'Fix the conflicting dependencies in this repo.'],
   [/\bENOTFOUND\b|\bETIMEDOUT\b|\bECONNRESET\b|\bECONNREFUSED\b|\bEAI_AGAIN\b|ERR_SOCKET_TIMEOUT|network request.*failed/i, 'Reactor could not reach the package registry. Check your network.'],
 ];
 
 /** The failed edit of a PR by `catalyst pr`. @req FR:reactor/sweep-driver/status.permanent */
 export const PERMANENT_EDIT = /GitHubPREditNotFound/;
-export const EDIT_CAUSE = 'Catalyst could not edit the PR: GitHub did not find a label, person, or milestone it set. Check the labels of the repo.';
+export const EDIT_CAUSE = 'A label, person, or milestone is missing. Check the repo.';
 /** A bot login, which GitHub assigns to no PR. */
 export const BOT_AUTHOR = /^app\/|\[bot\]$|^(?:dependabot|renovate|github-actions)$/i;
 
@@ -106,7 +106,7 @@ export function causeOf(output: string | undefined, repo?: string): string | und
   if (PERMANENT_EDIT.test(out)) return EDIT_CAUSE;
   // The reason that `catalyst` itself prints, with its code, is a fact. @req FR:reactor/sweep-driver/cause
   const stopped = /↳ ([^(\r\n]+?) \(([A-Za-z]\w+)\)/.exec(out);
-  if (stopped) return `Catalyst stopped: ${stopped[1]} (${stopped[2]}).`;
+  if (stopped) return `Catalyst stopped: ${stopped[1]!.replace(/\.$/, '')}. Open the log.`;
   // A tool the shell or the launcher cannot find.
   const tool = /(?:^|\s)([\w.@/-]+): (?:command )?not found\b/m.exec(out)?.[1] ?? /'([\w.-]+)' is not recognized as an internal or external command/.exec(out)?.[1] ?? /spawn ([\w.-]+) ENOENT/.exec(out)?.[1];
   if (tool) return `${tool.split('/').pop()} is not installed.`;

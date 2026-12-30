@@ -191,7 +191,7 @@ describe('a cloud run that stops or has no result', () => {
     await flush();
     const v = r.driver.view();
     expect(v.state).toBe('running');
-    expect(v.notices).toEqual([expect.objectContaining({ id: `local:${runId}`, kind: 'error', text: 'c / r 1: Cloud run stopped.', details: expect.objectContaining({ cause: expect.stringContaining('The tests need a secret') }), action: { label: 'Run locally', path: `/api/runs/${runId}/local` } })]);
+    expect(v.notices).toEqual([expect.objectContaining({ id: `local:${runId}`, kind: 'error', text: 'c / r 1: Cloud run stopped.', details: expect.objectContaining({ cause: expect.stringContaining('The tests need a secret') }), action: { label: 'Run on this computer', path: `/api/runs/${runId}/local` } })]);
     // The offer is a choice, not a cause that blocks Auto-sweep.
     expect(v.blocked).toBeUndefined();
     // Nothing runs on this Mac by itself.
@@ -220,8 +220,8 @@ describe('causes that block runs', () => {
     await flush();
     const v = r.driver.view();
     expect(v.state).toBe('waiting');
-    expect(v.notices).toEqual([expect.objectContaining({ id: 'network', kind: 'info', persistent: true, text: 'No network. Reactor retries when it is back.', details: expect.objectContaining({ cause: 'npm error code ENOTFOUND' }) })]);
-    expect(v.blocked).toEqual({ reason: 'No network. Reactor retries when it is back.', notice: 'network' });
+    expect(v.notices).toEqual([expect.objectContaining({ id: 'network', kind: 'info', persistent: true, text: 'No network. Reactor tries again when it is back.', details: expect.objectContaining({ cause: 'npm error code ENOTFOUND' }) })]);
+    expect(v.blocked).toEqual({ reason: 'No network. Reactor tries again when it is back.', notice: 'network' });
     nowMs += RECHECK_MS;
     await r.driver.tick();
     await flush();
@@ -240,7 +240,7 @@ describe('causes that block runs', () => {
     const r = rig({ check: { ok: false, checks: [{ id: 'auth', ok: false, reason: 'Sign in to Claude Code (`claude auth login`).' }] } });
     const v = r.driver.view();
     // A failed sign-in is one Sign in notice that starts the sign-in. @req FR:reactor/sweep-driver/signin.notice
-    expect(v.notices).toEqual([expect.objectContaining({ id: 'signin', kind: 'error', text: expect.stringContaining('Not signed in'), action: { label: 'Sign in', path: '/api/driver/sign-in' } })]);
+    expect(v.notices).toEqual([expect.objectContaining({ id: 'signin', kind: 'error', text: expect.stringContaining('Sign in to Claude Code'), action: { label: 'Sign in', path: '/api/driver/sign-in' } })]);
     expect(v.blocked).toMatchObject({ notice: 'signin' });
     // Another failed check keeps its own notice.
     const o = rig({ check: { ok: false, checks: [{ id: 'limits', ok: false, reason: 'Bad limits.' }] } }).driver.view();

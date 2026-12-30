@@ -667,7 +667,7 @@ describe('Catalyst repos', () => {
       most = Math.max(most, ++busy);
       await new Promise((r) => setTimeout(r, 5));
       busy--;
-      if (repo === 'acme/web') throw Object.assign(new Error('The disk is full.'), { details: 'npm error code ENOSPC' });
+      if (repo === 'acme/web') throw Object.assign(new Error('The disk is full. Free some space.'), { details: 'npm error code ENOSPC' });
       if (repo === 'acme/lib' && round === 0) throw new Error('GitHub could not be reached.');
       return { number: 3, url: `https://github.test/${repo}/pull/3` };
     });
@@ -684,7 +684,7 @@ describe('Catalyst repos', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Try 1 again' })).toBeEnabled(), { timeout: 5000 });
     expect(upgradeCatalyst.mock.calls.map(([i]) => i.repo)).toEqual(['acme/lib', 'acme/web']);
     expect(most).toBe(1);
-    expect(screen.getByRole('alert')).toHaveTextContent('The disk is full.');
+    expect(screen.getByRole('alert')).toHaveTextContent('The disk is full. Free some space.');
     // A repo with an open PR since then is not upgraded again.
     upgradeCatalyst.mockClear();
     upgradeCatalyst.mockImplementationOnce(async () => { throw Object.assign(new Error('open'), { code: 'pr-open', pr: { number: 9, url: 'https://github.test/acme/web/pull/9' } }); });

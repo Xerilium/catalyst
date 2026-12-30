@@ -13,11 +13,11 @@ describe('the text of a failure', () => {
     expect(errorText(new TypeError('Failed to fetch'))).toBe('Reactor did not answer. Check that it is running, then try again.');
     expect(errorText(new TypeError('NetworkError when attempting to fetch resource.'))).toMatch(/^Reactor did not answer/);
     expect(errorText(new Error('Load failed'))).toMatch(/^Reactor did not answer/);
-    expect(errorText(new Error(''))).toBe('That failed.');
+    expect(errorText(new Error(''))).toBe('That did not work. Try again, or report a bug.');
     expect(errorText('Plain text')).toBe('Plain text');
     expect(errorText({ message: 'From an object' })).toBe('From an object');
-    expect(errorText({})).toBe('That failed.');
-    expect(errorText(undefined)).toBe('That failed.');
+    expect(errorText({})).toBe('That did not work. Try again, or report a bug.');
+    expect(errorText(undefined)).toBe('That did not work. Try again, or report a bug.');
   });
   it('is the only place that turns an error into text: no surface reads `e.message` or `String(e)` itself', () => {
     const SRC = join(__dirname, '..', 'src');

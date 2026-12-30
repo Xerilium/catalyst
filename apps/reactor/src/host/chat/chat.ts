@@ -301,7 +301,7 @@ export function createChat(d: ChatDeps): ChatApi {
     const issue = /file_catalyst_issue$/.test(tool);
     let why = (c.kind === 'reactor' ? contextRefusal(tool, input, c.context) : undefined) ?? decide(tool, input, { ...(c.cwd ? { cwd: c.cwd } : {}), plan: c.plan, ...(c.untrusted ? { untrusted: true } : {}), ...(d.owner?.() ? { owner: d.owner()! } : {}), ...(c.kind === 'pr' && d.ownPr?.(c.key) ? { ownPr: true } : {}), scripts: (n) => (c.cwd ? d.scripts?.(c.cwd)?.[n] : undefined), started: startedSessions(c.messages) });
     // An issue waits for the words of the owner in the chat, not for a prompt. @req FR:reactor/chat/tori.issue.confirm
-    if (!why && issue && (d.issues?.confirm?.() ?? true) && input.confirmed !== true) why = 'Filing an issue needs the confirm of the owner.';
+    if (!why && issue && (d.issues?.confirm?.() ?? true) && input.confirmed !== true) why = 'Ask for a confirm in the chat before you file the issue.';
     if (!why) return undefined;
     const message = denial(why);
     // Each refusal is one line of the app log, so a refusal that looks wrong can be traced. @req FR:reactor/chat/guard.refused
@@ -589,7 +589,7 @@ export function createChat(d: ChatDeps): ChatApi {
     child.off = d.driver.subscribe(() => onDriver(child));
     parent.spawned.push({ chatId: child.id, repo: name });
     emit(parent);
-    return { ok: true, message: `Started a session in ${name}. The owner can open it from the chat.` };
+    return { ok: true, message: `Started a session in ${name}. Open it from the chat.` };
   };
 
   /** Starts the run of the PR and sends the messages one after another, until none waits. @req FR:reactor/chat/parity.send */

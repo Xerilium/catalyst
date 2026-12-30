@@ -2,6 +2,7 @@
  * First-run setup: find what is missing, install a tool from its official channel on one click, and start each sign-in in a terminal.
  * Reactor never reads a sign-in. It reads only the status command of each tool.
  */
+import { FAILED } from '../failed';
 import { BodyError, readJsonObject } from './http';
 import { existsSync, readFileSync } from 'node:fs';
 import { writeTextAtomic, readJsonFile } from './atomic';
@@ -556,7 +557,7 @@ export function createSetupRoutes(setup: SetupApi): DriverRoutes {
       } catch (e) {
         if (e instanceof BodyError) json(res, e.status, { message: e.message });
         else if (e instanceof SetupError) json(res, e.status, { message: e.message });
-        else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+        else json(res, 502, { message: e instanceof Error ? e.message : FAILED });
         return true;
       }
     },

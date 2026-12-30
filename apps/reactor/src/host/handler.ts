@@ -1,6 +1,7 @@
 /**
  * The host routes. A route writes to GitHub only for an owner action (an approval or a label), through one module, and no response carries a credential.
  */
+import { FAILED } from '../failed';
 import { BodyError, readJsonBody, sendJson } from './http';
 import { handleFocus } from './focus-routes';
 import { ackStore } from './acks';
@@ -219,7 +220,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       else json(res, 405, { message: 'Method not allowed.' });
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
-      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+      else json(res, 502, { message: e instanceof Error ? e.message : FAILED });
     }
     return true;
   }
@@ -230,7 +231,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       json(res, 200, await extras.catalyst.get(repos));
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
-      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+      else json(res, 502, { message: e instanceof Error ? e.message : FAILED });
     }
     return true;
   }
@@ -241,7 +242,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       json(res, 200, await extras.catalyst.pm(new URL(req.url ?? '', 'http://x').searchParams.get('repo') ?? ''));
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
-      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+      else json(res, 502, { message: e instanceof Error ? e.message : FAILED });
     }
     return true;
   }
@@ -282,7 +283,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       json(res, 200, { ...v, ...(pr ? { installPr: pr } : {}) });
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
-      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+      else json(res, 502, { message: e instanceof Error ? e.message : FAILED });
     }
     return true;
   }
@@ -298,10 +299,10 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       extras.history?.record({ key: repo, kind: 'check', action: 'install', what: 'Install PR', outcome: 'done', ...prItems(done) });
       json(res, 200, done);
     } catch (e) {
-      if (repo) extras.history?.record({ key: repo, kind: 'check', action: 'install', what: 'Install PR', outcome: 'failed', cause: e instanceof Error ? e.message : 'That failed.' });
+      if (repo) extras.history?.record({ key: repo, kind: 'check', action: 'install', what: 'Install PR', outcome: 'failed', cause: e instanceof Error ? e.message : FAILED });
       // The details, the code, and an open pull request go with the message. @req FR:reactor/app/host.install.error
       if (e instanceof ActionError) json(res, e.status, { message: e.message, ...await refused(repo, e) });
-      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+      else json(res, 502, { message: e instanceof Error ? e.message : FAILED });
     }
     return true;
   }
@@ -318,7 +319,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       json(res, 200, await extras.catalyst.upgradeCheck(new URL(req.url ?? '', 'http://x').searchParams.get('repo') ?? ''));
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
-      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+      else json(res, 502, { message: e instanceof Error ? e.message : FAILED });
     }
     return true;
   }
@@ -356,7 +357,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       json(res, 200, r);
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
-      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+      else json(res, 502, { message: e instanceof Error ? e.message : FAILED });
     }
     return true;
   }
@@ -379,9 +380,9 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       json(res, 200, ap ? { ...pr, autopilot: ap } : pr);
     } catch (e) {
       stepper(extras, repo)('failed', e instanceof Error ? e.message : undefined);
-      if (repo) extras.history?.record({ key: repo, kind: 'check', action: 'upgrade', what: 'Upgrade PR', outcome: 'failed', cause: e instanceof Error ? e.message : 'That failed.' });
+      if (repo) extras.history?.record({ key: repo, kind: 'check', action: 'upgrade', what: 'Upgrade PR', outcome: 'failed', cause: e instanceof Error ? e.message : FAILED });
       if (e instanceof ActionError) json(res, e.status, { message: e.message, ...await refused(repo, e) });
-      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+      else json(res, 502, { message: e instanceof Error ? e.message : FAILED });
     }
     return true;
   }
@@ -405,7 +406,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       else json(res, 405, { message: 'Method not allowed.' });
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
-      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+      else json(res, 502, { message: e instanceof Error ? e.message : FAILED });
     }
     return true;
   }
@@ -416,7 +417,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       else json(res, 405, { message: 'Method not allowed.' });
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
-      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+      else json(res, 502, { message: e instanceof Error ? e.message : FAILED });
     }
     return true;
   }
@@ -464,7 +465,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       } else json(res, 405, { message: 'Method not allowed.' });
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message, ...e.detail });
-      else json(res, 500, { message: e instanceof Error ? e.message : 'That failed.' });
+      else json(res, 500, { message: e instanceof Error ? e.message : FAILED });
     }
     return true;
   }
@@ -480,7 +481,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       } else json(res, 405, { message: 'Method not allowed.' });
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
-      else json(res, 500, { message: e instanceof Error ? e.message : 'That failed.' });
+      else json(res, 500, { message: e instanceof Error ? e.message : FAILED });
     }
     return true;
   }

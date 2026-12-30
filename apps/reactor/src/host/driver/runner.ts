@@ -323,7 +323,7 @@ export function refusedError(s: { denied: string[] }): string | undefined {
 
 /** The refused steps that end a run. @req FR:reactor/sweep-driver/run.refused */
 export const MAX_REFUSALS = 8;
-export const REFUSED_ERROR = 'The AI session kept trying steps that Reactor does not allow.';
+export const REFUSED_ERROR = 'A step needs permission Reactor does not give. Open the log.';
 
 /** Reads the new bytes of a file from an offset; empty when there are none. */
 export const readFrom = (file: string, at: number): Buffer => { try { return statSync(file).size > at ? readFileSync(file).subarray(at) : Buffer.alloc(0); } catch { return Buffer.alloc(0); } };

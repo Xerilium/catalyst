@@ -38,12 +38,12 @@ describe('the notice of a requested action ends as the host says', () => {
   it('says failed with the plain cause and a Retry that asks again', async () => {
     const { user, setAction } = await setup({ finished: [{ key: KEY, kind: 'sweep', outcome: 'failed', reason: 'gh is down', at: at() }] });
     expect(await screen.findByText(/^.*: Sweep failed · gh is down$/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(setAction).toHaveBeenCalledTimes(2);
   });
   it('says cancelled', async () => {
     await setup({ finished: [{ key: KEY, kind: 'sweep', outcome: 'cancelled', at: at() }] });
-    expect(await screen.findByText(/^.*: Sweep cancelled · Stopped before it reported a reason$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^.*: Sweep cancelled · No reason given. Try again.$/)).toBeInTheDocument();
   });
   it('says Not started when the run is in neither list within 10 seconds, never done', async () => {
     await setup({ finished: [] });
@@ -51,7 +51,7 @@ describe('the notice of a requested action ends as the host says', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(10500); });
     expect(await screen.findByText(/: Sweep not started/)).toBeInTheDocument();
     expect(screen.queryByText(/Sweep done/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
   it('keeps a bell row to one line with one action and a Details link to the chat, and records no guess about why', async () => {
     const { user } = await setup({ finished: [] }, true);
@@ -61,8 +61,8 @@ describe('the notice of a requested action ends as the host says', () => {
     const list = await screen.findByRole('dialog');
     expect(list.querySelector('details')).toBeNull();
     expect(list).not.toHaveTextContent(/free slot|may be paused|did not see/);
-    expect(list).toHaveTextContent(/Sweep not started · Stopped before it reported a reason/);
-    expect(within(list).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(list).toHaveTextContent(/Sweep not started · No reason given. Try again./);
+    expect(within(list).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(within(list).getByRole('button', { name: 'Details' })).toBeInTheDocument();
     expect(within(list).queryByRole('button', { name: 'Open log' })).toBeNull();
   });

@@ -110,7 +110,7 @@ describe('a run that outlives the host', () => {
     expect(killed).toEqual([77]);
     delete t.rows[77];
     tk.run();
-    await expect(h.done).resolves.toMatchObject({ ok: false, retryable: false, error: expect.stringContaining('does not allow') });
+    await expect(h.done).resolves.toMatchObject({ ok: false, retryable: false, error: expect.stringContaining('does not give') });
   });
   /** @req FR:reactor/sweep-driver/run.survive.send */
   it('stops its process on cancel, and sends a message by resuming the session once the pipe is gone', async () => {

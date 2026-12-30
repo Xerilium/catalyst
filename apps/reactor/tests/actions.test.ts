@@ -481,7 +481,7 @@ describe('act', () => {
     const bot = make({ writer: async () => stubWriter({ assign: refuse, me: vi.fn(async () => 'me'), authoredBy: vi.fn(async () => ({ login: 'dependabot[bot]', bot: true })) }), adopted: { adopt, handOff: vi.fn() } });
     const r = await bot.a.act('o/r#5', { kind: 'assign-me' });
     expect(adopt).toHaveBeenCalledWith('o/r#5', true);
-    expect(r.message).toContain('Reactor keeps the mark');
+    expect(r.message).toContain('Assign yourself on GitHub too');
     const person = make({ writer: async () => stubWriter({ assign: refuse, me: vi.fn(async () => 'me'), authoredBy: vi.fn(async () => ({ login: 'dev', bot: false })) }), adopted: { adopt, handOff: vi.fn() } });
     await expect(person.a.act('o/r#5', { kind: 'assign-me' })).rejects.toMatchObject({ status: 409 });
     expect(adopt).toHaveBeenCalledTimes(1);

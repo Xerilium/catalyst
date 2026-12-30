@@ -24,7 +24,7 @@ describe('notice text rules', () => {
     expect(noticeProblem('FH 1: Rebase failed. AI was refused a step.')).toBeUndefined();
   });
   it('holds every host notice template to the rules', () => {
-    const texts = ['Cloud run stopped.', 'Status update failed.', 'Catalyst is not ready.', 'Rebase failed.', 'Rebase failed. The AI needs your OK for one step.', 'Review failed.', 'Answer failed.', 'Update failed.', 'Cloud session left no result.', 'Sign in expired. AI actions wait for sign-in.', 'Not signed in. AI actions wait for sign-in.', 'Runs are on hold.', 'AI actions cannot run.', 'The AI test failed.'];
+    const texts = ['Cloud run stopped.', 'Status update failed.', 'Catalyst is not ready.', 'Rebase failed.', 'Rebase failed. The AI needs your OK for one step.', 'Review failed.', 'Answer failed.', 'Update failed.', 'Cloud session left no result.', 'Sign-in expired. Sign in to resume AI actions.', 'Sign in to Claude Code to use AI actions.', 'Runs are on hold.', 'AI actions cannot run.', 'The AI test failed.'];
     for (const t of texts) expect(noticeProblem(prNotice('FH 1', t)), t).toBeUndefined();
     for (const t of texts) expect(noticeProblem(t), t).toBeUndefined();
   });

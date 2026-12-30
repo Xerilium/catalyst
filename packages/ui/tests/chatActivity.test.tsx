@@ -49,10 +49,10 @@ describe('the activity of a PR in its chat', () => {
     expect(within(row as HTMLElement).queryByText(/gh is down/)).toBeNull();
     await user.click(within(row as HTMLElement).getByText('Details'));
     expect(within(row as HTMLElement).getByText(/gh is down/)).toBeInTheDocument();
-    await user.click(within(row as HTMLElement).getByRole('button', { name: 'Retry' }));
+    await user.click(within(row as HTMLElement).getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalledWith(expect.objectContaining({ id: 'req:1' }));
   });
-  it('opens the host trail of a request with timestamps, the reason, and Open log, and says Stopped before it reported a reason when the host has none', async () => {
+  it('opens the host trail of a request with timestamps, the reason, and Open log, and says No reason given. Try again. when the host has none', async () => {
     const user = userEvent.setup();
     const log = vi.fn();
     mount(view({ activity: [ev('req:1', { state: 'cancelled', trail: [{ at: at(0), state: 'requested' }, { at: at(60), state: 'cancelled', reason: 'Cancelled by the owner' }] } as never), ev('req:2', { state: 'cancelled', ts: at(120), updated: at(130), noReason: true } as never)] }), { retry: vi.fn(), startAnyway: vi.fn(), log });
@@ -62,7 +62,7 @@ describe('the activity of a PR in its chat', () => {
     await user.click(within(rows[0]!).getByRole('button', { name: 'Open log' }));
     expect(log).toHaveBeenCalled();
     await user.click(within(rows[1]!).getByText('Details'));
-    expect(within(rows[1]!).getByText(/Stopped before it reported a reason/)).toBeInTheDocument();
+    expect(within(rows[1]!).getByText(/No reason given. Try again./)).toBeInTheDocument();
     expect(within(rows[1]!).getByText(/Cancelled/, { selector: 'li' })).toBeInTheDocument();
   });
   it('opens the row a Details link of the bell points at, and scrolls to it', async () => {
@@ -89,14 +89,14 @@ describe('the activity of a PR in its chat', () => {
     await user.click(within(rows[1]!).getByRole('button', { name: 'Details' }));
     expect(rows[1]!.querySelector('dl')).toHaveTextContent('r-43');
   });
-  it('says Stopped before it reported a reason only when the host flags it, and never names an empty action', async () => {
+  it('says No reason given. Try again. only when the host flags it, and never names an empty action', async () => {
     const user = userEvent.setup();
     mount(view({ activity: [ev('req:1', { state: 'failed', summary: 'Sweep failed' }), ev('req:2', { state: 'failed', ts: at(60), summary: 'Sweep failed', noReason: true } as never)] }));
     const rows = [...(await screen.findByRole('feed')).querySelectorAll('article')] as HTMLElement[];
     await user.click(within(rows[0]!).getByRole('button', { name: 'Details' }));
-    expect(rows[0]).not.toHaveTextContent(/Stopped before it reported a reason/);
+    expect(rows[0]).not.toHaveTextContent(/No reason given. Try again./);
     await user.click(within(rows[1]!).getByRole('button', { name: 'Details' }));
-    expect(rows[1]).toHaveTextContent(/Stopped before it reported a reason/);
+    expect(rows[1]).toHaveTextContent(/No reason given. Try again./);
     expect(rows[0]).not.toHaveTextContent(/^Action$/);
   });
   it('shows the reason of a held row with Start anyway', async () => {

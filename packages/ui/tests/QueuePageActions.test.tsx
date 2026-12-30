@@ -74,7 +74,7 @@ describe('actions', () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(10500); });
       expect(await screen.findByText(/: Review not started/)).toBeInTheDocument();
       expect(screen.queryByText(/Review done/)).toBeNull();
-      await user.click(screen.getByRole('button', { name: 'Retry' }));
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
       expect(setAction).toHaveBeenCalledTimes(2);
     } finally { vi.useRealTimers(); }
   });

@@ -118,7 +118,7 @@ function readProjects(file: string): Record<string, { hasTrustDialogAccepted?: u
 const TRUST_ASK = /quick safety check|trust this folder|do you trust/i;
 
 /** The fix of a start that found no terminal. @req FR:reactor/sweep-driver/cloud.fail @req FR:reactor/sweep-driver/cloud.start.pty */
-export const NO_TERMINAL = 'Claude Code found no terminal for the cloud session. Restart Reactor and try again. If it fails again, run on This Mac.';
+export const NO_TERMINAL = 'Claude Code found no terminal for the cloud session. Restart Reactor and try again. If it fails again, run on this computer.';
 
 /**
  * Runs `claude --cloud {prompt}` in a pseudo terminal (ConPTY on Windows), and answers its output when it shows the link, exits, or the wait ends.
@@ -279,7 +279,7 @@ export function classify(raw: string, repo = ''): string | undefined {
   if (TRUST_ASK.test(out)) return trustFix(repo);
   if (/tcgetattr|ioctl|not a tty|inappropriate ioctl|operation not supported on socket|raw mode is not supported/i.test(out)) return NO_TERMINAL;
   if (/not (logged|signed) in|failed to authenticate|auth setup failed|claude auth login|\/login/i.test(out)) return 'Claude Code is not signed in with a Claude account. Run `claude auth login`, then try again.';
-  if (/disabled by your organization|allow_remote_sessions|third-party provider|bedrock|vertex/i.test(out)) return 'Cloud sessions are off for this account. Ask an Owner to turn them on, or run on This Mac.';
+  if (/disabled by your organization|allow_remote_sessions|third-party provider|bedrock|vertex/i.test(out)) return 'Cloud sessions are off for this account. Ask an Owner to turn them on, or run on this computer.';
   if (/not on GitHub|unpushed|was not checked out/i.test(out)) return 'The PR branch is not on GitHub. Push it, then try again.';
   // Only output that names the GitHub connection or the cloud environment counts; a loose match guessed a cause the output did not show.
   if (/unable to create cloud session|failed to create (?:a )?(?:cloud )?(?:remote )?session|no (?:cloud )?environments? (?:found|available|configured|selected)|environment (?:is )?(?:required|not found|not configured)|github (?:app|integration|connection) (?:is )?(?:not|required|missing)|connect (?:your )?github/i.test(out)) return 'Claude could not start a cloud session. Check your GitHub connection and cloud environment at claude.ai/code.';
@@ -506,7 +506,7 @@ export function createCloudExecutor({
     if (pr.code !== 0) return failed(`Reactor could not read the PR from GitHub.${because(gitCause(pr.out))}`, { noRetry: true });
     let head: { headRefName?: string; isCrossRepository?: boolean };
     try { head = JSON.parse(pr.out) as typeof head; } catch { return failed('Reactor could not read the branch of this PR.'); }
-    if (head.isCrossRepository) return failed('Cloud runs cannot start on a PR from a fork. Run it on This Mac.', { noRetry: true });
+    if (head.isCrossRepository) return failed('This PR is from a fork. Run it on this computer.', { noRetry: true });
     return head.headRefName ? { branch: head.headRefName } : failed('Reactor could not read the branch of this PR.');
   };
 

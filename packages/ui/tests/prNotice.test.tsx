@@ -84,7 +84,7 @@ describe('PR notices in the bell', () => {
     expect(text.some((x) => /Sweep failed/.test(x ?? ''))).toBe(true);
     expect(text.some((x) => /Assist/.test(x ?? ''))).toBe(true);
     // Retry asks again; the request drops the failure row of that action.
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(setAction).toHaveBeenCalledTimes(3);
   });
   it('dismisses a PR row with its one button, and lists the newest first', async () => {

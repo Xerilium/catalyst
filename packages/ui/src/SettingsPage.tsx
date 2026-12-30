@@ -166,7 +166,7 @@ function Settings({ host, driver, onDone, section, search = '', layout = 'layere
                 <Label>{S.sFirstLabel}</Label>
                 <div className="rx-card rx-first">
                   <h3><InfoLabel info={S.firstHint}>{S.firstTitle}</InfoLabel></h3>
-                  <div className="rx-fa"><Button appearance="primary" onClick={() => setFirst(true)}>{S.sFirstOwner}</Button><Button onClick={() => setFirst(true)}>{S.sFirstRepo}</Button></div>
+                  <div className="rx-fa"><Button appearance="primary" onClick={() => setFirst(true)}>{S.sFirstRepos}</Button></div>
                   {first && <AddField host={host} have={(r) => isRead(view.values, r)} onAdd={(s) => void save(s.includes('/') ? addRepo(view.values, s) : addOwner(view.values, s), t('sToastAddSource', { src: s }))} onClose={() => setFirst(false)} />}
                 </div>
               </>

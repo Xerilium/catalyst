@@ -44,7 +44,7 @@ describe('the schema number of the settings folder', () => {
       const ask = vi.fn(async () => ({ response }));
       const open = vi.fn(async () => undefined);
       expect(await guardNewerData({ claim: () => false, ask, open })).toBe(false);
-      expect(ask).toHaveBeenCalledWith(expect.objectContaining({ message: 'This data is from a newer Reactor.', buttons: ['Get the latest Reactor', 'Quit'] }));
+      expect(ask).toHaveBeenCalledWith(expect.objectContaining({ message: 'This data is from a newer Reactor. Get the latest Reactor to open it.', buttons: ['Get the latest Reactor', 'Quit'] }));
       expect(open).toHaveBeenCalledTimes(opened);
     }
     const ask = vi.fn();

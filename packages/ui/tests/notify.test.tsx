@@ -56,7 +56,7 @@ describe('notifications tray', () => {
   it('names every control of the tray, with a notice, its action, and its list open', async () => {
     const user = userEvent.setup();
     render(<Rig />);
-    say({ text: 'Asked for a review.', action: { label: 'Retry', run: () => undefined } });
+    say({ text: 'Asked for a review.', action: { label: 'Try again', run: () => undefined } });
     await user.click(bell());
     expect(a11yFaults()).toEqual([]);
   });

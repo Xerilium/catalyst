@@ -14,6 +14,9 @@ import type { Work } from './executor';
 import type { Parked } from './types';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { CHECK_FRESH_MS, COOLDOWN_MS } from '../limits';
+/** Why the worklist passes over a PR whose last item failed. */
+export const PARKED_WHY = 'waiting for the PR to change';
+
 export { CHECK_FRESH_MS, COOLDOWN_MS };
 
 /**
@@ -217,7 +220,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
         const m = marks.get(lc(key));
         if (m?.at !== undefined && d.now() - m.at < COOLDOWN_MS) { skipped.push({ key, reason: `cooldown for another ${mins(COOLDOWN_MS - (d.now() - m.at))}` }); continue; }
         // A parked item waits for the PR to change or its park time. @req FR:reactor/sweep-driver/auto.retries @req FR:reactor/sweep-driver/park
-        if (m?.parked !== undefined && m.parked === (w.updatedAt ?? '') && d.now() - (m.parkedAt ?? 0) < parkWait(m.level)) { skipped.push({ key, reason: 'parked until the PR changes' }); continue; }
+        if (m?.parked !== undefined && m.parked === (w.updatedAt ?? '') && d.now() - (m.parkedAt ?? 0) < parkWait(m.level)) { skipped.push({ key, reason: PARKED_WHY }); continue; }
         try {
           const p = await d.plan(key, w.kind);
           const at = new Date(d.now()).toISOString();
@@ -294,7 +297,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       const need = needOf(m, r, changed);
       if (!need.run) return need.wait === 'no-change' ? NOOP_WHY : WAIT_WHY[need.wait];
       if (mark?.at !== undefined && d.now() - mark.at < COOLDOWN_MS) return `cooldown for another ${mins(COOLDOWN_MS - (d.now() - mark.at))}`;
-      if (mark?.parked !== undefined && mark.parked === (r.detail?.updatedAt ?? '') && d.now() - (mark.parkedAt ?? 0) < parkWait(mark.level)) return 'parked until the PR changes';
+      if (mark?.parked !== undefined && mark.parked === (r.detail?.updatedAt ?? '') && d.now() - (mark.parkedAt ?? 0) < parkWait(mark.level)) return PARKED_WHY;
       const done = checked.get(k);
       if (done !== undefined && boardAt <= done) return 'waits for a board read after its check';
       const at = last === undefined ? d.now() : last + autoMs(d.values());
@@ -315,7 +318,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       const wo = d.waitsOn?.(key);
       if (wo) return { place: 'waiting', gate: wo };
       const mark = marks.get(k);
-      if (mark?.parked !== undefined && mark.parked === (r.detail?.updatedAt ?? '') && d.now() - (mark.parkedAt ?? 0) < parkWait(mark.level)) return { place: 'waiting', gate: 'a failed run, parked until the PR changes' };
+      if (mark?.parked !== undefined && mark.parked === (r.detail?.updatedAt ?? '') && d.now() - (mark.parkedAt ?? 0) < parkWait(mark.level)) return { place: 'waiting', gate: `a failed run, ${PARKED_WHY}` };
       const boardAt = Date.parse(d.board()?.at ?? '') || d.now();
       const m = handled.get(k);
       const changed = m ? changedSince(m, r, boardAt).changed : d.lastRun?.(key) ? Date.parse(r.detail?.updatedAt ?? '') > Date.parse(d.lastRun(key)!) || ownerBlocked(r) : true;

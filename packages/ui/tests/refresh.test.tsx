@@ -60,7 +60,7 @@ describe('refresh result', () => {
     await clickRefresh();
     await waitFor(() => expect(screen.getAllByText(/Could not refresh/)).toHaveLength(1));
     fail = false;
-    await user.click(within(alert).getByRole('button', { name: 'Retry' }));
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByText(/Could not refresh/)).toBeNull());
     expect(act).toHaveBeenCalledTimes(3);
     expect(cmdbar().querySelector('.rx-rferr, .rx-rfnote')).toBeNull();

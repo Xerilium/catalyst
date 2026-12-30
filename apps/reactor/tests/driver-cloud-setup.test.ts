@@ -52,7 +52,7 @@ describe('cause of a failed setup', () => {
     ['Reactor could not clone o / r. GitHub did not find the repo.', 'no-access'],
     ['Reactor could not clone o / r. GitHub denied your account access to the repo.', 'no-access'],
     ['Reactor could not clone o / r. A folder with that name already exists.', 'folder-exists'],
-    ['Reactor could not clone o / r. The disk is full.', 'disk'],
+    ['Reactor could not clone o / r. The disk is full. Free some space.', 'disk'],
     ['Claude Code closed before the folder was trusted.', 'declined'],
     ['Claude Code is not installed.', 'no-claude'],
     ['Sign in to GitHub to run in the cloud. Run `gh auth login`.', 'signed-out'],

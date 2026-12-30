@@ -20,7 +20,7 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
       { key: 'o/r#3', sub: 'update', kind: 'review', why: 'a run on the PR' },
       { key: 'o/r#4', sub: 'update', kind: 'sweep', why: 'waits for the next look in 3 min' },
       { key: 'o/r#5', sub: 'update', kind: 'review', why: 'Memory 81% of 80%' },
-      { key: 'o/r#8', sub: 'update', kind: 'sweep', why: 'parked until the PR changes' },
+      { key: 'o/r#8', sub: 'update', kind: 'sweep', why: 'waiting for the PR to change' },
       // The same PR twice: the first subgroup in the order wins.
       { key: 'o/r#5', sub: 'update', kind: 'review' },
       { key: 'o/r#9', sub: 'running', kind: 'sweep' },
@@ -31,7 +31,7 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
     expect(groupOf(out, 4).detail!.queued).toMatchObject({ sub: 'update', why: 'waits for the next look in 3 min' });
     expect(groupOf(out, 5).detail!.queued).toMatchObject({ sub: 'update', kind: 'review' });
     expect(groupOf(out, 9).group).toBe('pending');
-    expect(groupOf(out, 8).detail!.queued).toMatchObject({ sub: 'update', why: 'parked until the PR changes' });
+    expect(groupOf(out, 8).detail!.queued).toMatchObject({ sub: 'update', why: 'waiting for the PR to change' });
     // A WIP label with no Reactor run stays in My WIP, fresh or stale, and the row says why.
     expect(groupOf(out, 6)).toMatchObject({ group: 'my-wip', detail: { wipNote: 'WIP label, no Reactor run' } });
     expect(groupOf(out, 11)).toMatchObject({ group: 'my-wip', detail: { wipNote: 'WIP label, no Reactor run' } });
@@ -105,7 +105,7 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
 describe("code asks no question", () => {
   const r = (n: number) => ({ url: "u", repo: "o/r", number: n, title: "T", action: "sweep", reason: "", minutes: 1, collection: "c", group: "sweep", detail: { subject: "T", authorReplied: true, blockers: { threads: { count: 3, author: "rev", snippet: "Fixed in 079c098" } } } }) as never;
   it("builds no decision and no ask for a PR the AI left alone, whatever its comments say", () => {
-    const out = withReactorWork({ v: 1, at: "x", user: "u", rows: [r(5), r(6)], stalled: 0, hidden: 0 } as never, [{ key: "o/r#5", why: "parked until the PR changes" }]);
+    const out = withReactorWork({ v: 1, at: "x", user: "u", rows: [r(5), r(6)], stalled: 0, hidden: 0 } as never, [{ key: "o/r#5", why: "waiting for the PR to change" }]);
     for (const row of out.rows) {
       expect(row.group).not.toBe("decision");
       expect(row.detail!.ask).toBeUndefined();

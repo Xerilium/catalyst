@@ -41,7 +41,7 @@ export function refusal(url: string, hosts: readonly string[]): string | undefin
   try { u = new URL(url); } catch { return 'The address is not valid.'; }
   if (u.protocol !== 'https:') return 'Only https addresses can be read.';
   if (u.username || u.password || u.port) return 'An address with a user name, a password, or a port cannot be read.';
-  if (!hosts.includes(u.hostname.toLowerCase())) return `${u.hostname} is not in Sites agents may read. The owner can add it in Settings.`;
+  if (!hosts.includes(u.hostname.toLowerCase())) return `${u.hostname} is not in Sites agents may read. Add it in Settings.`;
   return undefined;
 }
 
@@ -52,7 +52,7 @@ export function createWebRead(d: WebReadDeps) {
     async read(url: string, who: ReadWho, signal?: AbortSignal): Promise<{ ok: boolean; message: string }> {
       const log = (outcome: 'done' | 'failed', cause?: string) => d.history({ key: who.pr ?? 'reactor', kind: 'check', action: 'web-read', what: `${who.agent} read ${url.slice(0, 200)}`, outcome, ...(cause ? { cause } : {}) });
       const fail = (m: string) => { log('failed', m); return { ok: false, message: m }; };
-      if (!d.enabled()) return fail('Reading sites is off. The owner can turn on Let agents read sites in Settings.');
+      if (!d.enabled()) return fail('Reading sites is off. Turn on Let agents read sites in Settings.');
       const hosts = d.hosts();
       const no = refusal(url, hosts);
       if (no) return fail(no);

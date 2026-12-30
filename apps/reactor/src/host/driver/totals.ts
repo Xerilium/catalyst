@@ -28,7 +28,7 @@ export function heldOf(why: string | undefined): { place?: QueueItem['place'] } 
   const owner = (cause: string) => ({ place: { group: 'decision' as const, cause } });
   if (/draft review|review that isn't published/.test(text)) return { place: { group: 'draft-review', gate: DRAFT_HELD } };
   if (/WIP label|still being worked on|with another person/.test(text)) return {};
-  if (/^parked[: ]|^gave up after |could not fix the conflict|waiting for your answer/.test(text)) return owner(text);
+  if (/^waiting for the PR to change|^gave up after |could not fix the conflict|waiting for your answer/.test(text)) return owner(text);
   // A short wait holds the start: the PR is not queued until it ends. @req FR:reactor/sweep-driver/queue.process
   // Reactor's own wait waits on nobody: the PR keeps its group, with the wait on the row. @req FR:reactor/sweep-driver/queue.held.own-wait
   if (/^cooldown |^waiting after a /.test(text)) return {};

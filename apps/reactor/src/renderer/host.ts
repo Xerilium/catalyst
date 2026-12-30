@@ -1,6 +1,7 @@
 /**
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
+import { FAILED } from '../failed';
 import type { ActResult, ActionKind, Banner, PageState, PollView, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
 import type { FocusCommand } from '@xerilium/catalyst-queue/focus';
 import { detectPlatform, type AccountView, type GoneView, type AutopilotView, type CatalystPr, type UpgradeCheck, type CatalystView, type RepoCatalyst, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type SetupId, type SetupOptionId, type SetupView, type ShellCommand } from '@xerilium/catalyst-ui';
@@ -40,7 +41,7 @@ async function chatCall(url: string, body: unknown): Promise<unknown> {
 async function fail(res: Response): Promise<never> {
   const body = (await res.json().catch(() => ({}))) as { message?: string } & Record<string, unknown>;
   const { message, ...rest } = body;
-  throw Object.assign(new ApiError(message ?? 'That failed.', res.status), rest);
+  throw Object.assign(new ApiError(message ?? FAILED, res.status), rest);
 }
 
 /** One POST of the setup routes; answers the new view. */
@@ -313,7 +314,7 @@ export function httpHost(): ReactorHost {
       const res = await fetch('/api/driver/followups/start-own', { method: 'POST', body: JSON.stringify(input) });
       if (res.ok) return { ok: true as const };
       const b = (await res.json().catch(() => ({}))) as { message?: string; match?: never };
-      return { ok: false as const, message: b.message ?? 'That failed.', ...(b.match ? { match: b.match } : {}) };
+      return { ok: false as const, message: b.message ?? FAILED, ...(b.match ? { match: b.match } : {}) };
     },
     /** Details made safe for a bug report. @req FR:reactor/app/host.report.anonymize */
     async anonymize(text: string) {

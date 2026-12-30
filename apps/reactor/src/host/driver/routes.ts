@@ -285,7 +285,7 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         let id = '';
         try { id = decodeURIComponent(local[1]!); } catch { json(res, 404, { message: 'Not found.' }); return true; }
         const r = driver.runLocal(id);
-        if (!r) json(res, 404, { message: 'That run has no offer to run on This Mac.' }); else json(res, 200, 'comment' in r ? { comment: r.comment } : { request: r });
+        if (!r) json(res, 404, { message: 'That run has no offer to run on this computer.' }); else json(res, 200, 'comment' in r ? { comment: r.comment } : { request: r });
         return true;
       }
       const cancel = /^\/api\/runs\/([^/]+)\/cancel$/.exec(path);

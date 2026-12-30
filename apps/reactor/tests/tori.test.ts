@@ -33,7 +33,7 @@ describe('the detector', () => {
   });
   it('flags a parked PR at once, a long hold, and a resting PR with no closing evidence', () => {
     const d = createDetector({ holdMs: 10 * MIN, restMs: 5 * MIN });
-    const items = [{ key: 'o/r#3', state: 'waiting', why: 'parked: the same failure 2 times' }, { key: 'o/r#4', state: 'waiting', why: 'waits for the next look in 9 min' }];
+    const items = [{ key: 'o/r#3', state: 'waiting', why: 'waiting for the PR to change' }, { key: 'o/r#4', state: 'waiting', why: 'waits for the next look in 9 min' }];
     const f0 = d.check(input({ items, hold: 'The AI is offline' }));
     expect(f0.map((f) => f.kind)).toEqual(['parked']);
     const f1 = d.check(input({ items, hold: 'The AI is offline', now: T0 + 11 * MIN }));
@@ -50,7 +50,7 @@ const rig = (o: { max?: string; autoOn?: boolean; enable?: () => void; started?:
   const used: string[] = [];
   const notices: { fingerprint: string; text: string }[] = [];
   const issues: { title: string; body: string }[] = [];
-  const state = { items: o.items ?? [{ key: 'o/r#3', state: 'waiting', why: 'parked: the same failure 2 times' }] as DetectInput['items'] };
+  const state = { items: o.items ?? [{ key: 'o/r#3', state: 'waiting', why: 'waiting for the PR to change' }] as DetectInput['items'] };
   let answers: { tool: string; args?: Record<string, string> }[][] = [[{ tool: 'unpark', args: { key: 'o/r#3' } }]];
   const tools = Object.fromEntries(TOOL_NAMES.map((n) => [n, async (a: Record<string, string>) => { if (n === 'file-issue') { issues.push({ title: a.title ?? '', body: a.body ?? '' }); return { ok: true, message: 'filed' }; } used.push(`${n}:${a?.key ?? a?.id ?? ''}`); return { ok: true, message: `${n} done` }; }])) as ToriTools;
   const tori = createTori({
@@ -133,7 +133,7 @@ describe('Tori fixing', () => {
     await r.tori.tick();
     expect(r.asked).toHaveLength(1);
     expect(r.tori.status().budget).toMatchObject({ max: 1, left: 0 });
-    r.state.items = [...r.state.items, { key: 'o/r#4', state: 'waiting', why: 'parked: y' }];
+    r.state.items = [...r.state.items, { key: 'o/r#4', state: 'waiting', why: 'waiting for the PR to change' }];
     r.advance(MIN);
     await r.tori.tick();
     expect(r.asked).toHaveLength(1);
@@ -183,7 +183,7 @@ describe('The caps', () => {
   it('stops acting at the daily cap, says so once, and shows the turns of 24 hours', async () => {
     const r = rig({ max: '1', budget: '5' });
     await r.tori.tick();
-    r.state.items = [...r.state.items, { key: 'o/r#4', state: 'waiting', why: 'parked: y' }];
+    r.state.items = [...r.state.items, { key: 'o/r#4', state: 'waiting', why: 'waiting for the PR to change' }];
     r.advance(5 * MIN);
     await r.tori.tick();
     expect(r.asked).toHaveLength(1);
@@ -273,7 +273,7 @@ describe('a self-run pass end to end', () => {
   it('finds the stuck PR, asks the AI first, heals it, logs the cause in the catalog, and registers a fix candidate when it comes back three times', async () => {
     const r = rig();
     r.values['tori.issues.confirm'] = 'true';
-    const stuck = [{ key: 'o/r#3', state: 'waiting', why: 'parked: the same failure 2 times' }] as DetectInput['items'];
+    const stuck = [{ key: 'o/r#3', state: 'waiting', why: 'waiting for the PR to change' }] as DetectInput['items'];
     for (let round = 0; round < 3; round++) {
       r.state.items = stuck;
       r.answers([[{ tool: 'unpark', args: { key: 'o/r#3' } }]]);

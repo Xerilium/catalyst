@@ -13,7 +13,7 @@ export interface NewerDeps {
 /** True when the app may start. */
 export async function guardNewerData({ claim, ask, open }: NewerDeps): Promise<boolean> {
   if (claim()) return true;
-  const { response } = await ask({ type: 'warning', message: 'This data is from a newer Reactor.', buttons: ['Get the latest Reactor', 'Quit'], defaultId: 0, cancelId: 1 });
+  const { response } = await ask({ type: 'warning', message: 'This data is from a newer Reactor. Get the latest Reactor to open it.', buttons: ['Get the latest Reactor', 'Quit'], defaultId: 0, cancelId: 1 });
   if (response === 0) await open();
   return false;
 }

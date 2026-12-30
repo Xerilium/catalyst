@@ -40,7 +40,7 @@ export function createDetector(th: Partial<Thresholds> = {}) {
       if (i.worklist > 0 && i.running === 0 && i.freeSlots > 0 && !i.hold) found.push({ fingerprint: 'queue-stalled', kind: 'queue-stalled', severity: 'error', evidence: [`${i.worklist} waiting, ${i.freeSlots} sessions free, nothing running.`], wait: t.stallMs });
       for (const x of i.items) {
         if (x.state !== 'waiting' || !x.why) continue;
-        if (x.why.startsWith('parked')) found.push({ fingerprint: `parked:${x.key}`, kind: 'parked', severity: 'warning', key: x.key, evidence: [x.why], wait: 0 });
+        if (x.why.startsWith(PARKED_WHY)) found.push({ fingerprint: `parked:${x.key}`, kind: 'parked', severity: 'warning', key: x.key, evidence: [x.why], wait: 0 });
         else if (/^waits for the next look/.test(x.why)) found.push({ fingerprint: `resting:${x.key}`, kind: 'resting', severity: 'info', key: x.key, evidence: [x.why], wait: t.restMs });
       }
       if (i.hold) found.push({ fingerprint: 'hold-long', kind: 'hold-long', severity: 'error', evidence: [i.hold], wait: t.holdMs });
@@ -55,4 +55,5 @@ export function createDetector(th: Partial<Thresholds> = {}) {
       return out;
     },
   };
-}
+}import { PARKED_WHY } from '../driver/scheduler';
+

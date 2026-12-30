@@ -105,7 +105,7 @@ describe('the backlog drains', () => {
     expect(errors()).toHaveLength(1);
     expect(errors()[0]!.text).toMatch(/No run started/);
     // @req FR:reactor/sweep-driver/notice.action
-    expect(r.driver.view().notices!.find((x) => x.id === 'stall')!.action).toEqual({ label: 'Retry', path: '/api/driver/notices/stall/retry' });
+    expect(r.driver.view().notices!.find((x) => x.id === 'stall')!.action).toEqual({ label: 'Try again', path: '/api/driver/notices/stall/retry' });
     expect(r.driver.retryNotice('stall')).toBe(true);
     expect(r.driver.view().notices?.find((x) => x.id === 'stall')).toBeUndefined();
     expect(errors()[0]!.text).not.toMatch(/fault/);
@@ -262,7 +262,7 @@ describe('the queue snapshot: author replies', () => {
     const mk = (n: number, d: Record<string, unknown>) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'review', reason: '', minutes: 1, collection: 'C', group: 'changes', detail: { subject: `T${n}`, authorReplied: true, ...d } }) as never;
     const rows = [mk(1, {}), mk(2, {}), mk(3, {})];
     const w: Work = { id: 'auto:o/r#1', key: 'o/r#1', kind: 'review', repoClass: 'other', at: '2026-12-17T10:00:00.000Z' };
-    const auto = { pending: () => [w], started: () => undefined, ended: () => undefined, parked: () => [{ key: 'o/r#2', at: '2026-12-17T09:00:00Z', retryAt: '2026-12-17T10:00:00Z', level: 0, error: 'no access' }], explain: (row: { number: number }) => (row.number === 1 ? 'in the worklist' : row.number === 2 ? 'parked until the PR changes' : 'no change since the run that handled it') };
+    const auto = { pending: () => [w], started: () => undefined, ended: () => undefined, parked: () => [{ key: 'o/r#2', at: '2026-12-17T09:00:00Z', retryAt: '2026-12-17T10:00:00Z', level: 0, error: 'no access' }], explain: (row: { number: number }) => (row.number === 1 ? 'in the worklist' : row.number === 2 ? 'waiting for the PR to change' : 'no change since the run that handled it') };
     const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) });
     const work = r.driver.work();
     expect(work.find((x) => x.key === 'o/r#1')).toMatchObject({ sub: 'review' });
@@ -282,7 +282,7 @@ describe('the queue snapshot', () => {
   // @req FR:reactor/sweep-driver/queued.subs
   it('counts what is queued, running and on the board, names why each item waits, and logs it every minute', async () => {
     const rows = [brow(7, 'sweep'), brow(8, 'my-wip', { wipAt: '2026-12-17T09:00:00Z' }), brow(9, 'my-wip', { agent: 'https://claude.ai/code/x' }), brow(10, 'unreviewed')];
-    const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [{ key: 'o/r#7', at: '2026-12-17T09:00:00Z', retryAt: '2026-12-17T10:00:00Z', level: 0 }], explain: (row: { number: number }) => (row.number === 7 ? 'parked until the PR changes' : row.number === 10 ? 'waits for the next look in 3 min' : undefined), nextAt: () => 0, runNow: async () => [], tick: async () => [], due: () => false } as never;
+    const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [{ key: 'o/r#7', at: '2026-12-17T09:00:00Z', retryAt: '2026-12-17T10:00:00Z', level: 0 }], explain: (row: { number: number }) => (row.number === 7 ? 'waiting for the PR to change' : row.number === 10 ? 'waits for the next look in 3 min' : undefined), nextAt: () => 0, runNow: async () => [], tick: async () => [], due: () => false } as never;
     const r = rig({ auto, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) });
     r.driver.start();
     queue(r, 'o/r#1', 'sweep');
@@ -293,14 +293,14 @@ describe('the queue snapshot', () => {
     expect(q.counts).toMatchObject({ running: 1, runningAi: 1, queuedRequests: 1, groups: { decision: 1, 'my-wip': 2, unreviewed: 1 } });
     expect(q.items.find((i) => i.state === 'running')).toMatchObject({ key: 'o/r#1', kind: 'sweep' });
     expect(q.items.find((i) => i.kind === 'review' && i.key === 'o/r#1')).toMatchObject({ state: 'waiting', why: 'a run on the PR' });
-    expect(q.items.find((i) => i.key === 'o/r#7')).toMatchObject({ source: 'board', why: 'parked until the PR changes' });
+    expect(q.items.find((i) => i.key === 'o/r#7')).toMatchObject({ source: 'board', why: 'waiting for the PR to change' });
     // A PR the next look acts on is no item: the worklist is the queue. @req FR:reactor/sweep-driver/queue.one
     expect(q.items.find((i) => i.key === 'o/r#10')).toBeUndefined();
     // Each item has its subgroup of Queued for AI, and the counts of the subgroups are the counts of the nav.
     expect(q.items.find((i) => i.state === 'running')!.sub).toBe('running');
     expect(q.items.find((i) => i.kind === 'review' && i.key === 'o/r#1')!.sub).toBe('review');
     // A parked PR is the owner's: an escalation to Needs decision with a precise question, never a queue item. @req FR:reactor/sweep-driver/queue.waiting.gone
-    expect(q.items.find((i) => i.key === 'o/r#7')).toMatchObject({ why: 'parked until the PR changes' });
+    expect(q.items.find((i) => i.key === 'o/r#7')).toMatchObject({ why: 'waiting for the PR to change' });
     expect(q.items.find((i) => i.key === 'o/r#7' && false)).toBeUndefined();
     expect(q.counts.subs).toEqual({ running: 1, checking: 0, review: 1, update: 0, merge: 0, wip: 0 });
     expect(r.driver.view().flyout!.nav).toEqual({ active: 1, queued: 1 });
@@ -1055,8 +1055,8 @@ describe('the breaker', () => {
     expect(r.driver.paused()).toBe(false);
     expect(r.driver.view()).toMatchObject({ state: 'running' });
     expect(r.driver.view().blocked).toBeUndefined();
-    expect(r.driver.view().notes!.filter((n) => n.text.startsWith('Reactor stopped trying '))).toHaveLength(4);
-    expect(r.driver.view().notes!.find((n) => n.key === 'o/r#1' && n.text.startsWith('Reactor stopped trying '))).toMatchObject({ items: ['boom'] });
+    expect(r.driver.view().notes!.filter((n) => n.text.endsWith(': The run failed. Open the PR to check it.'))).toHaveLength(4);
+    expect(r.driver.view().notes!.find((n) => n.key === 'o/r#1' && n.text.endsWith(': The run failed. Open the PR to check it.'))).toMatchObject({ items: ['boom'] });
     queue(r, 'o/r#5', 'sweep');
     await r.driver.tick();
     await flush();
@@ -1065,7 +1065,7 @@ describe('the breaker', () => {
   });
   // @req FR:reactor/sweep-driver/breaker.fatal
   it('names a systemic cause only from the error, and never one that names a repo', () => {
-    expect(fatalReason('The agent reported an error: Not logged in · Please run /login')).toBe('Claude Code is not signed in. Sign in and Reactor retries.');
+    expect(fatalReason('The agent reported an error: Not logged in · Please run /login')).toBe('Claude Code is not signed in. Sign in and Reactor tries again.');
     // A word such as unauthorized or /login in the text of another tool is no sign-in cause. @req FR:reactor/sweep-driver/breaker.fatal.signin
     expect(fatalReason('npm error 401 Unauthorized - GET https://registry.example.com/x')).toBeUndefined();
     expect(fatalReason('The page /login of the app renders a form')).toBeUndefined();
@@ -1078,8 +1078,8 @@ describe('the breaker', () => {
     expect(fatalReason('Error: ENOSPC: no space left on device')).toContain('disk is full');
     expect(fatalReason('API Error: 529 {"type":"overloaded_error"}')).toContain('cannot take more runs');
     // A usage limit has its own cause, and the reset time only when the output gives it.
-    expect(fatalReason('Claude usage limit reached. Your limit resets at 3pm.')).toBe('Your Claude usage limit is reached. It resets 3pm. Reactor retries every 5 min.');
-    expect(fatalReason('Claude usage limit reached')).toBe('Your Claude usage limit is reached. Reactor retries every 5 min.');
+    expect(fatalReason('Claude usage limit reached. Your limit resets at 3pm.')).toBe('Your Claude usage limit is reached. It resets 3pm. Reactor tries again every 5 min.');
+    expect(fatalReason('Claude usage limit reached')).toBe('Your Claude usage limit is reached. Reactor tries again every 5 min.');
     expect(fatalReason('Catalyst is not installed in o/r.')).toBeUndefined();
     expect(fatalReason('Type error in tests')).toBeUndefined();
   });
@@ -1095,13 +1095,13 @@ describe('the breaker', () => {
     r.fx.started[0]!.finish({ status: 'failed', error: 'The agent reported an error: overloaded_error' });
     await flush();
     const v = r.driver.view();
-    expect(v).toMatchObject({ state: 'waiting', hold: 'cause', reason: 'Claude cannot take more runs now. Reactor retries in 5 min.' });
+    expect(v).toMatchObject({ state: 'waiting', hold: 'cause', reason: 'Claude cannot take more runs now. Reactor tries again in 5 min.' });
     expect(r.driver.paused()).toBe(false);
-    expect(v.notices).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'breaker', kind: 'info', text: 'Claude cannot take more runs now. Reactor retries in 5 min.', details: expect.objectContaining({ explain: 'Auto-sweep started no new runs. Claude cannot take more runs now. Reactor retries in 5 min.', cause: 'The agent reported an error: overloaded_error' }) })]));
+    expect(v.notices).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'breaker', kind: 'info', text: 'Claude cannot take more runs now. Reactor tries again in 5 min.', details: expect.objectContaining({ explain: 'Auto-sweep started no new runs. Claude cannot take more runs now. Reactor tries again in 5 min.', cause: 'The agent reported an error: overloaded_error' }) })]));
     expect(v.notices!.find((n) => n.id === 'breaker')!.action).toBeUndefined();
     // The notice has its group, and the resolved copy keeps it. @req FR:reactor/sweep-driver/notice.group
     expect(v.notices!.find((n) => n.id === 'breaker')).toMatchObject({ group: 'runs.on-hold', groupTitle: 'Auto-sweep is waiting' });
-    expect(v.blocked).toEqual({ reason: 'Claude cannot take more runs now. Reactor retries in 5 min.', notice: 'breaker' });
+    expect(v.blocked).toEqual({ reason: 'Claude cannot take more runs now. Reactor tries again in 5 min.', notice: 'breaker' });
     // No try counts, and nothing starts while the cause holds.
     expect(r.dispatcher.list().find((q) => q.key === 'o/r#1')!.status).toBe('queued');
     queue(r, 'o/r#2', 'sweep');
@@ -1258,7 +1258,7 @@ describe('AI actions offered only when they run', () => {
     const d = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => r.comments.list, consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json'), check, verifier });
     const v = d.view();
     expect(v.notices).toHaveLength(1);
-    expect(v.notices![0]).toMatchObject({ id: 'signin', persistent: true, group: 'ai.signin', groupTitle: 'Sign in expired', text: expect.stringContaining('Sign in expired'), action: { label: 'Sign in', path: '/api/driver/sign-in' }, details: expect.objectContaining({ cause: expect.stringContaining(err) }) });
+    expect(v.notices![0]).toMatchObject({ id: 'signin', persistent: true, group: 'ai.signin', groupTitle: 'Sign-in expired', text: expect.stringContaining('Sign-in expired'), action: { label: 'Sign in', path: '/api/driver/sign-in' }, details: expect.objectContaining({ cause: expect.stringContaining(err) }) });
     expect(v.signIn).toBe('expired');
     signed = true;
     const after = d.view();
@@ -1419,7 +1419,7 @@ describe('PR context and status in the driver', () => {
     r.fx.started[0]!.finish({ status: 'failed', error: 'The catalyst command in o/r comes from another package. Reactor did not run.', retryable: false, noCatalyst: { kind: 'wrong', details: 'Installed @xerilium/catalyst 0.4.1. `pnpm exec catalyst --version` printed 1.3.0.' } });
     await driver.idle();
     await flush();
-    expect(driver.view().notices).toEqual([{ id: 'catalyst:o/r', at: expect.any(String), kind: 'error', text: 'FinOps hubs: Catalyst is not ready.', details: expect.objectContaining({ explain: 'The catalyst command in FinOps hubs comes from another package. Reactor did not run.' }), group: 'catalyst.missing:o/r', groupTitle: 'FinOps hubs has no Catalyst', action: { label: 'Retry', path: '/api/driver/notices/catalyst%3Ao%2Fr/retry' } }]);
+    expect(driver.view().notices).toEqual([{ id: 'catalyst:o/r', at: expect.any(String), kind: 'error', text: 'FinOps hubs: Catalyst is not ready.', details: expect.objectContaining({ explain: 'FinOps hubs has a different catalyst command. Remove that package, then try again.' }), group: 'catalyst.missing:o/r', groupTitle: 'FinOps hubs has no Catalyst', action: { label: 'Try again', path: '/api/driver/notices/catalyst%3Ao%2Fr/retry' } }]);
     expect(driver.noticeDetail('catalyst:o/r')).toMatchObject({ output: expect.stringContaining('printed 1.3.0') });
     expect(driver.view().parked ?? []).toEqual([]);
     expect(r.registry.list()[0]!.status).toBe('cancelled');
@@ -1456,7 +1456,7 @@ describe('PR context and status in the driver', () => {
     r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst 0.3.3 in o/r has no pr command. Upgrade Catalyst in the repo. Reactor did not run.', retryable: false, noCatalyst: { kind: 'old', details: '`catalyst --help` lists no pr command.' } });
     await r.driver.idle();
     await flush();
-    expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r#918', kind: 'error', text: 'FinOps hubs 918: Catalyst is not ready.', details: expect.objectContaining({ explain: 'The branch of FinOps hubs 918 uses Catalyst 0.3.3, which has no pr command. Reactor did not update its status.' }) }]);
+    expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r#918', kind: 'error', text: 'FinOps hubs 918: Catalyst is not ready.', details: expect.objectContaining({ explain: 'Update the branch of FinOps hubs 918 to get a newer Catalyst.' }) }]);
   });
   // @req FR:reactor/sweep-driver/status.enobufs
   it('says which release is needed in a notice, with no card, when the status update overflows the output buffer', async () => {
@@ -1637,9 +1637,9 @@ describe('PR context and status in the driver', () => {
     await driver.idle();
     await flush();
     const v = driver.view();
-    expect(v.notices).toMatchObject([{ id: 'network', kind: 'info', persistent: true, text: 'No network. Reactor retries when it is back.' }]);
+    expect(v.notices).toMatchObject([{ id: 'network', kind: 'info', persistent: true, text: 'No network. Reactor tries again when it is back.' }]);
     expect(v.notes ?? []).toEqual([]);
-    expect(v.holdCause).toEqual({ code: 'network', text: 'No network. Reactor retries when it is back.' });
+    expect(v.holdCause).toEqual({ code: 'network', text: 'No network. Reactor tries again when it is back.' });
     // It asks again every 30 s, stays down while the probe fails, and clears at the first answer. @req FR:reactor/sweep-driver/notice.network.probe
     r.clock.fire(31_000); await driver.tick(); await flush();
     expect(driver.view().holdCause?.code).toBe('network');
@@ -1665,7 +1665,7 @@ describe('PR context and status in the driver', () => {
     await driver.idle();
     await flush();
     // The friendly name of the PR, one plain sentence, and Details for the log. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
-    expect(driver.view().notices).toEqual([{ id: 'status:o/r#2', at: expect.any(String), kind: 'info', text: 'FinOps hubs 2: Status update failed.', details: expect.objectContaining({ runLog: true, cause: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.' }), group: 'status.failed:o/r', groupTitle: 'Status update failed for FinOps hubs PRs', fix: 'Reactor tries again at the next status update.', action: { label: 'Retry', path: '/api/driver/notices/status%3Ao%2Fr%232/retry' } }]);
+    expect(driver.view().notices).toEqual([{ id: 'status:o/r#2', at: expect.any(String), kind: 'info', text: 'FinOps hubs 2: Status update failed.', details: expect.objectContaining({ runLog: true, cause: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.' }), group: 'status.failed:o/r', groupTitle: 'Status update failed for FinOps hubs PRs', fix: 'Reactor tries again at the next status update.', action: { label: 'Try again', path: '/api/driver/notices/status%3Ao%2Fr%232/retry' } }]);
     expect(driver.view().notes?.[0]).toMatchObject({ kind: 'check', action: 'update-status', outcome: 'failed', level: 'error', text: 'FinOps hubs 2: Status update failed: catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.' });
     // The details of the notice: the PR, its link, and the output. @req FR:reactor/sweep-driver/status.details
     expect(driver.noticeDetail('status:o/r#2')).toMatchObject({ id: 'status:o/r#2', key: 'o/r#2', label: 'FinOps hubs 2', url: 'https://github.com/o/r/pull/2', output: expect.stringContaining('HTTP 502') });
@@ -2396,7 +2396,7 @@ describe('escalation by decision', () => {
     // No decision row: one error notice names the PR and the cause, and opens the run log. @req FR:reactor/sweep-driver/decision.rebase
     expect(decisions.list()).toEqual([]);
     const notice = r.driver.view().notices!.find((n) => n.id === 'resolve:o/r#1')!;
-    expect(notice).toMatchObject({ kind: 'error', text: expect.stringMatching(/^Premiere 1: Rebase failed\./), action: { label: 'Retry' } });
+    expect(notice).toMatchObject({ kind: 'error', text: expect.stringMatching(/^Premiere 1: Rebase failed\./), action: { label: 'Try again' } });
     expect(notice.text).not.toMatch(/fault|asked no question|tries/i);
     expect(r.driver.view().notes!.some((n) => n.action === 'rebase' && n.outcome === 'failed')).toBe(true);
     // The PR rests: no fourth session.
@@ -2670,7 +2670,7 @@ describe('every notice that asked the owner to act is a decision', () => {
     await flush();
     expect(r.fx.started).toHaveLength(1);
     expect(decisions.reports().size).toBe(0);
-    expect(r.driver.view().notes).toEqual(expect.arrayContaining([expect.objectContaining({ text: expect.stringContaining('into a choice') })]));
+    expect(r.driver.view().notes).toEqual(expect.arrayContaining([expect.objectContaining({ text: expect.stringContaining('has a question for you') })]));
   });
   // @req FR:reactor/decisions/card.click
   it('runs on this Mac on the first option of its own card, and posts no comment', async () => {
@@ -3162,7 +3162,7 @@ describe('a refused step', () => {
     for (let i = 0; i < 5; i++) { r.clock.fire(130_000); await driver.tick(); await flush(); }
     expect(r.fx.started).toHaveLength(1);
     const n = driver.view().notices!.find((x) => x.id === 'doctor:o/r#640')!;
-    expect(n).toMatchObject({ kind: 'error', text: 'FH 640: Update failed.', action: { label: 'Retry', path: '/api/driver/notices/doctor%3Ao%2Fr%23640/retry' } });
+    expect(n).toMatchObject({ kind: 'error', text: 'FH 640: Update failed.', action: { label: 'Try again', path: '/api/driver/notices/doctor%3Ao%2Fr%23640/retry' } });
     expect(n.details).not.toHaveProperty('step');
     expect(`${n.text} ${JSON.stringify(n.details)}`).not.toMatch(/your OK|by hand|Bash|help-wanted/);
     // The page adds no second notice of its own for this failure.
@@ -3437,7 +3437,7 @@ describe('an identical failure repeats', () => {
     // Only digits differ: the same failure.
     await fail(r, `${REG} (v1.2.4)`);
     expect(r.fx.started).toHaveLength(2);
-    const note = r.driver.view().notes?.find((n) => n.text.includes('Parked FH 2: The same failure 2 times'));
+    const note = r.driver.view().notes?.find((n) => n.text.includes('FH 2: Retrying later after 2 failures'));
     expect(note).toMatchObject({ outcome: 'failed' });
     for (let i = 0; i < 5; i++) { r.clock.fire(61_000); await r.driver.tick(); await flush(); }
     expect(r.fx.started).toHaveLength(2);
@@ -3445,7 +3445,7 @@ describe('an identical failure repeats', () => {
     await r.driver.tick();
     await flush();
     expect(r.fx.started).toHaveLength(3);
-    expect(r.driver.view().notes?.some((n) => n.text.includes('Unparked FH 2: the PR changed'))).toBe(true);
+    expect(r.driver.view().notes?.some((n) => n.text.includes('Trying FH 2 again: the PR changed'))).toBe(true);
   });
   // @req FR:reactor/sweep-driver/notice.action
   // @req FR:reactor/sweep-driver/doctor.park
@@ -3461,7 +3461,7 @@ describe('an identical failure repeats', () => {
     await flush();
     expect(seen).toEqual(['loop']);
     const n = r.driver.view().notices!.find((x) => x.id === 'doctor:o/r#2')!;
-    expect(n.action).toMatchObject({ label: 'Retry' });
+    expect(n.action).toMatchObject({ label: 'Try again' });
     expect(r.driver.noticeDetail(n.id)!.output).toContain('Reactor bug report');
     expect(r.driver.retryNotice(n.id)).toBe(true);
     await r.driver.tick();
@@ -3495,7 +3495,7 @@ describe('an identical failure repeats', () => {
     const q = r.driver.view().queue!;
     const mine = q.items.filter((i) => i.key === 'o/r#2');
     expect(mine).toHaveLength(1);
-    expect(mine[0]).toMatchObject({ why: `parked: ${REG}` });
+    expect(mine[0]).toMatchObject({ why: `waiting for the PR to change: ${REG}` });
     expect(mine[0]!.sub).toBeUndefined();
     expect(q.totals.pending).toBe(0);
     expect(q.limiter).toBe(`1 PR is parked after the same failure twice: ${REG} Reactor tries again when the PR changes, or in 4 hours.`);
@@ -3508,9 +3508,9 @@ describe('an identical failure repeats', () => {
     await fail(r, REG);
     await fail(r, 'Network was unreachable.');
     await fail(r, REG);
-    expect(r.driver.view().notes?.some((n) => n.text.includes('Parked'))).toBe(false);
+    expect(r.driver.view().notes?.some((n) => n.text.includes('Retrying later after'))).toBe(false);
     await fail(r, REG);
-    expect(r.driver.view().notes?.some((n) => n.text.includes('Parked'))).toBe(true);
+    expect(r.driver.view().notes?.some((n) => n.text.includes('Retrying later after'))).toBe(true);
     const held = r.fx.started.length;
     r.clock.fire(61_000);
     await r.driver.tick();
@@ -3533,7 +3533,7 @@ describe('a hold ends with its cause', () => {
     await flush();
     r.fx.started[0]!.finish({ status: 'failed', error: 'The agent reported an error: overloaded_error' });
     await flush();
-    expect(r.driver.view().notices?.find((n) => n.id === 'breaker')?.text).toBe('Claude cannot take more runs now. Reactor retries in 5 min.');
+    expect(r.driver.view().notices?.find((n) => n.id === 'breaker')?.text).toBe('Claude cannot take more runs now. Reactor tries again in 5 min.');
     // The request went back to queued, so the retry waits; take it away, as the owner would.
     r.dispatcher.cancel('o/r#1', 'sweep');
     r.clock.fire(6 * 60_000);
@@ -3931,9 +3931,9 @@ describe('why a run or request ended', () => {
     r.driver.cancel(r.driver.runs()[0]!.id);
     r.fx.started[0]!.finish({ status: 'cancelled' } as never);
     await r.driver.idle();
-    expect(r.driver.snapshot().finished[0]).toMatchObject({ key: 'o/r#5', outcome: 'cancelled', by: 'owner', reason: 'The owner stopped it.' });
+    expect(r.driver.snapshot().finished[0]).toMatchObject({ key: 'o/r#5', outcome: 'cancelled', by: 'owner', reason: 'You stopped it.' });
     expect(r.driver.snapshot().finished[0]!.noReason).toBeUndefined();
-    expect(r.dispatcher.trail(q.id).at(-1)).toMatchObject({ state: 'cancelled', by: 'owner', reason: 'The owner stopped it.' });
+    expect(r.dispatcher.trail(q.id).at(-1)).toMatchObject({ state: 'cancelled', by: 'owner', reason: 'You stopped it.' });
     const w = rig();
     const q2 = queue(w, 'o/r#6', 'sweep');
     w.dispatcher.cancel('o/r#6', 'sweep');
@@ -4055,7 +4055,7 @@ describe('a failed run always has a reason', () => {
     const r = rig({ values: { 'queue.agent.maxRetries': '0' } });
     queue(r, 'o/r#1', 'review');
     await failTwice(r, { status: 'failed' });
-    expect(r.registry.list()[0]!.error).toBe('The run ended without saying why. Open its log to see the last lines.');
+    expect(r.registry.list()[0]!.error).toBe('The run stopped with no reason given. Open the log.');
   });
   it('uses the last reason of the request when the run gave none', async () => {
     const r = rig({ values: { 'queue.agent.maxRetries': '0' } });
@@ -4108,7 +4108,7 @@ describe('a cause found outside a run', () => {
     await flush();
     expect(r.fx.started).toHaveLength(0);
     const v = r.driver.view();
-    expect(v).toMatchObject({ state: 'waiting', hold: 'cause', reason: 'GitHub sign-in expired. Sign in to GitHub and Reactor retries.' });
+    expect(v).toMatchObject({ state: 'waiting', hold: 'cause', reason: 'GitHub sign-in expired. Sign in to GitHub and Reactor tries again.' });
     expect(v.notices!.find((n) => n.id === 'breaker')).toMatchObject({ kind: 'error', action: { label: 'Check again', path: '/api/refresh' } });
     expect(r.dispatcher.list().find((q) => q.key === 'o/r#1')!.status).toBe('queued');
     r.driver.clearCause();
@@ -4137,7 +4137,7 @@ describe('a state file that cannot be saved', () => {
     await r.driver.tick();
     await flush();
     expect(r.fx.started).toHaveLength(0);
-    expect(r.driver.view()).toMatchObject({ state: 'waiting', hold: 'cause', reason: 'Reactor cannot save its files. The folder is not writable. Fix it and Reactor retries.' });
+    expect(r.driver.view()).toMatchObject({ state: 'waiting', hold: 'cause', reason: 'Reactor cannot save its files. The folder is not writable. Fix it and Reactor tries again.' });
     expect(r.dispatcher.list().find((q) => q.key === 'o/r#1')!.status).toBe('queued');
     r.driver.clearCause('read');
     expect(r.driver.view().state).toBe('waiting');
@@ -4812,7 +4812,7 @@ describe('a refused merge', () => {
 });
 
 describe('work that is stuck', () => {
-  const EDIT = 'Catalyst could not edit the PR: GitHub did not find a label, person, or milestone it set. Check the labels of the repo.';
+  const EDIT = 'A label, person, or milestone is missing. Check the repo.';
   const PIN = 'A package version was not found in the registry.';
   const row = (detail: Record<string, unknown>) => ({ rows: [{ repo: 'o/r', number: 2, group: 'pending', detail: { head: 'h1', talk: 1, ...detail } }] }) as never;
   const item = { id: 'auto:o/r#2', key: 'o/r#2', kind: 'sweep' as const, repoClass: 'catalyst' as const, at: '2026-12-17T10:00:00Z' };
@@ -4838,7 +4838,7 @@ describe('work that is stuck', () => {
     await fail(r, PIN);
     const q = r.driver.view().queue!;
     expect(q.totals!.pending).toBe(0);
-    expect(q.items.filter((i) => i.key === 'o/r#2')).toEqual([expect.objectContaining({ held: true, place: { group: 'decision', cause: `parked: ${PIN}` } })]);
+    expect(q.items.filter((i) => i.key === 'o/r#2')).toEqual([expect.objectContaining({ held: true, place: { group: 'decision', cause: `waiting for the PR to change: ${PIN}` } })]);
     expect(q.items.some((i) => i.sub)).toBe(false);
   });
 

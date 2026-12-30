@@ -66,7 +66,7 @@ describe('streams and notices', () => {
   // @req NFR:reactor/queue-feed/error.plain
   it('leaves a plain notice text as it is and rewrites a raw one', async () => {
     const { plainIfRaw } = await import('../src/host/plain');
-    expect(plainIfRaw('No network. Reactor retries when it is back.')).toBe('No network. Reactor retries when it is back.');
+    expect(plainIfRaw('No network. Reactor tries again when it is back.')).toBe('No network. Reactor tries again when it is back.');
     expect(plainIfRaw('Error: ENOENT: no such file or directory, open \'/Users/someone/x\'')).toBe('A file that Reactor needs was not found.');
     expect(plainIfRaw('line one\nline two')).toBe('line one\nline two');
   });

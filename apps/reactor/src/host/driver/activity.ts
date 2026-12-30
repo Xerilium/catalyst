@@ -89,7 +89,7 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const ms = (iso: string) => Date.parse(iso) || 0;
 
 /** Says who ended it when the host recorded who but no cause. */
-export const BY_TEXT: Record<string, string> = { owner: 'Cancelled by the owner.', quit: 'Stopped by quit.', limiter: 'Stopped by the limiter.', superseded: 'Replaced by a newer request.', system: 'Ended by Reactor.' };
+export const BY_TEXT: Record<string, string> = { owner: 'You cancelled it.', quit: 'Stopped by quit.', limiter: 'Stopped by the limiter.', superseded: 'Replaced by a newer request.', system: 'Ended by Reactor.' };
 
 const requestState = (status: string, trail: TrailEntry[]): { state: ActivityState; reason?: string; by?: string; updated?: string } => {
   const last = trail.at(-1);

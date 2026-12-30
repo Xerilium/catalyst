@@ -57,10 +57,10 @@ describe('notice details', () => {
 
   /** @req FR:reactor/board-page/notify.details @req FR:reactor/sweep-driver/block.resolve */
   it('says a resolved notice is resolved, with its outcome, and offers no action', async () => {
-    const h = hostOf([detail(7, { resolved: { at: AT, outcome: 'Status updated' }, action: { label: 'Retry', path: '/x' } })]);
+    const h = hostOf([detail(7, { resolved: { at: AT, outcome: 'Status updated' }, action: { label: 'Try again', path: '/x' } })]);
     render(<NoticeDetails host={h.host} ids={['status:o/r#7']} onClose={() => undefined} onAction={vi.fn()} now={NOW} />);
     expect(await screen.findByText('Resolved: Status updated')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
   /** @req FR:reactor/board-page/notify.details */
@@ -68,9 +68,9 @@ describe('notice details', () => {
     const user = userEvent.setup();
     const onAction = vi.fn();
     const onClose = vi.fn();
-    const h = hostOf([detail(7, { action: { label: 'Retry', path: '/x' } })]);
+    const h = hostOf([detail(7, { action: { label: 'Try again', path: '/x' } })]);
     render(<NoticeDetails host={h.host} ids={['status:o/r#7']} onClose={onClose} onAction={onAction} now={NOW} />);
-    await user.click(await screen.findByRole('button', { name: 'Retry' }));
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
     expect(onClose).toHaveBeenCalled();
     expect(onAction).toHaveBeenCalledWith('status:o/r#7');
   });

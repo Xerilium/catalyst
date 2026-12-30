@@ -131,7 +131,7 @@ describe('merge step', () => {
     expect(inside).toEqual(['npx --no catalyst pr 7']);
     expect(ok).toEqual({ merged: false, reason: 'Reactor could not reach the package registry. Check your network.' });
     expect(cleaned).toBe(1);
-    expect(await mergeStep({ key: 'o/r#7' }, { ...base, inRepo: async () => ({ error: 'The disk is full.' }) })).toEqual({ merged: false, reason: 'The disk is full.' });
+    expect(await mergeStep({ key: 'o/r#7' }, { ...base, inRepo: async () => ({ error: 'The disk is full. Free some space.' }) })).toEqual({ merged: false, reason: 'The disk is full. Free some space.' });
     expect(await mergeStep({ key: 'o/r#7' }, { ...base, inRepo: async () => ({ cmd: (a: string[]) => ['npx', a] as [string, string[]], run: async () => ({ code: 1, out: 'odd' }), cleanup: async () => undefined }) })).toEqual({ merged: false, reason: 'The merge step did not finish.' });
     // With no folder of the repo, no npx runs in its place.
     const bare: string[] = [];

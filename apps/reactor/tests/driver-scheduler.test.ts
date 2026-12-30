@@ -246,7 +246,7 @@ describe('Auto-sweep', () => {
     expect(await r.s.tick()).toEqual(['o/r#1']);
   });
   // @req FR:reactor/sweep-driver/auto.retries
-  it('does not add a PR whose last item was parked until the PR changes', async () => {
+  it('does not add a PR whose last item was waiting for the PR to change', async () => {
     const r = rig();
     await r.s.tick();
     r.run('o/r#1', 'gaveup');
@@ -390,7 +390,7 @@ describe('why a board row is not in the worklist', () => {
     expect(pick(5)).toMatch(/no change since/);
     // A PR that gave up waits for a change.
     r.s.ended('o/r#3', 'gaveup', 'x');
-    expect(pick(3)).toBe('parked until the PR changes');
+    expect(pick(3)).toBe('waiting for the PR to change');
   });
 });
 

@@ -582,14 +582,13 @@ describe('first run and sources', () => {
     expect(r.get()['queue.owners']).toBe('acme,beta/lib');
   });
   /** @req FR:reactor/board-page/settings.first */
-  it('leads with a hero offering Add a GitHub account and Add a repo when the policy names no owner', async () => {
+  it('leads with a hero offering Add repos when the policy names no owner', async () => {
     const user = userEvent.setup();
     const r = rig({});
     render(<SettingsView host={r.h} onDone={done} />);
     const hero = (await screen.findByText('Choose what Reactor reads')).closest('.rx-first') as HTMLElement;
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toContain('Get started');
-    expect(within(hero).getByRole('button', { name: 'Add a GitHub account' })).toBeInTheDocument();
-    await user.click(within(hero).getByRole('button', { name: 'Add a repo' }));
+    await user.click(within(hero).getByRole('button', { name: 'Add repos' }));
     await user.type(field(), 'gamma{Enter}');
     expect(r.puts.at(-1)).toMatchObject({ 'queue.owners': 'gamma' });
   });
