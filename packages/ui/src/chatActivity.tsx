@@ -10,8 +10,8 @@ import type { ActivityEvent } from './chat';
 import { S, t } from './strings';
 import { secondsText } from './format';
 
-/** What the thread does not show: the rows of pin and refresh, and a saved note that the thread shows as a message. */
-const QUIET = new Set(['pin', 'unpin', 'refresh']);
+/** What the thread does not show: the rows of pin, and a saved note that the thread shows as a message. */
+const QUIET = new Set(['pin', 'unpin']);
 export const visibleActivity = (events: readonly ActivityEvent[], thread: ReadonlySet<string>): ActivityEvent[] => events.filter((e) => !QUIET.has(e.kind) && !thread.has(e.id));
 
 /** The rows by time; a row with the same id replaces the earlier one in place. */

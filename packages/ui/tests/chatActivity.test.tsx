@@ -18,9 +18,9 @@ function mount(v: ChatView, activity?: { retry: (e: ActivityEvent) => void; star
 
 /** @req FR:reactor/chat/read.activity */
 describe('the activity of a PR in its chat', () => {
-  it('leaves out pin and refresh, and the note that the thread already shows', () => {
+  it('leaves out pin and the note that the thread already shows, and keeps refresh', () => {
     const shown = visibleActivity([ev('hist:1:pin', { kind: 'pin' }), ev('hist:2:refresh', { kind: 'refresh' }), ev('note:5', { kind: 'note', state: 'saved' }), ev('req:1')], new Set(['note:5']));
-    expect(shown.map((e) => e.id)).toEqual(['req:1']);
+    expect(shown.map((e) => e.id)).toEqual(['hist:2:refresh', 'req:1']);
   });
   it('replaces a row with the same id, so a state updates in place, and orders by time', () => {
     const rows = mergeActivity([], [ev('req:1', { state: 'queued', ts: at(5) }), ev('run:1', { ts: at(1), state: 'started' }), ev('req:1', { state: 'done', ts: at(5) })]);
