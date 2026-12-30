@@ -155,7 +155,7 @@ export interface GitHubPRCommentConfig {
   /** Line comment line (right side) */
   line?: number;
   /** More line comments, posted in one review with the one above */
-  comments?: Array<{ path: string; line: number; body: string }>;
+  comments?: Array<{ path: string; line: number; body: string; type?: string; severity?: string }>;
 }
 
 /**
