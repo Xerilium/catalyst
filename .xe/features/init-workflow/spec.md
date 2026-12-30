@@ -72,6 +72,10 @@ Orchestrate reliable, token-efficient project initialization from initial intake
   > - @req FR:engineering-context/dev.template
   - **FR:workflow.implement.strip** (P1): Workflow MUST strip template instruction blocks
   - **FR:workflow.implement.placeholders** (P1): Workflow MUST replace placeholders
+- **FR:workflow.rollout-less** (P1): Workflow MUST run rollout-less — no rollout plan, no Active State — because a single-pass initialization does not justify the overhead; every shared action MUST be invoked in its declared rollout-less mode with the substitute input it requires
+  > - @req FR:workflow-context/rollout-less.contract
+  > - @req FR:workflow-context/rollout-less.substitute
+  > - @req FR:workflow-context/rollout-less.declare
 - **FR:workflow.review** (P2): Workflow MUST run a `Review` phase that delegates to the shared workflow-audit, workflow-review, workflow-closure, and workflow-celebrate actions
   > - @req FR:workflow-context/audit
   > - @req FR:workflow-context/review

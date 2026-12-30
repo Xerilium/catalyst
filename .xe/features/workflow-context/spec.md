@@ -112,6 +112,16 @@ Playbook Engine needs a shared scope action so context gathering, scope approval
   - Rollout plan – placeholder at `.xe/rollouts/rollout-{rollout-id}.md`
   - Feature branch – created only under `autonomous` mode
 
+### FR:rollout-less: Rollout-less Workflow Support
+
+Playbook Engine needs the shared closure actions to work for workflows that never create a rollout, so single-pass playbooks close out on a documented contract instead of improvising at the closure gate.
+
+- **FR:rollout-less.contract** (P2): Shared workflow actions MUST accept `rollout-id` as optional and define an explicit fallback for every rollout-derived step; AI MUST NOT substitute an undocumented referent when `rollout-id` is absent
+- **FR:rollout-less.substitute** (P2): Rollout-less callers MUST supply the substitute input the action declares — `source-context` for audit, `workflow-id` for review and closure — rather than a synthesized rollout ID
+- **FR:rollout-less.declare** (P2): Playbooks that run rollout-less MUST state it at the call site so the mode is a declared choice rather than an inferred one
+- **FR:rollout-less.output** (P2): Output:
+  - Closure path – completes without a rollout file, with no undocumented substitution
+
 ### FR:audit: Workflow Completeness Audit
 
 Playbook Engine needs a shared audit action so completeness checks against the rollout's source context behave consistently across workflows.
@@ -137,6 +147,9 @@ Playbook Engine needs a shared audit action so completeness checks against the r
   - Critical gaps – routed back to prior phase
   - Non-critical gaps – itemized for the review action's Remaining list
   - Boy Scout entries – appended to rollout Notes
+
+- **FR:audit.rollout-less** (P2): Action MUST define an explicit fallback for every rollout-derived step so rollout-less callers never improvise — `source-context` supplies the source context, exit/success criteria replace the task list, and Boy Scout entries return to the caller instead of the rollout `## Notes`
+  > - @req FR:rollout-less.contract
 
 ### FR:review: Workflow Review Presentation
 
@@ -168,6 +181,9 @@ Playbook Engine needs a shared review action so the present-work summary and con
 - **FR:review.output** (P2): Output:
   - User confirmation – done signaled by the user, literally or via finalize-intent (or skipped under `autonomous`)
   - Rollout state – ready for closure (no presentation deltas pending)
+
+- **FR:review.rollout-less** (P2): Action MUST define an explicit fallback for every rollout-derived step so rollout-less callers never improvise — `workflow-id` heads the summary, Cleanup omits the rollout plan, and loop tweaks execute without marking a task
+  > - @req FR:rollout-less.contract
 
 ### FR:closure: Workflow Cleanup and Closure
 
@@ -215,6 +231,9 @@ Playbook Engine needs a shared closure action so external-issue routing, cleanup
   - Persisted work – commit, pull request, or none (per user selection)
   - External issues – routed to chosen tracking destinations
   - Workflow – ready for celebration
+
+- **FR:closure.rollout-less** (P2): Action MUST define an explicit fallback for every rollout-derived step so rollout-less callers never improvise — follow-on work comes from the invocation itself, the rollout-closeout question and rollout cleanup are skipped, and `workflow-id` names the branch
+  > - @req FR:rollout-less.contract
 
 ### FR:commit: Commit Authoring
 

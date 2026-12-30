@@ -33,9 +33,24 @@ describe("workflow-audit action", () => {
   });
 
   // @req FR:workflow-context/audit.input
-  it("should declare rollout-id input", () => {
+  it("should declare rollout-id as optional and source-context as its substitute", () => {
     expect(content).toMatch(/## Inputs/);
-    expect(content).toMatch(/rollout-id/);
+    expect(content).toMatch(/`rollout-id` \(optional\)/);
+    expect(content).toMatch(/`source-context` \(required when `rollout-id` is omitted\)/);
+  });
+
+  // @req FR:workflow-context/audit.rollout-less
+  // @req FR:workflow-context/rollout-less.contract
+  it("should define an explicit rollout-less fallback for every rollout-derived step", () => {
+    // Improvisation is banned outright
+    expect(content).toMatch(/never improvise|do not improvise/i);
+    // Each rollout-derived step carries its own fallback
+    const fallbacks = content.match(/\*\*Rollout-less\*\*:/g) || [];
+    expect(fallbacks.length).toBeGreaterThanOrEqual(3);
+    // Source context, task list, and Boy Scout Notes each covered
+    expect(content).toMatch(/\*\*Rollout-less\*\*:.*source-context/i);
+    expect(content).toMatch(/\*\*Rollout-less\*\*:.*no task list/i);
+    expect(content).toMatch(/\*\*Rollout-less\*\*:.*(## Notes|return each entry)/i);
   });
 
   // @req FR:workflow-context/audit.identify

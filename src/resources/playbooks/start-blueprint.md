@@ -76,10 +76,10 @@ Execute @node_modules/@xerilium/catalyst/playbooks/actions/workflow-state.md —
 
 Present the final blueprint for review and close out:
 
-1. Execute @node_modules/@xerilium/catalyst/playbooks/actions/workflow-audit.md
-2. Execute @node_modules/@xerilium/catalyst/playbooks/actions/workflow-review.md with:
+1. Execute @node_modules/@xerilium/catalyst/playbooks/actions/workflow-audit.md with `rollout-id` = `blueprint`
+2. Execute @node_modules/@xerilium/catalyst/playbooks/actions/workflow-review.md with `rollout-id` = `blueprint` and:
    - Spec-change recovery: re-execute Phase 1 (Plan) and Phase 2 (Implement) for changed sections, then return; Roadmap changes MUST also re-populate Run 1+ entries
-3. Execute @node_modules/@xerilium/catalyst/playbooks/actions/workflow-closure.md (pr-type: Blueprint)
+3. Execute @node_modules/@xerilium/catalyst/playbooks/actions/workflow-closure.md with `rollout-id` = `blueprint` (pr-type: Blueprint)
 4. Execute @node_modules/@xerilium/catalyst/playbooks/actions/workflow-celebrate.md
 
 ## Error handling

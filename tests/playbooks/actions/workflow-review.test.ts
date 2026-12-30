@@ -33,10 +33,20 @@ describe("workflow-review action", () => {
   });
 
   // @req FR:workflow-context/review.input
-  it("should declare rollout-id and execution-mode inputs", () => {
+  it("should declare rollout-id as optional, workflow-id as its substitute, and execution-mode", () => {
     expect(content).toMatch(/## Inputs/);
-    expect(content).toMatch(/rollout-id/);
+    expect(content).toMatch(/`rollout-id` \(optional\)/);
+    expect(content).toMatch(/`workflow-id` \(required when `rollout-id` is omitted\)/);
     expect(content).toMatch(/execution-mode/);
+  });
+
+  // @req FR:workflow-context/review.rollout-less
+  // @req FR:workflow-context/rollout-less.contract
+  it("should define an explicit rollout-less fallback for the header, Cleanup, and the loop", () => {
+    expect(content).toMatch(/never improvise|do not improvise/i);
+    expect(content).toMatch(/\*\*Rollout-less\*\*:.*\{workflow-id\}/);
+    expect(content).toMatch(/\*\*Rollout-less\*\*:.*Cleanup/i);
+    expect(content).toMatch(/rollout-less:.*no task list to mark/i);
   });
 
   // @req FR:workflow-context/review.modes

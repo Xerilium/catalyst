@@ -48,11 +48,13 @@ Execute @node_modules/@xerilium/catalyst/playbooks/actions/init-render.md to fil
 
 ## Phase 3: Review
 
-Present the rendered artifacts for review and close out:
+Present the rendered artifacts for review and close out.
 
-1. Execute @node_modules/@xerilium/catalyst/playbooks/actions/workflow-audit.md
-2. Execute @node_modules/@xerilium/catalyst/playbooks/actions/workflow-review.md
-3. Execute @node_modules/@xerilium/catalyst/playbooks/actions/workflow-closure.md (pr-type: Init)
+Initialization is single-pass and creates no rollout plan, so every closure action runs in its documented rollout-less mode — omit `rollout-id`, supply the substitute input each action declares. Do NOT improvise a substitute the action does not define.
+
+1. Execute @node_modules/@xerilium/catalyst/playbooks/actions/workflow-audit.md with `source-context` = the user's original invocation description plus any `context-files`
+2. Execute @node_modules/@xerilium/catalyst/playbooks/actions/workflow-review.md with `workflow-id` = `init`
+3. Execute @node_modules/@xerilium/catalyst/playbooks/actions/workflow-closure.md with `workflow-id` = `init` (pr-type: Init)
 4. Execute @node_modules/@xerilium/catalyst/playbooks/actions/workflow-celebrate.md
 5. Closing message: tell the user to run `/catalyst:blueprint` when ready to start designing the product
 
@@ -69,5 +71,6 @@ Present the rendered artifacts for review and close out:
 - [ ] Each phase exit criteria met
 - [ ] Each nested instructions exit criteria met
 - [ ] `.xe/product.md`, `.xe/engineering.md`, `.xe/architecture.md`, `.xe/process/development.md` rendered; `.xe/customer-journey.md` and `.xe/competitive-analysis.md` rendered when in scope
+- [ ] Closure actions invoked in rollout-less mode — `source-context` to audit, `workflow-id` = `init` to review and closure
 - [ ] Closing message points the user to `/catalyst:blueprint` for product design
 - [ ] User confirms work is complete
