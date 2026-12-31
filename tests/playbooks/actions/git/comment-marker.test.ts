@@ -7,6 +7,7 @@ import {
 } from '@playbooks/actions/git/comment-marker';
 import { localCiComment } from '@playbooks/actions/git/merge-policy';
 import { hashCommands } from '@playbooks/actions/git/pr-get-action';
+import { emptyState, renderBody } from '../../../../src/pr-state/format';
 import { commentMarkerCommand } from '../../../../src/cli/commands/comment-marker';
 
 describe('comment marker', () => {
@@ -108,6 +109,12 @@ describe('comment marker', () => {
     expect(hashCommands('⚛️ [Catalyst] Done.\n#autopilot')).toEqual([]);
     expect(hashCommands('🤖 [AI] Done.\n#autopilot')).toEqual([]);
     expect(hashCommands('LGTM\n#autopilot')).toEqual(['autopilot']);
+  });
+
+  // @req FR:pull-request-workflow/state.agent
+  it('does not count hash commands in a state comment', () => {
+    const body = renderBody({ ...emptyState(), report: { summary: 'Done', detail: 'Next:\n#autopilot', at: '2026-01-01T00:00:00Z' } });
+    expect(hashCommands(body)).toEqual([]);
   });
 
   // @req FR:pull-request-workflow/comment.legacy.pass-comments
