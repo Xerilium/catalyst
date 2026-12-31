@@ -575,6 +575,8 @@ Project Maintainer needs each run of a PR to start from what the last run learne
 - **FR:context.comment** (P1): Host MUST keep the context of a PR in one PR comment that it edits in place, marked `<!-- reactor-context -->`, with the sections Decisions, Open threads, and Suggested tasks
   - **FR:context.comment.empty** (P1): Comment MUST show only the sections that have items, and Host MUST NOT add a comment when none has
   - **FR:context.comment.data** (P1): Comment MUST hold the last report and the session id as hidden JSON, never as visible text
+  - **FR:context.comment.own** (P0): Host MUST read only the owner's own marked comments, so no other person can plant context
+  - **FR:context.comment.duplicates** (P2): Host MUST keep one marked comment and hide each extra one as a duplicate
   - **FR:context.comment.mine** (P0): Host MUST NOT post the comment on a PR that another author opened; its context stays on this computer
   - **FR:context.write.once** (P1): Host MUST write one PR's comment one at a time, so it never adds a second
 

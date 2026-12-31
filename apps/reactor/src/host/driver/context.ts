@@ -142,7 +142,7 @@ export interface ContextStore {
   setFollowups?(key: string, lines: string[]): Promise<void>;
 }
 
-type CommentIo = Pick<GitHubWriter, 'findComment' | 'putComment'>;
+type CommentIo = Pick<GitHubWriter, 'findComment' | 'putComment'> & Partial<Pick<GitHubWriter, 'tidyComments'>>;
 
 /** `owner/repo#n` as its parts, or undefined for a key that could walk out of the cache folder. */
 export function partsOf(key: string): { owner: string; repo: string; n: number } | undefined {
@@ -190,8 +190,9 @@ export function createContextStore({
   };
   /** Posts to the PR only for a PR of the owner, and adds a comment only when it would say something. */
   const post = async (key: string, p: { owner: string; repo: string; n: number }, c: PrContext, body: string, cloud: boolean): Promise<void> => {
-    if (!mine(key)) return;
     const w = await writer();
+    // A PR of another author gets no new notes; extra ones from before are still hidden.
+    if (!mine(key)) { await w.tidyComments?.(`${p.owner}/${p.repo}`, p.n, CONTEXT_MARKER); return; }
     if (!hasVisible(c) && !cloud && !(await w.findComment(`${p.owner}/${p.repo}`, p.n, CONTEXT_MARKER))) return;
     await w.putComment(`${p.owner}/${p.repo}`, p.n, CONTEXT_MARKER, body);
   };

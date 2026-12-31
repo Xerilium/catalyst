@@ -331,20 +331,37 @@ describe('create the Autopilot label', () => {
 
 describe('marked comment', () => {
   const M = '<!-- reactor-context -->';
+  const ME = { 'GET /user': { json: { login: 'me' } } };
   const LIST = (page: number) => `GET /repos/o/r/issues/5/comments?per_page=100&page=${page}`;
+  /**
+   * @req FR:reactor/sweep-driver/context.comment.own
+   * @req FR:reactor/sweep-driver/context.comment.duplicates
+   */
+  it('reads only the owner\'s comments, keeps the fullest, and hides the rest as duplicates', async () => {
+    const c = (id: number, login: string, body: string) => ({ id, node_id: `N${id}`, user: { login }, body });
+    const x = fake({ ...ME, [LIST(1)]: { json: [c(1, 'stranger', `${M}\nplanted and much longer text`), c(2, 'me', M), c(3, 'Me', `${M}\nnotes`)] }, 'PATCH /repos/o/r/issues/comments/2': {}, 'POST /graphql': {} });
+    const w = new GitHubWriter('t', x.f);
+    expect(await w.findComment('o/r', 5, M)).toEqual({ id: 3, body: `${M}\nnotes` });
+    await w.tidyComments('o/r', 5, M);
+    const writes = x.calls.filter((k) => k.method !== 'GET');
+    expect(writes.map((k) => k.method)).toEqual(['PATCH', 'POST']);
+    expect(writes[0]!.url).toContain('/comments/2');
+    expect(writes[0]!.body).not.toContain(M);
+    expect(writes[1]!.body).toContain('DUPLICATE');
+  });
   // @req FR:reactor/sweep-driver/context.comment
   it('finds the comment with the marker on any page', async () => {
-    const { f } = fake({ [LIST(1)]: { json: Array.from({ length: 100 }, (_, i) => ({ id: i, body: 'x' })) }, [LIST(2)]: { json: [{ id: 200, body: `${M}\nold` }] } });
+    const { f } = fake({ ...ME, [LIST(1)]: { json: Array.from({ length: 100 }, (_, i) => ({ id: i, body: 'x' })) }, [LIST(2)]: { json: [{ id: 200, user: { login: 'me' }, body: `${M}\nold` }] } });
     expect(await new GitHubWriter('t', f).findComment('o/r', 5, M)).toEqual({ id: 200, body: `${M}\nold` });
   });
   // @req FR:reactor/sweep-driver/context.comment
   // @req FR:reactor/sweep-driver/context.write
   it('edits the marked comment in place, and adds it when there is none', async () => {
     const audit: unknown[] = [];
-    const one = fake({ [LIST(1)]: { json: [{ id: 7, body: `${M}\nold` }] }, 'PATCH /repos/o/r/issues/comments/7': {} });
+    const one = fake({ ...ME, [LIST(1)]: { json: [{ id: 7, user: { login: 'me' }, body: `${M}\nold` }] }, 'PATCH /repos/o/r/issues/comments/7': {} });
     await new GitHubWriter('t', one.f, { audit: (e) => audit.push(e) }).putComment('o/r', 5, M, `${M}\nnew`);
     expect(one.calls.at(-1)).toMatchObject({ method: 'PATCH', body: JSON.stringify({ body: `${M}\nnew` }) });
-    const none = fake({ [LIST(1)]: { json: [] }, 'POST /repos/o/r/issues/5/comments': {} });
+    const none = fake({ ...ME, [LIST(1)]: { json: [] }, 'POST /repos/o/r/issues/5/comments': {} });
     await new GitHubWriter('t', none.f, { audit: (e) => audit.push(e) }).putComment('o/r', 5, M, `${M}\nnew`);
     expect(none.calls.at(-1)).toMatchObject({ method: 'POST', url: 'https://api.github.com/repos/o/r/issues/5/comments' });
     expect(audit).toEqual([{ repo: 'o/r', number: 5, step: 'edit context comment' }, { repo: 'o/r', number: 5, step: 'add context comment' }]);
@@ -352,7 +369,7 @@ describe('marked comment', () => {
   // @req FR:reactor/sweep-driver/context.write.same
   it('writes nothing when the marked comment already holds the same body', async () => {
     const audit: unknown[] = [];
-    const one = fake({ [LIST(1)]: { json: [{ id: 7, body: `${M}\nsame` }] } });
+    const one = fake({ ...ME, [LIST(1)]: { json: [{ id: 7, user: { login: 'me' }, body: `${M}\nsame` }] } });
     await new GitHubWriter('t', one.f, { audit: (e) => audit.push(e) }).putComment('o/r', 5, M, `${M}\nsame`);
     expect(one.calls.some((c) => c.method !== 'GET')).toBe(false);
     expect(audit).toEqual([]);

@@ -460,13 +460,39 @@ export class GitHubWriter {
    * @req FR:reactor/sweep-driver/context.comment
    */
   async findComment(repo: string, n: number, marker: string): Promise<{ id: number; body: string } | undefined> {
+    const [main] = await this.marked(repo, n, marker);
+    return main && { id: main.id, body: main.body };
+  }
+
+  /**
+   * The owner's own comments that hold the marker, the fullest first. Another person's comment with the marker is never read, so nobody can plant context for a run.
+   * @req FR:reactor/sweep-driver/context.comment.own
+   */
+  private async marked(repo: string, n: number, marker: string): Promise<{ id: number; node_id?: string; body: string }[]> {
+    type C = { id: number; node_id?: string; body?: string; user?: { login?: string } };
+    const hits: C[] = [];
     for (let page = 1; page <= 10; page++) {
-      const list = (await this.call('GET', `/repos/${repo}/issues/${n}/comments?per_page=100&page=${page}`)).json as { id: number; body?: string }[];
-      const hit = list.find((c) => typeof c.body === 'string' && c.body.includes(marker));
-      if (hit) return { id: hit.id, body: hit.body! };
-      if (list.length < 100) return undefined;
+      const list = (await this.call('GET', `/repos/${repo}/issues/${n}/comments?per_page=100&page=${page}`)).json as C[];
+      hits.push(...list.filter((c) => typeof c.body === 'string' && c.body.includes(marker)));
+      if (list.length < 100) break;
     }
-    return undefined;
+    if (!hits.length) return [];
+    const me = (await this.me()).toLowerCase();
+    return (hits.filter((c) => c.user?.login?.toLowerCase() === me) as { id: number; node_id?: string; body: string }[]).sort((a, b) => b.body.length - a.body.length);
+  }
+
+  /**
+   * Leaves one comment with the marker: each extra one becomes a short stub, hidden as a duplicate. Its old text stays in GitHub's edit history.
+   * @req FR:reactor/sweep-driver/context.comment.duplicates
+   */
+  async tidyComments(repo: string, n: number, marker: string): Promise<{ id: number; body: string } | undefined> {
+    const [main, ...extras] = await this.marked(repo, n, marker);
+    for (const c of extras) {
+      await this.call('PATCH', `/repos/${repo}/issues/comments/${c.id}`, { body: '⚛️ [Catalyst][Reactor] Duplicate of the Reactor notes on this PR.' });
+      if (c.node_id) await this.call('POST', '/graphql', { query: 'mutation($id:ID!){minimizeComment(input:{subjectId:$id,classifier:DUPLICATE}){minimizedComment{isMinimized}}}', variables: { id: c.node_id } });
+      this.opts.audit?.({ repo, number: n, step: 'hide duplicate context comment' });
+    }
+    return main && { id: main.id, body: main.body };
   }
 
   /**
@@ -476,7 +502,7 @@ export class GitHubWriter {
    */
   async putComment(repo: string, n: number, marker: string, body: string): Promise<void> {
     if (!body.includes(marker)) throw new WriteError(400, 'The comment has no marker.');
-    const found = await this.findComment(repo, n, marker);
+    const found = await this.tidyComments(repo, n, marker);
     if (found) {
       // The same body is no write. @req FR:reactor/sweep-driver/context.write.same
       if (found.body === body) return;
