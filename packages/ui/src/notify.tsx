@@ -167,7 +167,8 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const seq = useRef(0);
   const latest = useRef(items);
-  latest.current = items;
+  /** Each change goes through here, so a second call in the same turn sees the first. @req FR:reactor/board-page/notify.pr.replace */
+  const update = useCallback((fn: (all: Notice[]) => Notice[]) => { latest.current = fn(latest.current); setItems(latest.current); }, []);
   const gone = useRef<Set<string>>(loadGone());
   const listOpen = useRef(false);
   const hostRun = useRef<((hostId: string, second?: boolean) => void) | undefined>(undefined);
@@ -183,8 +184,8 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     const id = same?.id ?? `${Date.now().toString(36)}-${(seq.current += 1)}`;
     const made: Notice = { ...(n.state ? { state: n.state } : {}), id, text: n.text, kind, at: Date.now(), read: !!n.key?.startsWith('pr:') && kind === 'done', ...(n.key ? { key: n.key } : {}), ...(n.undo ? { undo: n.undo } : {}), ...(n.action ? { action: n.action.label, run: n.action.run } : {}), ...(n.action2 ? { action2: n.action2.label, run2: n.action2.run } : {}) };
     // The same text again for the same key is one notice, not a second toast.
-    if (same && same.text === n.text && same.kind === kind) { setItems((all) => all.map((x) => (x.id === id ? { ...x, ...made, read: x.read, at: x.at } : x))); return; }
-    setItems((all) => [made, ...all.filter((x) => x.id !== id)].slice(0, MAX));
+    if (same && same.text === n.text && same.kind === kind) { update((all) => all.map((x) => (x.id === id ? { ...x, ...made, read: x.read, at: x.at } : x))); return; }
+    update((all) => [made, ...all.filter((x) => x.id !== id)].slice(0, MAX));
     clearTimeout(timer.current);
     setToastText(null);
     setToastId(id);
@@ -220,8 +221,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     });
     if (!changed && !fresh.length) return;
     const next = [...fresh.sort((a, b) => b.at - a.at), ...kept].slice(0, MAX);
-    latest.current = next;
-    setItems(next);
+    update(() => next);
     // The toast of a notice that is resolved now goes.
     if (next.some((n) => n.id === toastIdRef.current && n.resolved)) { clearTimeout(timer.current); setToastId(null); }
     // A state shows in the tray and the Sweep status, not as a toast. @req FR:reactor/board-page/notify.persistent
@@ -240,26 +240,26 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     items,
     toast: items.find((n) => n.id === toastId) ?? null,
     toastText,
-    dismissMany: (ids) => { const set = new Set(ids); forget(items.filter((n) => set.has(n.id))); setItems((all) => all.filter((n) => !set.has(n.id))); if (toastId && set.has(toastId)) hideToast(); },
+    dismissMany: (ids) => { const set = new Set(ids); forget(items.filter((n) => set.has(n.id))); update((all) => all.filter((n) => !set.has(n.id))); if (toastId && set.has(toastId)) hideToast(); },
     push,
-    clearKey: (key) => { const gone = latest.current.filter((x) => x.key === key); if (!gone.length) return; setItems((all) => all.filter((x) => x.key !== key)); if (gone.some((x) => x.id === toastId)) hideToast(); },
+    clearKey: (key) => { const gone = latest.current.filter((x) => x.key === key); if (!gone.length) return; update((all) => all.filter((x) => x.key !== key)); if (gone.some((x) => x.id === toastId)) hideToast(); },
     hideToast,
     pin,
     setPin,
-    dismiss: (id) => { forget(items.filter((n) => n.id === id)); setItems((all) => all.filter((n) => n.id !== id)); if (id === toastId) hideToast(); },
-    clear: () => { forget(items); setItems([]); hideToast(); },
+    dismiss: (id) => { forget(items.filter((n) => n.id === id)); update((all) => all.filter((n) => n.id !== id)); if (id === toastId) hideToast(); },
+    clear: () => { forget(items); update(() => []); hideToast(); },
     sync,
-    setListOpen: (open) => { listOpen.current = open; if (!open) setItems((all) => (all.some((n) => n.resolved) ? all.filter((n) => !n.resolved) : all)); },
+    setListOpen: (open) => { listOpen.current = open; if (!open) update((all) => (all.some((n) => n.resolved) ? all.filter((n) => !n.resolved) : all)); },
     onAction: (fn) => { hostRun.current = fn; },
     onDetails: (fn) => { hostDetails.current = fn; },
     details: (ids, title) => hostDetails.current?.(ids, title),
     act: (id, second) => { const n = items.find((x) => x.id === id); if (second && n?.run2) n.run2(); else if (n?.run) n.run(); else if (n?.hostId) hostRun.current?.(n.hostId, second); if (id === toastId) hideToast(); },
-    readAll: () => setItems((all) => (all.some((n) => !n.read) ? all.map((n) => (n.read ? n : { ...n, read: true })) : all)),
+    readAll: () => update((all) => (all.some((n) => !n.read) ? all.map((n) => (n.read ? n : { ...n, read: true })) : all)),
     undo: (id) => {
       const n = items.find((x) => x.id === id);
       if (!n?.undo) return;
       n.undo();
-      setItems((all) => all.map((x) => (x.id === id ? { ...x, read: true, undo: undefined } : x)));
+      update((all) => all.map((x) => (x.id === id ? { ...x, read: true, undo: undefined } : x)));
       if (id === toastId) hideToast();
     },
   }), [items, toastId, toastText, pin, push, hideToast, sync, forget]);

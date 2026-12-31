@@ -312,17 +312,20 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     setCur(0);
     return q;
   };
-  const fire = async (h: { row: QueueRow; kind: ActionKind }) => {
+  /** The send of the question card on screen. */
+  const cardSend = useRef<(() => void) | undefined>(undefined);
+  const fire = async (h: { row: QueueRow; kind: ActionKind; first?: () => Promise<void> }) => {
+    await h.first?.();
     const res = await act(h.row, h.kind);
     if (res && typeof res === 'object' && 'failed' in res) throw new Error(String((res as { failed: string }).failed));
   };
   /** A send that failed stays in the report, marked, with a way to send it again. @req FR:reactor/focus/progress.summary.failed */
   // @req FR:reactor/focus/undo.error
-  const failed = (h: { key: string; row: QueueRow; kind: ActionKind; label: string }, message: string) => {
+  const failed = (h: { key: string; row: QueueRow; kind: ActionKind; label: string; first?: () => Promise<void> }, message: string) => {
     setOutcomes((o) => ({ ...o, [h.key]: { ...(o[h.key] ?? { label: h.label }), failed: true } }));
     setMsg(message, () => send(h));
   };
-  const send = (h: { key: string; row: QueueRow; kind: ActionKind; label: string }) => {
+  const send = (h: { key: string; row: QueueRow; kind: ActionKind; label: string; first?: () => Promise<void> }) => {
     setOutcomes((o) => ({ ...o, [h.key]: { ...(o[h.key] ?? { label: h.label }), failed: false } }));
     fire(h).catch((e) => failed(h, errorText(e)));
   };
@@ -332,13 +335,17 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     for (const f of failures) { acts.current.set(f.key, { kind: f.kind }); seen.current.set(f.key, f.row); failed(f, f.message); }
     holds.clearFailed();
   }, [failures]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hold = (r: QueueRow, kind: ActionKind, label: string, answer?: string) => {
+  const hold = (r: QueueRow, kind: ActionKind, label: string, answer?: string, before?: () => Promise<void>) => {
     const k = focusKey(r);
     acts.current.set(k, { kind });
     setOutcomes((o) => ({ ...o, [k]: { label, ...(answer ? { answer } : {}), ...(kind === 'snooze' ? { until: new Date(nextMonday(now)).toISOString() } : {}), title: plain(cardTitle(r)) } }));
     // A snooze moves the PR out of the walkthrough, but costs no effort of the owner.
     const mins = kind === 'snooze' ? 0 : byKey.get(k)?.minutes ?? 0;
-    holds.add({ key: k, row: r, label, kind, mins }, () => fire({ row: r, kind }));
+    // A retry after the action failed does not post the answer again.
+    let sent = false;
+    const first = before && (async () => { if (!sent) { await before(); sent = true; } });
+    const more = first ? { first } : {};
+    holds.add({ key: k, row: r, label, kind, mins, ...more }, () => fire({ row: r, kind, ...more }));
     const nextDone = [...done, k];
     setDone(nextDone);
     setUsed(used + mins);
@@ -499,7 +506,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       if (id === 'help') { e.preventDefault(); setHelp(!helpRef.current); return; }
       if (helpRef.current) return;
       // @req FR:reactor/focus/keys.accept.mod
-      if (id === 'primary') { if (el?.closest('.rx-qc')) return; e.preventDefault(); if (row) { if (primary) run(primary); } else sumRef.current?.enter(); }
+      if (id === 'primary') { if (el?.closest('.rx-qc')) return; e.preventDefault(); if (row) { if (cardSend.current) cardSend.current(); else if (primary) run(primary); } else sumRef.current?.enter(); }
       // @req FR:reactor/focus/keys.move.mod
       // @req FR:reactor/focus/keys.move.safe
       else if (id === 'next') { e.preventDefault(); move(1); }
@@ -739,7 +746,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       {(!ship && finished && !(empty && done.length === 0)) && report}
       {row && isFollowupRow(row) && (
         <article className="rx-fo-card" aria-label={plain(row.followup.title)} data-testid="focus-card" data-pr={key}>
-          <TaskCard row={row} open={open} onDone={(a) => hold(row, 'done', 'Answered', a)} {...(q ? { item: q } : {})} extra={null} />
+          <TaskCard key={key} row={row} open={open} sendRef={cardSend} onHold={(a, post) => hold(row, 'done', 'Answered', a, post)} {...(q ? { item: q } : {})} extra={null} />
         </article>
       )}
       {row && !isFollowupRow(row) && (
@@ -768,9 +775,10 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           </div>
           <section className="rx-fo-q" aria-label={S.focusQuestion}>
             {dec
-              ? <DecisionCard questions={dec} row={row} now={now} open={open} onAnswer={(a) => hold(row, 'done', 'Answered', a)} onOpenPr={() => open(row.url, { external: true })} extra={<><Button appearance="secondary" size="small" data-testid="focus-open-pr" onClick={() => open(row.url, { external: true })}>{S.focusOpenPr}</Button>{overflowMenu}</>} />
+              // A new PR or question set starts a new card. @req FR:reactor/focus/card.decision.key
+              ? <DecisionCard key={`${key}:${dec.map((d) => d.question).join()}`} sendRef={cardSend} questions={dec} row={row} now={now} open={open} onAnswer={(a) => hold(row, 'done', 'Answered', a)} onOpenPr={() => open(row.url, { external: true })} extra={<><Button appearance="secondary" size="small" data-testid="focus-open-pr" onClick={() => open(row.url, { external: true })}>{S.focusOpenPr}</Button>{overflowMenu}</>} />
               : q
-              ? <DecisionSet set={q.set} prKey={q.prKey} open={open} onDone={(a) => { hold(row, 'done', 'Answered', a); }} extra={overflowMenu} {...(onRestate ? { onRestate: () => onRestate(row) } : {})} />
+              ? <DecisionSet key={`${key}:${q.set.id}`} sendRef={cardSend} set={q.set} prKey={q.prKey} open={open} onHold={(a, post) => hold(row, 'done', 'Answered', a, post)} extra={overflowMenu} {...(onRestate ? { onRestate: () => onRestate(row) } : {})} />
               : (
               <>
                   {preparing ? <div className="rx-fo-prep" role="status" aria-busy="true"><Spinner size="tiny" /><h3 className="rx-fo-h3" data-testid="focus-ask">{heading}</h3></div> : <h3 className="rx-fo-h3" data-testid="focus-ask" title={heading}>{heading}</h3>}

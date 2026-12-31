@@ -18,6 +18,30 @@ function rig(inFocus: boolean) {
 }
 
 describe('the notices of a burst of actions', () => {
+  // @req FR:reactor/board-page/notify.pr.replace.settle
+  it('takes away the requested notice of a row when its action fails, outside Focus', () => {
+    const r = rig(false);
+    r.say(1, 'info');
+    r.say(1, 'warning', 'Autopilot', 'FH 1: Autopilot did not start');
+    expect([...r.shown.values()].map((n) => n.kind)).not.toContain('info');
+  });
+  // @req FR:reactor/board-page/notify.pr.replace.settle
+  it('takes away a requested notice when its action ends inside Focus', () => {
+    let focus = false;
+    const shown = new Map<string, NoticeInput>();
+    const gate = createNoticeGate({ inFocus: () => focus, notify: (n) => { shown.set(n.key!, n); }, clear: (k) => { shown.delete(k); } });
+    gate.speak({ action: 'Sweep', rowKey: 'a/b#1', input: { text: 'requested', kind: 'info', key: prNoticeKey('a/b#1') } });
+    focus = true;
+    gate.speak({ action: 'Sweep', rowKey: 'a/b#1', input: { text: 'done', kind: 'done', key: prNoticeKey('a/b#1') } });
+    expect(shown.size).toBe(0);
+  });
+  // @req FR:reactor/board-page/notify.pr.replace.settle
+  it('takes away the requested notice of a burst when each of its rows has failed or ended', () => {
+    const r = rig(false);
+    r.say(1, 'info'); r.say(2, 'info');
+    r.say(1, 'error', 'Autopilot', 'FH 1: failed'); r.say(2, 'error', 'Autopilot', 'FH 2: failed');
+    expect([...r.shown.values()].map((n) => n.kind)).toEqual(['error', 'error']);
+  });
   it('raises no notice for 50 successes inside Focus, whatever their state', () => {
     const r = rig(true);
     for (let i = 1; i <= 50; i++) { r.say(i, 'info'); r.say(i, 'done'); }

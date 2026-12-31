@@ -35,7 +35,6 @@ function setup(opts: { stored?: Record<string, unknown>; view?: string; fail?: b
     policy: { 'queue.reports-file': reports },
     home: dir,
     print: (l) => out.push(l),
-    self: ['node', 'catalyst'],
   };
   const input = (rec: unknown): string => {
     const f = path.join(dir, 'in.json');
@@ -47,6 +46,14 @@ function setup(opts: { stored?: Record<string, unknown>; view?: string; fail?: b
 }
 
 describe('pr report', () => {
+  // @req FR:cli-pr-report/report.store.corrupt
+  it('does not overwrite a corrupt reports file', async () => {
+    const s = setup({ stored: {} });
+    fs.writeFileSync(s.reports, '{ not json');
+    await expect(prReportCommand('7', { set: s.input({ verdict: 'approve' }) }, s.deps)).rejects.toMatchObject({ code: 'ReportsFileUnreadable' });
+    expect(fs.readFileSync(s.reports, 'utf8')).toBe('{ not json');
+  });
+
   // @req FR:cli-pr-report/report.input
   // @req FR:cli-pr-report/report.input.record
   it('saves the record from the --set file under owner/repo#n', async () => {

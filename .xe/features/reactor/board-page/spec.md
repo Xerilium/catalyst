@@ -202,6 +202,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
 - **FR:filter.pinned** (P1): Page MUST show a `Pinned` item (pin icon, count) in the navigation just under Needs me, as a lens (`FR:filter.scope.lens`) with the same select, deselect, count, hover, and light-dismiss as the other items and no chevron; selected alone, it MUST show only the pinned PRs inside the current collection, repo, and milestone selection, and set the top bar title to `Pinned`
   - **FR:filter.pinned.add** (P1): A pinned PR MUST show on top of every filter, Needs me and Pinned together included, so a filter never hides it
   - **FR:filter.pinned.count** (P1): The Pinned count MUST be the number of rows the board shows while Pinned is selected, under the search
+    - With `Needs me` also selected, the Pinned count MUST count the pinned and the Needs me rows the board then shows, and every other count MUST be the same as with `Needs me` alone
   - **FR:filter.pinned.keep** (P2): Page MUST save the Pinned selection with the page state
 - **FR:filter.repo** (P1): Page MUST show one row per repo in the collection flyout of the scope rail
   - **FR:filter.repo.group** (P2): Page MUST group the chips in the containers the policy names
@@ -301,6 +302,7 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - **FR:act.optimistic.rollback** (P1): Page MUST put the row back and show a notice only when the host fails
   - **FR:act.optimistic.journal** (P1): Page MUST read the host's intent journal on load and show each pending or running intent as a working row, and read again while any remains
   - **FR:act.progress** (P1): Page MUST show a notice the moment the owner requests an AI action, naming the PR with a link to it, update it in place with the place and the wait reason of the host (queued, running, done, or failed), keep it in the inbox, and show a pressed state on every command button within 100 ms
+    - **FR:act.progress.direct** (P1): A direct action, such as Hand off, MUST end when the host answers, and MUST NOT wait for a run
     - **FR:act.progress.once** (P1): Page MUST post the progress notice only when its state changes, so a notice the owner closed does not come back
   - ~~**FR:act.talk**~~: [deprecated: FR:act.chat] Select MUST show `Talk to agent` only when the PR has a local run with a session; it MUST open that session in Claude Desktop
   - **FR:act.chat** (P2): Select MUST show `Chat with agent` only when the PR has a local run with a session; it MUST open the in-app chat.
@@ -423,7 +425,7 @@ Project Maintainer needs every board action on the keyboard so that they clear t
 - **FR:keys.rows** (P1): Page MUST keep one row in the tab order
   - ~~**FR:keys.rows.move**~~: [deprecated: FR:keys.rows.arrows] Page MUST move the focus between rows with `j` and `k`, or `Down` and `Up`
   - **FR:keys.rows.arrows** (P1): `Down` and `Up` MUST move the focus between rows only while a row has the focus
-  - **FR:keys.rows.closed** (P2): Page MUST skip the rows of a closed group
+  - **FR:keys.rows.closed** (P2): Page MUST skip the rows of a closed group or sub-group, and every row that takes no focus
   - **FR:keys.rows.ring** (P2): Row MUST show a 2px accent focus ring
 - **FR:keys.open** (P1): `Enter` on a focused row MUST load its PR in the pane
   - ~~**FR:keys.open.external**~~: [deprecated: FR:keys.mod] `o` MUST open the PR in the default browser
@@ -707,6 +709,7 @@ Project Maintainer needs every notice in one place so that a notice they missed 
   - **FR:notify.blocked** (P1): While the host reports that Auto-sweep is blocked, the bell MUST show in the error color, and the list MUST show the reason and the action of its notice first, with no other hard-coded action
   - **FR:notify.page** (P1): A status or error of the page (a failed refresh, a result of a refresh) MUST show as a notice, deduplicated by its cause, with an action when one helps, and MUST NOT show as text in a command bar, which holds commands only
   - **FR:notify.pr.replace** (P1): Every notice about a PR MUST come through one builder that words it `{alias} #{n}: {Sentence}` with the action by its label (never a raw id), and the progress notices of one PR MUST share the key `pr:{repo}#{n}` so a later state replaces the row in place; a failed, held, or not-started notice MUST keep its own key, so a later state never hides it until the owner dismisses or retries it. A bell row MUST be one line with at most one action (Retry, Start anyway, or Open) and a Details link that opens the PR chat at that row, MUST show only the reason the host recorded (`No reason given. Try again.` when it has none), and MUST NOT carry an expander.
+    - **FR:notify.pr.replace.settle** (P1): A progress notice of an action, or of a burst, MUST go when its action fails, does not start, or ends, also inside Focus
   - **FR:notify.host** (P1): Page MUST put each notice of the host (`FR:reactor/sweep-driver/$notice`) in the tray once, with its fix after its text and its action as a button, and remove it when the host drops it; a host notice the owner dismissed MUST stay dismissed while the host keeps it
     > - @req FR:reactor/sweep-driver/$notice
     - **FR:notify.host.collection** (P2): The tray MUST show one entry for each collection the host reports as changed, and MUST update that entry in place, not add another, as the host changes its words; the entry leaves when the host drops it

@@ -97,6 +97,7 @@ Project Maintainer needs the queue to hold the PRs whose next move is theirs, in
 - **FR:queue.one** (P0): The Focus button, each group count, the dialog count, and the cards served MUST come from one list, and one start MUST serve every card of it. A question that waits MUST be in that list, whatever else runs on the PR; a question with fewer than two options MUST NOT
   - **FR:queue.one.pre** (P1): The dialog MUST list what Focus will ask, one line each, items that are not PRs too
 - **FR:card.task** (P1): A suggested task card MUST name the target repo, say `Suggested task` once and its title once, show a two-line summary with the brief under `Details`, and MUST show no PR number and no agent
+  - **FR:card.task.key** (P1): Page MUST key a suggested task card as `followup:{id}`, so two tasks of one repo are two cards
 - **FR:queue.scope** (P1): Page MUST apply the collection, repo, milestone, and search selection of the board to the queue
   > - @req FR:reactor/board-page/filter.combine
   - **FR:queue.scope.lens** (P1): Page MUST ignore the Needs me lens
@@ -241,6 +242,7 @@ Project Maintainer needs a short AI review on a card with no question, so that a
   - **FR:card.decision.answers** (P1): Each option of a question MUST be a radio, or a checkbox when many apply, and one confirm button MUST send the answer; a question with no options, or with free text allowed, MUST show a text box whose reply goes to the agent; a decision with several questions MUST send all its answers together with one button
   - **FR:card.decision.details** (P2): The facts strip of `FR:review.facts` MUST sit in a collapsed `Details` section after the action row
   - **FR:card.decision.shared** (P1): Card MUST show its questions through the shared question card of the chat, `FR:reactor/chat/ask.card`, one at a time
+  - **FR:card.decision.key** (P1): Card MUST start a new question card for each PR and question set
 
 ### FR:card: Decide each PR on one card
 
@@ -285,6 +287,7 @@ Project Maintainer needs the card to say what the PR is, why it is theirs, and w
 Project Maintainer needs to return to a card that left the screen, so that a stray press never loses the PR under review.
 
 - **FR:back.show** (P0): Page MUST show Skip, and Back whenever there is a card to return to, as right and left chevrons around the progress track of every card, and Back as a button on the end summary
+  - **FR:back.show.word** (P1): The Skip control MUST show the word `Skip`
 - **FR:back.history** (P0): `Back` MUST return to the card shown before, after Skip, Snooze, an action, a move, or an automatic advance, and each further `Back` MUST go one card further
 - **FR:back.unskip** (P1): `Back` to a skipped card MUST take the skip off it
 - **FR:back.held** (P0): `Back` to a card whose action is held and not sent MUST cancel the action as Undo does, and the card MUST say so
@@ -295,6 +298,7 @@ Project Maintainer needs to return to a card that left the screen, so that a str
 Project Maintainer needs to move fast without fear, so that every action has a short window to take it back.
 
 - **FR:undo.hold** (P0): Page MUST hold each action of Focus for 8 seconds before it sends it to the host
+  - **FR:undo.hold.answer** (P0): Page MUST hold the answer of a question card too, and MUST NOT post it before the hold ends
   - **FR:undo.hold.notice** (P0): Page MUST show a notice with `Undo` and a countdown while an action is held
     - **FR:undo.hold.notice.overlay** (P1): The notice MUST sit over the bottom of the view, and MUST NOT move the card when it shows or leaves
     - **FR:undo.hold.notice.count** (P1): The countdown MUST show the seconds left, and Page MUST announce the held action once, not at each second
@@ -334,6 +338,7 @@ Project Maintainer needs to move fast without fear, so that every action has a s
   - **FR:path.due.header** (P2): The list header MUST NOT show the due date while Focus is on
   - **FR:path.track** (P0): The ship track MUST draw one segment per PR, by who owns each part
   - **FR:path.track.click** (P1): A click on a segment MUST jump to that step
+  - **FR:path.track.a11y** (P1): The ship track MUST be a labeled group, so each segment button is reachable
   - **FR:path.finish** (P0): The finish state MUST read `{Milestone} is ready to ship` with one next step
   - **FR:path.finish.ready** (P0): The finish state MUST read `ready to ship` only when every PR is cleared and none is skipped, snoozed, or held
   - **FR:path.finish.still** (P0): When the queue ends with PRs that still need the owner, the finish state MUST read `{n} still need you` with the cause
@@ -416,7 +421,7 @@ Project Maintainer needs every Focus action on the keyboard, so that a walkthrou
 
 - ~~**FR:keys.@keys**~~: [deprecated: FR:keys.mod] Interface: single keys, active while no text field has the focus and no modifier is held
 - **FR:keys.mod** (P0): Focus MUST act only on a key held with `Cmd` (`Ctrl` off macOS), or `Esc`: a single key MUST never act, move, skip, snooze, choose, or open anything, a focused control keeps its native keys, and no shortcut acts while a text field has the focus
-- **FR:keys.accept.mod** (P0): `Cmd+Enter` MUST run the recommended action of the card
+- **FR:keys.accept.mod** (P0): `Cmd+Enter` MUST run the recommended action of the card; on a question or decision card it MUST send the chosen answers, with the recommended option for each question that has none chosen
 - **FR:keys.move.mod** (P1): `Cmd+Right` MUST show the next card, and `Cmd+Left` MUST do what `Back` does (`FR:back`)
 - **FR:keys.undo** (P1): `Cmd+Z` MUST run Undo, and Skip and Snooze MUST have no key
 - **FR:keys.sheet** (P2): `Cmd+/` MUST open the cheat sheet of Focus with the whole map

@@ -17,7 +17,7 @@ import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regula
 import type { LoadStatus, QueueHost } from './host';
 import type { ActivityEvent, ToriContext } from './chat';
 import { toriPr } from './toriContext';
-import { LATEST, NONE, DECISION_SUBS, countOf, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, rankedRows, groupOfRow, idOfRow, outsideMatches, hiddenByNumber, repoName, prName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
+import { LATEST, NONE, DECISION_SUBS, countOf, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, rankedRows, groupOfRow, idOfRow, outsideMatches, hiddenByNumber, repoName, prName, rowKey, setRepoNames, visible, counted, listRows, pinnedCount, type Sel } from './board';
 import { Banners } from './banner';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
 import { NoMatch } from './filters';
@@ -827,7 +827,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
  * The rows in view: those of open groups, in order.
  * @req FR:reactor/board-page/keys.rows.closed
  */
-  const inView = (ranked ? rankedList.map((r) => ({ row: r, group: groupOfRow(r), key: rowKey(r) })) : groups.flatMap((g) => (rowsShown(ps.open ?? {}, g.id, layout) ? g.rows.map((r) => ({ row: r, group: g.id, key: rowKey(r) })) : []))).filter((v) => !isSuggestionRow(v.row));
+  /** The rows of an open group in the order they draw: a closed sub-group shows none. */
+  const openRows = (g: { id: GroupId; rows: QueueRow[] }): QueueRow[] => {
+    const subs = g.id === 'pending' ? QUEUED_SUBS.map((s) => ({ id: `pending:${s}`, rows: g.rows.filter((r) => (r.detail?.queued?.sub ?? 'update') === s) })).filter((s) => s.rows.length)
+      : g.id === 'decision' ? subgroups(g.rows, DECISION_SUBS, decisionKind)?.map((s) => ({ id: `decision-${s.id}`, rows: s.rows })) : undefined;
+    return subs && subs.length >= 2 ? subs.flatMap((s) => (ps.open?.[s.id] ?? true ? s.rows : [])) : g.rows;
+  };
+  // A follow-up or a suggestion row takes no focus, so the arrows pass it.
+  const inView = (ranked ? rankedList.map((r) => ({ row: r, group: groupOfRow(r), key: rowKey(r) })) : groups.flatMap((g) => (rowsShown(ps.open ?? {}, g.id, layout) ? openRows(g).map((r) => ({ row: r, group: g.id, key: rowKey(r) })) : []))).filter((v) => !isSuggestionRow(v.row) && !isFollowupRow(v.row));
   const view = linkedHidden ? [{ row: linkedHidden, group: groupOfRow(linkedHidden), key: rowKey(linkedHidden) }, ...inView] : inView;
   const savedFor = (key: string, _row: QueueRow): SavedFor => ({ action: saved.actions[key], comment: saved.comments[key], error: saved.errors[key] ?? rowErr[key] });
   const tabKey = view.some((v) => v.key === focusKey) ? focusKey : view[0]?.key ?? null;
@@ -954,8 +961,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setBusy((b) => ({ ...b, [key]: kind }));
     setErr(key);
     // The owner sees the request at once, before the host answers. @req FR:reactor/board-page/act.progress
-    const progressive = AI_KINDS.includes(kind) || kind === 'hand-off';
-    if (progressive) { clearTimeout(watching.current.get(key)?.timer); watching.current.set(key, { kind, action: kind === 'hand-off' ? S.actHandOff : progressAction(kind), pr: prName(row.repo, row.number), url: row.url, seen: false, at: Date.now(), retry: () => { void act(row, kind, assignee, true); } }); tell(key, undefined); }
+    // Hand off is a direct action: it ends when the host answers. @req FR:reactor/board-page/act.progress.direct
+    const progressive = AI_KINDS.includes(kind);
+    if (progressive) { clearTimeout(watching.current.get(key)?.timer); watching.current.set(key, { kind, action: progressAction(kind), pr: prName(row.repo, row.number), url: row.url, seen: false, at: Date.now(), retry: () => { void act(row, kind, assignee, true); } }); tell(key, undefined); }
     // The row moves at once from local state; it goes back if the host fails. @req FR:reactor/board-page/act.optimistic
     const before = saved.actions[key];
     if (SAVED_KINDS.includes(kind)) setSaved((s) => ({ ...s, actions: { ...s.actions, [key]: { kind, at: new Date(now()).toISOString() } } }));
@@ -1298,7 +1306,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     // Each opens the view of exactly its items, and remembers Settings or Monitoring to return to.
     openScope(step === 'focus-decisions' ? 'decisions' : 'suggested', step !== 'suggested-list');
   };
-  const side = railOn ? <PanelBoundary><Rail pinnedView={{ on: !!ps.pinnedOnly, count: countOf(listRows(boardRows, { ...sel, pinned: true })), onChange: (on) => navPatch({ pinnedOnly: on }) }} tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(boardRows, sel), onChange: (on) => navPatch({ act: on }) }} focus={{ on: !!focus, count: focusCount, onStart: () => startFocus(), onToggle: () => (focus ? leaveFocus() : startFocus()) }} rows={boardRows} sel={{ ...sel, pinned: false }} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
+  const side = railOn ? <PanelBoundary><Rail pinnedView={{ on: !!ps.pinnedOnly, count: pinnedCount(boardRows, sel), onChange: (on) => navPatch({ pinnedOnly: on }) }} tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(boardRows, sel), onChange: (on) => navPatch({ act: on }) }} focus={{ on: !!focus, count: focusCount, onStart: () => startFocus(), onToggle: () => (focus ? leaveFocus() : startFocus()) }} rows={boardRows} sel={{ ...sel, pinned: false }} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
     onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onChat={toolsInRail && host.chat ? toggleTori : undefined} chatOn={toriOpen} unread={unread.count > 0 ? { count: unread.count, needsYou: unread.needsYou } : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /></PanelBoundary> : undefined;
 
   if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar(), side);

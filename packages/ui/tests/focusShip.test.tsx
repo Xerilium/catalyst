@@ -51,7 +51,7 @@ describe('the path to ship', () => {
     const { user } = await start();
     await user.click(screen.getByTestId('focus-start'));
     const track = await screen.findByTestId('focus-track');
-    expect(track.getAttribute('role')).toBe('img');
+    expect(track.getAttribute('role')).toBe('group');
     expect(screen.getAllByTestId('focus-seg')).toHaveLength(5);
     expect(track.getAttribute('aria-label')).toMatch(/^0 of 5 cleared\. \d+ need you\. \d+ with the AI\.$/);
   });

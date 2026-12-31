@@ -211,9 +211,13 @@ export function hiddenByNumber(hidden: readonly { url: string }[], s: Sel): { re
  * @req FR:reactor/board-page/filter.counts.one-source
  */
 export function counted(rows: QueueRow[], s: Sel, skip?: 'repos' | 'milestones'): QueueRow[] {
-  if (s.pinned) return listRows(rows, s);
+  // With Needs me on, the pinned rows only add to the list, so the count is that of Needs me.
+  if (s.pinned && !s.needs) return listRows(rows, skip ? { ...s, [skip]: [] } : s);
   return visible(rows, s, skip).filter((r) => { const g = groupOfRow(r); return g !== 'pinned' && g !== 'snoozed' && (!s.needs || isNeedsMe(g)); });
 }
+
+/** The Pinned count: the rows the board shows with Pinned selected. @req FR:reactor/board-page/filter.pinned.count */
+export const pinnedCount = (rows: QueueRow[], s: Sel): number => countOf(groupRows(listRows(rows, { ...s, pinned: true }), !!s.needs).flatMap((g) => g.rows));
 
 const tally = (rows: QueueRow[], by: (r: QueueRow) => string) => { const m = new Map<string, number>(); const seen = new Set<string>(); for (const r of rows) { const k = `${by(r)}\u0001${idOfRow(r)}`; if (seen.has(k)) continue; seen.add(k); m.set(by(r), (m.get(by(r)) ?? 0) + 1); } return m; };
 

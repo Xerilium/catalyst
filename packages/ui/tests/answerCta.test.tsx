@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { QuestionSet } from '@xerilium/catalyst-queue/question';
@@ -35,6 +35,8 @@ describe('the Answer button', () => {
     await show(rig(rows(), { open: { decision: true } } as never, {}, { post } as never));
     await user.click(screen.getByRole('button', { name: 'Answer' }));
     await user.click(screen.getByRole('button', { name: 'Submit' }));
+    // Focus holds the answer; a closing window sends it. @req FR:reactor/focus/undo.hold.answer
+    fireEvent(window, new Event('pagehide'));
     expect(post.mock.calls.filter((c) => String(c[0]).endsWith('/answer'))).toHaveLength(1);
   });
 });

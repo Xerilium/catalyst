@@ -31,7 +31,11 @@ export const QUICK_MINUTES = 2;
 export const MAX_PINNED = 3;
 export const MAX_RUN = 2;
 
-export const focusKey = (r: Pick<QueueRow, 'repo' | 'number'>): string => `${r.repo}#${r.number}`;
+/** A follow-up row has no PR number, so its own id keys it. @req FR:reactor/focus/card.task.key */
+export const focusKey = (r: Pick<QueueRow, 'repo' | 'number'>): string => {
+  const f = (r as { followup?: { id: string } }).followup;
+  return f ? `followup:${f.id}` : `${r.repo}#${r.number}`;
+};
 
 const groupOf = (r: QueueRow): GroupId | undefined => (r.detail?.pinned ? r.detail.pinnedFrom : r.group);
 

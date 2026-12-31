@@ -31,7 +31,6 @@ function setup(opts: { view?: string; report?: unknown; policy?: Record<string, 
     policy: { 'queue.reports-file': reports, ...opts.policy },
     home: dir,
     print: (l) => out.push(l),
-    self: ['node', 'catalyst'],
   };
   return { calls, deps, dir, out };
 }
@@ -103,35 +102,48 @@ describe('pr act', () => {
   });
 
   // @req FR:cli-pr-actions/run.autopilot
-  it('adds the Autopilot label and then sweeps', async () => {
-    const s = setup({ report: report() });
-    await prActCommand('7', 'autopilot', {}, s.deps);
-    const label = s.calls.findIndex((c) => c.startsWith('gh pr edit 7 --add-label'));
-    const sweep = s.calls.findIndex((c) => c.includes('run sweep-pull-requests'));
-    expect(label).toBeGreaterThanOrEqual(0);
-    expect(sweep).toBeGreaterThan(label);
-    expect(s.calls[label]).toContain('Status: 🤖 Autopilot');
-  });
-
-  // @req FR:cli-pr-actions/run.autopilot
-  it('takes the Autopilot label from the policy', async () => {
-    const s = setup({ report: report(), policy: { 'queue.label.autopilot': 'Auto' } });
-    await prActCommand('7', 'autopilot', {}, s.deps);
-    expect(s.calls).toContain('gh pr edit 7 --add-label Auto');
-  });
-
   // @req FR:cli-pr-actions/run.sweep
-  it('runs the sweep for one PR', async () => {
-    const s = setup();
-    await prActCommand('7', 'sweep', {}, s.deps);
-    expect(s.calls).toContain('node catalyst run sweep-pull-requests --input pr-numbers=7');
+  // @req FR:cli-pr-actions/run.review
+  // @req FR:cli-pr-actions/run.agent
+  it.each([
+    ['autopilot', '/catalyst:pr-sweep 7'],
+    ['sweep', '/catalyst:pr-sweep 7'],
+    ['review', '/catalyst:pr-review 7'],
+  ])('fails %s before any change and names the agent command', async (action, command) => {
+    const s = setup({ report: report() });
+    const e = await prActCommand('7', action, {}, s.deps).catch((x) => x);
+    expect(e).toBeInstanceOf(CatalystError);
+    expect(e.guidance).toContain(command);
+    expect(s.calls.every((c) => c.startsWith('gh pr view'))).toBe(true);
+    expect(s.out).toEqual([]);
   });
 
-  // @req FR:cli-pr-actions/run.review
-  it('runs the PR review', async () => {
+  // @req FR:cli-pr-actions/run.gate.checks
+  it.each([
+    "no required checks reported on the 'x' branch",
+    "no checks reported on the 'x' branch",
+  ])('approves when gh says: %s', async (message) => {
+    const s = setup({ report: report() });
+    const exec = s.deps.exec;
+    s.deps.exec = async (f, a) => { if (a[1] === 'checks') throw new Error(message); return exec(f, a); };
+    await prActCommand('7', 'approve', {}, s.deps);
+    expect(s.calls).toContain('gh pr review 7 --approve');
+  });
+
+  // @req FR:cli-pr-actions/run.gate.checks
+  it('stops an approve when the checks cannot be read', async () => {
+    const s = setup({ report: report(), fail: (c) => c.startsWith('gh pr checks') });
+    await expect(prActCommand('7', 'approve', {}, s.deps)).rejects.toMatchObject({ code: 'PrActionFailed' });
+    expect(s.calls.some((c) => c.includes('--approve'))).toBe(false);
+  });
+
+  // @req FR:cli-pr-report/report.store.corrupt
+  it('stops on a corrupt reports file and leaves it as it is', async () => {
     const s = setup();
-    await prActCommand('7', 'review', {}, s.deps);
-    expect(s.calls).toContain('node catalyst run review-pull-request --input pr-number=7');
+    const file = s.deps.policy['queue.reports-file']!;
+    fs.writeFileSync(file, '{ not json');
+    await expect(prActCommand('7', 'done', {}, s.deps)).rejects.toMatchObject({ code: 'ReportsFileUnreadable' });
+    expect(fs.readFileSync(file, 'utf8')).toBe('{ not json');
   });
 
   // @req FR:cli-pr-actions/run.done
@@ -152,7 +164,7 @@ describe('pr act', () => {
   it('never merges', async () => {
     for (const a of ['done', 'review', 'approve', 'autopilot', 'sweep']) {
       const s = setup({ report: report() });
-      await prActCommand('7', a, {}, s.deps);
+      await prActCommand('7', a, {}, s.deps).catch(() => undefined);
       expect(s.calls.some((c) => /merge/.test(c.replace('merge-pull-request', '')))).toBe(false);
     }
   });

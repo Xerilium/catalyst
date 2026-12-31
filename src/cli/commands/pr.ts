@@ -19,8 +19,6 @@ export interface PrActDeps {
   policy: Record<string, string>;
   home: string;
   print(line: string): void;
-  /** Program and script that start this CLI again. */
-  self: string[];
 }
 
 const DEFAULT_LABEL = 'Status: 🤖 Autopilot';
@@ -40,17 +38,27 @@ export function defaultDeps(opts: CLIOptions): PrActDeps {
     policy: policyFile(process.cwd()),
     home: os.homedir(),
     print: (l) => { if (!opts.quiet) {console.log(l);} },
-    self: [process.execPath, process.argv[1] ?? 'catalyst'],
   };
 }
 
 export const reportsFile = (d: PrActDeps): string => d.policy['queue.reports-file'] || path.join(d.home, '.catalyst', 'pr-reports.json');
 
+/**
+ * The saved records; none when there is no file. A file that cannot be read as records stops the command, so no write drops them.
+ * @req FR:cli-pr-report/report.store.corrupt
+ */
 export function readRecords(file: string): Records {
-  try {
-    const x = JSON.parse(fs.readFileSync(file, 'utf8')) as { records?: Records };
-    return x.records && typeof x.records === 'object' ? x.records : {};
-  } catch { return {}; }
+  const unreadable = (why: string, cause?: Error) => new CatalystError(`Cannot read the reports file "${file}": ${why}`, 'ReportsFileUnreadable', 'Repair the file, or move it away, then run the command again.', cause);
+  let text: string;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') {return {};}
+    throw unreadable((e as Error).message, e as Error);
+  }
+  let x: { records?: unknown } | null;
+  try { x = JSON.parse(text) as typeof x; } catch (e) { throw unreadable((e as Error).message, e as Error); }
+  const records = x?.records ?? {};
+  if (!x || typeof records !== 'object' || Array.isArray(records)) {throw unreadable('it holds no records.');}
+  return records as Records;
 }
 
 /** Writes beside the file, then renames, so a crash leaves the old file or the new one. */
@@ -77,6 +85,7 @@ export function writeRecords(file: string, records: Records): void {
  * @req FR:cli-pr-actions/run.autopilot
  * @req FR:cli-pr-actions/run.sweep
  * @req FR:cli-pr-actions/run.review
+ * @req FR:cli-pr-actions/run.agent
  * @req FR:cli-pr-actions/run.done
  * @req FR:cli-pr-actions/run.merge
  */
@@ -97,7 +106,8 @@ export async function prActCommand(numberArg: string, actionArg: string, options
   const stale = !!rec && !sameHead(rec.headSha, view.headRefOid);
 
   const run = async (file0: string, args: string[]) => { try { await deps.exec(file0, args); } catch (e) { throw fail(`${key} ${action}: ${(e as Error).message}`); } };
-  const sweep = () => run(deps.self[0]!, [...deps.self.slice(1), 'run', 'sweep-pull-requests', '--input', `pr-numbers=${n}`]);
+  // `catalyst run` loads only YAML playbooks. The sweep and the review are agent commands, so the CLI names them.
+  const agentOnly = (what: string, next: string) => new CatalystError(`${key} ${action}: the CLI cannot run the PR ${what}. Nothing changed.`, 'PrActionFailed', next);
 
   if (action === 'approve' || action === 'autopilot' || action === 'sweep') {
     if (stale) {throw fail(`${key}: the report is stale. It covers ${rec?.headSha}, but the head is ${view.headRefOid}.`);}
@@ -105,19 +115,25 @@ export async function prActCommand(numberArg: string, actionArg: string, options
   if (action === 'approve') {
     if (!rec) {throw fail(`${key}: no report to approve. Run the review first.`);}
     if (rec.verdict !== 'approve') {throw fail(`${key}: the report verdict is ${rec.verdict ?? 'missing'}, not approve.`);}
-    const checks = JSON.parse((await deps.exec('gh', ['pr', 'checks', n, '--required', '--json', 'name,bucket']).catch(() => '[]')) || '[]') as { name: string; bucket: string }[];
+    let out: string;
+    try { out = await deps.exec('gh', ['pr', 'checks', n, '--required', '--json', 'name,bucket']); } catch (e) {
+      // gh fails in place of an empty list.
+      if (!/no (required )?checks reported/i.test((e as Error).message)) {throw fail(`${key} ${action}: cannot read the checks: ${(e as Error).message}`);}
+      out = '[]';
+    }
+    const checks = JSON.parse(out || '[]') as { name: string; bucket: string }[];
     const bad = checks.find((c) => c.bucket === 'fail');
     if (bad) {throw fail(`${key}: required check ${bad.name} fails.`);}
     await run('gh', ['pr', 'review', n, '--approve']);
   } else if (action === 'autopilot') {
     const focus = (deps.policy['queue.focus'] ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
     if (focus.includes(repo.toLowerCase())) {throw fail(`${key}: ${repo} is a focus repo, so Autopilot is off.`);}
-    await run('gh', ['pr', 'edit', n, '--add-label', deps.policy['queue.label.autopilot'] || DEFAULT_LABEL]);
-    await sweep();
+    const label = deps.policy['queue.label.autopilot'] || DEFAULT_LABEL;
+    throw agentOnly('sweep', `Run: gh pr edit ${n} --add-label "${label}". Then run /catalyst:pr-sweep ${n} in your AI agent.`);
   } else if (action === 'sweep') {
-    await sweep();
+    throw agentOnly('sweep', `Run /catalyst:pr-sweep ${n} in your AI agent.`);
   } else if (action === 'review') {
-    await run(deps.self[0]!, [...deps.self.slice(1), 'run', 'review-pull-request', '--input', `pr-number=${n}`]);
+    throw agentOnly('review', `Run /catalyst:pr-review ${n} in your AI agent.`);
   } else if (stale) {
     // `done`: the head moved, so the old report no longer holds.
     const { [key]: _drop, ...rest } = records;

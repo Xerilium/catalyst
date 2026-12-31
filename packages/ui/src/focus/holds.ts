@@ -10,7 +10,7 @@ import { errorText } from '../errorText';
 export const HOLD_MS = 8000;
 const MAX_HELD = 5;
 
-export interface HeldAction { key: string; row: QueueRow; label: string; kind: ActionKind; mins: number }
+export interface HeldAction { key: string; row: QueueRow; label: string; kind: ActionKind; mins: number; /** Runs before the action, such as the post of an answer. A second call after a success does nothing. */ first?: () => Promise<void> }
 export type Held = HeldAction & { at: number };
 export interface HeldFailure extends HeldAction { message: string }
 type Entry = Held & { timer: ReturnType<typeof setTimeout>; send: () => Promise<void> };

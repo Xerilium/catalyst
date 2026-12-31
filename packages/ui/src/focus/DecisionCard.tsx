@@ -13,7 +13,7 @@ import type { Open } from '../links';
 import { S, t } from '../strings';
 import { FactsStrip } from './FactsStrip';
 import { plain } from './plain';
-import { QuestionCard } from '../questionCard';
+import { QuestionCard, type SendRef } from '../questionCard';
 
 export interface DecisionQuestion { question: string; context: string; options: { label: string; action?: string }[]; allowText: boolean; multi?: boolean }
 /** The questions of a decision that the owner can answer in one click: each has two options or more. @req FR:reactor/decisions/card.shape */
@@ -24,12 +24,13 @@ export function decisionOf(row: QueueRow): DecisionQuestion[] | undefined {
   return ready.length ? ready : undefined;
 }
 
-export function DecisionCard({ questions, row, now, open, onAnswer, onOpenPr, extra }: { questions: DecisionQuestion[]; row: QueueRow; now: number; open: Open; onAnswer: (answer: string) => void; /** An option whose action is `open` goes to the PR and answers nothing. */ onOpenPr: () => void; /** The secondary buttons: Open the PR, Skip, and the menu. */ extra: ReactNode }) {
+export function DecisionCard({ sendRef, questions, row, now, open, onAnswer, onOpenPr, extra }: { sendRef?: SendRef; questions: DecisionQuestion[]; row: QueueRow; now: number; open: Open; onAnswer: (answer: string) => void; /** An option whose action is `open` goes to the PR and answers nothing. */ onOpenPr: () => void; /** The secondary buttons: Open the PR, Skip, and the menu. */ extra: ReactNode }) {
   const many = questions.length > 1;
   return (
     <>
       {/* One shared card for every question that waits on the owner. @req FR:reactor/chat/ask.card @req FR:reactor/focus/card.decision.complete */}
       <QuestionCard
+        {...(sendRef ? { sendRef } : {})}
         questions={questions.map((q) => ({ question: plain(q.question), ...(q.context ? { context: <Markdown text={plain(q.context)} open={open} /> } : {}), options: q.options, multi: q.multi === true, allowText: q.allowText }))}
         sendLabel={(n) => (n > 1 ? t('focusSendAnswers', { n }) : S.focusReplySend)}
         textLabel={(n) => t('focusReplyLabel', { n })}

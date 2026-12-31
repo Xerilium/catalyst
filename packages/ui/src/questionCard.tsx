@@ -19,6 +19,8 @@ export interface CardQuestion {
   /** The text under the question. */
   context?: ReactNode;
   options: { label: string; description?: string; action?: string; recommended?: boolean }[];
+  /** The reader was not sure of the question, so no option is taken for the owner. */
+  unsure?: boolean;
   multi?: boolean;
   /** The owner may type an answer of their own. */
   allowText: boolean;
@@ -34,8 +36,13 @@ export interface CardAnswer { options: string[]; other: string; note: string }
 const blank = (): CardAnswer => ({ options: [], other: '', note: '' });
 const TEXT = (e: KeyboardEvent) => e.target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && !/^(radio|checkbox)$/.test((e.target as HTMLInputElement).type);
 
-export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, testIds, onOpen, value, initial, onChange, busy, error, skipLabel, actions, notice, otherLabel = S.chatAskOther, onEscape }: {
+/** Sends the card from outside it, as the `Cmd+Enter` of Focus does. */
+export type SendRef = { current: (() => void) | undefined };
+
+export function QuestionCard({ questions, sendRef, onSend, onSkip, sendLabel, textLabel, testIds, onOpen, value, initial, onChange, busy, error, skipLabel, actions, notice, otherLabel = S.chatAskOther, onEscape }: {
   questions: CardQuestion[];
+  /** When set, a key send takes the recommended option for a question with no answer. */
+  sendRef?: SendRef;
   /** Gets one answer for each question, in order, as text and as its parts. */
   onSend: (answers: string[], parts: CardAnswer[]) => void;
   onSkip?: () => void;
@@ -138,9 +145,22 @@ export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, 
   const ready = missing.length === 0 && !busy;
   const back = () => setStep((s) => Math.max(0, s - 1));
   const send = () => { if (ready) onSend(questions.map((_, i) => answer(i)), questions.map((_, i) => ({ ...parts[i]!, other: typedOf(i) }))); };
+  /** The key send: the chosen answers, with the recommended option where none is chosen. @req FR:reactor/focus/keys.accept.mod @req FR:reactor/focus/card.decision.default */
+  const accept = () => {
+    if (!sendRef) { send(); return; }
+    if (busy) return;
+    const rec = (i: number) => (questions[i]!.unsure ? [] : questions[i]!.options.filter((o) => o.recommended).map((o) => o.label).slice(0, questions[i]!.multi ? undefined : 1));
+    const texts = questions.map((_, i) => answer(i) || rec(i).join(', '));
+    if (texts.every(Boolean)) onSend(texts, questions.map((_, i) => (answer(i) ? { ...parts[i]!, other: typedOf(i) } : { ...parts[i]!, options: rec(i), other: '' })));
+  };
+  useEffect(() => {
+    if (!sendRef) return undefined;
+    sendRef.current = accept;
+    return () => { sendRef.current = undefined; };
+  });
   const keys = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && onEscape) { e.stopPropagation(); onEscape(); return; }
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); send(); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); accept(); return; }
     if (e.altKey || e.metaKey || e.ctrlKey || TEXT(e)) return;
     // No single key chooses, moves, or opens: a focused option keeps its native keys, and its arrows move within the group. @req FR:reactor/decisions/use.keys.safe
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && q.multi) {

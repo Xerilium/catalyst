@@ -530,8 +530,9 @@ describe('actions', () => {
     expect(await screen.findByTestId('confirm')).toHaveTextContent('Reactor stops working on this PR. Ada Lovelace acts next.');
     await user.click(screen.getByTestId('confirm-go'));
     await waitFor(() => expect(setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'hand-off', assignee: 'ada' }));
-    // The same progress notice as any requested action. @req FR:reactor/board-page/act.progress
-    expect(await screen.findByText(/: Assign requested · starting$/)).toBeInTheDocument();
+    // A direct action: its notice says done, and it never waits for a run. @req FR:reactor/board-page/act.now.handoff
+    expect(await screen.findByText(/: Assign done$|^Assign done/)).toBeInTheDocument();
+    expect(screen.queryByText(/Assign requested/)).toBeNull();
   });
   /** @req FR:reactor/board-page/open.rows.turn */
   it('tags a PR whose next action is another person\'s, and a bot PR Reactor adopted', async () => {

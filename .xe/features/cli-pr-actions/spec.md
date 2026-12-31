@@ -28,13 +28,15 @@ Project Maintainer needs a saved action run on its PR so that approval, Autopilo
   - **FR:run.gate.head** (P1): Command MUST read the PR's current head and stop `approve`, `autopilot`, and `sweep` when the report is stale
   - **FR:run.gate.report** (P1): Command MUST stop an `approve` when the PR has no report
   - **FR:run.gate.checks** (P2): Command MUST stop an `approve` when a required check fails
+    - Only an answer of no required checks passes; any other failure to read the checks MUST stop the `approve`
   - **FR:run.gate.verdict** (P1): Command MUST stop an `approve` unless the report verdict is `approve`
   - **FR:run.gate.focus** (P2): Command MUST refuse `autopilot` in a repo the policy marks `focus`
 - **FR:run.approve** (P1): Command MUST submit the owner's approval for `approve`
-- **FR:run.autopilot** (P1): Command MUST add the Autopilot label and then run the sweep for `autopilot`
+- **FR:run.agent** (P1): The PR sweep and the PR review are agent commands that the CLI cannot run, so Command MUST stop before any change and name what to run
+- **FR:run.autopilot** (P1): Command MUST stop `autopilot` with the label command and the sweep command
   > - @req FR:pull-request-workflow/sweep
-- **FR:run.sweep** (P1): Command MUST run the PR sweep for `sweep`
-- **FR:run.review** (P2): Command MUST run the PR review and save its report for `review`
+- **FR:run.sweep** (P1): Command MUST stop `sweep` and name the sweep command
+- **FR:run.review** (P2): Command MUST stop `review` and name the review command
   > - @req FR:cli-pr-report/report.@cli
 - **FR:run.done** (P2): Command MUST refresh the PR's facts and report for `done`
   - Refresh drops a report that does not cover the current head

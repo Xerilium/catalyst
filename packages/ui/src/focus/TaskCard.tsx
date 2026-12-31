@@ -10,14 +10,24 @@ import { Button, Link } from '../genesis';
 import type { InterviewItem } from '../interview';
 import { linkOpen, type Open } from '../links';
 import { repoName } from '../board';
+import { useEffect } from 'react';
+import type { SendRef } from '../questionCard';
 import { S } from '../strings';
 import { plain } from './plain';
 
-export function TaskCard({ row, item, open, onDone, extra }: { row: FollowupRow; item?: InterviewItem; open: Open; onDone: (answer: string) => void; extra: ReactNode }) {
+export function TaskCard({ row, item, open, onHold, sendRef, extra }: { row: FollowupRow; item?: InterviewItem; open: Open; /** Holds the answer: `send` posts it when the hold ends. */ onHold: (answer: string, send: () => Promise<void>) => void; sendRef: SendRef; extra: ReactNode }) {
   const api = useDecisions();
   const f = row.followup;
   const q = item?.set.questions[0];
-  const answer = (label: string) => { if (item && q) void api?.submit(item.set, [{ question: q.id, options: [label] }], false, item.prKey).then((err) => { if (!err) onDone(label); }); };
+  // @req FR:reactor/focus/undo.hold.answer
+  const answer = (label: string) => {
+    if (!item || !q || !api) return;
+    onHold(label, async () => { const err = await api.submit(item.set, [{ question: q.id, options: [label] }], false, item.prKey); if (err) throw new Error(err); });
+  };
+  useEffect(() => {
+    sendRef.current = () => answer(q?.options[0]?.label ?? '');
+    return () => { sendRef.current = undefined; };
+  });
   return (
     <>
       <div className="rx-fo-refline">

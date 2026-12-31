@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { actionSet, replySet } from '@xerilium/catalyst-queue/question';
@@ -18,6 +18,8 @@ describe('decisions with an action go through the interview', () => {
     const dlg = screen.getByRole('group', { name: 'Answer' });
     expect(within(dlg).getByText(/An AI session fixes the build/)).toBeInTheDocument();
     await user.click(within(dlg).getByRole('button', { name: 'Submit' }));
+    // Focus holds the answer; a closing window sends it. @req FR:reactor/focus/undo.hold.answer
+    fireEvent(window, new Event('pagehide'));
     await vi.waitFor(() => expect(setAction).toHaveBeenCalledWith('acme/app#1', expect.objectContaining({ kind: 'assist' })));
   });
   it('offers no leave-it option, since Skip covers doing nothing', async () => {
@@ -35,6 +37,8 @@ describe('decisions with an action go through the interview', () => {
     await user.click(screen.getByRole('radio', { name: /Reply to the AI/ }));
     await user.type(screen.getByRole('textbox', { name: /Other/ }), 'Use a rebase');
     await user.click(screen.getByRole('button', { name: 'Submit' }));
+    // Focus holds the answer; a closing window sends it. @req FR:reactor/focus/undo.hold.answer
+    fireEvent(window, new Event('pagehide'));
     await vi.waitFor(() => expect(setComment).toHaveBeenCalledWith('acme/app#1', expect.stringContaining('Use a rebase')));
   });
 });

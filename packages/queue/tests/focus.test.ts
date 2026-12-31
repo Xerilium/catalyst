@@ -218,3 +218,13 @@ describe('resume', () => {
     expect(resumeFocus(saved(), undefined, NOW + RESUME_MS + 1)).toBeUndefined();
   });
 });
+
+// @req FR:reactor/focus/card.task.key
+describe('the key of a suggested task card', () => {
+  it('is the id of the follow-up, so two tasks of one repo are two cards', () => {
+    const task = (id: string) => ({ repo: 'o/a', number: 0, group: 'decision', title: id, url: '', minutes: 1, action: 'decide', reason: '', collection: '', followup: { id } }) as never;
+    expect(focusKey(task('x1'))).toBe('followup:x1');
+    const q = focusQueue([task('x1'), task('x2')], { now: 0, skipped: ['followup:x1'] });
+    expect(q.map((c) => c.key)).toEqual(['followup:x2', 'followup:x1']);
+  });
+});

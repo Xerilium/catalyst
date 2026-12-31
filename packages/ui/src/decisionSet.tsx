@@ -16,7 +16,7 @@ import { Button, Link } from './genesis';
 import { Disclosure } from './disclosure';
 import { Context, useDecisions } from './decisionPanel';
 import { linkOpen } from './links';
-import { QuestionCard, type CardAnswer } from './questionCard';
+import { QuestionCard, type CardAnswer, type SendRef } from './questionCard';
 import { S, t } from './strings';
 import type { Open } from './rows';
 
@@ -39,12 +39,15 @@ function Brief({ text, open }: { text: string; open: Open }) {
 }
 const host = (url: string) => { try { return new URL(url).host; } catch { return url; } };
 
-export function DecisionSet({ set, prKey, open, onDone, extra, onRestate, preselect = true, sendText, otherLabel, notice, onEscape, onKey, stale = set.state === 'stale' }: {
+export function DecisionSet({ set, prKey, open, onDone, onHold, sendRef, extra, onRestate, preselect = true, sendText, otherLabel, notice, onEscape, onKey, stale = set.state === 'stale' }: {
   set: QuestionSet;
   prKey: string;
   open: Open;
   /** Runs after the answer is sent, with the answer as text. */
   onDone?: (answer: string) => void;
+  /** The host holds the send: it gets the answer as text and runs `send` when the hold ends. Nothing is posted before. @req FR:reactor/focus/undo.hold.answer */
+  onHold?: (answer: string, send: () => Promise<void>) => void;
+  sendRef?: SendRef;
   /** More buttons of the host, in the row of the card. */
   extra?: ReactNode;
   /** Asks the AI to restate a question the reader was not sure of. */
@@ -77,7 +80,9 @@ export function DecisionSet({ set, prKey, open, onDone, extra, onRestate, presel
         </>
       )}
       <QuestionCard
+        {...(sendRef ? { sendRef } : {})}
         questions={set.questions.map((q) => ({
+          ...(q.unsure ? { unsure: true } : {}),
           question: q.question,
           ...(q.header ? { header: q.header } : {}),
           context: q.context || q.links?.length ? (
@@ -107,9 +112,12 @@ export function DecisionSet({ set, prKey, open, onDone, extra, onRestate, presel
         testIds={{ send: 'focus-submit', question: 'focus-dq', ask: 'focus-ask' }}
         onSend={(_text, parts) => {
           const answers = toAnswers(set, parts, true);
-          void api?.submit(set, answers, stale, prKey).then((err) => {
-            if (!err) onDone?.(answers.flatMap((a) => [...a.options, a.other ?? '']).map((x) => x.trim()).filter(Boolean).join(', '));
-          });
+          if (!api) return;
+          const said = answers.flatMap((a) => [...a.options, a.other ?? '']).map((x) => x.trim()).filter(Boolean).join(', ');
+          const send = async () => { const err = await api.submit(set, answers, stale, prKey); if (err) throw new Error(err); };
+          if (onHold) onHold(said, send);
+          // The card shows the cause of a failed send.
+          else void send().then(() => onDone?.(said), () => undefined);
         }}
       />
       {st?.done && <p className="rx-dq-live" role="status" aria-live="polite">{S.dqPosted}</p>}

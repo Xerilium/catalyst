@@ -27,7 +27,7 @@ export function FocusRail({ keys, at, done, onBack, onSkip, track }: { keys: str
         </div>
       )}
       {onSkip
-        ? <Button appearance="subtle" size="small" icon={<ChevronRight16Regular />} data-testid="focus-skip" aria-label={S.focusSkip} title={S.focusSkip} onClick={onSkip} />
+        ? <Button appearance="subtle" size="small" icon={<ChevronRight16Regular />} iconPosition="after" data-testid="focus-skip" title={S.focusSkip} onClick={onSkip}>{S.focusSkip /* @req FR:reactor/focus/back.show.word */}</Button>
         : <span className="rx-fo-railgap" />}
     </div>
   );

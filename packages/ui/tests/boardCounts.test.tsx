@@ -4,7 +4,7 @@ import { cleanup, render, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { GROUP_ORDER, GROUP_TREE, QUEUED_SUBS, isNeedsMe, type GroupId, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { QueuePage } from '../src';
-import { LATEST, NONE, counted, countOf, decisionKind, groupOfRow, groupRows, idOfRow, layers, listRows, DECISION_SUBS, subgroups, type Sel } from '../src/board';
+import { LATEST, NONE, counted, countOf, decisionKind, groupOfRow, groupRows, idOfRow, layers, listRows, pinnedCount, DECISION_SUBS, subgroups, type Sel } from '../src/board';
 import { needsCount } from '../src/rail';
 import { mk, NOW, ready, rig } from './rig';
 
@@ -83,6 +83,17 @@ describe('the counts of the board tree', () => {
           const nm = leaves.filter((g) => isNeedsMe(g.id)).reduce((n, g) => n + countOf(g.rows), 0);
           if (needsCount(rows, sel) !== nm) bad.push(`${at}: Needs me tile ${needsCount(rows, sel)}, list ${nm}`);
         }
+        // Pinned: alone it shows only the pinned PRs; with Needs me they add to the Needs me list. Every count matches its list.
+        const pin = { ...sel, pinned: true, needs };
+        const list = groupRows(listRows(rows, pin), needs);
+        const total = list.reduce((n, g) => n + countOf(g.rows), 0);
+        if (!needs && list.some((g) => g.id !== 'pinned')) bad.push(`${at}: Pinned alone shows a row that is not pinned`);
+        if (pinnedCount(rows, pin) !== total) bad.push(`${at}: Pinned tile ${pinnedCount(rows, pin)}, list ${total}`);
+        const unpinned = (gs: typeof list) => gs.filter((g) => g.id !== 'snoozed' && g.id !== 'pinned').reduce((n, g) => n + countOf(g.rows), 0);
+        const header = needs ? unpinned(list) : total;
+        if (countOf(counted(rows, pin)) !== header) bad.push(`${at}: with Pinned the header counts ${countOf(counted(rows, pin))}, the list shows ${header}`);
+        const nmPin = unpinned(groupRows(listRows(rows, { ...pin, needs: true }), true));
+        if (needsCount(rows, pin) !== nmPin) bad.push(`${at}: with Pinned the Needs me tile counts ${needsCount(rows, pin)}, its list ${nmPin}`);
         for (const g of groups) if (groupOfRow(g.rows[0]!) !== g.id) bad.push(`${at}: a row sits in the wrong leaf`);
       }
     }

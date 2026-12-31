@@ -29,6 +29,7 @@ AI Agent needs to record a review result for one PR so that the owner sees one v
 - **FR:report.store** (P1): Command MUST save records to one file in the user's Catalyst folder
   - **FR:report.store.atomic** (P2): Command MUST write the file atomically
   - **FR:report.store.other** (P2): Command MUST leave the records of other PRs unchanged
+  - **FR:report.store.corrupt** (P1): Command MUST stop, and leave the file as it is, when the file exists and cannot be read as records
 - **FR:report.words** (P2): Command MUST reject a record field that exceeds its word limit
 - **FR:report.print** (P2): Command MUST print the record, or `{}` when none exists, when `--set` is absent
 - **FR:report.exit** (P1): Command MUST exit non-zero with a message when the PR or the record is invalid
