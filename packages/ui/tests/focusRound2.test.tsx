@@ -217,10 +217,10 @@ describe('the actions', () => {
     expect(await screen.findByTestId('focus-alt-done')).toBeInTheDocument();
   });
   // @req FR:reactor/focus/layout.actions.skip
-  it('keeps Skip second in the row with or without alternatives', async () => {
+  it('keeps Skip out of the action row, with or without alternatives', async () => {
     await go([withX(1, 'approval', { validActions: ['approve'] })]);
     const row = screen.getByRole('group', { name: 'Actions' });
-    expect(row.children[1]).toBe(screen.getByTestId('focus-skip'));
+    expect(row.contains(screen.getByTestId('focus-skip'))).toBe(false);
     expect(row.querySelectorAll('[data-primary]')).toHaveLength(1);
     expect(row.querySelectorAll('button:not([aria-haspopup])').length).toBeLessThanOrEqual(3);
   });

@@ -26,8 +26,9 @@ describe.each(Object.entries(CARDS))('the actions of a card with %s', (_name, ro
     expect(rows).toHaveLength(1);
     const acts = rows[0]!;
     expect(acts.querySelector('button')).toHaveAttribute('data-primary');
-    expect(within(acts).getByTestId('focus-skip')).toBeInTheDocument();
-    for (const b of card.querySelectorAll('[data-primary], [data-testid=focus-skip], [data-testid=focus-overflow], [data-testid=focus-open-pr]')) expect(acts.contains(b)).toBe(true);
+    // Skip is on the progress rail, not among the actions of the card. @req FR:reactor/focus/back.show
+    expect(acts.contains(screen.getByTestId('focus-skip'))).toBe(false);
+    for (const b of card.querySelectorAll('[data-primary], [data-testid=focus-overflow], [data-testid=focus-open-pr]')) expect(acts.contains(b)).toBe(true);
     expect(acts.querySelector('.rx-fo-det, dl')).toBeNull();
     // @req FR:reactor/focus/card.decision.details
     const details = within(card).queryByRole('button', { name: 'Details' });

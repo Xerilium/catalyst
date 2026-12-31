@@ -23,6 +23,7 @@ import type { FocusChrome } from './chrome';
 import { cardActions, plainAction, verdictOf, type CardAction } from './actions';
 import { extraOf, unblocksOf } from './extra';
 import { ShipTrack } from './ShipTrack';
+import { FocusRail } from './FocusRail';
 import { outcomeOf } from './resolve';
 import { isStep } from '@xerilium/catalyst-queue/path';
 import { Disclosure } from '../disclosure';
@@ -585,7 +586,6 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
 
   // Review, Loop, and Loop then Autopilot, for the PR of the owner when the host lists them. Never the primary. @req FR:reactor/actions/loop.split
   const pickAgent = async (k: ActionKind) => { if (!row) return; if (k !== 'review' && onAgent && !(await onAgent())) return; hold(row, k, actionName(k)); };
-  const skipBtn = <Button appearance="secondary" size="small" className="rx-fo-skip" data-testid="focus-skip" onClick={skip}>{S.focusSkip}</Button>;
   /** Shows whenever there is a card to go back to. @req FR:reactor/focus/back.show */
   const backBtn = (size: 'small' | 'large' = 'small') => (history.length > 0 ? <Button appearance="secondary" size={size} data-testid="focus-back-card" onClick={goBack}>{S.focusBackCard}</Button> : null);
   const overflowMenu = (
@@ -695,6 +695,8 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           <div className="rx-sh-line" data-testid="focus-track-line"><span><b>{t('focusCleared', { n: info.cleared, m: info.m })}</b>{newChip}</span><span>{t('focusSplitLine', { need: info.needs, ai: info.ai })}{info.others > 0 ? t('focusSplitOthers', { n: info.others }) : ''}{info.snoozed > 0 ? t('focusSplitSnoozed', { n: info.snoozed }) : ''}</span></div>
         </div>
       )}
+      {/* @req FR:reactor/focus/progress.track */}
+      {row && key && <FocusRail keys={[...done, ...order]} at={key} done={done} onSkip={skip} {...(history.length > 0 ? { onBack: goBack } : {})} />}
       {/* @req FR:reactor/focus/queue.live.chip */}
       {!ship && newChip}
       {/* @req FR:reactor/focus/a11y.region */}
@@ -736,7 +738,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       {(!ship && finished && !(empty && done.length === 0)) && report}
       {row && isFollowupRow(row) && (
         <article className="rx-fo-card" aria-label={plain(row.followup.title)} data-testid="focus-card" data-pr={key}>
-          <TaskCard row={row} open={open} onDone={(a) => hold(row, 'done', 'Answered', a)} {...(q ? { item: q } : {})} extra={<>{backBtn()}{skipBtn}</>} />
+          <TaskCard row={row} open={open} onDone={(a) => hold(row, 'done', 'Answered', a)} {...(q ? { item: q } : {})} extra={null} />
         </article>
       )}
       {row && !isFollowupRow(row) && (
@@ -752,11 +754,10 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           <h2 className="rx-fo-title" data-testid="focus-title" tabIndex={-1}>{plain(cardTitle(row))}</h2>
           <div className="rx-fo-ctx" data-testid="focus-context">
             {/* The state and the time only: the milestone shows in the top line. @req FR:reactor/focus/layout.context.state */}
-            <p className="rx-fo-why" data-testid="focus-why">{[preparing || manual ? '' : groupName, sz ? t('focusSize', { files: sz.files, added: sz.added, deleted: sz.deleted }) : '', card ? `${card.minutes} min` : ''].filter(Boolean).join(' · ')}</p>
+            <p className="rx-fo-why" data-testid="focus-why">{[preparing || manual ? '' : groupName, sz ? t('focusSize', { files: sz.files, added: sz.added, deleted: sz.deleted }) : '', card ? `${card.minutes} min` : ''].filter(Boolean).join(' · ')}{updated === key && <span className="rx-fo-upd" data-testid="focus-updated">{S.focusUpdated}</span>}</p>
             {/* The state of an agent run on this step, until it finishes and the step moves on. @req FR:reactor/focus/queue.live.agent */}
             {(() => { const w = row.intents?.find((i) => i.status !== 'failed'); return w ? <Callout tone="info" data-testid="focus-working" data-state={w.status}><span className="rx-sbt">{w.status === 'running' ? S.focusIntentRunning : S.focusIntentQueued}</span></Callout> : null; })()}
             {key && auto[key] && !gone && <Callout tone="info" data-testid="focus-resolved"><span className="rx-sbt">{auto[key]!.label}</span></Callout>}
-            {updated === key && <span className="rx-fo-upd" data-testid="focus-updated">{S.focusUpdated}</span>}
             {unblocks.length > 0 && (
               <div className="rx-fo-unb">
                 <button type="button" className="rx-fo-tg" data-testid="focus-unblocks" aria-expanded={unOpen} aria-controls={`${uid}-unb`} onClick={() => setUnOpen(!unOpen)}><ChevronRight16Regular aria-hidden /><span>{unblocks.length === 1 ? S.focusUnblocks1 : t('focusUnblocksN', { n: unblocks.length })}</span></button>
@@ -766,9 +767,9 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           </div>
           <section className="rx-fo-q" aria-label={S.focusQuestion}>
             {dec
-              ? <DecisionCard questions={dec} row={row} now={now} open={open} onAnswer={(a) => hold(row, 'done', 'Answered', a)} onOpenPr={() => open(row.url, { external: true })} extra={<>{backBtn()}<Button appearance="secondary" size="small" data-testid="focus-open-pr" onClick={() => open(row.url, { external: true })}>{S.focusOpenPr}</Button>{skipBtn}{overflowMenu}</>} />
+              ? <DecisionCard questions={dec} row={row} now={now} open={open} onAnswer={(a) => hold(row, 'done', 'Answered', a)} onOpenPr={() => open(row.url, { external: true })} extra={<><Button appearance="secondary" size="small" data-testid="focus-open-pr" onClick={() => open(row.url, { external: true })}>{S.focusOpenPr}</Button>{overflowMenu}</>} />
               : q
-              ? <DecisionSet set={q.set} prKey={q.prKey} open={open} onDone={(a) => { hold(row, 'done', 'Answered', a); }} extra={<>{backBtn()}{skipBtn}{overflowMenu}</>} {...(onRestate ? { onRestate: () => onRestate(row) } : {})} />
+              ? <DecisionSet set={q.set} prKey={q.prKey} open={open} onDone={(a) => { hold(row, 'done', 'Answered', a); }} extra={overflowMenu} {...(onRestate ? { onRestate: () => onRestate(row) } : {})} />
               : (
               <>
                   {preparing ? <div className="rx-fo-prep" role="status" aria-busy="true"><Spinner size="tiny" /><h3 className="rx-fo-h3" data-testid="focus-ask">{heading}</h3></div> : <h3 className="rx-fo-h3" data-testid="focus-ask" title={heading}>{heading}</h3>}
@@ -784,8 +785,6 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
                   {preparing ? <div className="rx-fo-skel" aria-hidden data-testid="focus-skel"><span /><span /></div> : <div className="rx-fo-acts" role="group" aria-label={S.focusActions}>
                     {primary && <Button appearance="primary" size="large" data-primary data-testid="focus-primary" onClick={() => run(primary)}>{primary.label}</Button>}
                     {secondary && <Button appearance="secondary" size="small" data-testid={`focus-alt-${secondary.id}`} onClick={() => run(secondary)}>{secondary.label}</Button>}
-                    {backBtn()}
-                    {skipBtn}
                     {overflowMenu}
                   </div>}
                 </>

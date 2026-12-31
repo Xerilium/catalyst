@@ -71,7 +71,7 @@ describe('the Focus card of a decision', () => {
     expect(answer.compareDocumentPosition(det) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await user.click(det);
     for (const f of ['size', 'checks', 'review', 'activity']) expect(card.querySelector(`[data-fact=${f}]`)).not.toBeNull();
-    expect(within(card).getByRole('button', { name: 'Skip' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: 'Open the PR' })).toBeInTheDocument();
     void act;
   });

@@ -141,7 +141,7 @@ describe('the calm card', () => {
     await user.click(screen.getByTestId('focus-start'));
     // @req FR:reactor/focus/view.keys.hint
     expect(screen.getByTestId('focus-primary').querySelector('kbd')).toBeNull();
-    expect(screen.getByTestId('focus-skip')).not.toHaveAttribute('title');
+    expect(screen.getByTestId('focus-skip')).toHaveAttribute('title', 'Skip');
     await user.keyboard('{Control>}/{/Control}');
     const sheet = screen.getByRole('dialog', { name: 'Focus shortcuts' });
     expect(within(sheet).getByText('Next card')).toBeInTheDocument();

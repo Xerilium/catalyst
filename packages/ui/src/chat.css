@@ -40,6 +40,8 @@
 /* The presence dot is 25% of the circle plus its 2px ring, at the corner of the circle box, so it is never clipped. */
 .rx-av .rx-avb { position: absolute; inset-block-end: 0; inset-inline-end: 0; width: calc(var(--rx-d) * 0.25 + 4px); height: calc(var(--rx-d) * 0.25 + 4px); box-sizing: border-box; border-radius: 50%; border: 2px solid var(--gen-color-surface-1); background: var(--gen-color-text-secondary); }
 .rx-av[data-size='24'] .rx-avb { display: none; }
+/* The agent chip has no status dot in its text: its presence is the badge. @req FR:reactor/chat/presence.show */
+.rx-agentchip .rx-av .rx-avb { display: block; }
 .rx-hdav { display: inline-flex; flex: none; border-radius: 50%; }
 .rx-hdav:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
 /* The header icon: a clear badge at its corner with a ring in the header color, never cut off; a working agent pulses the badge only. @req FR:reactor/chat/head.icon */
@@ -388,6 +390,8 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-qname { line-height: var(--gen-type-body1-line-height); }
 .rx-qdesc { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
 .rx-qelse { width: 100%; }
+/* The note link sits under the options, never stretched across the card. */
+.rx-qc .rx-qnote { align-self: flex-start; padding-inline: var(--gen-space-s); }
 .rx-qact { display: flex; flex-wrap: wrap; gap: var(--gen-space-s); }
 .rx-qmissing { margin: 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
 .rx-qsums { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-xxs); }

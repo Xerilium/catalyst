@@ -284,7 +284,7 @@ Project Maintainer needs the card to say what the PR is, why it is theirs, and w
 
 Project Maintainer needs to return to a card that left the screen, so that a stray press never loses the PR under review.
 
-- **FR:back.show** (P0): Page MUST show a `Back` button beside `Skip`, on decision cards, and on the end summary whenever there is a card to return to
+- **FR:back.show** (P0): Page MUST show Skip, and Back whenever there is a card to return to, as right and left chevrons around the progress track of every card, and Back as a button on the end summary
 - **FR:back.history** (P0): `Back` MUST return to the card shown before, after Skip, Snooze, an action, a move, or an automatic advance, and each further `Back` MUST go one card further
 - **FR:back.unskip** (P1): `Back` to a skipped card MUST take the skip off it
 - **FR:back.held** (P0): `Back` to a card whose action is held and not sent MUST cancel the action as Undo does, and the card MUST say so
@@ -353,6 +353,7 @@ Project Maintainer needs to move fast without fear, so that every action has a s
 
 Project Maintainer needs to see how far along they are and how long it takes, so that they can plan the time.
 
+- **FR:progress.track** (P1): Every focus queue MUST draw one segment per card above the card, and one bar for more than 40 cards
 - **FR:progress.line** (P1): Page MUST show `n of N · ~m min left` in the header
   - **FR:progress.line.values** (P1): N MUST be the queue count, n the position, and m the effort of the cards not done
   - **FR:progress.line.live** (P2): Page MUST update the line as cards are added, done, skipped, or snoozed

@@ -400,6 +400,8 @@ td[data-status=failed], td[data-status=timeout] { color: var(--gen-color-status-
 .rx-rowlink.fui-Button { color: var(--rx-link, var(--gen-color-primary-on-surface)); }
 .rx-code { align-items: center; margin-top: 0; background: var(--gen-color-surface-1); }
 .rx-disc-b.fui-Button { color: var(--gen-color-text-secondary); }
+/* What a section opens sits under its title, never to the left of it. */
+.rx-disc-r { padding-inline-start: var(--gen-space-xxl); }
 .rx-disc-r[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .rx-sp-bar { animation: none; transition: none; } }
 

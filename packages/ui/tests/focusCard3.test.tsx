@@ -93,23 +93,22 @@ describe('the action row of a question', () => {
     const sec = within(card()).getByRole('region', { name: 'Question' });
     const row = sec.querySelector('.rx-qact') as HTMLElement;
     expect(within(row).queryByRole('button', { name: 'Back' })).toBeNull();
-    expect(within(row).getByTestId('focus-skip')).toBeInTheDocument();
+    expect(within(row).queryByTestId('focus-skip')).toBeNull();
     expect(within(row).getByTestId('focus-overflow')).toHaveAccessibleName('More actions');
     expect(row.querySelector('[data-testid="focus-overflow"] svg')).not.toBeNull();
-    expect(card().querySelectorAll('[data-testid="focus-skip"]')).toHaveLength(1);
+    expect(screen.getAllByTestId('focus-skip')).toHaveLength(1);
     expect(card().querySelector('.rx-fo-acts')).toBeNull();
     await user.click(within(sec).getByRole('radio', { name: /One/ }));
     // The answered question folds into a summary that goes back to it.
     expect(within(sec).getByRole('button', { name: /Which way\?.*One/ })).toBeInTheDocument();
   });
-  it('puts Skip last of the buttons, before the overflow menu, on a card with no question too', async () => {
+  it('keeps Skip on the rail and the overflow menu last, on a card with no question too', async () => {
     await go([mk(1, 'approval', {}, { action: 'approve', minutes: 1 })]);
     const row = screen.getByRole('group', { name: 'Actions' });
     expect(row.children[0]).toBe(screen.getByTestId('focus-primary'));
     // @req FR:reactor/focus/layout.actions.skip
-    const skip = screen.getByTestId('focus-skip');
-    expect(skip.nextElementSibling).toBe(screen.getByTestId('focus-overflow').closest('button'));
-    expect(row.children[row.children.length - 2]).toBe(skip);
+    expect(row.contains(screen.getByTestId('focus-skip'))).toBe(false);
+    expect(row.lastElementChild).toBe(screen.getByTestId('focus-overflow').closest('button'));
   });
 });
 

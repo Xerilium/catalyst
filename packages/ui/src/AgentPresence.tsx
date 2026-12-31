@@ -84,7 +84,7 @@ export function AgentChip({ name, state, waiting, onOpen, from = 'catalyst' }: {
     <Popover openOnHover openOnContext={false} mouseLeaveDelay={150} positioning="below-end" withArrow>
       <PopoverTrigger disableButtonEnhancement>
         <button type="button" className="rx-agentchip" data-state={shown} aria-label={t('chatAgentChip', { name, state: status })} onClick={onOpen}>
-          <Avatar from={from} size={24} /><span className="rx-chiptext"><span className="rx-chipname">{name}</span><span className="rx-chipstatus"><PresenceDot state={shown} />{status}</span></span>
+          <Avatar from={from} size={24} presence={shown} /><span className="rx-chiptext"><span className="rx-chipname">{name}</span><span className="rx-chipstatus">{status}</span></span>
         </button>
       </PopoverTrigger>
       <PopoverSurface role="dialog" aria-label={name} className="rx-agcard">

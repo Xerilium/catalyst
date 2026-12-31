@@ -121,7 +121,7 @@ export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, 
     else onSend(texts, questions.map((_, i) => ({ ...next[i]!, other: i === step ? '' : typedOf(i) })));
   };
   const rowLabel = (o: { label: string; description?: string; recommended?: boolean }) => (
-    <span className="rx-qlabel"><span className="rx-qname">{o.label}{o.recommended && <span className="rx-qrec"> {S.dqRecommended}</span>}</span>{o.description && <span className="rx-qdesc">{o.description}</span>}</span>
+    <span className="rx-qlabel"><span className="rx-qname">{o.label}{o.recommended && <span className="rx-qrec"> {S.dqRecommended}</span>}</span>{o.description && <span className="rx-qdesc">{o.recommended ? o.description.replace(/^\s*recommended\s*[:.—-]\s*/i, '').replace(/^./, (c) => c.toUpperCase()) : o.description}</span>}</span>
   );
   const name = many ? q.question : S.focusActions;
   const rows = [...real.map((o) => ({ value: o.label, node: rowLabel(o) })), ...(q.allowText && real.length && !q.textWithOption ? [{ value: ELSE, node: rowLabel({ label: otherLabel }) }] : [])];
