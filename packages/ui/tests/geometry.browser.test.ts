@@ -484,3 +484,22 @@ run('the card of a decision', () => {
     }, 120000);
   }
 });
+
+run('the parts under a row', () => {
+  let browser: Browser;
+  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
+  afterAll(async () => { await browser?.close(); });
+  // @req FR:reactor/board-page/details.grid
+  it('gives the details of a PR the width of its row', async () => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    try {
+      await page.goto(URL_!);
+      await page.waitForSelector('.rx-row .rx-chev', { timeout: 60000 });
+      if (await page.locator('[data-testid=focus-leave]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+      await page.locator('.rx-row .rx-chev').first().click();
+      await page.waitForSelector('.rx-dt');
+      const [details, row] = await page.locator('.rx-dt').first().evaluate((e) => [e.getBoundingClientRect().width, e.closest('.rx-row')!.getBoundingClientRect().width]);
+      expect(details).toBeGreaterThan(row! * 0.9);
+    } finally { await page.close(); }
+  }, 90000);
+});

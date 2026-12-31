@@ -845,6 +845,8 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-trip[data-tone] .rx-trip-r { color: var(--gen-color-text-primary); }
 .rx-answer { flex: none; }
 .rx-heldwrap { display: contents; }
+/* The wrapper is no box, so its parts are grid items of the row and take its whole width. @req FR:reactor/board-page/details.grid */
+.rx-heldwrap > * { grid-column: 1 / -1; min-width: 0; }
 .rx-iv-scrim { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--rx-scrim); }
 .rx-iv { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; box-sizing: border-box; padding: var(--gen-space-l); border-radius: var(--gen-radius-l); background: var(--gen-color-surface-raised); border: 1px solid var(--gen-color-surface-stroke); display: flex; flex-direction: column; gap: var(--gen-space-m); outline: none; }
 
