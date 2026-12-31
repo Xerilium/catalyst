@@ -812,7 +812,7 @@ describe('GitHubPREditAction', () => {
 describe('mergeRefusal', () => {
   const snap = (over: Partial<PRSnapshot> = {}): PRSnapshot => ({
     number: 5, title: 'T', url: 'u', author: 'me', botAuthor: false, viewerApprovedHead: false, isDraft: false, state: 'OPEN', headSha: 'abc1234def', headRef: 'b', baseRef: 'main',
-    labels: [], assignees: [], pendingReview: false, assignedToOthers: false, reviews: [], checks: [{ name: 'ci', state: 'pass' }], threads: [],
+    labels: [], assignees: [], pendingReview: false, reviews: [], checks: [{ name: 'ci', state: 'pass' }], threads: [],
     changedFiles: ['a.ts'], codeOwners: [], codeOwned: false, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN',
     reviewDecision: '', approved: false, reviewRequired: false, pendingCodeOwners: [], checksFailed: false, checksBlocking: [], checksPassed: true, threadsUnresolved: 0, threadsAwaitingAuthor: 0,
     viewer: 'me', authoredByViewer: true, workflowToken: false, labeledBy: {}, codeOwnerApproved: true, codeOwnerMissing: { who: '', files: [] }, codeOwnersConfigured: false, codeOwnedByOthers: false, changesRequested: false, hashCommands: {}, latestHashCommands: {}, authorCommentedAt: '', labelsRemovedAt: {}, readyAt: '', baseGone: false, headLongLived: false, sameRepository: true, skippedChecks: [],

@@ -362,8 +362,6 @@ export interface PRSnapshot {
   assignees: string[];
   /** The signed-in user has a review that is not published */
   pendingReview: boolean;
-  /** The PR has assignees, and neither the author nor the signed-in user is one */
-  assignedToOthers: boolean;
   /** Latest review per reviewer */
   reviews: { author: string; state: string; bot: boolean }[];
   /** Latest run per check: pass, fail, pending, or skip (skipped/cancelled) */
