@@ -131,7 +131,7 @@ Developer needs one shared record of a pull request's working state on the PR, s
 - **FR:state.schema** (P1): State (@req FR:playbook-actions-git/$pr-state)
 - **FR:state.view** (P2): State builder MUST put a human-readable view of each section below the marker
   - **FR:state.view.prefix** (P2): State builder MUST start the view with `⚛️ [Catalyst] PR state`
-  - **FR:state.view.order** (P3): State builder MUST show the sections in this order: decisions, open threads, last report, follow-ups, session
+  - **FR:state.view.order** (P3): State builder MUST show the sections in this order: decisions, open threads, blockers, last report, follow-ups, last sweep, session
 - **FR:state.data** (P1): State builder MUST store the state as JSON in a hidden `<!-- catalyst:pr-state:data` block at the end of the body, with the JSON on its own line and `-->` after it
   - **FR:state.data.truth** (P1): State reader MUST take the state from the data block only, never from the view
   - **FR:state.data.escape** (P1): State builder MUST escape `<` and `>` in the JSON as `\u003c` and `\u003e`
@@ -144,6 +144,22 @@ Developer needs one shared record of a pull request's working state on the PR, s
   - Rationale: One owner per fact. The rollout holds the run state while work is active; the comment holds what other people and tools need to see after.
   > - @req FR:playbook-actions-git/$pr-state
   - **FR:state.rollout.nocopy** (P2): The state comment MUST NOT copy the rollout content
+- **FR:state.phase** (P1): Command MUST set `phase` to the step the PR is in
+- **FR:state.owner** (P1): Command MUST set `owner` to who acts next
+- **FR:state.blockers** (P1): Command MUST list each open blocker in `blockers`
+- **FR:state.sweep** (P2): Command MUST set `lastSweep` after each sweep pass over the PR
+- **FR:state.header** (P3): State builder MUST show `phase` and `owner` in the first line of the view
+- **FR:state.read** (P1): Command MUST read the PR's state with `npx catalyst pr state {pr-number}` before it works on the PR
+  > - @req FR:cli-pr/state.read
+- **FR:state.write** (P1): Command MUST write the PR's state with `npx catalyst pr state {pr-number} --patch`
+  > - @req FR:cli-pr/state.write
+  - **FR:state.write.review** (P1): Review command MUST write `phase`, `owner`, and its open findings as `blockers` after it posts its review
+  - **FR:state.write.update** (P1): Update command MUST write `phase`, `owner`, `decisions`, and the status of each `threads` item after its last push or reply
+  - **FR:state.write.loop** (P2): Loop command MUST write `phase`, `owner`, and `blockers` when it stops, with the stop reason in `report`
+  - **FR:state.write.sweep** (P1): Sweep command MUST write `lastSweep` after each PR's pass
+  - **FR:state.write.session** (P2): Command MUST set `session` on every write
+- **FR:state.degrade** (P1): Command MUST continue its pass when a state read or write fails, and report the failure
+  - Rationale: State is a record, not a gate.
 
 ### FR:update: Update pull request
 

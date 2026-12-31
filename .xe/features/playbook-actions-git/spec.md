@@ -515,8 +515,10 @@ Agent needs to record what it decided, found, and left open on a PR so that the 
 - **FR:github-pr-state-set.merge** (P1): Action MUST merge the patch into the current state section by section
   - **FR:github-pr-state-set.merge.items** (P1): Action MUST replace the list item that has the same `id`
     - **FR:github-pr-state-set.merge.items.new** (P1): Action MUST add an item with a new `id` at the end of its section
-  - **FR:github-pr-state-set.merge.single** (P2): Action MUST replace the last report and the session as a whole
+  - **FR:github-pr-state-set.merge.single** (P2): Action MUST replace the last report, the session, and the last sweep as a whole
   - **FR:github-pr-state-set.merge.keep** (P1): Action MUST leave sections the patch does not name unchanged
+- **FR:github-pr-state-set.validate** (P2): Action MUST reject a patch whose `phase`, `owner`, `blockers`, or `lastSweep` does not match `FR:$pr-state`
+  - **FR:github-pr-state-set.validate.nowrite** (P2): Action MUST NOT write when it rejects a patch
 - **FR:github-pr-state-set.idempotent** (P1): Action MUST NOT edit the comment when the merged state equals the current state
 - **FR:github-pr-state-set.revision** (P2): Action MUST increase `rev` by one and set `updated` on each edit
 - **FR:github-pr-state-set.concurrency** (P1): Action MUST read the comment again before it edits, and merge again when the comment changed since the first read
@@ -532,8 +534,8 @@ Agent needs to record what it decided, found, and left open on a PR so that the 
     - The value of a `password`, `passwd`, `secret`, `token`, or `key` assignment
   - **FR:github-pr-state-set.redact.count** (P3): Action MUST return the number of values it redacted
 - **FR:github-pr-state-set.size** (P1): Action MUST keep the comment body at or below 60,000 characters
-  - **FR:github-pr-state-set.size.order** (P2): Action MUST shorten in this order until the body fits: last report detail, resolved threads, done follow-ups, oldest decisions
-  - **FR:github-pr-state-set.size.keep** (P1): Action MUST NOT remove the marker, the session, open threads, or open follow-ups
+  - **FR:github-pr-state-set.size.order** (P2): Action MUST shorten in this order until the body fits: last report detail, resolved threads, resolved blockers, done follow-ups, oldest decisions
+  - **FR:github-pr-state-set.size.keep** (P1): Action MUST NOT remove the marker, the session, open threads, open blockers, or open follow-ups
   - **FR:github-pr-state-set.size.fail** (P2): Action MUST stop with an error when the body still does not fit
   - **FR:github-pr-state-set.size.mark** (P3): Action MUST set `truncated` to the number of items it shortened or removed
 - **FR:github-pr-state-set.close** (P2): Action MUST set status `closed` when the PR is merged or closed, or when the patch sets status `closed`
@@ -707,9 +709,13 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
   - `rollout` (string?) — Repository path of the rollout file that holds the run state, in a Catalyst repo
   - `decisions` (StateItem[]) — Choices made on the PR, with the reason in `text`
   - `threads` (StateItem[]) — Review threads and questions; `status` open or resolved
+  - `blockers` (StateItem[]) — What stops the PR; `status` open or resolved
   - `followUps` (StateItem[]) — Work left for later; `status` open or done
   - `report` (Report?) — The last report a session gave
   - `session` (Session?) — The last session that wrote the state
+  - `phase` (string?) — The step the PR is in. Allowed: review, update, waiting, ready
+  - `owner` (string?) — Opaque ID of the agent or person who acts next; Validation: 1-100 characters, never a local path, user name, or email
+  - `lastSweep` (LastSweep?) — The last sweep pass over the PR
   - Validation: unknown fields are allowed and kept
 - **FR:$state-item** (P1): **`StateItem`** — One entry in a list section.
   - `id` (string) — Stable key the caller picks, unique in its section; Validation: 1-100 characters
@@ -725,10 +731,16 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
   - `kind` (string) — Allowed: local, cloud
   - `url` (string?) — Link to the session, when it has one
   - `at` (string) — ISO 8601 time
+- **FR:$last-sweep** (P2): **`LastSweep`** — One sweep pass over a PR.
+  - `at` (string) — ISO 8601 time
+  - `outcome` (string) — Allowed: reviewed, updated, clean, skipped, blocked
+  - `head` (string?) — Full SHA of the PR head the pass saw
 - **FR:$state-patch** (P1): **`StatePatch`** — The changes a caller applies.
-  - `decisions`, `threads`, `followUps` (StateItem[]?) — Items to add or replace
+  - `decisions`, `threads`, `blockers`, `followUps` (StateItem[]?) — Items to add or replace
   - `report` (Report?) — Replaces the last report
   - `session` (Session?) — Replaces the session
+  - `phase`, `owner` (string?) — Replace the same field
+  - `lastSweep` (LastSweep?) — Replaces the last sweep
   - Validation: any other field replaces the same field in the state, except `v`, `rev`, `updated`, and `truncated`, which the writer owns
 
 ## Architecture Constraints

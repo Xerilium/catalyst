@@ -72,6 +72,8 @@ Work every PR the same way, Autopilot or Blocked or not. Each PR takes exactly o
 
 In `autonomous` mode, bypass the delegated workflow's consultation and commit approvals.
 
+Before each PR's pass, execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-state.md with `mode` = `read`; skip a stale `lastSweep` (its `head` differs from `headRefOid`). The delegated workflows read and write the PR's state (phase, owner, blockers, threads, decisions). The sweep records its own pass in `lastSweep` (see Reconcile).
+
 #### Update pass
 
 Only for PRs with unresolved threads, failing checks, or conflicts.
@@ -116,6 +118,8 @@ Part of every PR's one pass, authored or reviewed, even when nothing else needs 
 - **User reviews it** → run the title check of the review pass (Phase 3 of the review playbook)
 
 #### Reconcile
+
+When a PR's pass ends, execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-state.md with `mode` = `write` and a patch that sets only `lastSweep`: `outcome` = `reviewed` after a review pass with findings, `updated` after an update pass that pushed or replied, `clean` when nothing needed work, `skipped` when the PR was deferred or dropped by a filter, `blocked` when the pass stopped blocked or stalled; `head` = the PR's current `headRefOid`.
 
 After a PR's last change (push, reply, or review), and for every other PR in scope: remove this run's WIP label first, then run `npx catalyst pr {pr-number}` to reconcile labels/assignees before the report. It merges an Autopilot PR that meets every gate.
 

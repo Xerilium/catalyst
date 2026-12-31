@@ -38,7 +38,8 @@ If `pr-number` known, go to Phase 1
 4. **Assess local checkout:** For small PRs (<10 changed files), review diff inline. For larger PRs, check out locally: `gh pr checkout {pr-number}`
 5. **Capture the head:** `gh pr view {pr-number} --json headRefOid -q .headRefOid` → `{head-sha}` (full 40-char SHA). Review that commit, and use it for the clean marker and as `commit_id` when posting
 6. **Fetch diff:** `gh pr diff {pr-number}` and `gh pr diff {pr-number} --name-only`
-7. **Create tracking todo list**
+7. **Read PR state:** execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-state.md with `mode` = `read`
+8. **Create tracking todo list**
 
 ### Phase 2: Context
 
@@ -189,9 +190,13 @@ If "Review individually"/"Review by category": execute @node_modules/@xerilium/c
 7. **Titles stay plain:** the prefix applies to comment and review bodies ONLY; NEVER add it to PR, issue or discussion titles or commit messages.
 8. **Do NOT:** post without the marker line and `⚛️ [Catalyst][{ai-platform}]` prefix, make code changes/commits/pushes, post multiple separate reviews.
 
-### Phase 7: Reconcile
+### Phase 7: Record State and Reconcile
 
-Run `npx catalyst pr {pr-number} --skip-merge` to update labels/assignees (plain `catalyst pr` merges Autopilot PRs; never run it here)
+1. Skip this step when Phase 6 ended with a pending review. Otherwise execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-state.md with `mode` = `write` and this patch:
+   - `phase`: `update` when the review has 🚫 or ⚠️ findings, else `ready`
+   - `owner`: `author` when `phase` is `update`, else `maintainer`
+   - `blockers`: one open item per 🚫 or ⚠️ finding (`id` = `{path}:{line}`, or `{path}` for a file-level finding; `text` = the one-line problem; `url` = the comment link). Mark `resolved` each earlier blocker in `state.blockers` that this review no longer finds
+2. Run `npx catalyst pr {pr-number} --skip-merge` to update labels/assignees (plain `catalyst pr` merges Autopilot PRs; never run it here)
 
 ## CLI Reference
 
@@ -204,6 +209,7 @@ Run `npx catalyst pr {pr-number} --skip-merge` to update labels/assignees (plain
 | `gh pr diff {pr}`                                                    | View diff                        |
 | `gh pr diff {pr} --name-only`                                        | List changed files               |
 | `gh issue view {issue} --json ...`                                   | Linked issue details             |
+| `npx catalyst pr state {pr} [--patch '{...}']`                       | Read or write the PR state       |
 | `gh api repos/{owner}/{repo}/pulls/{pr}/reviews --input review.json` | Submit review                    |
 
 ## Error Handling
