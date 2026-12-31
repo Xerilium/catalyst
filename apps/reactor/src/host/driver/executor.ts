@@ -26,6 +26,8 @@ export const repoOfKey = (key: string): string => (key.includes('#') ? key.slice
 
 /** One unit of pending work: a queued request, or a saved comment run as an assist. @req FR:reactor/sweep-driver/run.input */
 export interface Work {
+  /** The time of the newest comment a sweep read. @req FR:reactor/sweep-driver/merge.read.keep */
+  read?: number;
   /** How many times the owner asked again for this request. */
   asked?: number;
   /** The id of the request, or `comment:{key}:{at}` for a comment. */
@@ -531,7 +533,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
   return {
     name: 'ui',
     canRun: () => true,
-    merge: (w) => attemptMerge(w),
+    merge: (w) => attemptMerge(w, w.read),
     async run(w, ctx) {
       const began = Date.now();
       if (w.kind === 'update-status') return status(w, ctx);

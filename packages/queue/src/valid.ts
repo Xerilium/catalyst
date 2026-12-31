@@ -59,12 +59,11 @@ const waitsOnOf = (r: QueueRow): string => {
   const d = r.detail;
   if (r.group === 'decision' && d?.mine && d.approved && !d.blockers) return 'Merge it on GitHub';
   const failed = (d?.blockers?.checks ?? []).filter((c) => c.state === 'fail').map((c) => c.name);
-  if (failed.length) return `Reactor handles the failed check: ${failed.join(', ')}`;
-  if (d?.blockers?.conflict) return 'Reactor fixes the conflict with the base branch';
-  if (d?.blockers?.threads) return 'Reactor answers the open threads';
+  if (failed.length) return `The check ${failed.join(', ')} fails`;
+  if (d?.blockers?.conflict) return 'The PR conflicts with the base branch';
+  if (d?.blockers?.threads) return 'Open threads wait for an answer';
   if (d?.ci === 'pending') return 'Waiting on CI';
   if (d?.waitingReview) return 'Waiting for a reviewer';
-  if (r.group === 'pending') return 'Waiting for Reactor to work on it';
   return /^waiting|wait$/.test(r.group ?? '') ? 'Waiting on others' : 'Nothing to decide';
 };
 /** The ask of a row that a button alone fixes. @req FR:reactor/queue/rows.doNext.fix */

@@ -276,9 +276,11 @@ export function ghFacts(gh: (cmd: string, args: string[]) => Promise<string>): (
     const times: number[] = [];
     // GitHub marks a bot; an agent and Reactor mark their own text. @req FR:reactor/sweep-driver/merge.read.person
     for (const path of [`issues/${n}/comments`, `pulls/${n}/reviews`, `pulls/${n}/comments`]) {
-      const out = await gh('gh', ['api', '--paginate', `repos/${key.slice(0, i)}/${path}`, '--jq', '.[] | select(.user.type == "User" and .state != "PENDING") | {at: (.submitted_at // .updated_at), body}']);
+      const out = await gh('gh', ['api', '--paginate', `repos/${key.slice(0, i)}/${path}`, '--jq', '.[] | select(.user.type == "User" and .state != "PENDING") | {at: (.submitted_at // .updated_at), body, state}']);
       for (const line of out.split('\n').filter(Boolean)) {
-        const c = JSON.parse(line) as { at?: string; body?: string };
+        const c = JSON.parse(line) as { at?: string; body?: string; state?: string };
+        // GitHub adds an empty review to each thread reply, also to the reply of an agent. @req FR:reactor/sweep-driver/merge.read.empty
+        if (c.state === 'COMMENTED' && !c.body?.trim()) continue;
         if (c.at && !isAgentText(c.body ?? '', DEFAULT_POLICY)) times.push(Date.parse(c.at));
       }
     }

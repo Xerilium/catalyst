@@ -197,7 +197,11 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       if (p.place === 'queued' || p.place === 'merge') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: p.place === 'merge' ? `ready to merge: ${p.why ?? 'the next sweep merges it'}` : p.why ?? 'next sweep', sub: 'update', ...(p.place === 'merge' ? { merge: true } : {}), ...tagOf(key, true) });
       // A gate is no work: the owner's draft review and a parked run are the owner's, any other waits on others. @req FR:reactor/queue/groups.sweep @req FR:reactor/sweep-driver/queue.held
       else if (p.place === 'waiting') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: `waits on ${p.gate}`, held: true, place: /draft review/.test(p.gate!) ? { group: 'draft-review', gate: DRAFT_HELD } : p.gate!.includes(PARKED_WHY) ? { group: 'decision', cause: `Retrying later: ${p.gate}` } : { group: 'waiting-review', gate: p.gate! } });
-      else items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: p.cause, place: { group: 'decision', cause: p.cause! } });
+      else {
+        const failed = (r.detail?.blockers?.checks ?? []).filter((c) => c.state === 'fail').map((c) => c.name);
+        const cause = failed.length ? `The check ${failed.join(', ')} still fails, and the run of Reactor did not fix it` : p.cause!;
+        items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: cause, place: { group: 'decision', cause } });
+      }
     }
     // A merge that was refused, with no run to clear it, is no work; its reason goes on the row. @req FR:reactor/sweep-driver/merge.waits @req FR:reactor/sweep-driver/queue.held
     for (const r of rows) {

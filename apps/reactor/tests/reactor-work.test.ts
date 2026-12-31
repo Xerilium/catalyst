@@ -70,7 +70,7 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
     const gate = { group: 'waiting-review' as const, gate: 'a required reviewer (Roland)' };
     const out = withReactorWork(list([row(1, 'pending', w), row(2, 'pending', w), row(3, 'pending', w), row(4, 'pending', w), row(5, 'pending')]), [
       { key: 'o/r#1', kind: 'sweep', place: gate }, { key: 'o/r#2', kind: 'sweep', place: gate }, { key: 'o/r#3', kind: 'sweep', place: gate },
-      { key: 'o/r#4', sub: 'running', kind: 'sweep' },
+      { key: 'o/r#4', sub: 'running', kind: 'sweep' }, { key: 'o/r#5', sub: 'update', kind: 'sweep' },
     ]);
     expect(out.rows.map((r) => r.group)).toEqual(['waiting-review', 'waiting-review', 'waiting-review', 'pending', 'pending']);
     expect(groupOf(out, 1).detail).toMatchObject({ waitingReview: 'Roland', gate: 'a required reviewer (Roland)' });
@@ -98,6 +98,35 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
   it('answers the same list when Reactor holds nothing', () => {
     const l = list([row(1, 'review')]);
     expect(withReactorWork(l, [])).toBe(l);
+  });
+});
+
+// @req FR:reactor/queue/groups.pending.idle
+describe('a row with no work is never in Queued for AI', () => {
+  const failed = { blockers: { checks: [{ name: 'Test', state: 'fail' }] }, ci: 'failing', doNext: 'Reactor handles the failed check: Test' };
+  it.each([
+    ['a failed check', failed, undefined, 'decision', 'The check Test fails'],
+    ['a conflict', { blockers: { conflict: true } }, undefined, 'decision', 'conflicts with the base branch'],
+    ['open threads', { blockers: { threads: { count: 2 } } }, undefined, 'decision', 'open threads'],
+    ['a draft review of the owner', { draftReview: true, blockers: { threads: { count: 2 } } }, undefined, 'draft-review', 'You have a draft review'],
+    ['a running check', { ci: 'pending' }, undefined, 'waiting-review', 'Checks are running'],
+    ['a reviewer', { waitingReview: 'Roland' }, undefined, 'waiting-review', 'Roland'],
+    ['a wait of Reactor', failed, 'cooldown for another 9 min', 'waiting-review', 'cooldown for another 9 min'],
+    ['a refused merge', failed, 'Not merged yet: A comment waits for AI to read it', 'decision', 'The check Test fails'],
+    ['nothing at all', {}, undefined, 'decision', 'nothing queued'],
+  ])('moves a row with %s to who must act, with the cause', (_n, detail, why, group, cause) => {
+    const out = withReactorWork(list([row(1, 'pending', detail)]), why ? [{ key: 'o/r#1', why }] : []);
+    const d = out.rows[0]!.detail!;
+    expect(out.rows[0]!.group).toBe(group);
+    expect(d.held).toContain(cause);
+    expect(d.doNext).toBe(d.held);
+    expect(d.doNext).not.toMatch(/Reactor (handles|fixes|answers)/);
+    expect(d.queued).toBeUndefined();
+    expect(d.needsMe).toBe(group === 'waiting-review' ? undefined : true);
+  });
+  it('keeps the rows with work or with a request of the owner, so the count is the queue', () => {
+    const out = withReactorWork(list([row(1, 'pending', failed), row(2, 'pending', { pending: { kind: 'comment', at: 'x' } }), row(3, 'pending', failed)]), [{ key: 'o/r#1', sub: 'update', kind: 'sweep' }]);
+    expect(out.rows.map((r) => r.group)).toEqual(['pending', 'pending', 'decision']);
   });
 });
 

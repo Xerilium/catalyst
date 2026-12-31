@@ -227,6 +227,20 @@ describe('a comment no AI pass read', () => {
   });
 });
 
+describe('the empty review GitHub adds to a thread reply', () => {
+  // @req FR:reactor/sweep-driver/merge.read.empty
+  it('counts as no comment of a person, and an empty approval still counts', async () => {
+    const at = (d: number) => `2026-01-0${d}T00:00:00Z`;
+    const gh = async (_c: string, a: string[]) => {
+      if (a[1] === 'user') return 'me\n';
+      if (a[0] === 'pr') return JSON.stringify({ labels: [], author: { login: 'me' } });
+      if (a.some((x) => x.endsWith('pulls/7/reviews'))) return [{ at: at(2), body: '', state: 'APPROVED' }, { at: at(5), body: '', state: 'COMMENTED' }].map((x) => JSON.stringify(x)).join('\n');
+      return '';
+    };
+    expect((await ghFacts(gh)('o/r#7')).personAt).toBe(Date.parse(at(2)));
+  });
+});
+
 describe('PR facts reader', () => {
   // @req FR:reactor/sweep-driver/merge.label.fresh
   // @req FR:reactor/sweep-driver/merge.bar.interim

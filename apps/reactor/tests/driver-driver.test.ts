@@ -4372,6 +4372,21 @@ describe('a run that only waits for another', () => {
   });
 });
 
+describe('a wait for CI on a check that failed', () => {
+  const rows = () => ({ at: new Date(Date.now() + 86_400_000 * 3650).toISOString(), rows: [{ repo: 'o/r', number: 1, group: 'pending', detail: { head: 'h1', talk: 1, ci: 'failing', blockers: { checks: [{ name: 'Test', state: 'fail' }] } } }] }) as never;
+  // @req FR:reactor/sweep-driver/run.wait.ci
+  it('holds nothing', async () => {
+    const r = rig({ board: rows });
+    r.dispatcher.dispatch({ key: 'o/r#1', kind: 'sweep', origin: 'owner', repoClass: 'catalyst', command: '/c sweep' });
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'done', waits: ['CI'] });
+    await r.driver.idle();
+    await r.driver.tick();
+    await r.driver.tick();
+    expect(r.driver.snapshot().items).toEqual([]);
+  });
+});
+
 describe('a ready Autopilot PR', () => {
   const rows = (detail: Record<string, unknown> = {}) => ({ at: '2026-12-17T10:00:00Z', rows: [{ repo: 'o/r', number: 8, group: 'pending', detail: { mine: true, applied: ['autopilot'], mergeState: 'CLEAN', ci: 'passing', head: 'h1', talk: 1, ...detail } }] }) as never;
   const merger = (result: () => { merged: boolean; reason?: string; off?: boolean; unread?: number }) => {
@@ -4587,6 +4602,20 @@ describe('a ready Autopilot PR', () => {
     await settle(r);
     expect(m.started.map((p) => [p.work.key, p.work.kind, p.work.command])).toEqual([['o/r#8', 'sweep', '/catalyst:pr-sweep 8 autonomous']]);
     expect(r.driver.snapshot().items).toContainEqual(expect.objectContaining({ key: 'o/r#8' }));
+  });
+
+  // @req FR:reactor/sweep-driver/merge.read.keep
+  it('tells the merge step which comment the sweep read', async () => {
+    const read: (number | undefined)[] = [];
+    const fx = fakeExecutor();
+    const ex = { ...fx.ex, merge: async (w: Work) => { read.push(w.read); return w.read ? { merged: false } : { merged: false, unread: 200, reason: 'A comment waits for AI to read it.' }; } } as SweepExecutor;
+    const r = rig({ board: () => rows(), executors: [ex] });
+    await settle(r);
+    await settle(r);
+    fx.started[0]!.finish({ status: 'done' });
+    await flush();
+    await settle(r);
+    expect(read.at(-1)).toBe(200);
   });
 
   // @req FR:reactor/sweep-driver/merge.read.sweep.once

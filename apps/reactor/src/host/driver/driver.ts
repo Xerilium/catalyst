@@ -1047,7 +1047,7 @@ export function createDriver(d: DriverDeps): Driver {
     merging = k;
     askedMerge.delete(k);
     merges.set(k, { ...merges.get(k), fp: mergeFp(row), at: clock.now() });
-    void ex.merge!({ id: `merge:${key}`, key, kind: 'sweep', repoClass: 'catalyst', at: new Date(clock.now()).toISOString() })
+    void ex.merge!({ id: `merge:${key}`, key, kind: 'sweep', repoClass: 'catalyst', ...(installFixes.has(`swept:${k}`) ? { read: Number(installFixes.get(`swept:${k}`)) } : {}), at: new Date(clock.now()).toISOString() })
       .then((r) => {
         if (!r || r.off) return;
         if (r.missing) return mergeBlocked(key, r.missing);
@@ -1072,6 +1072,8 @@ export function createDriver(d: DriverDeps): Driver {
     const [before] = (installFixes.get(`readfail:${k}`) ?? '').split(':');
     if (failed && before !== read) installFixes.set(`readfail:${k}`, `${read}:${clock.now()}`);
     else { installFixes.set(`read:${k}`, read); installFixes.delete(`readfail:${k}`); }
+    // The run record is pruned, so the comment a sweep read well is kept here. @req FR:reactor/sweep-driver/merge.read.keep
+    if (!failed) installFixes.set(`swept:${k}`, read);
   };
   const readDue = (k: string, unread: string) => {
     if (installFixes.get(`read:${k}`) === unread) return false;
@@ -1636,6 +1638,8 @@ export function createDriver(d: DriverDeps): Driver {
       const k = `${r.repo}#${r.number}`.toLowerCase();
       const g = gates.get(k);
       if (!g) continue;
+      // A failed check with no rerun has nothing left to wait for. @req FR:reactor/sweep-driver/run.wait.ci
+      if (g.on === 'CI' && Date.parse(b.at) > g.at && r.detail?.ci === 'failing' && !rerunWhy(k)) { gates.delete(k); save(); continue; }
       const fp = JSON.stringify([rowActivity(r) ?? '', r.detail?.ci ?? '', r.detail?.waitingReview ?? '']);
       if (g.fp === undefined) { if (Date.parse(b.at) > g.at) { g.fp = fp; save(); } }
       else if (g.fp !== fp) { gates.delete(k); save(); }
@@ -2430,7 +2434,7 @@ export function createDriver(d: DriverDeps): Driver {
     clearFailed: () => d.registry.clearFailed(),
     snapshot() { return logQueue(true); },
     /** The work Reactor does or will do, by PR, for Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-    work() { return queueNow().items.filter((i) => i.sub || i.place).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), ...(i.place ? { place: i.place } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.since ? { since: i.since } : {}), ...(i.nextReason ? { nextReason: i.nextReason } : {}), ...(i.merge ? { merge: true } : {}), ...(i.gate ? { gate: i.gate } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}) })); },
+    work() { return queueNow().items.filter((i) => i.sub || i.place || i.held).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), ...(i.place ? { place: i.place } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.since ? { since: i.since } : {}), ...(i.nextReason ? { nextReason: i.nextReason } : {}), ...(i.merge ? { merge: true } : {}), ...(i.gate ? { gate: i.gate } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}) })); },
     async desktop(runId) {
       if (!d.desktop) return { ok: false, status: 409, message: 'Claude Desktop cannot be opened from here.' };
       const r = await d.desktop.open(d.registry.list().find((x) => x.id === runId));
