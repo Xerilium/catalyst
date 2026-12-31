@@ -278,7 +278,7 @@ describe('Other repos', () => {
     expect(box).toHaveAccessibleDescription(/Labels change on GitHub when the install runs, before you merge/);
     await user.click(within(dlg).getByRole('button', { name: 'Install' }));
     expect(installCatalyst).toHaveBeenLastCalledWith(expect.objectContaining({ labels: true }));
-    expect(await within(g).findByText('PR opened. 1 labels were not applied:', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await within(g).findByText('PR opened. 1 label was not applied:', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(await within(g).findByText('Status: ✅ Ready')).toBeInTheDocument();
     expect(await within(g).findByText('HTTP 403')).toBeInTheDocument();
     expect(await within(g).findByRole('link', { name: 'View PR' })).toBeInTheDocument();

@@ -53,10 +53,10 @@ describe('summary', () => {
     expect(u.ok).toBe(true);
     expect(u.mem.map((c) => c.label)).toEqual(['Google Chrome', 'Docker', 'Claude']);
     expect(u.mem[0]).toMatchObject({ procs: 2, reactor: 0, memMB: 3072, memPct: 18.8, cpu: 25 });
-    // The Claude group holds a run of Reactor and a session of the owner.
-    expect(u.mem[2]).toMatchObject({ label: 'Claude', procs: 3, reactor: 1, memMB: 868 });
-    expect(u.cpu.map((c) => c.label)).toEqual(['Google Chrome', 'Dev servers', 'Claude']);
-    expect(u.cpu[1]).toMatchObject({ stem: 'vite', reactor: 1, cpu: 5 });
+    // The run of Reactor counts as Reactor, so the Claude group is the session of the owner.
+    expect(u.mem[2]).toMatchObject({ label: 'Claude', procs: 2, reactor: 0, memMB: 768 });
+    expect(u.cpu.map((c) => c.label)).toEqual(['Google Chrome', 'Reactor', 'Claude']);
+    expect(u.cpu[1]).toMatchObject({ procs: 3, reactor: 3 });
   });
   // @req FR:reactor/sweep-driver/governor.top.private
   it('never answers an argument of a command', () => {
@@ -153,32 +153,22 @@ describe('own processes', () => {
 `;
   // @req FR:reactor/sweep-driver/governor.top.reactor
   it('adds the Reactor group after the top ones when it is not among them', () => {
-    const u = summarize(parsePs(EL), { ...base, listening: new Set<number>(), top: 1, withReactor: true });
-    expect(u.cpu.map((c) => c.label)).toEqual(['Dev servers', 'Reactor']);
-    expect(summarize(parsePs(EL), { ...base, listening: new Set<number>(), top: 1 }).cpu).toHaveLength(1);
+    const busy = parsePs(`${EL}
+  950     1  90.0  102400 /usr/bin/bigapp
+`);
+    const u = summarize(busy, { ...base, listening: new Set<number>(), top: 1, withReactor: true });
+    expect(u.cpu.map((c) => c.label)).toEqual(['bigapp', 'Reactor']);
+    expect(summarize(busy, { ...base, listening: new Set<number>(), top: 1 }).cpu).toHaveLength(1);
   });
   /** @req FR:reactor/sweep-driver/governor.top.group.reactor */
-  it('names the host and its helpers Reactor, and keeps runs, sessions, and servers in their own groups', () => {
-    const u = summarize(parsePs(EL), { ...base, listening: new Set<number>(), top: 8 });
-    const reactor = u.mem.find((c) => c.label === 'Reactor');
-    expect(reactor).toMatchObject({ procs: 3, reactor: 3, memMB: 350 });
-    expect(u.mem.map((c) => c.label)).not.toContain('Electron');
-    expect(u.mem.find((c) => c.label === 'Claude')).toMatchObject({ procs: 1, reactor: 1 });
-    expect(u.mem.find((c) => c.label === 'Dev servers')).toMatchObject({ procs: 1, reactor: 1 });
-    expect(u.mem.find((c) => c.label === 'Slack')).toMatchObject({ procs: 1, reactor: 0 });
-    expect(u.sessions).toEqual({ reactor: 1, other: 0 });
-  });
-  /** @req FR:reactor/sweep-driver/governor.top.group.reactor */
-  it('keeps a command the host runs, such as an install, in the group of its program, counted as by Reactor', () => {
+  it('counts everything that Reactor started as Reactor, runs, sessions, and commands included', () => {
     const rows = parsePs(`${EL}
   200    50   0.0 1048576 node /usr/local/bin/npm install
-  201    50   0.0  524288 node /w/1/node_modules/.bin/catalyst pr 5
-  202    50   0.0   51200 /opt/homebrew/bin/gh api graphql
 `);
     const u = summarize(rows, { ...base, listening: new Set<number>(), top: 10 });
-    expect(u.mem.find((c) => c.label === 'Reactor')).toMatchObject({ procs: 3, memMB: 350 });
-    const others = u.mem.filter((c) => c.label !== 'Reactor' && c.reactor > 0 && c.label !== 'Claude' && c.label !== 'Dev servers');
-    expect(others.reduce((a, c) => a + c.memMB, 0)).toBe(1586);
+    expect(u.mem.filter((c) => c.label !== 'Reactor').every((c) => c.reactor === 0)).toBe(true);
+    expect(u.mem.find((c) => c.label === 'Reactor')!.memMB).toBeGreaterThan(1024);
+    expect(u.sessions.reactor).toBe(1);
   });
   it('finds the app of the host on each OS', () => {
     expect(appOf('/x/Reactor.app/Contents/MacOS/Reactor .')).toBe('/x/Reactor.app/');

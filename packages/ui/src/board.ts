@@ -46,7 +46,7 @@ export const byRank = (rows: QueueRow[]): QueueRow[] => [...rows].sort((a, b) =>
  * @req FR:reactor/board-page/open.list.ranked
  * @req FR:reactor/board-page/open.list.ranked.pinned
  */
-export const rankedRows = (shown: QueueRow[], pinned: boolean): QueueRow[] => byRank(pinned ? shown : shown.filter((r) => isNeedsMe(groupOfRow(r))));
+export const rankedRows = (shown: QueueRow[], needsMe: boolean): QueueRow[] => byRank(needsMe ? shown.filter((r) => isNeedsMe(groupOfRow(r)) || groupOfRow(r) === 'pinned') : shown);
 
 /**
  * One section per non-empty leaf group, in group order.
@@ -55,7 +55,7 @@ export const rankedRows = (shown: QueueRow[], pinned: boolean): QueueRow[] => by
  */
 // @req FR:reactor/board-page/open.groups.filtered
 export function groupRows(rows: QueueRow[], needsMe = false): { id: GroupId; rows: QueueRow[] }[] {
-  return GROUP_ORDER.filter((id) => !needsMe || NEEDS_ME_GROUPS.includes(id)).map((id) => {
+  return GROUP_ORDER.filter((id) => !needsMe || id === 'pinned' || NEEDS_ME_GROUPS.includes(id)).map((id) => {
     const own = rows.filter((r) => groupOfRow(r) === id);
     // A row a mark moved here takes its place by score. The host orders Queued for AI by its own processing order.
     return { id, rows: id === 'pending' ? own : byRank(own) };
@@ -172,12 +172,12 @@ export function visible(rows: QueueRow[], s: Sel, skip?: 'repos' | 'milestones')
 }
 
 /**
- * The rows the list shows: only the pinned rows in the Pinned view (under the search), else the filtered rows with no pinned row, since a pinned PR lives only in Pinned.
- * @req FR:reactor/board-page/filter.pinned.hide
+ * The rows the list shows. Pinned PRs add to every filter; the Pinned view alone narrows to them.
+ * @req FR:reactor/board-page/filter.pinned.add
  * @req FR:reactor/board-page/filter.pinned.count
  */
 export function listRows(rows: QueueRow[], s: Sel): QueueRow[] {
-  return s.pinned ? once(rows).filter((r) => groupOfRow(r) === 'pinned' && hasRepo(s, r) && hasMs(s, r) && hasText(s, r)) : visible(rows, s).filter((r) => groupOfRow(r) !== 'pinned');
+  return s.pinned && !s.needs ? once(rows).filter((r) => groupOfRow(r) === 'pinned' && hasRepo(s, r) && hasMs(s, r) && hasText(s, r)) : visible(rows, s).filter((r) => groupOfRow(r) !== 'pinned' || hasText(s, r));
 }
 
 /**

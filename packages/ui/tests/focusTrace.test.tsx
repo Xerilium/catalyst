@@ -137,7 +137,7 @@ describe('the line, the holds, and the empty state', () => {
     expect(screen.getAllByTestId('focus-held-undo')).toHaveLength(1);
     expect(document.querySelector('.rx-fo-held')).toHaveTextContent('2 more wait to send.');
     await user.keyboard('{Control>}z{/Control}');
-    expect(document.querySelector('.rx-fo-held')).toHaveTextContent('1 more wait to send.');
+    expect(document.querySelector('.rx-fo-held')).toHaveTextContent('1 more waits to send.');
     await user.keyboard('{Control>}z{/Control}');
     expect(document.querySelector('.rx-fo-held')).not.toHaveTextContent('more wait');
   });

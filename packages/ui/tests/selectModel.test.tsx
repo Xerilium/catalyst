@@ -11,6 +11,7 @@ const tile = (name: RegExp) => screen.getByRole('button', { name });
 const go = () => show(host(rows(), { state: async (n) => n ?? {} }));
 const shown = () => [1, 2, 3, 4, 5].filter((n) => screen.queryByRole('link', { name: String(n) }));
 
+// Pinned PRs 4 and 5 show on top of every selection. @req FR:reactor/board-page/filter.pinned.add
 describe('one selection model for every nav item', () => {
   /** @req FR:reactor/board-page/filter.scope.select */
   it('multi-select regression: a plain click on a collection adds it, and a second click removes it', async () => {
@@ -18,9 +19,9 @@ describe('one selection model for every nav item', () => {
     await go();
     await user.click(tile(/^A /));
     await user.click(tile(/^B /));
-    await waitFor(() => expect(shown()).toEqual([1, 2]));
+    await waitFor(() => expect(shown()).toEqual([1, 2, 4, 5]));
     await user.click(tile(/^A /));
-    await waitFor(() => expect(shown()).toEqual([2]));
+    await waitFor(() => expect(shown()).toEqual([2, 4, 5]));
   });
   /** @req FR:reactor/board-page/filter.scope.lens */
   it('keeps the selection when Pinned or Needs me toggles, and intersects with it', async () => {
@@ -34,7 +35,7 @@ describe('one selection model for every nav item', () => {
     expect(tile(/^B /)).toHaveAttribute('aria-pressed', 'true');
     expect(tile(/^Pinned/)).toHaveAccessibleName('Pinned 1');
     await user.click(tile(/^Pinned/));
-    await waitFor(() => expect(shown()).toEqual([1, 2]));
+    await waitFor(() => expect(shown()).toEqual([1, 2, 4, 5]));
     expect(tile(/^A /)).toHaveAttribute('aria-pressed', 'true');
   });
   /** @req FR:reactor/board-page/filter.scope.only */
@@ -44,9 +45,9 @@ describe('one selection model for every nav item', () => {
     await user.click(tile(/^A /));
     await user.click(tile(/^B /));
     fireEvent.click(tile(/^C /), { altKey: true });
-    await waitFor(() => expect(shown()).toEqual([3]));
+    await waitFor(() => expect(shown()).toEqual([3, 4, 5]));
     await user.dblClick(tile(/^A /));
-    await waitFor(() => expect(shown()).toEqual([1]));
+    await waitFor(() => expect(shown()).toEqual([1, 4, 5]));
     expect(tile(/^C /)).toHaveAttribute('aria-pressed', 'false');
   });
   /** @req FR:reactor/board-page/filter.scope.only */
@@ -57,7 +58,7 @@ describe('one selection model for every nav item', () => {
     await user.click(tile(/^B /));
     fireEvent.contextMenu(tile(/^C /));
     await user.click(await screen.findByRole('menuitem', { name: 'Show only this' }));
-    await waitFor(() => expect(shown()).toEqual([3]));
+    await waitFor(() => expect(shown()).toEqual([3, 4, 5]));
     expect(document.body.textContent).not.toMatch(/Option-click|Alt-click|Double-click/);
   });
 });

@@ -28,10 +28,10 @@ describe('a search outside the view', () => {
   it('lists snoozed, pinned, collapsed, and filtered matches, the closest first', async () => {
     await run({ repos: ['acme/app'], milestones: ['v1'] }, 'alpha');
     expect(screen.getByText('alpha one')).toBeInTheDocument();
-    // app 3 (snoozed, collapsed) matches both filters; 4, 5, 6 match one; core 2 matches none.
+    // app 3 (snoozed, collapsed) matches both filters; 5 and 6 match one; core 2 matches none. Pinned app 4 is in view.
     const got = names().map((x) => x!.split(' ').slice(0, 2).join(' '));
     expect([got[0], got.at(-1)]).toEqual(['app 3', 'core 2']);
-    expect([...got].sort()).toEqual(['app 3', 'app 4', 'app 5', 'app 6', 'core 2']);
+    expect([...got].sort()).toEqual(['app 3', 'app 5', 'app 6', 'core 2']);
   });
   // @req FR:reactor/board-page/filter.search.outside.none
   it('says nothing is in this view, never No PRs match', async () => {

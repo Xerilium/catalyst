@@ -187,7 +187,7 @@ export function summarize(rows: ProcRow[], o: SummaryInput): Usage {
   const byReactor = (pid: number) => runs.has(pid) || host.has(pid);
   const fam = new Map<number, Family>(rows.map((r) => [r.pid, familyOf(r.cmd, o.pattern)]));
   const byPid = new Map(rows.map((r) => [r.pid, r]));
-  // The host and the helpers of its app are Reactor, whatever the program; a command it runs, a run, a session, or a server keeps its group. @req FR:reactor/sweep-driver/governor.top.group.reactor
+  // The host and the helpers of its app are Reactor, whatever the program.
   const app = appOf(o.hostPid !== undefined ? byPid.get(o.hostPid)?.cmd : undefined);
   for (const pid of host) {
     const f = fam.get(pid)!;
@@ -198,7 +198,8 @@ export function summarize(rows: ProcRow[], o: SummaryInput): Usage {
   // One group per name, whatever its case. @req FR:reactor/sweep-driver/governor.top.group.case
   const groups = new Map<string, Consumer & { stems: Set<string | undefined>; cpuSum?: number }>();
   for (const r of rows) {
-    const f = fam.get(r.pid)!;
+    // All that Reactor started is its cost. @req FR:reactor/sweep-driver/governor.top.group.reactor
+    const f: Family = byReactor(r.pid) ? { label: 'Reactor' } : fam.get(r.pid)!;
     const id = f.label.toLowerCase();
     const g = groups.get(id) ?? { label: f.label, procs: 0, reactor: 0, memMB: 0, memPct: 0, stems: new Set() };
     g.label = friendlier(g.label, f.label);

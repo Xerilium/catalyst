@@ -137,6 +137,16 @@ describe('the finish state', () => {
 });
 
 describe('the track', () => {
+  // @req FR:reactor/focus/progress.track.one
+  it('shows one track only, with Skip beside it', async () => {
+    const { user } = await start();
+    await user.click(screen.getByTestId('focus-start'));
+    const rail = await screen.findByTestId('focus-rail');
+    expect(within(rail).getByTestId('focus-track')).toBeInTheDocument();
+    expect(within(rail).getByTestId('focus-skip')).toBeInTheDocument();
+    expect(screen.queryAllByTestId('focus-step')).toHaveLength(0);
+  });
+
   // @req FR:reactor/focus/path.track.click
   it('jumps to the step of the segment that the owner clicks', async () => {
     const { user } = await start();
@@ -188,7 +198,7 @@ describe('the finish title', () => {
     }
     const end = await screen.findByTestId('focus-ship-end');
     expect(end).not.toHaveTextContent('ready to ship');
-    expect(screen.getByTestId('focus-track-line')).toHaveTextContent('need you');
+    expect(screen.getByTestId('focus-track-line')).toHaveTextContent(/needs? you/);
   });
   // @req FR:reactor/focus/path.finish.still
   // @req FR:reactor/focus/path.finish.still.go

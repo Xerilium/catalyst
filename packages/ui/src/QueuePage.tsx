@@ -596,11 +596,11 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   };
   const railOn = (rail.shown || rail.over) && (!list || list.rows.length > 0);
   const rowsNow = marked;
-  // The List choice. The ranked list holds only the PRs that need the owner, so its counts read as the Needs me view does. @req FR:reactor/board-page/open.list.ranked.counts
+  // The List choice. The Priority list holds every PR of the view, by score. @req FR:reactor/board-page/open.list.ranked.counts
   const listView = ps.layout ?? 'layered';
   const ranked = listView === 'ranked';
   const layout = listView === 'flat' ? 'flat' as const : 'layered' as const;
-  const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search, needs: needsMe || (ranked && !ps.pinnedOnly), pinned: !!ps.pinnedOnly };
+  const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search, needs: needsMe, pinned: !!ps.pinnedOnly };
   const shown = listRows(boardRows, sel);
   /**
    * A view of many PRs draws its first rows at once and the rest in chunks, so a switch of view answers at once.
@@ -620,14 +620,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // @req FR:reactor/board-page/open.groups.filtered.keep
   // @req FR:reactor/board-page/open.groups.filtered.back
   const groups = groupRows(shown, needsMe);
-  const rankedList = ranked ? rankedRows(shown, !!sel.pinned) : [];
+  const rankedList = ranked ? rankedRows(shown, needsMe) : [];
   /** The rows Focus walks: the board selection with the Needs me lens off, then the group or PRs the owner picked. @req FR:reactor/focus/queue.scope */
   // @req FR:reactor/focus/queue.scope.lens
   const focusRows = (f: NonNullable<typeof focus> | undefined) => {
     if (f?.all) return f.keys ? walkRows.filter((r) => f.keys!.some((k) => keyOf(r).toLowerCase() === k.toLowerCase())) : walkRows;
     if (f?.variant === 'collections' || f?.variant === 'latest') { const r = visible(walkRows, { repos: [], milestones: sel.milestones, search: '', needs: false }); return f.variant === 'latest' ? r.filter((x) => x.detail?.latest) : r; }
     const base = visible(walkRows, { ...sel, needs: false });
-    if (!f || (!f.keys && !f.group && !f.parent && !f.variant)) return listRows(walkRows, { ...sel, needs: false });
+    if (!f || (!f.keys && !f.group && !f.parent && !f.variant)) return listRows(walkRows, { ...sel, needs: false }).filter((r) => sel.pinned || groupOfRow(r) !== 'pinned'); // Focus takes pinned PRs only through Include pinned.
     if (f?.variant === 'nopins') return base.filter((r) => !r.detail?.pinned);
     if (f?.keys) return base.filter((r) => f.keys!.some((k) => keyOf(r).toLowerCase() === k.toLowerCase()));
     if (f?.group) return groupRows(base, false).find((g) => g.id === f.group)?.rows ?? [];
@@ -659,7 +659,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // @req FR:reactor/focus/path.due.header
   const ship = useMemo(() => {
     if (!oneRelease) return undefined;
-    const rs = listRows(boardRows, { ...sel, needs: false }).filter((r) => r.detail?.milestone?.name === oneRelease);
+    const rs = listRows(boardRows, { ...sel, needs: false }).filter((r) => (sel.pinned || groupOfRow(r) !== 'pinned') && r.detail?.milestone?.name === oneRelease);
     const m = rs.find((r) => r.detail?.milestone?.dueOn)?.detail?.milestone;
     const repo = rs[0]?.repo;
     return { name: oneRelease, ...(m?.dueOn ? { dueOn: m.dueOn } : {}), url: repo ? `https://github.com/${repo}/milestones` : 'https://github.com', rows: rs };
@@ -1388,9 +1388,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
                 <ul className="rx-rows">{rowsOf(undefined, [linkedHidden])}</ul>
               </section>
             )}
-            {/* @req FR:reactor/board-page/open.list.ranked.empty */}
-            {ranked && rankedList.length === 0 && groups.length > 0 && !filtered && !search.trim() ? <p className="rx-readline" role="status">{S.rankedNone}</p> : null}
-            {(ranked ? rankedList.length === 0 && (groups.length === 0 || filtered || !!search.trim()) : groups.length === 0) && <NoMatch {...(outside.length || hiddenHits.length ? { note: S.noneInView } : {})} sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
+            {(ranked ? rankedList.length === 0 : groups.length === 0) && <NoMatch {...(outside.length || hiddenHits.length ? { note: S.noneInView } : {})} sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
             {ranked ? <ul className="rx-rows" data-testid="ranked-list">{rowsOf(undefined, rankedList)}</ul> : layout === 'flat' ? groups.map((g) => group(g, flatTitle(g.id))) : layers(groups).map((l) => (l.parent
               ? (
                 <GroupSection key={l.id} id={l.id} parent needs={l.needs} count={l.count} onFocus={l.needs ? () => startFocus({ parent: l.id }) : undefined} focusN={focusN(l.groups.flatMap((k) => k.rows), { parent: l.id })} isOpen={isOpen(ps.open ?? {}, l.id, layout)} onToggle={() => navPatch({ open: { ...ps.open, [l.id]: !isOpen(ps.open ?? {}, l.id, layout) } })}>

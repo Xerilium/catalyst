@@ -691,12 +691,13 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       </Dialog>
       {ship && info && (
         <div className="rx-sh-wrap" data-testid="focus-ship">
-          <ShipTrack info={info} line={t('focusTrackLine', { n: info.cleared, m: info.m, need: info.needs, ai: info.ai + info.others })} onPick={pickSeg} />
+          <FocusRail keys={[...done, ...order]} at={key ?? ''} done={done} {...(row && key ? { onSkip: skip, ...(history.length > 0 ? { onBack: goBack } : {}) } : {})}
+            track={<ShipTrack info={info} line={t('focusTrackLine', { n: info.cleared, m: info.m, need: info.needs, ai: info.ai + info.others })} onPick={pickSeg} />} />
           <div className="rx-sh-line" data-testid="focus-track-line"><span><b>{t('focusCleared', { n: info.cleared, m: info.m })}</b>{newChip}</span><span>{t('focusSplitLine', { need: info.needs, ai: info.ai })}{info.others > 0 ? t('focusSplitOthers', { n: info.others }) : ''}{info.snoozed > 0 ? t('focusSplitSnoozed', { n: info.snoozed }) : ''}</span></div>
         </div>
       )}
       {/* @req FR:reactor/focus/progress.track */}
-      {row && key && <FocusRail keys={[...done, ...order]} at={key} done={done} onSkip={skip} {...(history.length > 0 ? { onBack: goBack } : {})} />}
+      {!(ship && info) && row && key && <FocusRail keys={[...done, ...order]} at={key} done={done} onSkip={skip} {...(history.length > 0 ? { onBack: goBack } : {})} />}
       {/* @req FR:reactor/focus/queue.live.chip */}
       {!ship && newChip}
       {/* @req FR:reactor/focus/a11y.region */}
@@ -725,10 +726,10 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
             <h2 tabIndex={-1} ref={head} data-testid="focus-ship-title">{title}</h2>
             <p>{line}</p>
             <div className="rx-fo-acts" role="group" aria-label={S.focusActions}>
-              {kind === 'still' && <Button appearance="primary" size="large" data-primary data-testid="focus-go-them" onClick={goThem}>{S.focusGoThem}</Button>}
+              {kind === 'still' && <Button appearance="primary" size="large" data-primary data-testid="focus-go-them" onClick={goThem}>{t('focusGoThem', { n: info.needs })}</Button>}
               {kind === 'ready' && <Button appearance="primary" size="large" data-primary data-testid="focus-open-milestone" onClick={() => open(ship.url) /* @req FR:reactor/focus/path.finish.open */}>{S.focusOpenMilestone}</Button>}
               <Button appearance={kind === 'ready' || kind === 'still' ? 'secondary' : 'primary'} size="large" data-testid="focus-back" onClick={() => onExit()}>{S.focusBack}</Button>
-              {backBtn('large')}
+              {kind !== 'still' && backBtn('large')}
             </div>
           </div>
         );

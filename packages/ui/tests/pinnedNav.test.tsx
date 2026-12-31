@@ -16,16 +16,18 @@ describe('Pinned in the nav', () => {
     expect(tiles.slice(0, 2)).toEqual(['Needs me 2', 'Pinned 2']);
     expect(document.querySelector('.rx-rail [data-tile][aria-label^="Pinned"]')!.closest('.rx-cw')).toBeNull();
   });
-  /** @req FR:reactor/board-page/filter.pinned.hide */
-  it('keeps pinned PRs out of the board, the counts, and the search, and shows no Pinned header', async () => {
+  /** @req FR:reactor/board-page/filter.pinned.add */
+  it('shows pinned PRs on top of the board and of the Needs me filter', async () => {
     const user = userEvent.setup();
     await show(host(rows(), { state: async (n) => n ?? {} }));
-    expect(screen.queryByRole('link', { name: '3' })).toBeNull();
-    expect(screen.queryByRole('link', { name: '4' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /📌 Pinned/ })).toBeNull();
-    expect(tile(/^Needs me/)).toHaveAccessibleName('Needs me 2');
-    await user.type(screen.getByRole('searchbox'), '3');
-    expect(screen.queryByRole('link', { name: '3' })).toBeNull();
+    expect(rowOf(3)).toBeTruthy();
+    expect(rowOf(1)).toBeTruthy();
+    await user.click(tile(/^Needs me/));
+    await waitFor(() => expect(tile(/^Needs me/)).toHaveAttribute('aria-pressed', 'true'));
+    expect([1, 2, 3, 4].map((n) => !!rowOf(n))).toEqual([true, true, true, true]);
+    await user.click(tile(/^Pinned/));
+    await waitFor(() => expect(tile(/^Pinned/)).toHaveAttribute('aria-pressed', 'true'));
+    expect([1, 2, 3, 4].map((n) => !!rowOf(n))).toEqual([true, true, true, true]);
   });
   /** @req FR:reactor/board-page/filter.pinned */
   it('shows only the Pinned group when selected, titles the page Pinned, and leaves on a second click or another item', async () => {

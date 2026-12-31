@@ -91,7 +91,7 @@ describe('prompt and env', () => {
   // @req NFR:reactor/sweep-driver/safe
   it('passes no GitHub token to a run', () => {
     const e = runEnv({ PATH: '/bin', GH_TOKEN: 'a', GITHUB_TOKEN: 'b', NODE_AUTH_TOKEN: 'c', GH_ENTERPRISE_TOKEN: 'd', HOME: '/h' });
-    expect(e).toEqual({ PATH: '/bin', HOME: '/h', CATALYST_DRIVER: 'reactor', CATALYST_DRIVER_TRAILER: REACTOR_TRAILER });
+    expect(e).toEqual({ PATH: '/bin', HOME: '/h', VITEST_MAX_WORKERS: '2', VITEST_MAX_FORKS: '2', VITEST_MAX_THREADS: '2', CATALYST_DRIVER: 'reactor', CATALYST_DRIVER_TRAILER: REACTOR_TRAILER });
   });
   // @req FR:reactor/sweep-driver/context.comment.driver
   // @req FR:reactor/sweep-driver/run.trailer

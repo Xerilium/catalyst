@@ -42,17 +42,16 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - **FR:open.groups.layered.filtered** (P2): Page MUST drop a parent with no row after the filters, and MUST count only the rows left in a sub-group and its parent
   - **FR:open.groups.sub.rule** (P1): Page MUST show the rows of any group all in sub-groups or all flat, MUST show sub-group headers only when two or more sub-groups are not empty, and MUST fail the build when a row sits loose beside sub-groups
   - **FR:open.groups.decision.subs** (P1): Page MUST split Needs decision by kind into Questions, Approvals, Suggested tasks, and Escalations, each with a row home, and hide an empty kind
-  - **FR:open.groups.flat** (P1): Page MUST show each sub-group as its own group, titled `Parent: Child` with the parent's emoji, when the owner sets the layout to Flat, and MUST reuse the saved open state of each sub-group
+  - **FR:open.groups.flat** (P1): Page MUST show each sub-group as its own group, titled `Parent: Child` with the parent's emoji, when the owner sets the layout to Grouped, and MUST reuse the saved open state of each sub-group
     - A group with no sub-groups keeps its title
   - ~~**FR:open.groups.layout**~~: [deprecated: FR:open.list] Page MUST offer the layout in Settings (`FR:settings.layout`), keep it across visits, and default it to Layered
-  - **FR:open.list** (P1): Page MUST offer a `List` choice of `Layered`, `Flat`, and `Ranked` in the command bar of the PR list, with `Layered` as the default
+  - **FR:open.list** (P1): Page MUST offer a `List` choice of `Nested`, `Grouped`, and `Priority` in the command bar of the PR list, with `Nested` as the default
     - **FR:open.list.keep** (P1): Page MUST save the `List` choice with the page state
     - **FR:open.list.guide** (P2): The `List` menu MUST hold a `What are the groups?` item that opens the groups guide (`FR:guide`)
-    - **FR:open.list.ranked** (P1): `Ranked` MUST show one list with no groups of the PRs that need the owner, in score order (@req FR:reactor/queue/list.rank)
+    - **FR:open.list.ranked** (P1): `Priority` MUST show every PR of the view in one list with no groups, in score order (@req FR:reactor/queue/list.rank)
     - **FR:open.list.ranked.why** (P1): Each row of the ranked list MUST say in a few words why it ranks there
     - **FR:open.list.ranked.counts** (P1): Every count and search match MUST agree with the ranked list
-    - **FR:open.list.ranked.pinned** (P2): With `Pinned` selected, `Ranked` MUST show the pinned PRs in one list in score order
-    - **FR:open.list.ranked.empty** (P2): Page MUST say `Nothing needs you now.` when the ranked list is empty and no filter or search hides a PR
+    - **FR:open.list.ranked.pinned** (P2): With `Pinned` selected, `Priority` MUST show the pinned PRs in one list in score order
   - **FR:open.groups.title.style** (P3): Page MUST show the count in muted small text beside the group title
   - **FR:open.groups.info** (P2): Every group header, parent and sub-group, MUST have an info icon after its title whose balloon shows on hover and on keyboard focus, with the one-line description of that group (`FR:guide.source`) and a `Learn more` link that opens the groups guide (`FR:guide`) at that group
   - **FR:open.groups.pad** (P3): Page MUST put 16px of space above the first group
@@ -200,8 +199,8 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.needs.tip** (P3): Lens MUST show `Groups where the next move is yours: approve, review, decide, live test, or turn on Autopilot` on hover
   - **FR:filter.needs.state** (P2): Lens MUST set `aria-pressed`, and a second click MUST clear it
   - **FR:filter.needs.keep** (P2): Page MUST save the toggle with the page state
-- **FR:filter.pinned** (P1): Page MUST show a `Pinned` item (pin icon, count) in the navigation just under Needs me, as a lens (`FR:filter.scope.lens`) with the same select, deselect, count, hover, and light-dismiss as the other items and no chevron; selecting it MUST show only the pinned PRs inside the current collection, repo, and milestone selection, and set the top bar title to `Pinned`
-  - **FR:filter.pinned.hide** (P1): A pinned PR MUST NOT show in Needs me, a collection, a milestone, a release, or the search results, and MUST NOT add to their counts; it keeps its pin, so sweep order, the host Pinned boost, and Focus are unchanged
+- **FR:filter.pinned** (P1): Page MUST show a `Pinned` item (pin icon, count) in the navigation just under Needs me, as a lens (`FR:filter.scope.lens`) with the same select, deselect, count, hover, and light-dismiss as the other items and no chevron; selected alone, it MUST show only the pinned PRs inside the current collection, repo, and milestone selection, and set the top bar title to `Pinned`
+  - **FR:filter.pinned.add** (P1): A pinned PR MUST show on top of every filter, Needs me and Pinned together included, so a filter never hides it
   - **FR:filter.pinned.count** (P1): The Pinned count MUST be the number of rows the board shows while Pinned is selected, under the search
   - **FR:filter.pinned.keep** (P2): Page MUST save the Pinned selection with the page state
 - **FR:filter.repo** (P1): Page MUST show one row per repo in the collection flyout of the scope rail
@@ -522,11 +521,11 @@ Project Maintainer needs the page to stay as they left it so that a refresh or a
   - The viewed PRs
 - **FR:keep.defaults** (P1): Page MUST open only the Recommend: Approve, Recommend: Request changes, Needs decision, and Needs live test groups, and the parents that hold them, on first load
   - **FR:keep.defaults.queued** (P1): Page MUST show the Queued for AI group collapsed until the owner opens it, in both layouts, and keep the owner's choice
-  - **FR:keep.defaults.top** (P1): Page MUST apply those defaults only to top-level groups: the parents and the groups with no parent in Layered, and every group in Flat
-  - **FR:keep.defaults.sub** (P1): Page MUST open each sub-group of a parent by default in Layered
+  - **FR:keep.defaults.top** (P1): Page MUST apply those defaults only to top-level groups: the parents and the groups with no parent in Nested, and every group in Grouped
+  - **FR:keep.defaults.sub** (P1): Page MUST open each sub-group of a parent by default in Nested
 - **FR:keep.owner** (P1): Page MUST change an open or closed group only on the owner's own toggle
   - **FR:keep.owner.only** (P1): Page MUST save the open state of a group, a sub-group included, only when the owner toggles it, by group id, and MUST use the default for each group the owner never toggled
-  - **FR:keep.owner.layout** (P1): Page MUST keep each toggle across a refresh, a restart, and a switch between Layered and Flat
+  - **FR:keep.owner.layout** (P1): Page MUST keep each toggle across a refresh, a restart, and a switch between Nested and Grouped
   - **FR:keep.owner.migrate** (P2): Page MUST drop once each saved open state that an older build wrote as a default, so only the owner's own toggles stay
   - A refresh, a filter, or a PR change never changes it
   - **FR:keep.filters** (P1): Page MUST keep every group as it was when the Needs me toggle, a repo, a milestone, or the search changes; a group with no row stays hidden, not collapsed
@@ -790,6 +789,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
 - **FR:look.flyout** (P2): Every flyout MUST open full height from the end edge of the board region, beside the PR pane, over a scrim that dims that region only
   - **FR:look.flyout.keys** (P2): A flyout MUST take the focus, keep `Tab` inside it, close on `Esc` even before it has the focus, its Close button, or a click outside, and give the focus back unless the focus moved on
 - **FR:look.words** (P2): Page MUST read every word from the active Genesis i18n catalog, with English as the base
+  - **FR:look.words.plural** (P1): Every counted phrase MUST agree with its count, so one reads as singular
 - **FR:look.icon** (P2): Page MUST draw every collection and repo icon in the navigation, flyout, rows, and Settings through one component, as the owner chose it: the emoji, else the Fluent icon of that name, else a plain circle, with an emoji drawn in color
   - **FR:look.icon.names** (P2): Page MUST give every icon-only button an accessible name and a tooltip with the same verb
   - **FR:look.scrim** (P2): Page MUST draw every scrim from the Genesis shadow color at 32% in light and 50% in dark, never from the text color

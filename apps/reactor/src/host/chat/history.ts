@@ -26,7 +26,7 @@ const OTHER = /^\s*\[([A-Za-z][\w .-]{0,30})\]/;
 export function senderOf(text: string, m?: Record<string, unknown>): ChatSender {
   const ai = AI.exec(text);
   if (ai) return (ai[1] ?? ai[2])!.toLowerCase() as ChatSender;
-  if (/^\s*\[Reactor\]/i.test(text)) return 'reactor';
+  if (/^\s*(\[Reactor\]|Reactor holds )/i.test(text)) return 'reactor';
   if (/^\s*<command-(name|message|args)>/.test(text) || /^\s*\/catalyst:/.test(text) || /^Base directory for this skill:/.test(text)) {
     return /catalyst/i.test(text.slice(0, 400)) || /^Base directory/.test(text) ? 'catalyst' : 'reactor';
   }
@@ -55,7 +55,17 @@ export function absorb(list: ChatMessage[], m: SdkMessage, o: { reactor?: boolea
   const at = Number.isFinite(stamp) ? { at: stamp } : {};
   /** A user-side line of text: a command invocation, its skill prompt, or a plain message. A line with no text is dropped. */
   const line = (text: string): void => {
-    if (!text.trim() || NOISE.test(text)) return;
+    if (!text.trim() || NOISE.test(text) || /^\s*<(system-reminder|local-command-(stdout|stderr|caveat))>/.test(text)) return;
+    // A helper of the run reported back: a step of the run, not a message. @req FR:reactor/chat/who.automation.source
+    if (/^\s*<task-notification>/.test(text)) {
+      const part = (k: string) => new RegExp(`<${k}>([\\s\\S]*?)</${k}>`).exec(text)?.[1]?.trim() ?? '';
+      const summary = part('summary');
+      const done = /^Agent "(.*)" (\w+)$/.exec(summary);
+      const name = `Helper ${done?.[2] ?? 'finished'}`;
+      const target = done?.[1] ?? summary;
+      list.push({ id: uuid, role: 'tool', text: [name, target].filter(Boolean).join(': '), tool: { name, target }, result: part('result').slice(0, MAX_RESULT), ...at });
+      return;
+    }
     const tag = /<command-name>\s*(\/[^<\s]+)\s*<\/command-name>/.exec(text);
     if (tag) {
       let args = (/<command-args>([\s\S]*?)<\/command-args>/.exec(text)?.[1] ?? '').trim();

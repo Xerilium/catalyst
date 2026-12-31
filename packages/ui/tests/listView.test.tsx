@@ -26,17 +26,17 @@ const pick = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
 describe('the List choice', () => {
   // @req FR:reactor/board-page/open.list
   // @req FR:reactor/board-page/open.list.keep
-  it('offers Layered, Flat, and Ranked in the command bar, Layered at first, and saves the pick', async () => {
+  it('offers Nested, Grouped, and Priority in the command bar, Nested at first, and saves the pick', async () => {
     const user = userEvent.setup();
     const { hh, saves } = kept(rows);
     await show(hh);
     await user.click(within(screen.getByRole('toolbar', { name: 'List commands' })).getByRole('button', { name: /^List/ }));
     const items = await screen.findAllByRole('menuitemradio');
-    expect(items.map((i) => i.textContent)).toEqual(['Layered', 'Flat', 'Ranked']);
+    expect(items.map((i) => i.textContent)).toEqual(['Nested', 'Grouped', 'Priority']);
     expect(items[0]).toHaveAttribute('aria-checked', 'true');
     await user.click(items[2]!);
     await waitFor(() => expect(saves.at(-1)?.layout).toBe('ranked'));
-    await pick(user, 'Flat');
+    await pick(user, 'Grouped');
     await waitFor(() => expect(saves.at(-1)?.layout).toBe('flat'));
     expect(headers().length).toBeGreaterThan(0);
   });
@@ -59,10 +59,10 @@ describe('the List choice', () => {
 describe('the ranked list', () => {
   // @req FR:reactor/board-page/open.list.ranked
   // @req FR:reactor/board-page/open.list.ranked.why
-  it('shows the PRs that need the owner in one list with no groups, in score order, each with why', async () => {
+  it('shows every PR in one list with no groups, in score order, each with why', async () => {
     await show(kept(rows, { layout: 'ranked' }).hh);
     expect(headers()).toEqual([]);
-    expect(numbers()).toEqual([2, 3, 1]);
+    expect(numbers()).toEqual([2, 3, 1, 4]);
     expect(rowOf(2)).toHaveTextContent('v16 · unblocks 4');
     expect(rowOf(3)).toHaveTextContent('v16 · blocker');
   });
@@ -70,22 +70,15 @@ describe('the ranked list', () => {
   it('counts what the list shows, and lists a search match outside it', async () => {
     const user = userEvent.setup();
     await show(kept(rows, { layout: 'ranked' }).hh);
-    expect(screen.getByText('3 of 4 open')).toBeInTheDocument();
+    expect(screen.getByText('4 of 4 open')).toBeInTheDocument();
     await user.type(screen.getByRole('searchbox'), '4');
-    const outside = await screen.findByTestId('other-matches');
-    expect(within(outside).getByText(/Subject 4|Title 4/)).toBeInTheDocument();
+    await waitFor(() => expect(numbers()).toEqual([4]));
   });
   // @req FR:reactor/board-page/open.list.ranked.pinned
-  it('shows the pinned PRs by rank while Pinned is selected, and not in the list otherwise', async () => {
+  it('shows only the pinned PRs while Pinned is selected, and ranks them with the rest otherwise', async () => {
     const pinned = [...rows, mk(5, 'pinned', {}, { pinned: true, rank: 6, rankWhy: 'ready' }), mk(6, 'pinned', {}, { pinned: true, rank: 5, rankWhy: 'ready' })];
     await show(kept(pinned, { layout: 'ranked', pinnedOnly: true }).hh);
     expect(headers()).toEqual([]);
     expect(numbers()).toEqual([6, 5]);
-  });
-  // @req FR:reactor/board-page/open.list.ranked.empty
-  it('says nothing needs the owner when no PR does', async () => {
-    await show(kept([mk(4, 'waiting', {}, { rank: 1 })], { layout: 'ranked' }).hh);
-    expect(screen.getByText('Nothing needs you now.')).toBeInTheDocument();
-    expect(numbers()).toEqual([]);
   });
 });

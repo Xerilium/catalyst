@@ -78,7 +78,7 @@ describe('the counts of the board tree', () => {
         // The rail and the list agree: the Needs me tile is the Needs me leaves, and the count is every leaf but Pinned and Snoozed.
         if (!needs && !sel.search) {
           const leaves = groupRows(listRows(rows, sel), false);
-          const want = leaves.filter((g) => g.id !== 'snoozed').reduce((n, g) => n + countOf(g.rows), 0);
+          const want = leaves.filter((g) => g.id !== 'snoozed' && g.id !== 'pinned').reduce((n, g) => n + countOf(g.rows), 0);
           if (countOf(counted(rows, sel)) !== want) bad.push(`${at}: the rail counts ${countOf(counted(rows, sel))}, the list shows ${want}`);
           const nm = leaves.filter((g) => isNeedsMe(g.id)).reduce((n, g) => n + countOf(g.rows), 0);
           if (needsCount(rows, sel) !== nm) bad.push(`${at}: Needs me tile ${needsCount(rows, sel)}, list ${nm}`);
