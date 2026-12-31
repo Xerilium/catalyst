@@ -483,7 +483,7 @@ Playbook author needs the local CI pass comment added when a PR lacks it, so tha
 
 ### FR:github-pr-state-get: PR State Read
 
-Agent needs to read a PR's state so that it can continue the work where the last session stopped. The comment format is in the `pr-state` feature.
+Agent needs to read a PR's state so that it can continue the work where the last session stopped.
 
 - **FR:github-pr-state-get.@action** (P2): Interface: `github-pr-state-get`
 - **FR:github-pr-state-get.input** (P2):
@@ -501,7 +501,7 @@ Agent needs to read a PR's state so that it can continue the work where the last
 
 ### FR:github-pr-state-set: PR State Write
 
-Agent needs to record what it decided, found, and left open on a PR so that the next session, person, or program can act on it. The comment format is in the `pr-state` feature.
+Agent needs to record what it decided, found, and left open on a PR so that the next session, person, or program can act on it.
 
 - **FR:github-pr-state-set.@action** (P2): Interface: `github-pr-state-set`
 - **FR:github-pr-state-set.input** (P2):
@@ -523,8 +523,13 @@ Agent needs to record what it decided, found, and left open on a PR so that the 
   - **FR:github-pr-state-set.concurrency.verify** (P1): Action MUST read the comment after it edits and retry when its revision is not there
   - **FR:github-pr-state-set.concurrency.retry** (P2): Action MUST stop with an error after 3 failed attempts
 - **FR:github-pr-state-set.redact** (P1): Action MUST replace secrets in every string with `[REDACTED]` before it writes
-  - **FR:github-pr-state-set.redact.shapes** (P1): Action MUST detect the secret shapes listed in `.xe/features/pr-state/format.md`
-    - Shapes: GitHub tokens, AWS access keys, bearer tokens, JWTs, private key blocks, `password`/`secret`/`token`/`key` assignments
+  - **FR:github-pr-state-set.redact.shapes** (P1): Action MUST detect these secret shapes:
+    - GitHub tokens: `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, and `github_pat_`
+    - AWS access key IDs: `AKIA` and `ASIA`
+    - `Bearer` tokens
+    - JWTs
+    - Private key blocks
+    - The value of a `password`, `passwd`, `secret`, `token`, or `key` assignment
   - **FR:github-pr-state-set.redact.count** (P3): Action MUST return the number of values it redacted
 - **FR:github-pr-state-set.size** (P1): Action MUST keep the comment body at or below 60,000 characters
   - **FR:github-pr-state-set.size.order** (P2): Action MUST shorten in this order until the body fits: last report detail, resolved threads, done follow-ups, oldest decisions

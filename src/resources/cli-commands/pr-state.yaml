@@ -1,11 +1,9 @@
-# @req FR:pr-state/cli.@playbook
 name: pr-state
 description: |
   Read or write a pull request's state comment as JSON. With no --patch it
   reads; otherwise it merges the patch and writes. A patch of
   {"status":"closed"} closes the state. Uses only the
   GitHub API, so it works without a checkout when --repository is set.
-  Format: .xe/features/pr-state/format.md.
 owner: Engineer
 
 inputs:
@@ -13,12 +11,13 @@ inputs:
     description: GitHub PR number
     required: true
   - string: patch
-    description: JSON object to merge into the state (see .xe/features/pr-state/format.md)
+    description: "JSON object to merge into the state. Lists decisions, threads, followUps: items {id, text, status?, url?} replace by id. report: {summary, detail?, at}. session: {id, kind, url?, at}. status: open or closed"
     required: false
   - string: repository
     description: Repository in owner/repo format; Default the current repository
     required: false
 
+# @req FR:cli-pr/state.@playbook
 steps:
   - if: ${{ !!get('patch') }}
     then:

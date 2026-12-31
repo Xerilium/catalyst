@@ -6,9 +6,8 @@
 
 import { CatalystError } from '../core/errors';
 
-/** Format version this library writes and the newest it reads; the contract is .xe/features/pr-state/format.md */
-// @req FR:pr-state/format.@markdown
-// @req FR:pr-state/format.@doc
+/** Format version this library writes and the newest it reads */
+// @req FR:pull-request-workflow/state.marker
 export const FORMAT_VERSION = 1;
 
 /** Largest body a writer produces, below GitHub's 65,536-character comment limit */
@@ -46,7 +45,7 @@ export interface Session {
 }
 
 // @req FR:playbook-actions-git/$pr-state
-// @req FR:pr-state/format.schema
+// @req FR:pull-request-workflow/state.schema
 export interface PrState {
   v: number;
   rev: number;
@@ -86,7 +85,7 @@ export function emptyState(): PrState {
 }
 
 /** True when a comment body starts with the state marker */
-// @req FR:pr-state/format.@markdown
+// @req FR:pull-request-workflow/state.marker
 export function isStateBody(body: string): boolean {
   return MARKER_PATTERN.test(body);
 }
@@ -94,9 +93,9 @@ export function isStateBody(body: string): boolean {
 /**
  * Read the state from a comment body. Returns null when the body has no marker or no data block.
  */
-// @req FR:pr-state/format.data.truth
-// @req FR:pr-state/format.version
-// @req FR:pr-state/format.unknown.read
+// @req FR:pull-request-workflow/state.data.truth
+// @req FR:pull-request-workflow/state.version
+// @req FR:pull-request-workflow/state.unknown.read
 export function parseBody(body: string): { version: number; state: PrState } | null {
   const marker = body.match(MARKER_PATTERN);
   if (!marker) {
@@ -127,7 +126,7 @@ export function parseBody(body: string): { version: number; state: PrState } | n
 }
 
 /** Fill required fields so readers can rely on them; keep every other field */
-// @req FR:pr-state/format.unknown
+// @req FR:pull-request-workflow/state.unknown
 function normalize(raw: Record<string, unknown>): PrState {
   const state = { ...emptyState(), ...raw } as PrState;
   for (const key of LIST_SECTIONS) {
@@ -143,13 +142,13 @@ function normalize(raw: Record<string, unknown>): PrState {
 }
 
 /** Render the full comment body: marker, readable view, then the hidden data block */
-// @req FR:pr-state/format.view
-// @req FR:pr-state/format.data
+// @req FR:pull-request-workflow/state.view
+// @req FR:pull-request-workflow/state.data
 export function renderBody(state: PrState): string {
   return [MARKER(FORMAT_VERSION), renderView(state), renderData(state)].join('\n');
 }
 
-// @req FR:pr-state/format.data.escape
+// @req FR:pull-request-workflow/state.data.escape
 function renderData(state: PrState): string {
   const json = JSON.stringify(state).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
   return `${DATA_OPEN}\n${json}\n-->`;
@@ -172,8 +171,8 @@ function listView(items: StateItem[], checkbox: boolean): string {
   return items.length ? items.map((i) => itemLine(i, checkbox)).join('\n') : '- None';
 }
 
-// @req FR:pr-state/format.view.prefix
-// @req FR:pr-state/format.view.order
+// @req FR:pull-request-workflow/state.view.prefix
+// @req FR:pull-request-workflow/state.view.order
 function renderView(state: PrState): string {
   const head = [`⚛️ [Catalyst] PR state · ${state.status} · rev ${state.rev}`];
   if (state.updated) {
@@ -218,7 +217,7 @@ function renderView(state: PrState): string {
 }
 
 function invalid(message: string): CatalystError {
-  return new CatalystError(message, 'PRStatePatchInvalid', 'Fix the patch to match the PR state format in .xe/features/pr-state/format.md');
+  return new CatalystError(message, 'PRStatePatchInvalid', 'Fix the patch; run `catalyst pr-state --help` for its shape');
 }
 
 function checkItems(key: string, items: unknown): StateItem[] {

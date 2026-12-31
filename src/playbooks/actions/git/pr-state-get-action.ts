@@ -3,10 +3,6 @@
  * @module playbooks/actions/git/pr-state-get-action
  */
 
-// @req FR:playbook-actions-git/github-pr-state-get.@action
-// @req FR:playbook-actions-git/common.validation
-// @req FR:playbook-actions-git/common.result-structure
-
 import { GitHubActionBase } from './base';
 import type { GitHubPRStateGetConfig } from './types';
 import { PRStateStore } from './pr-state-store';
@@ -36,10 +32,12 @@ export function validatePR(pr: unknown): void {
  * Action to read a pull request's state comment
  */
 export class GitHubPRStateGetAction extends GitHubActionBase<GitHubPRStateGetConfig, PRStateReadResult> {
+  // @req FR:playbook-actions-git/github-pr-state-get.@action
   static readonly actionType = 'github-pr-state-get';
 
   static readonly primaryProperty = 'pr';
 
+  // @req FR:playbook-actions-git/common.validation
   protected validateConfig(config: GitHubPRStateGetConfig): void {
     validatePR(config.pr);
   }
@@ -70,6 +68,7 @@ export class GitHubPRStateGetAction extends GitHubActionBase<GitHubPRStateGetCon
   }
 
   // @req FR:playbook-actions-git/github-pr-state-get.output
+  // @req FR:playbook-actions-git/common.result-structure
   protected formatResultValue(data: PRStateReadResult): PRStateReadResult {
     return data;
   }

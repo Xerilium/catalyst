@@ -78,10 +78,10 @@
 
 ## PR state actions live here
 
-**Decision**: `github-pr-state-get` and `github-pr-state-set`, with the `PrState` data model, are specified in this feature. The comment format is in `pr-state`.
+**Decision**: `github-pr-state-get` and `github-pr-state-set`, with the `PrState` data model, are specified in this feature. The comment format belongs to the workflow that uses it.
 
 **Date**: 2026-12-17
 
 **Why**: Playbook actions live in `playbook-actions-*` features. This feature moves to Arc in 0.5, and the PR state actions move with it.
 
-**Rejected**: Specifying the actions in `pr-state` (breaks the convention).
+**Rejected**: A separate PR state feature that owns the actions (breaks the convention).

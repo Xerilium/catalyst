@@ -3,10 +3,6 @@
  * @module playbooks/actions/git/pr-state-set-action
  */
 
-// @req FR:playbook-actions-git/github-pr-state-set.@action
-// @req FR:playbook-actions-git/common.validation
-// @req FR:playbook-actions-git/common.result-structure
-
 import { GitHubActionBase } from './base';
 import type { GitHubPRStateSetConfig } from './types';
 import { PRStateStore } from './pr-state-store';
@@ -56,10 +52,12 @@ function toPatch(patch: GitHubPRStateSetConfig['patch']): StatePatch {
  * Action to merge a patch into a pull request's state comment
  */
 export class GitHubPRStateSetAction extends GitHubActionBase<GitHubPRStateSetConfig, PRStateWriteResult> {
+  // @req FR:playbook-actions-git/github-pr-state-set.@action
   static readonly actionType = 'github-pr-state-set';
 
   static readonly primaryProperty = 'pr';
 
+  // @req FR:playbook-actions-git/common.validation
   protected validateConfig(config: GitHubPRStateSetConfig): void {
     validatePR(config.pr);
     if (Object.keys(toPatch(config.patch)).length === 0) {
@@ -150,6 +148,7 @@ export class GitHubPRStateSetAction extends GitHubActionBase<GitHubPRStateSetCon
 
   // @req FR:playbook-actions-git/github-pr-state-set.output
   // @req FR:playbook-actions-git/github-pr-state-set.redact.count
+  // @req FR:playbook-actions-git/common.result-structure
   protected formatResultValue(data: PRStateWriteResult): PRStateWriteResult {
     return data;
   }

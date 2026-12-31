@@ -16,23 +16,11 @@ import {
 } from '@/pr-state/format';
 import type { PrState } from '@/pr-state/format';
 
-import * as fs from 'fs';
-import * as path from 'path';
-
-const DOC = fs.readFileSync(path.join(__dirname, '../../.xe/features/pr-state/format.md'), 'utf8');
 const state = (over: Partial<PrState> = {}): PrState => ({ ...emptyState(), ...over });
 
 describe('format', () => {
-  // @req FR:pr-state/format.@doc
-  it('documents the marker, the data block, the trust rule, and the size limit', () => {
-    expect(DOC).toContain('<!-- catalyst:pr-state v=');
-    expect(DOC).toContain('<!-- catalyst:pr-state:data');
-    expect(DOC).toMatch(/OWNER.*MEMBER.*COLLABORATOR/);
-    expect(DOC).toContain('60,000');
-  });
-
-  // @req FR:pr-state/format.@markdown
-  // @req FR:pr-state/format.schema
+  // @req FR:pull-request-workflow/state.marker
+  // @req FR:pull-request-workflow/state.schema
   it('starts the body with the versioned marker', () => {
     const body = renderBody(state());
     expect(body.startsWith(`<!-- catalyst:pr-state v=${FORMAT_VERSION} -->`)).toBe(true);
@@ -40,9 +28,9 @@ describe('format', () => {
     expect(isStateBody('hello <!-- catalyst:pr-state v=1 -->')).toBe(false);
   });
 
-  // @req FR:pr-state/format.view
-  // @req FR:pr-state/format.view.prefix
-  // @req FR:pr-state/format.view.order
+  // @req FR:pull-request-workflow/state.view
+  // @req FR:pull-request-workflow/state.view.prefix
+  // @req FR:pull-request-workflow/state.view.order
   it('renders a readable view in section order', () => {
     const body = renderBody(state({
       decisions: [{ id: 'd1', text: 'Use JSON' }],
@@ -60,8 +48,8 @@ describe('format', () => {
     expect(body).toContain('[Naming?](https://x/1)');
   });
 
-  // @req FR:pr-state/format.data
-  // @req FR:pr-state/format.data.truth
+  // @req FR:pull-request-workflow/state.data
+  // @req FR:pull-request-workflow/state.data.truth
   // @req FR:playbook-actions-git/$pr-state
   // @req FR:playbook-actions-git/$state-item
   // @req FR:playbook-actions-git/$report
@@ -81,7 +69,7 @@ describe('format', () => {
     expect(body.trimEnd().endsWith('-->')).toBe(true);
   });
 
-  // @req FR:pr-state/format.data.escape
+  // @req FR:pull-request-workflow/state.data.escape
   it('escapes angle brackets so data cannot end the hidden block', () => {
     const s = state({ decisions: [{ id: 'd1', text: 'a --> b <!-- c' }] });
     const body = renderBody(s);
@@ -91,7 +79,7 @@ describe('format', () => {
     expect(parseBody(body)?.state.decisions[0].text).toBe('a --> b <!-- c');
   });
 
-  // @req FR:pr-state/format.version
+  // @req FR:pull-request-workflow/state.version
   it('rejects a newer format version', () => {
     const body = renderBody(state()).replace(/v=1/g, 'v=2').replace('"v":1', '"v":2');
     expect(() => parseBody(body)).toThrow(/version 2/);
@@ -102,8 +90,8 @@ describe('format', () => {
     expect(parseBody('<!-- catalyst:pr-state v=1 -->\nno data')).toBeNull();
   });
 
-  // @req FR:pr-state/format.unknown
-  // @req FR:pr-state/format.unknown.read
+  // @req FR:pull-request-workflow/state.unknown
+  // @req FR:pull-request-workflow/state.unknown.read
   it('keeps unknown fields and sections through a merge', () => {
     const s = { ...state(), custom: { a: 1 }, extra: 'x' } as PrState;
     const parsed = parseBody(renderBody(s))!.state;
@@ -114,8 +102,8 @@ describe('format', () => {
 });
 
 describe('applyPatch', () => {
-  // @req FR:pr-state/process.rollout
-  // @req FR:pr-state/process.rollout.nocopy
+  // @req FR:pull-request-workflow/state.rollout
+  // @req FR:pull-request-workflow/state.rollout.nocopy
   it('shows the rollout link and keeps it through a patch', () => {
     const next = applyPatch(state(), { rollout: '.xe/rollouts/rollout-x.md' });
     expect(next.rollout).toBe('.xe/rollouts/rollout-x.md');
@@ -174,13 +162,6 @@ describe('applyPatch', () => {
 });
 
 describe('redact', () => {
-  // @req FR:playbook-actions-git/github-pr-state-set.redact.shapes
-  it('lists each secret shape in the format doc', () => {
-    for (const shape of ['ghp_', 'github_pat_', 'AKIA', 'Bearer', 'JWT', 'PRIVATE KEY', 'password']) {
-      expect(DOC).toContain(shape);
-    }
-  });
-
   // @req FR:playbook-actions-git/github-pr-state-set.redact
   // @req FR:playbook-actions-git/github-pr-state-set.redact.shapes
   // @req FR:playbook-actions-git/github-pr-state-set.redact.count
