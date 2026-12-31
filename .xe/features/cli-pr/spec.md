@@ -60,9 +60,10 @@ AI Agent needs to record that a pull request waits on other pull requests or iss
 
 AI Agent needs one command that reads and writes a pull request's state, so that it works with or without a checkout.
 
-- **FR:state.@cli** (P2): Interface: `catalyst pr-state <pr-number> [--patch <json>] [--repository {owner}/{repo}]`
+- **FR:state.@cli** (P2): Interface: `catalyst pr state <pr-number> [--patch <json>] [--repository {owner}/{repo}]`
   > - @req FR:cli-engine/cli.dynamic.positional
-- **FR:state.@playbook** (P2): Interface: `src/resources/cli-commands/pr-state.yaml`
+  > - @req FR:cli-engine/cli.dynamic.subcommands
+- **FR:state.@playbook** (P2): Interface: `src/resources/cli-commands/pr/state.yaml`
 - **FR:state.read** (P2): Command MUST print the state as JSON when it gets no patch
   > - @req FR:playbook-actions-git/github-pr-state-get.output
 - **FR:state.write** (P2): Command MUST merge the patch and write when it gets a patch

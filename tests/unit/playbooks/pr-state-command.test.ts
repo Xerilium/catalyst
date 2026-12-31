@@ -1,5 +1,5 @@
 /**
- * The `catalyst pr-state` command, run through the real engine against a fake GitHub
+ * The `catalyst pr state` command, run through the real engine against a fake GitHub
  */
 import { execFileSync, execSync } from 'child_process';
 import { mkdtempSync, rmSync } from 'fs';
@@ -14,7 +14,7 @@ jest.mock('child_process', () => ({ ...jest.requireActual('child_process'), exec
 const gh = execFileSync as jest.MockedFunction<typeof execFileSync>;
 const shell = execSync as jest.MockedFunction<typeof execSync>;
 
-const COMMAND = path.join(__dirname, '../../../src/resources/cli-commands/pr-state.yaml');
+const COMMAND = path.join(__dirname, '../../../src/resources/cli-commands/pr/state.yaml');
 
 let runsDir: string;
 let calls: string[];
@@ -50,7 +50,7 @@ const run = async (inputs: Record<string, unknown>) => {
   return new Engine(undefined, new StatePersistence(runsDir)).run(playbook, inputs);
 };
 
-describe('pr-state command', () => {
+describe('pr state command', () => {
   // @req FR:cli-pr/state.read
   // @req FR:pull-request-workflow/state.plain
   it('reads the state as JSON with only the GitHub API', async () => {

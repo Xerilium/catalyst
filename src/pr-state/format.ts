@@ -217,7 +217,7 @@ function renderView(state: PrState): string {
 }
 
 function invalid(message: string): CatalystError {
-  return new CatalystError(message, 'PRStatePatchInvalid', 'Fix the patch; run `catalyst pr-state --help` for its shape');
+  return new CatalystError(message, 'PRStatePatchInvalid', 'Fix the patch; run `catalyst pr state --help` for its shape');
 }
 
 function checkItems(key: string, items: unknown): StateItem[] {
