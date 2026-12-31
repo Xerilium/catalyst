@@ -661,6 +661,7 @@ export const EN = {
   paneShowOnly: 'Show only {{name}}',
   paneResize: 'Resize pane',
   paneCopy: 'Copy link',
+  copyGitHubLink: 'Copy GitHub link',
   copyReactorLink: 'Copy Reactor link',
   linkedPr: 'Linked PR',
   linkedPrClose: 'Close linked PR',

@@ -119,10 +119,10 @@ describe('the pane menus', () => {
   const labels = (m: { label?: string }[]) => m.map((i) => i.label);
 
   // @req FR:reactor/app/link.copy
-  it('offer the Reactor link after Copy link, for a PR only', () => {
+  it('offer the Reactor link after Copy GitHub link, for a PR only', () => {
     const run = vi.fn();
     for (const items of [paneMenuTemplate({ run, pr: true }), contextMenuTemplate({ canBack: false, canForward: false, run, pr: true })]) {
-      const at = labels(items).indexOf('Copy link');
+      const at = labels(items).indexOf('Copy GitHub link');
       expect(labels(items)[at + 1]).toBe('Copy Reactor link');
       items[at + 1]!.click!();
       expect(run).toHaveBeenLastCalledWith('copy-reactor');

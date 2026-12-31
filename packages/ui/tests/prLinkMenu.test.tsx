@@ -30,9 +30,9 @@ describe('the menu of a PR link', () => {
     const { link } = await show();
     const on = where === 'the link' ? link : link.closest('li')!.querySelector('[data-cell=subject]')!;
     expect(fireEvent.contextMenu(on), 'the menu of the browser is off').toBe(false);
-    await user.click(await item('Copy link'));
+    await user.click(await item('Copy GitHub link'));
     expect(writeText).toHaveBeenCalledWith(URL1);
-    await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Copy link' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Copy GitHub link' })).toBeNull());
   });
   it('opens the PR on GitHub in the browser', async () => {
     const user = userEvent.setup();
@@ -47,9 +47,9 @@ describe('the menu of a PR link', () => {
     const li = link.closest('li')!;
     li.focus();
     fireEvent.keyDown(li, key);
-    await item('Copy link');
+    await item('Copy GitHub link');
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Copy link' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Copy GitHub link' })).toBeNull());
     await waitFor(() => expect(li).toHaveFocus());
   });
   it('opens for a PR link anywhere, and leaves other links and text fields to the browser', async () => {

@@ -452,7 +452,7 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
               <RepoIcon value={icons?.[row.collection] ?? DEFAULT_COLLECTION_ICON} /><span>{row.collection}</span></button></>}
             {sep}<button type="button" className="rx-cr" data-kind="repo" title={t('paneShowOnly', { name: `${crumb.owner}/${crumb.repo}` })} onClick={() => onFilter?.([`${crumb.owner}/${crumb.repo}`])}>
               <RepoIcon value={repoIconOf(row?.repo ?? crumb.repo, row?.detail?.emoji)} /><span>{row ? repoName(row.repo) : crumb.repo}</span></button>
-            {sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="pr" title={`${S.paneCopy}: ${prTitle || prName(crumb.repo, crumb.number)}`} aria-label={`${S.paneCopy}: ${prName(crumb.repo, crumb.number)} ${prTitle}`.trim()} onClick={copy}>
+            {sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="pr" title={`${S.copyGitHubLink}: ${prTitle || prName(crumb.repo, crumb.number)}`} aria-label={`${S.copyGitHubLink}: ${prName(crumb.repo, crumb.number)} ${prTitle}`.trim()} onClick={copy}>
               <b>{crumb.number}</b><i className="rx-pdiv" aria-hidden /><span>{prTitle}</span></button>
           </>}
           {crumb?.kind === 'page' && <>{sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="page" title={state.url} aria-label={`${S.paneCopy}: ${state.url}`} onClick={copy}><span>{crumb.host}</span></button></>}

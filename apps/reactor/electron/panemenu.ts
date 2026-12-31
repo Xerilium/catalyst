@@ -19,7 +19,7 @@ export function paneMenuTemplate({ run, pr = false }: { run: (c: PaneMenuCommand
   return [
     item('Reload', 'reload', 'reload', 'CmdOrCtrl+R'),
     { type: 'separator' },
-    item('Copy link', 'copy', 'copy', 'CmdOrCtrl+Shift+C'),
+    item(pr ? 'Copy GitHub link' : 'Copy link', 'copy', 'copy', 'CmdOrCtrl+Shift+C'),
     ...(pr ? [item('Copy Reactor link', 'copy-reactor', 'copy')] : []),
     item('Open in browser', 'browser', 'browser', 'CmdOrCtrl+Shift+O'),
     { type: 'separator' },
@@ -44,7 +44,7 @@ export function contextMenuTemplate({ canBack, canForward, run, pr = false }: { 
     { label: 'Forward', enabled: canForward, click: () => run('forward') },
     { label: 'Reload', click: () => run('reload') },
     { type: 'separator' },
-    { label: 'Copy link', click: () => run('copy') },
+    { label: pr ? 'Copy GitHub link' : 'Copy link', click: () => run('copy') },
     ...(pr ? [{ label: 'Copy Reactor link', click: () => run('copy-reactor') }] : []),
     { label: 'Open in browser', click: () => run('browser') },
   ];

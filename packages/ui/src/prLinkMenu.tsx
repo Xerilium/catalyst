@@ -55,7 +55,7 @@ export function PrLinkMenu({ open }: { open: (url: string, opts: { external: tru
     <Menu key={`${at.x},${at.y}`} open onOpenChange={(_, d) => { if (!d.open) close(); }} positioning={{ target: { getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) }, position: 'below', align: 'start' }}>
       <MenuPopover>
         <MenuList>
-          <MenuItem icon={<Copy16Regular />} onClick={() => { void navigator.clipboard?.writeText(at.url); close(); }}>{S.paneCopy}</MenuItem>
+          <MenuItem icon={<Copy16Regular />} onClick={() => { void navigator.clipboard?.writeText(at.url); close(); }}>{S.copyGitHubLink}</MenuItem>
           {link && <MenuItem icon={<Copy16Regular />} onClick={() => { void navigator.clipboard?.writeText(link); close(); }}>{S.copyReactorLink}</MenuItem>}
           <MenuItem icon={<Open16Regular />} onClick={() => { open(at.url, { external: true }); close(); }}>{S.sOpenOnGitHub}</MenuItem>
         </MenuList>

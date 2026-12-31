@@ -338,7 +338,7 @@ Project Maintainer needs a link to one pull request so that any app can take the
 - **FR:link.show** (P1): Page MUST select the row of the linked PR and open the PR in the pane
   - **FR:link.show.hidden** (P1): Page MUST show a row that the view hides under a `Linked PR` heading, and MUST NOT change the saved filters or groups
   - **FR:link.show.outside** (P1): Page MUST open a PR that the queue does not hold in the pane from its GitHub address
-- **FR:link.copy** (P2): Each menu that offers Copy link for a PR MUST also offer Copy Reactor link
+- **FR:link.copy** (P2): Each menu that copies the link of a PR MUST offer Copy GitHub link and Copy Reactor link
 - **FR:link.agent** (P3): Reactor MUST tell its agents the link form, and MUST tell them not to post it on GitHub
 
 ### Non-functional Requirements
