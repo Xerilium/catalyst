@@ -240,7 +240,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const cloud = createCloudExecutor({ exec: cloudExec, values, env: process.env, store: cloudStore, log: write, ...(mock || !spawnPty ? {} : { pty: spawnPty }), notReady: () => { const c = last?.checks.find((x) => x.id === 'cloud'); return c && !c.ok ? c.reason : undefined; } });
   // The PR context comment, written with the owner's GitHub sign-in. The mock writes none. @req FR:reactor/sweep-driver/context.comment
   const writer = async () => new GitHubWriter(await tokenSource(env).get(), (url, init) => withApiBase(fetch, env)(url, init), { audit: auditTo(auditFile(env)) });
-  const contexts = mock ? undefined : createContextStore({ writer });
+  const contexts = mock ? undefined : createContextStore({ writer, mine: (k) => !!board?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k.toLowerCase())?.detail?.mine });
   // Whether each repo has a Catalyst config, read once a board change names it. @req FR:reactor/sweep-driver/status.run
   const catalystRepos = new Map<string, boolean>();
   const learnRepos = (l: QueueList) => {

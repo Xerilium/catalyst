@@ -13,7 +13,9 @@ import { isName } from './worktree';
 export const CONTEXT_MARKER = '<!-- reactor-context -->';
 /** The prefix of a comment Reactor writes. An older build wrote `🤖 [AI]`; both read as Reactor's. @req FR:reactor/sweep-driver/context.comment.prefix */
 export const REACTOR_PREFIX = '⚛️ [Catalyst][Reactor]';
-const OPEN_HEAD = `${REACTOR_PREFIX} Reactor context for this PR. Reactor edits this comment after each run.`;
+const OPEN_HEAD = `${REACTOR_PREFIX} Notes for this PR.`;
+/** What only Reactor reads: hidden in the comment, so people see none of it. @req FR:reactor/sweep-driver/context.comment.data */
+const DATA = /<!-- reactor-data (\{.*\}) -->/;
 const CLOSED_HEAD = `${REACTOR_PREFIX} Reactor context for this PR. Closed: The PR is merged or closed.`;
 // A comment an older build wrote reads as closed too, with the old prefix or the old lowercase word. @req FR:reactor/sweep-driver/context.comment.prefix
 const CLOSED_HEADS = [CLOSED_HEAD, `${REACTOR_PREFIX} Reactor context for this PR. Closed: the PR is merged or closed.`, '🤖 [AI] Reactor context for this PR. Closed: The PR is merged or closed.', '🤖 [AI] Reactor context for this PR. Closed: the PR is merged or closed.'];
@@ -33,20 +35,33 @@ const LEGACY_LINE = '[Follow-up ';
 export const isFollowupLine = (x: string): boolean => x.startsWith(FOLLOWUP_LINE) || x.startsWith(LEGACY_LINE);
 export const EMPTY_CONTEXT: PrContext = { decisions: [], threads: [], lastReport: '', followups: [] };
 
-/** The comment text of a context. @req FR:reactor/sweep-driver/context.comment */
+/** True when the comment would tell a person something. */
+const hasVisible = (c: PrContext): boolean => c.decisions.length + c.threads.length + c.followups.length > 0;
+/** The verdict line of a review run is for Reactor, not for people. */
+const VERDICT_LINE = /^\s*REACTOR-VERDICT:.*$/gm;
+
+/**
+ * The comment text of a context: only the sections with items; the report and the session id ride hidden.
+ * @req FR:reactor/sweep-driver/context.comment
+ * @req FR:reactor/sweep-driver/context.comment.empty
+ */
 export function renderContext(c: PrContext): string {
-  const list = (items: string[]) => (items.length ? items.map((i) => `- ${i}`).join('\n') : '- None');
+  const section = (title: string, items: string[]) => (items.length ? ['', `### ${title}`, ...items.map((i) => `- ${i}`)] : []);
+  const data = { ...(c.lastReport.trim() ? { lastReport: c.lastReport.trim() } : {}), ...(c.sessionId ? { sessionId: c.sessionId } : {}) };
+  // `<` and `>` escaped, so no text of a report ends the hidden comment.
+  const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
   return [
     CONTEXT_MARKER,
     c.closed ? CLOSED_HEAD : OPEN_HEAD,
-    '',
-    `### ${SECTIONS.decisions}`, list(c.decisions), '',
-    `### ${SECTIONS.threads}`, list(c.threads), '',
-    `### ${SECTIONS.lastReport}`, c.lastReport.trim() || 'None', '',
-    `### ${SECTIONS.followups}`, list(c.followups), '',
-    `### ${SECTIONS.sessionId}`, c.sessionId ? `\`${c.sessionId}\`` : 'None',
+    ...section(SECTIONS.decisions, c.decisions),
+    ...section(SECTIONS.threads, c.threads),
+    ...section(SECTIONS.followups, c.followups),
+    ...(json === '{}' ? [] : ['', `<!-- reactor-data ${json} -->`]),
   ].join('\n');
 }
+const dataOf = (body: string): { lastReport?: string; sessionId?: string } => {
+  try { return JSON.parse(DATA.exec(body)?.[1] ?? '{}') as { lastReport?: string; sessionId?: string }; } catch { return {}; }
+};
 
 /** The sections of a markdown text, by lower-case heading. A heading is a `#` line, a bold line, or a short line that ends in `:`. */
 function sectionsOf(text: string): Map<string, string[]> {
@@ -71,15 +86,17 @@ const pick = (s: Map<string, string[]>, names: string[]): string[] | undefined =
 
 /** The context in a comment text. An unreadable section is empty. */
 export function parseContext(body: string): PrContext {
-  const s = sectionsOf(body);
+  const data = dataOf(body);
+  const s = sectionsOf(body.replace(DATA, ''));
   const report = (pick(s, ['last report']) ?? []).join('\n').replace(/^\s*reactor-run:\S+\s*$/m, '').trim();
   const session = /^`?([\w-]{8,})`?$/.exec((pick(s, ['session']) ?? []).map((l) => l.trim()).find(Boolean) ?? '')?.[1];
   return {
     decisions: itemsOf(pick(s, ['decisions'])) ?? [],
     threads: itemsOf(pick(s, ['open threads'])) ?? [],
-    lastReport: /^none\.?$/i.test(report) ? '' : report,
+    // A comment of an older build, or of a cloud run, has the report and the session as sections.
+    lastReport: data.lastReport ?? (/^none\.?$/i.test(report) ? '' : report),
     followups: itemsOf(pick(s, ['suggested tasks', 'follow-ups', 'followups', 'follow ups'])) ?? [],
-    ...(session ? { sessionId: session } : {}),
+    ...(data.sessionId ?? session ? { sessionId: (data.sessionId ?? session)! } : {}),
     ...(isClosed(body) ? { closed: true } : {}),
   };
 }
@@ -105,7 +122,7 @@ export function mergeReport(old: PrContext, report: string, sessionId?: string):
   return {
     decisions: uniq([...old.decisions, ...(r.decisions ?? [])]),
     threads: (r.threads ?? old.threads).slice(0, MAX_ITEMS),
-    lastReport: report.replace(/^\s*reactor-run:\S+\s*$/m, '').trim().slice(0, MAX_REPORT),
+    lastReport: report.replace(/^\s*reactor-run:\S+\s*$/m, '').replace(VERDICT_LINE, '').trim().slice(0, MAX_REPORT),
     // The lines Reactor wrote for its suggested tasks stay when the report names its own list. @req FR:reactor/followups/report.context
     followups: [...old.followups.filter((x) => isFollowupLine(x)), ...(r.followups ?? old.followups).filter((x) => !isFollowupLine(x))].slice(0, MAX_ITEMS),
     ...(sid ? { sessionId: sid } : {}),
@@ -140,10 +157,12 @@ export function partsOf(key: string): { owner: string; repo: string; n: number }
  * @req FR:reactor/sweep-driver/context.clean
  */
 export function createContextStore({
-  writer, dir = () => reactorPath('context'),
+  writer, mine = () => true, dir = () => reactorPath('context'),
   read = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8') : undefined), write = (f: string, text: string) => { writeTextAtomic(f, text); }, remove = (f: string) => rmSync(f, { force: true }), list = (d: string) => { try { return readdirSync(d); } catch { return []; } },
 }: {
   writer: () => Promise<CommentIo>;
+  /** Whether the owner authored the PR: only then does it get a comment. @req FR:reactor/sweep-driver/context.comment.mine */
+  mine?: (key: string) => boolean;
   dir?: () => string;
   read?: (f: string) => string | undefined;
   write?: (f: string, text: string) => void;
@@ -162,6 +181,20 @@ export function createContextStore({
     }
     return body === undefined ? undefined : parseContext(body);
   };
+  // One write of a PR at a time, so two never both add a comment. @req FR:reactor/sweep-driver/context.write.once
+  const turns = new Map<string, Promise<unknown>>();
+  const inTurn = <T>(key: string, fn: () => Promise<T>): Promise<T> => {
+    const next = (turns.get(key) ?? Promise.resolve()).then(fn, fn);
+    turns.set(key, next.catch(() => undefined));
+    return next;
+  };
+  /** Posts to the PR only for a PR of the owner, and adds a comment only when it would say something. */
+  const post = async (key: string, p: { owner: string; repo: string; n: number }, c: PrContext, body: string, cloud: boolean): Promise<void> => {
+    if (!mine(key)) return;
+    const w = await writer();
+    if (!hasVisible(c) && !cloud && !(await w.findComment(`${p.owner}/${p.repo}`, p.n, CONTEXT_MARKER))) return;
+    await w.putComment(`${p.owner}/${p.repo}`, p.n, CONTEXT_MARKER, body);
+  };
   return {
     keys() {
       return list(dir()).flatMap((o) => list(join(dir(), o)).flatMap((r) => list(join(dir(), o, r)).flatMap((n) => (/^\d+\.md$/.test(n) ? [`${o}/${r}#${n.slice(0, -3)}`] : [])))).filter((k) => !!partsOf(k));
@@ -170,7 +203,7 @@ export function createContextStore({
       const c = await current(key);
       return c && !c.closed ? c : undefined;
     },
-    async save(key, out) {
+    save: (key, out) => inTurn(key, async () => {
       const p = partsOf(key);
       if (!p) throw new Error(`Not a PR key: ${key}`);
       const old = read(cacheOf(p)) ?? (await fromComment(p).catch(() => undefined));
@@ -179,10 +212,10 @@ export function createContextStore({
       const line = RUN_LINE.exec(out.report)?.[0] ?? (old !== undefined ? RUN_LINE.exec(old)?.[0] : undefined);
       const body = `${renderContext(next)}${line ? `\n\n${line.trim()}` : ''}`;
       try { write(cacheOf(p), body); } catch { /* the comment stays the source */ }
-      await (await writer()).putComment(`${p.owner}/${p.repo}`, p.n, CONTEXT_MARKER, body);
+      await post(key, p, next, body, !!line);
       return next;
-    },
-    async setFollowups(key, lines) {
+    }),
+    setFollowups: (key, lines) => inTurn(key, async () => {
       const p = partsOf(key);
       if (!p) return;
       const old = read(cacheOf(p)) ?? (await fromComment(p).catch(() => undefined));
@@ -193,8 +226,8 @@ export function createContextStore({
       const line = old !== undefined ? RUN_LINE.exec(old)?.[0] : undefined;
       const body = `${renderContext(next)}${line ? `\n\n${line.trim()}` : ''}`;
       try { write(cacheOf(p), body); } catch { /* the comment stays the source */ }
-      await (await writer()).putComment(`${p.owner}/${p.repo}`, p.n, CONTEXT_MARKER, body);
-    },
+      await post(key, p, next, body, !!line);
+    }),
     async close(key) {
       const p = partsOf(key);
       if (!p) return false;

@@ -24,9 +24,47 @@ describe('PR context', () => {
     const c = { decisions: ['a'], threads: ['b'], lastReport: 'did it', followups: ['c', 'd'], sessionId: 'abc-12345678' };
     const body = renderContext(c);
     expect(body.startsWith(`${CONTEXT_MARKER}\n⚛️ [Catalyst][Reactor]`)).toBe(true);
-    for (const h of ['### Decisions', '### Open threads', '### Last report', '### Suggested tasks', '### Session']) expect(body).toContain(h);
+    for (const h of ['### Decisions', '### Open threads', '### Suggested tasks']) expect(body).toContain(h);
+    // The report and the session are for Reactor only. @req FR:reactor/sweep-driver/context.comment.data
+    expect(body.replace(/<!--.*-->/g, '')).not.toMatch(/did it|abc-12345678|Last report|Session/);
     expect(parseContext(body)).toEqual(c);
     expect(parseContext(renderContext(EMPTY_CONTEXT))).toEqual(EMPTY_CONTEXT);
+  });
+  // @req FR:reactor/sweep-driver/context.comment.empty
+  it('prints no empty section, adds no comment with nothing to say, and reads an old comment', async () => {
+    expect(renderContext(EMPTY_CONTEXT)).not.toMatch(/###|None/);
+    const x = rig();
+    await x.store.save('o/r#5', { report: 'All good.\nREACTOR-VERDICT: approve', sessionId: 'sess-1234567' });
+    expect(x.gh.puts).toHaveLength(0);
+    expect((await x.store.load('o/r#5'))!.lastReport).toBe('All good.');
+    expect(parseContext(`${CONTEXT_MARKER}\n### Last report\nold text\n\n### Session\n\`sess-1234567\``)).toMatchObject({ lastReport: 'old text', sessionId: 'sess-1234567' });
+    expect(parseContext(renderContext({ ...EMPTY_CONTEXT, lastReport: 'a --> <b>' })).lastReport).toBe('a --> <b>');
+  });
+  /** @req FR:reactor/sweep-driver/context.write.once */
+  it('adds one comment when two writes of a PR start together', async () => {
+    const gh = { adds: 0, body: undefined as string | undefined };
+    const tick = () => new Promise((r) => setTimeout(r, 1));
+    const store = createContextStore({
+      writer: async () => ({
+        findComment: async () => { await tick(); return gh.body === undefined ? undefined : { id: 1, body: gh.body }; },
+        putComment: async (_r: string, _n: number, _m: string, body: string) => { const had = gh.body; await tick(); if (had === undefined) gh.adds += 1; gh.body = body; },
+      }) as never,
+      dir: () => '/ctx', read: () => undefined, write: () => undefined, remove: () => undefined,
+    });
+    await Promise.all([store.save('o/r#5', { report: REPORT }), store.save('o/r#5', { report: REPORT })]);
+    expect(gh.adds).toBe(1);
+  });
+  /** @req FR:reactor/sweep-driver/context.comment.mine */
+  it('posts nothing on a PR of another author, and keeps the context locally', async () => {
+    const puts: string[] = [];
+    const files = new Map<string, string>();
+    const store = createContextStore({
+      writer: async () => ({ findComment: async () => undefined, putComment: async (_r: string, _n: number, _m: string, b: string) => { puts.push(b); } }) as never,
+      mine: () => false, dir: () => '/ctx', read: (f) => files.get(f), write: (f, t) => { files.set(f, t); }, remove: () => undefined,
+    });
+    await store.save('o/r#5', { report: REPORT });
+    expect(puts).toHaveLength(0);
+    expect((await store.load('o/r#5'))!.followups).toHaveLength(2);
   });
   // @req FR:reactor/sweep-driver/context.comment.prefix
   it('reads a comment that an older build wrote with the AI prefix, open or closed, and writes the new prefix when it edits it', () => {

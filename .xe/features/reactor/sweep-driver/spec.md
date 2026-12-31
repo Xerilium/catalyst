@@ -572,7 +572,11 @@ Project Maintainer needs Monitoring to name each session and server in plain wor
 
 Project Maintainer needs each run of a PR to start from what the last run learned so that no run starts cold.
 
-- **FR:context.comment** (P1): Host MUST keep the context of a PR in one PR comment that it edits in place, marked `<!-- reactor-context -->` and starting `🤖 [AI]`, with the sections Decisions, Open threads, Last report, Suggested tasks, and Session
+- **FR:context.comment** (P1): Host MUST keep the context of a PR in one PR comment that it edits in place, marked `<!-- reactor-context -->`, with the sections Decisions, Open threads, and Suggested tasks
+  - **FR:context.comment.empty** (P1): Comment MUST show only the sections that have items, and Host MUST NOT add a comment when none has
+  - **FR:context.comment.data** (P1): Comment MUST hold the last report and the session id as hidden JSON, never as visible text
+  - **FR:context.comment.mine** (P0): Host MUST NOT post the comment on a PR that another author opened; its context stays on this computer
+  - **FR:context.write.once** (P1): Host MUST write one PR's comment one at a time, so it never adds a second
 
   - **FR:context.comment.prefix** (P1): A comment Reactor writes MUST start with `⚛️ [Catalyst][Reactor]`; Host MUST read a comment with the older prefix `🤖 [AI]` as Reactor's, open or closed, and write the new prefix when it edits it
   - **FR:context.comment.driver** (P1): Host MUST set `CATALYST_DRIVER=reactor` and `CATALYST_DRIVER_TRAILER` (the exact commit trailer line of Reactor) in the env of every run it starts on this computer, and tell a cloud run in its prompt
