@@ -3,6 +3,7 @@
  * The driver builds the facts at each call, so a builder never holds state.
  * @req FR:reactor/sweep-driver/snapshot.why
  */
+import { mergeNote } from './words';
 import { approvedClean, type QueuedSub } from '@xerilium/catalyst-queue/schema';
 import { isAutopilotRow, mergeReady } from '@xerilium/catalyst-queue/need';
 import { DRAFT_WHY, NOOP_WHY } from './scheduler';
@@ -207,7 +208,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       // A run that waits to start on the PR is the work.
       if (items.some((i) => mine(i) && i.sub && i.source !== 'board')) continue;
       for (let n = items.length - 1; n >= 0; n--) if (mine(items[n]!) && items[n]!.source === 'board') items.splice(n, 1);
-      items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: `Merge waits: ${why}`, sub: 'update', merge: true });
+      items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: `Not merged yet: ${mergeNote(why)}`, sub: 'update', merge: true });
     }
     // No run acts on these: they leave Queued for AI for their state in the PR list. @req FR:reactor/sweep-driver/queue.held
     for (const i of items) {

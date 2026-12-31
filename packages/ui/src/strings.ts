@@ -991,7 +991,6 @@ export const EN = {
   chatRemove: 'Remove',
   chatStop: 'Stop',
   chatSend: 'Send',
-  chatStopRunSend: 'Stop the run and send',
   act_unlive: 'Remove live test',
   relRemove: 'Remove importance',
   relClear: 'Select again to clear',

@@ -23,6 +23,10 @@ export interface RunHandle {
   cancel(): void;
   /** Sends one more message to the running agent. False when the run takes no more input. Absent when the backend cannot. @req FR:reactor/sweep-driver/live.send */
   send?(text: string): boolean;
+  /** Stops the step that runs now; the run stays open for the next message. @req FR:reactor/chat/own.busy.send */
+  interrupt?(): boolean;
+  /** The Claude session of the run, once it says it. */
+  session?(): string | undefined;
   /** True while `send` takes another message. @req FR:reactor/sweep-driver/live.savestop */
   open?(): boolean;
   /** The exact program and arguments of the run, redacted, with no prompt and no hook text. @req FR:reactor/sweep-driver/registry.record.with */
@@ -209,7 +213,12 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
           ranArgs: [command, ...args.map((a, i) => (args[i - 1] === '--settings' ? '<hook>' : redact(shown(a)) ?? shown(a)))],
           ...(spec.outFile ? { release() { if (exited || cancelled) return; stopPoll(); child.unref(); (child.stdin as unknown as { unref?: () => void } | null)?.unref?.(); settle({ ok: false, cancelled: true, detached: true }); } } : {}),
           done,
-          ...(stream ? { send: write, open: () => open && !cancelled && !exited } : {}),
+          ...(stream ? { send: write, open: () => open && !cancelled && !exited, interrupt: () => {
+            if (!open || cancelled || exited) return false;
+            try { child.stdin?.write(`${JSON.stringify({ type: 'control_request', request_id: uuid(), request: { subtype: 'interrupt' } })}\n`); } catch { return false; }
+            return true;
+          } } : {}),
+          session: () => st.session,
           cancel() { stopTree(); },
         });
       });

@@ -113,7 +113,7 @@ export interface ChatHost {
   attach(chatId: string): Promise<ChatView>;
   /** Opens the session in Claude Desktop, on the explicit choice of the owner. @req FR:reactor/chat/open.@http.desktop */
   desktop(chatId: string): Promise<void>;
-  send(chatId: string, input: { text: string; attachments?: { mediaType: string; data: string }[]; interruptRun?: boolean }): Promise<void>;
+  send(chatId: string, input: { text: string; attachments?: { mediaType: string; data: string }[]; interruptRun?: boolean; now?: boolean }): Promise<void>;
   interrupt(chatId: string): Promise<void>;
   /** Takes a queued message back; it never reaches the session. @req FR:reactor/chat/queue.cancel */
   cancel?(chatId: string, index: number, text: string): Promise<void>;

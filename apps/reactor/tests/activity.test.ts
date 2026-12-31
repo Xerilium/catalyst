@@ -25,10 +25,10 @@ describe('the activity feed of a PR', () => {
       decisions: [{ id: 'q1', ask: 'Which release?', at: '2026-12-26T10:03:00.000Z' }],
       comments: [{ text: 'Use the old API.', at: '2026-12-26T10:01:00.000Z', delivery: 'delivered' }],
     }));
-    expect(f.map((e) => e.id)).toEqual(['note:2026-12-26T10:01:00.000Z', 'run:u1', 'dec:q1', 'hist:2026-12-26T10:05:00.000Z:snooze', 'hist:2026-12-26T10:07:00.000Z:refresh', 'hist:2026-12-26T10:08:00.000Z:tori']);
+    expect(f.map((e) => e.id)).toEqual(['note:2026-12-26T10:01:00.000Z', 'run:u1', 'dec:q1', 'hist:2026-12-26T10:05:00.000Z:snooze', 'hist:2026-12-26T10:08:00.000Z:tori']);
     expect(f[0]).toMatchObject({ kind: 'message', state: 'delivered', actor: 'owner' });
     expect(f[1]).toMatchObject({ state: 'failed', reason: 'The checks failed', actor: 'agent' });
-    expect(f[5]).toMatchObject({ actor: 'tori' });
+    expect(f[4]).toMatchObject({ actor: 'tori' });
   });
   it('never repeats a request as a History row, and a saved note keeps the id of its message in the thread', () => {
     const f = activityOf(base({
@@ -72,8 +72,10 @@ describe('the activity feed of a PR', () => {
     const dropped: string[] = [];
     const f = activityOf(base({
       notes: [
-        note('2026-12-26T10:00:00.000Z', 'mystery', 'FH API #36: Action'), note('2026-12-26T10:00:10.000Z', 'clear', 'FH API #36: Cleared the saved action'),
-        note('2026-12-26T10:00:20.000Z', 'clear', 'FH API #36: Cleared the saved action'), note('2026-12-26T10:05:00.000Z', 'clear', 'FH API #36: Cleared the saved action'),
+        note('2026-12-26T10:00:00.000Z', 'mystery', 'FH API #36: Action'), note('2026-12-26T10:00:10.000Z', 'live', 'FH API #36: Flagged for a live test'),
+        note('2026-12-26T10:00:20.000Z', 'live', 'FH API #36: Flagged for a live test'), note('2026-12-26T10:05:00.000Z', 'live', 'FH API #36: Flagged for a live test'),
+        // Reactor tidying its own state says nothing. @req FR:reactor/chat/activity.voice
+        note('2026-12-26T10:06:00.000Z', 'clear', 'FH API #36: Cleared the saved action'), note('2026-12-26T10:07:00.000Z', 'context', 'FH API #36: Saved the run report to the PR context.'),
       ],
     }), undefined, (n) => { dropped.push(n.text); });
     expect(f.map((e) => e.ts)).toEqual(['2026-12-26T10:00:10.000Z', '2026-12-26T10:05:00.000Z']);
@@ -92,10 +94,10 @@ describe('the activity feed of a PR', () => {
     expect(a.detail).toEqual({ trigger: 'You, Run now', asked: '/catalyst:pr-sweep 36 autonomous', queuedAt: '2026-12-26T10:00:00.000Z', request: 'r1', startedAt: '2026-12-26T10:00:02.000Z', endedAt: '2026-12-26T10:00:09.000Z', durationMs: 7000, runId: 'u1', sessionId: 's-1', outcome: 'Fixed the lint errors.', ranWith: 'claude -p' });
     const b = f.find((e) => e.id === 'req:r2')!;
     expect(b.summary).toBe('Assist requested');
-    expect(b.detail).toEqual({ asked: 'Saved action: Assist', queuedAt: '2026-12-26T10:10:00.000Z', request: 'r2' });
+    expect(b.detail).toEqual({ asked: 'Assist', queuedAt: '2026-12-26T10:10:00.000Z', request: 'r2' });
     const n = f.find((e) => e.id.startsWith('hist:'))!;
     expect(n.text).toBe('Snoozed until Monday');
-    expect(n.detail).toMatchObject({ trigger: 'You', asked: 'Saved action: Snooze' });
+    expect(n.detail).toMatchObject({ trigger: 'You', asked: 'Snooze' });
     for (const e of f) { expect(e.summary).not.toMatch(/#36|FH API/); expect(e.text).not.toMatch(/#36|FH API/); expect(e.summary).not.toMatch(/^Action\b/); }
   });
 });

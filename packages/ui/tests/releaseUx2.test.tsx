@@ -71,8 +71,8 @@ describe('the fix button of a chat note', () => {
   const view = (activity: ActivityEvent[]): ChatView => ({ chatId: 'c1', kind: 'pr', title: 'acme/app#7', prNumber: 7, repo: 'acme/app', state: 'idle', presence: 'offline', messages: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, activity } as unknown as ChatView);
   const at = '2026-03-01T10:00:00Z';
   const note = (text: string): ActivityEvent => ({ id: `hist:${text}`, ts: at, updated: at, kind: 'merge', text, summary: text, state: 'info', actor: 'reactor', key: 'acme/app#7' });
-  const label = note('acme/app has no Status: WIP label. Reactor works without it.');
-  const loop = note('Merge waits: PR needs a clean pr-loop: no "passed" comment.');
+  const label = note('acme/app has no “Status: WIP” label to warn other agents off a PR. Reactor works without it.');
+  const loop = note('Not merged yet: It needs a clean PR loop on the latest commit.');
   const mount = (ev: ActivityEvent, over: { send?: () => Promise<unknown>; post?: (p: string) => Promise<unknown>; askLoop?: () => Promise<boolean>; open?: () => Promise<ChatView> } = {}) => {
     const send = vi.fn(over.send ?? (async () => undefined));
     const post = vi.fn(over.post ?? (async () => ({})));

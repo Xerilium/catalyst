@@ -1,6 +1,8 @@
 /**
  * The sweep driver: it looks for pending work, asks the governor, and runs each item through an executor. Every edge is injected.
  */
+import { OWNER_NOTE } from './words';
+import { mergeNote } from './words';
 import { buildFlyout, EXPIRED_ERROR, SIGNIN_ERROR, blockOf, buildQueueSnapshot, capacityOf, failedChecks, idleOf, signInOf } from './view';
 import { configNote, isOn, localTimeoutMs, loopTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange } from './config';
 export { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange };
@@ -225,7 +227,7 @@ export function createDriver(d: DriverDeps): Driver {
     const title = pr ? d.titleOf?.(e.key) : undefined;
     const failed = e.outcome === 'failed';
     const cause = clip(e.cause);
-    const text = `${label ? `${label}: ` : ''}${e.what}${failed ? ` failed${cause ? `: ${cause}` : ''}` : ''}`;
+    const text = `${label ? `${label}: ` : ''}${e.what}${failed ? `${/^(Couldn't|Could not)/.test(e.what) ? '' : ' failed'}${cause ? `: ${cause}` : ''}` : ''}`;
     addNote({ key: e.key, kind: e.kind, action: e.action, outcome: e.outcome, level: failed ? 'error' : 'info', text, ...(failed && cause ? { cause } : {}), ...(repo ? { repo } : {}), ...(pr ? { number: Number(e.key.slice(e.key.indexOf('#') + 1)) } : {}), ...(title ? { title } : {}), ...(e.items?.length ? { items: e.items } : {}) });
   };
   /** @req FR:reactor/sweep-driver/runtime.learned */
@@ -801,7 +803,7 @@ export function createDriver(d: DriverDeps): Driver {
 
   /** One notice and one History entry when no run could give a question the card shape. @req FR:reactor/decisions/card.restate */
   const noQuestion = (key: string, cause?: string) => {
-    record({ key, kind: 'check', action: 'answer', what: 'Question left on the PR', outcome: 'failed', ...(cause ? { cause } : {}) });
+    record({ key, kind: 'check', action: 'answer', what: "Couldn't post the question on the PR", outcome: 'failed', ...(cause ? { cause } : {}) });
     addNote({ key, kind: 'status', level: 'warning', text: `${prLabel(key, d.values()['queue.names'])} has a question for you. Open the PR.` });
   };
   /** A question in the report of any run is a card, or a restate run when it has another shape. @req FR:reactor/decisions/card.run */
@@ -850,7 +852,7 @@ export function createDriver(d: DriverDeps): Driver {
       runNotices.delete(`status:${w.key}`);
       // A passed check settles a credential decision that the same check raised. @req FR:reactor/sweep-driver/decision.credential
       if (d.decisions?.list().some((x) => (x.kind === 'credential' || x.kind === 'stale-pin') && x.key.toLowerCase() === w.key.toLowerCase())) d.decisions.clear(w.key);
-      record({ key: w.key, kind: 'check', action: 'update-status', what: out.skipped ? 'Status update skipped' : 'Status update', outcome: 'done', ...(out.skipped ? { items: [out.skipped] } : out.report ? { items: [out.report] } : {}) });
+      record({ key: w.key, kind: 'check', action: 'update-status', what: out.skipped ? 'Left the status comment as it was' : 'Updated the status comment', outcome: 'done', ...(out.skipped ? { items: [out.skipped] } : out.report ? { items: [out.report] } : {}) });
       return;
     }
     // The PRs a report names on its own line wait on another PR. @req FR:reactor/sweep-driver/depends.ai
@@ -863,7 +865,7 @@ export function createDriver(d: DriverDeps): Driver {
     }
     if (!d.context || !out.report || !w.key.includes('#')) return;
     void d.context.save(w.key, { report: out.report, ...(out.sessionId ? { sessionId: out.sessionId } : {}) }).then(
-      (c) => addNote(c.followups.length ? { key: w.key, kind: 'followups', text: `Saved ${c.followups.length} suggested tasks to the PR context.`, items: [...c.followups] } : { key: w.key, kind: 'context', text: 'Saved the run report to the PR context.' }),
+      (c) => c.followups.length && addNote({ key: w.key, kind: 'followups', text: `Found ${c.followups.length} follow-up task${c.followups.length === 1 ? '' : 's'}.`, items: [...c.followups] }),
       (x: unknown) => log('driver.context', { key: w.key, error: x instanceof Error ? x.message : String(x) }),
     );
   };
@@ -901,7 +903,7 @@ export function createDriver(d: DriverDeps): Driver {
       if (status === 'done') await d.loop?.reread(w.key).catch(() => undefined);
       const row = d.board?.()?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === w.key.toLowerCase());
       const end = loopEnd({ minutes: Math.round(loopTimeoutMs(d.values()) / 60_000), status, ...(why === 'cancel' ? { cancelledBy: 'owner' } : {}), ...(report ? { report } : {}), ...(error ? { error } : {}), ...(row ? { row } : {}) });
-      record({ key: w.key, kind: 'check', action: 'loop', what: end.clean ? 'Loop ended clean' : `Loop ended: ${end.why.replace(/\.$/, '')}`, outcome: 'done', ...(!end.clean && end.items.length ? { items: end.items } : {}) });
+      record({ key: w.key, kind: 'check', action: 'loop', what: end.clean ? 'PR loop finished with nothing left to fix' : `PR loop stopped: ${end.why.replace(/\.$/, '')}`, outcome: 'done', ...(!end.clean && end.items.length ? { items: end.items } : {}) });
       if (!req?.then || req.chained) return;
       // The intent is spent once, whatever the result. @req FR:reactor/actions/loop.autopilot.once
       if (!d.dispatcher.markChained?.(w.id)) return;
@@ -912,7 +914,7 @@ export function createDriver(d: DriverDeps): Driver {
           runNotices.set(`loop:${w.key}`, { id: `loop:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'info', text: prNotice(label, 'Added Autopilot after a clean loop.'), details: { explain: `The loop of ${label} ended clean, so Reactor added Autopilot, as you chose.` }, action: { label: 'Open details', open: 'details' } });
         } catch (x) {
           const cause = x instanceof Error ? x.message.split('\n')[0]! : String(x);
-          record({ key: w.key, kind: 'action', action: 'autopilot', what: 'Added Autopilot after a clean loop', outcome: 'failed', cause });
+          record({ key: w.key, kind: 'action', action: 'autopilot', what: "Couldn't add Autopilot after a clean loop", outcome: 'failed', cause });
           runNotices.set(`loop:${w.key}`, { id: `loop:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: prNotice(label, 'The loop ended clean, but Autopilot was not added.'), details: { explain: `The loop of ${label} ended clean, but Reactor could not add Autopilot. Add it by hand.`, cause }, fix: 'Add Autopilot by hand.', action: { label: 'Open details', open: 'details' } });
         }
       } else {
@@ -961,7 +963,7 @@ export function createDriver(d: DriverDeps): Driver {
     const fix = 'Update or reinstall Reactor, or merge on GitHub.';
     const text = `Cannot merge in ${name}. Update Reactor or merge on GitHub.`;
     runNotices.set(`merge:${repo.toLowerCase()}`, { id: `merge:${repo.toLowerCase()}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text, details: { explain: `Part of Reactor is missing. ${fix}` }, fix, action: { label: 'Open details', open: 'details' } });
-    record({ key, kind: 'check', action: 'merge' as never, what: 'Merge', outcome: 'failed', cause: why });
+    record({ key, kind: 'check', action: 'merge' as never, what: "Couldn't merge it", outcome: 'failed', cause: why });
   };
   /** Each ready PR the merge step looked at: what the board showed, when, and why it did not merge. */
   const merges = new Map<string, { fp: string; at: number; why?: string; ran?: boolean; refused?: string; again?: number }>();
@@ -1013,7 +1015,7 @@ export function createDriver(d: DriverDeps): Driver {
     // How often the PR, with no change, got the same refusal in a row. @req FR:reactor/sweep-driver/merge.ready.retry.backoff
     const refused = merges.get(k)!.fp;
     merges.set(k, { ...merges.get(k)!, refused, again: was?.why === said && was.refused === refused ? (was.again ?? 0) + 1 : 0 });
-    if (was?.why !== said) record({ key, kind: 'check', action: 'merge' as never, what: `Merge waits: ${said}`, outcome: 'done' });
+    if (was?.why !== said) record({ key, kind: 'check', action: 'merge' as never, what: `Not merged yet: ${mergeNote(why)}${running ? ' Reactor merges it when they pass.' : ''}`, outcome: 'done' });
     emit();
   };
   /**
@@ -1059,7 +1061,7 @@ export function createDriver(d: DriverDeps): Driver {
           reruns.set(k, { id: `rerun:loop:${key}:${head}`, key, kind: 'loop', repoClass: 'catalyst', command: commandFor('loop', 'catalyst', row.repo, row.number, d.values()), at: new Date(clock.now()).toISOString() });
         }
         // The board drops a merged PR at its next read; only a PR still here at the next try is said to wait.
-        if (r.merged && !merges.get(k)?.ran) { merges.set(k, { ...merges.get(k)!, ran: true }); record({ key, kind: 'check', action: 'merge' as never, what: 'Catalyst ran the merge step', outcome: 'done' }); return; }
+        if (r.merged && !merges.get(k)?.ran) { merges.set(k, { ...merges.get(k)!, ran: true }); record({ key, kind: 'check', action: 'merge' as never, what: 'Tried to merge it', outcome: 'done' }); return; }
         mergeWaiting(key, r.merged ? 'Catalyst ran and left the PR open.' : r.reason ?? 'The merge step did not finish.');
       })
       .catch((x: unknown) => log('driver.failure', { key, error: x instanceof Error ? x.message : String(x) }))
@@ -1103,7 +1105,7 @@ export function createDriver(d: DriverDeps): Driver {
       // A stale pin is work for AI, queued with no card. @req FR:reactor/decisions/card.retired.work
       if (pin) d.decisions.raise({ key: w.key, kind: 'stale-pin', tag: 'Update the PR', ask: 'Update the PR, so it pins a version the registry has', problem: error!, proposal: '', task: stalePinTask(pin[1]!, pin[2]!) });
       else d.decisions.raise({ key: w.key, kind: 'credential', tag: 'Registry access', set: ownSet(w.key, `Ready to try ${denied![1]} again?`, `${denied![1]} needs more access to read ${denied![2] ?? `a package ${label} needs`}.`, ['Try again', mine ? 'Run the command first.' : 'Add the token first.'], 'Leave this PR'), ask: mine ? 'Run gh auth refresh -s read:packages, then select Try again' : `Add a token for ${denied![1]} to ~/.npmrc, then select Try again`, problem: `${denied![1]} needs more access to read ${denied![2] ?? `a package ${label} needs`}.${mine ? '' : ' Reactor does not use your gh sign-in for a PR by someone else.'}`, proposal: mine ? 'Run the command in a terminal and approve it on GitHub.' : 'The token needs the read:packages scope.' });
-      record({ key: w.key, kind: 'check', action: 'update-status', what: 'Status update', outcome: 'failed', ...(error ? { cause: error } : {}) });
+      record({ key: w.key, kind: 'check', action: 'update-status', what: "Couldn't update the status comment", outcome: 'failed', ...(error ? { cause: error } : {}) });
       runNotices.delete(`status:${w.key}`);
       return;
     }
@@ -1111,7 +1113,7 @@ export function createDriver(d: DriverDeps): Driver {
     const next = d.status?.blocked?.(w.key) ? 'Reactor waits until the PR changes.' : 'Reactor tries again at the next status update.';
     details.set(`status:${w.key}`, { key: w.key, output: error ?? '' });
     runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'info', text, details: { explain: `The status update of ${prLabel(w.key, d.values()['queue.names'])} failed. ${next}`, ...(error ? { cause: clip(error)! } : {}), runLog: true }, fix: next, action: retryAction(`status:${w.key}`) });
-    record({ key: w.key, kind: 'check', action: 'update-status', what: `Status update`, outcome: 'failed', ...(error ? { cause: error } : {}) });
+    record({ key: w.key, kind: 'check', action: 'update-status', what: "Couldn't update the status comment", outcome: 'failed', ...(error ? { cause: error } : {}) });
   };
 
   /**
@@ -1229,7 +1231,7 @@ export function createDriver(d: DriverDeps): Driver {
           // A resolved branch is a change of state: the rerun may start at once. @req FR:reactor/sweep-driver/run.retry.cancel
           if (orig) cancelledAt.delete(rerunOf(orig.id));
           if (orig) { const { resolve: _r, resolvePush: _p, folderKind: _f, ...rest } = orig; reruns.set(w.key.toLowerCase(), { ...rest, ...(out.kept ? { resolved: true } : {}), id: rerunOf(orig.id), at: new Date(clock.now()).toISOString() }); }
-          d.decisions?.clear(w.key); record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'done' }); }
+          d.decisions?.clear(w.key); record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolved the merge conflicts', outcome: 'done' }); }
         else if (status === 'failed' && out.refused?.length) { resolveOrigin.delete(w.key.toLowerCase()); }
         else if (status === 'failed') {
           const k = w.key.toLowerCase();
@@ -1240,7 +1242,7 @@ export function createDriver(d: DriverDeps): Driver {
           // A choice only the owner can make is one precise question. @req FR:reactor/sweep-driver/decision.rebase.ask
           if (ask && d.decisions) {
             d.decisions.raise({ key: w.key, kind: 'ai-question', files: w.resolve, tag: 'Decide', ...(qs ? { set: qs.set } : {}), ask: clip(qs!.set.summary)!, problem: `The AI cannot resolve the rebase of ${label} without a choice of yours. ${ask}`, proposal: 'Reply with a comment on the PR. The AI then goes on with your answer.' });
-            record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'failed', cause: 'The AI asked a question.' });
+            record({ key: w.key, kind: 'check', action: 'rebase', what: "Couldn't resolve the merge conflicts", outcome: 'failed', cause: 'The AI asked a question.' });
           } else if (tried < MAX_RESOLVES) {
             // Another fresh session, after a wait that doubles. @req FR:reactor/sweep-driver/prep.resolve.limit
             const orig = resolveOrigin.get(k);
@@ -1286,7 +1288,7 @@ export function createDriver(d: DriverDeps): Driver {
     // @req FR:reactor/followups/track.keep.adopt
     if (w.followup) d.followups?.resumed(w.followup, r.id);
     const e: Entry = { runId: r.id, key: r.key, runKind: r.kind, ac: new AbortController(), ...(r.request ? { request: r.request } : {}), done: Promise.resolve() };
-    e.live = { open: () => h.open?.() ?? false, send: (t) => h.send?.(t) ?? false };
+    e.live = { open: () => h.open?.() ?? false, send: (t) => h.send?.(t) ?? false, interrupt: () => h.interrupt?.() ?? false, session: () => h.session?.() };
     inflight.set(keyOf(r.key, r.kind), e);
     entries.set(r.id, e);
     e.ac.signal.addEventListener('abort', () => (e.why === 'shutdown' ? h.release?.() : h.cancel()), { once: true });
@@ -1563,7 +1565,7 @@ export function createDriver(d: DriverDeps): Driver {
     details.set(id, { key: w.key, output: error ?? '' });
     failedWork.set(id, { ...w, resolve: files });
     runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text: prNotice(label, 'Rebase failed.'), details: { explain: `Reactor could not rebase ${label}. The AI session did not resolve the conflict in ${filesText(files)}.`, ...(clip(error) ? { cause: clip(error)! } : {}), runLog: true }, group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: retryAction(id) });
-    record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'failed', ...(error ? { cause: error } : {}) });
+    record({ key: w.key, kind: 'check', action: 'rebase', what: "Couldn't resolve the merge conflicts", outcome: 'failed', ...(error ? { cause: error } : {}) });
     gaveUp.set(k, clock.now() + RESOLVE_REST_MS);
     resolveOrigin.delete(k);
     emit();
@@ -1788,7 +1790,19 @@ export function createDriver(d: DriverDeps): Driver {
     },
     sessions: (key) => d.registry.sessions(key),
     forgetSessions: (key) => d.registry.forgetSessions(key),
+    // A message of the owner goes into the run that works on the PR, so nothing waits for a whole sweep. @req FR:reactor/chat/own.busy.send
+    tell(key, text, now) {
+      const e = [...inflight.values()].find((x) => sameKey(x.key, key) && x.runKind !== 'chat' && x.live?.open());
+      if (!e?.live) return false;
+      if (now) e.live.interrupt?.();
+      const ok = e.live.send(`${text}${OWNER_NOTE}`);
+      if (ok) log('driver.send', { key: e.key, run: e.runId, now });
+      return ok;
+    },
     lastSession(key) {
+      const going = [...inflight.values()].find((x) => sameKey(x.key, key) && x.runKind !== 'chat');
+      const live = going?.live?.session?.();
+      if (going && live) { const cwd = d.registry.get(going.runId)?.cwd; return { sessionId: live, runId: going.runId, ...(cwd ? { cwd } : {}), cloudOnly: false }; }
       const mine = d.registry.list().filter((r) => sameKey(r.key, key) && r.kind !== 'server' && r.kind !== 'update-status');
       const local = mine.filter((r) => r.backend !== 'cloud');
       const last = [...local].reverse().find((r) => r.sessionId);
@@ -1859,7 +1873,7 @@ export function createDriver(d: DriverDeps): Driver {
     start() {
       stopped = false;
       // A rebase decision an earlier build raised is now a queued resolve session, with no action of the owner. @req FR:reactor/sweep-driver/decision.rebase
-      for (const x of d.decisions?.takeLegacy() ?? []) { resolves.set(x.key.toLowerCase(), { key: x.key, files: x.files ?? [], repoClass: 'other', at: new Date(clock.now()).toISOString() }); record({ key: x.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'done', cause: 'Reactor queued the AI to resolve it.' }); }
+      for (const x of d.decisions?.takeLegacy() ?? []) { resolves.set(x.key.toLowerCase(), { key: x.key, files: x.files ?? [], repoClass: 'other', at: new Date(clock.now()).toISOString() }); record({ key: x.key, kind: 'check', action: 'rebase', what: 'Queued an agent to resolve the merge conflicts', outcome: 'done' }); }
       // A run an earlier host left keeps working: its process and start time match, so this host adopts it. @req FR:reactor/sweep-driver/run.survive
       const kept = new Set<string>();
       const keptRequests = new Set<string>();
@@ -2332,7 +2346,7 @@ export function createDriver(d: DriverDeps): Driver {
       if (row) {
         const no = notReady(row) ?? (paused ? 'the queue is paused' : merging !== k && busy(k) ? 'a run is working on the PR' : undefined);
         const change = before === undefined || before === mergeFp(row) ? 'No change' : 'Updated';
-        record({ key, kind: 'check', action: 'refresh-result' as never, what: `${change}. ${no ? `No merge check: ${no}.` : 'Running the merge check.'}`, outcome: 'done' });
+        record({ key, kind: 'check', action: 'refresh-result' as never, what: `Refreshed. ${change === 'No change' ? 'Nothing changed.' : 'The PR changed.'} ${no ? `Not merging: ${mergeNote(no)}` : 'Checking whether it can merge.'}`, outcome: 'done' });
       }
       askedMerge.add(k);
       save();

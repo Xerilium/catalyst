@@ -115,6 +115,8 @@ export interface LiveRun {
   open(): boolean;
   /** Sends one message; false when the run takes no more. */
   send(text: string): boolean;
+  interrupt?(): boolean;
+  session?(): string | undefined;
 }
 
 /** The message of Save and stop: the agent ends with a report the host saves to the PR context. @req FR:reactor/sweep-driver/live.savestop */
@@ -419,6 +421,8 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
     const channel: LiveRun = {
       open: () => !ended && !!handle?.send && (handle.open?.() ?? true),
       send: (t) => !ended && !!handle?.send && handle.send(t),
+      interrupt: () => !ended && !!handle?.interrupt?.(),
+      session: () => handle?.session?.(),
     };
     let shared = false;
     const share = (h: RunHandle) => { if (h.send && !shared) { shared = true; ctx.live?.(channel); } };

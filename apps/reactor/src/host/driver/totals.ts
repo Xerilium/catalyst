@@ -27,15 +27,15 @@ export function heldOf(why: string | undefined): { place?: QueueItem['place'] } 
   const waits = (gate: string) => ({ place: { group: 'waiting-review' as const, gate } });
   const owner = (cause: string) => ({ place: { group: 'decision' as const, cause } });
   if (/draft review|review that isn't published/.test(text)) return { place: { group: 'draft-review', gate: DRAFT_HELD } };
-  if (/WIP label|still being worked on|with another person/.test(text)) return {};
+  if (/WIP label|still (being )?working on|still being worked on|with another person/.test(text)) return {};
   if (/^waiting for the PR to change|^gave up after |could not fix the conflict|waiting for your answer/.test(text)) return owner(text);
   // A short wait holds the start: the PR is not queued until it ends. @req FR:reactor/sweep-driver/queue.process
   // Reactor's own wait waits on nobody: the PR keeps its group, with the wait on the row. @req FR:reactor/sweep-driver/queue.held.own-wait
   if (/^cooldown |^waiting after a /.test(text)) return {};
   if (/^Waiting on CI: |set up cloud runs/.test(text)) return waits(text);
-  const merge = /^Merge waits: (.*)$/s.exec(text)?.[1];
+  const merge = /^Not merged yet: (.*)$/s.exec(text)?.[1];
   if (merge === undefined) return undefined;
   // A run is queued for these, or will be. @req FR:reactor/sweep-driver/merge.waits.loop @req FR:reactor/sweep-driver/merge.read.sweep
   if (/pr-loop|PR loop|waits for AI/.test(merge)) return {};
-  return /code owner|needs .+'s approval|more approvals|failed or running check|waiting on its author|requested changes|review thread|merge state|is stacked|merge queue|still merging|is paused|is blocked|manual verification/.test(merge) ? waits(text) : owner(text);
+  return /code owner|approval from|more approvals|checks failed|checks to finish|still running|waiting on its author|asked for changes|review thread|GitHub is|It's stacked|merge queue|still merging|It's paused|marked blocked|by hand/i.test(merge) ? waits(text) : owner(text);
 }

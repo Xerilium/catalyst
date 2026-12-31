@@ -426,6 +426,29 @@ describe('permissions and the hard rules', () => {
 });
 
 describe('one writer for the session', () => {
+  // @req FR:reactor/chat/own.busy.send
+  it.each([[false], [true]])('puts a message into a run that takes one, stopping its step only on Send now (%s), and never stops the run', async (now) => {
+    const r = rig({ last: { sessionId: 's-1', cwd: '/work/a' }, busy: { runId: 'r9', action: 'Sweep' } });
+    const told: [string, string, boolean][] = [];
+    r.driver.tell = (k, text, n) => { told.push([k, text, n]); return true; };
+    const v = await open(r);
+    expect(await r.chat.send(v.chatId, { text: 'also fix the docs', ...(now ? { now } : {}) })).toEqual({ ok: true });
+    expect(told).toEqual([[expect.any(String), 'also fix the docs', now]]);
+    expect(r.chat.view(v.chatId)?.queued).toEqual([]);
+    expect(r.chat.view(v.chatId)?.messages.at(-1)).toMatchObject({ role: 'owner', text: 'also fix the docs' });
+    expect(r.driver.stopped).toEqual([]);
+  });
+  // @req FR:reactor/chat/own.busy.send
+  it('sends a queued message into the run on Send now', async () => {
+    const r = rig({ busy: { runId: 'r9', action: 'Sweep' } });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'later' });
+    const told: boolean[] = [];
+    r.driver.tell = (_k, _t, n) => { told.push(n); return true; };
+    expect(await r.chat.sendNow(v.chatId, 0, 'later')).toEqual({ ok: true });
+    expect(told).toEqual([true]);
+    expect(r.chat.view(v.chatId)?.queued).toEqual([]);
+  });
   // @req FR:reactor/chat/own.busy
   // @req FR:reactor/chat/own.busy.send
   it('shows the session read-only while a run uses it, then sends after the run ends', async () => {
@@ -1198,7 +1221,7 @@ describe('sends while the agent works', () => {
     const v = await open(r);
     await r.chat.send(v.chatId, { text: 'later' });
     expect(await r.chat.sendNow(v.chatId, 0, 'later (edited)')).toMatchObject({ ok: false, status: 409, message: 'That message is not in the queue now. It was edited, taken back, or never sent.' });
-    expect(await r.chat.sendNow(v.chatId, 0, 'later')).toMatchObject({ ok: false, status: 409, message: 'A run of this PR holds the session. The message goes out when the run ends.' });
+    expect(await r.chat.sendNow(v.chatId, 0, 'later')).toMatchObject({ ok: false, status: 409, message: "The review can't take messages. Yours sends as soon as it's done." });
     expect(lastView(r, v.chatId).queued).toEqual(['later']);
     expect(logged.filter((l) => l.event === 'chat.send-now').map((l) => l.fields?.outcome)).toEqual(['gone', 'held']);
   });

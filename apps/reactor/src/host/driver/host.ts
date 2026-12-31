@@ -1,6 +1,7 @@
 /**
  * Builds the sweep driver for a host: the real edges, or the scripted ones when `REACTOR_MOCK_RUNNER=1`. `REACTOR_MOCK_USAGE=real` reads the real process list with the scripted runner.
  */
+import { sweepSaid } from './words';
 import { createAgents, noSessionTools, type SessionTools } from '../agents';
 import { withApiBase } from '../api-base';
 import { createAgentRoutes } from '../agents-routes';
@@ -396,7 +397,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     // Each sweep start and finish goes to the History. @req FR:reactor/sweep-driver/sweep.state.history
     onSweep: (e) => {
       if (e.phase === 'start') driver.record({ key: 'sweep', kind: 'check', action: 'sweep', what: 'Sweep started', outcome: 'done' });
-      else driver.record({ key: 'sweep', kind: 'check', action: 'sweep', what: `Sweep finished: ${e.result.changed} changed, ${e.result.queued} queued${e.result.errors ? `, ${e.result.errors} errors` : ''}`, outcome: e.result.errors ? 'failed' : 'done', ...(e.result.errors ? { cause: `${e.result.errors} PRs could not be checked.` } : {}) });
+      else driver.record({ key: 'sweep', kind: 'check', action: 'sweep', what: sweepSaid(e.result), outcome: e.result.errors ? 'failed' : 'done', ...(e.result.errors ? { cause: 'Reactor tries those again next sweep.' } : {}) });
     },
   });
   // What Reactor itself uses: its parts, the app host, and each cache. @req FR:reactor/sweep-driver/memory

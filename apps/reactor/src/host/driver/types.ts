@@ -567,6 +567,8 @@ export interface Prompt {
 export interface ChatSeam {
   /** The run that uses the PR now, with its action; a chat run is not listed. */
   busyBy(key: string): { runId: string; action: string } | undefined;
+  /** Sends a message to the run of a PR, after stopping its step when `now`. False when no run takes one. */
+  tell?(key: string, text: string, now: boolean): boolean;
   /** The session of the last local run of the PR; `cloudOnly` when every run of the PR was a cloud run. */
   /** The keys of the PRs that have a local session, newest first, for the chats the host keeps in the background. @req FR:reactor/chat/tail.all */
   sessionKeys?(): string[];

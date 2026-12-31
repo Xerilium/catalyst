@@ -77,7 +77,9 @@ export interface ActivityInput {
 }
 
 /** The History rows that are noise in a PR thread, or belong to the app and not to one PR. */
-const NOISE = new Set(['pin', 'unpin', 'install', 'doctor', 'clean-worktrees', 'rebuild-queue', 'web-read', 'upgrade', 'feedback', 'chat', 'comment', 'update-status', 'worktree']);
+const NOISE = new Set(['pin', 'unpin', 'install', 'doctor', 'clean-worktrees', 'rebuild-queue', 'web-read', 'upgrade', 'feedback', 'chat', 'comment', 'update-status', 'worktree', 'clear', 'refresh']);
+/** Notes saved before that say nothing the thread does not show. */
+const SILENT = /^(Cleared the saved action|Saved the run report to the PR context)/;
 /** The words for what started a request. */
 export const ORIGIN_TEXT: Record<string, string> = { owner: 'You', 'run-now': 'You, Run now', autopilot: 'You, Autopilot', tori: 'Tori', 'auto-sweep': 'Auto-sweep', brief: 'Brief', 'follow-up': 'Sweep-driver follow-up' };
 const STATE_WORD: Record<string, string> = { requested: 'requested', queued: 'waiting', started: 'started', done: 'finished', failed: 'failed', cancelled: 'cancelled', held: 'held' };
@@ -85,6 +87,7 @@ const REQUESTED = new Set(['sweep', 'review', 'assist', 'loop']);
 /** The name of a saved action that has no request. */
 const NAMED: Record<string, string> = { snooze: 'Snooze', approve: 'Approve', ready: 'Take out of draft', done: 'Mark done', priority: 'Priority flag', blocker: 'Blocker flag', stretch: 'Stretch flag', live: 'Live test flag', autopilot: 'Autopilot label' };
 const VERB: Record<string, string> = { sweep: 'Sweep', review: 'Review', assist: 'Assist', comment: 'Comment' };
+const RUN_NAME: Record<string, string> = { review: 'Review', sweep: 'Sweep', assist: 'Assist', loop: 'PR loop', 'update-status': 'Status update', server: 'Server', chat: 'Chat reply' };
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const ms = (iso: string) => Date.parse(iso) || 0;
 
@@ -116,7 +119,7 @@ export function activityOf(i: ActivityInput, since?: string, onDrop?: (n: Note) 
   for (const r of i.requests) {
     const s = requestState(r.status, r.trail);
     const ended = s.state === 'failed' || s.state === 'cancelled';
-    out.push({ id: `req:${r.id}`, ts: r.at, updated: s.updated ?? r.at, kind: r.kind, text: `${VERB[r.kind] ?? r.kind} requested`, summary: '', detail: { ...(r.origin && ORIGIN_TEXT[r.origin] ? { trigger: ORIGIN_TEXT[r.origin]! } : {}), asked: r.command ?? `Saved action: ${VERB[r.kind] ?? r.kind}`, queuedAt: r.at, request: r.id }, state: s.state, actor: r.origin === 'tori' ? 'tori' : 'owner', key: i.key, ...(s.reason ? { reason: s.reason } : ended ? { noReason: true as const } : {}), ...(s.by ? { by: s.by } : {}), trail: r.trail.map((t) => ({ at: t.at, state: t.state, ...(t.reason ? { reason: t.reason } : {}), ...(t.by ? { by: t.by } : {}) })) });
+    out.push({ id: `req:${r.id}`, ts: r.at, updated: s.updated ?? r.at, kind: r.kind, text: `${VERB[r.kind] ?? r.kind} requested`, summary: '', detail: { ...(r.origin && ORIGIN_TEXT[r.origin] ? { trigger: ORIGIN_TEXT[r.origin]! } : {}), asked: r.command ?? (VERB[r.kind] ?? r.kind), queuedAt: r.at, request: r.id }, state: s.state, actor: r.origin === 'tori' ? 'tori' : 'owner', key: i.key, ...(s.reason ? { reason: s.reason } : ended ? { noReason: true as const } : {}), ...(s.by ? { by: s.by } : {}), trail: r.trail.map((t) => ({ at: t.at, state: t.state, ...(t.reason ? { reason: t.reason } : {}), ...(t.by ? { by: t.by } : {}) })) });
   }
   const byRequest = new Map(out.map((e) => [e.id, e]));
   for (const run of i.runs) {
@@ -148,7 +151,7 @@ export function activityOf(i: ActivityInput, since?: string, onDrop?: (n: Note) 
   for (const n of i.notes) {
     if (!same(n.key, i.key)) continue;
     const a = n.action ?? '';
-    if (NOISE.has(a) || (REQUESTED.has(a) && haveRequest.has(a))) continue;
+    if (NOISE.has(a) || SILENT.test(n.text.replace(`${i.label}: `, '')) || (REQUESTED.has(a) && haveRequest.has(a))) continue;
     // A row with no human label is dropped and reported, never shown as a generic Action. @req FR:reactor/chat/activity.feed
     if (!/:\s*\S/.test(n.text) && !n.text.trim() || /^(?:[^:]*:\s*)?(?:Action|Request)?\.?$/.test(n.text.trim())) { onDrop?.(n); continue; }
     const held = /^Held\b/.test(n.text);
@@ -159,14 +162,17 @@ export function activityOf(i: ActivityInput, since?: string, onDrop?: (n: Note) 
     });
     const last = out[out.length - 1]!;
     last.detail.trigger = last.actor === 'owner' ? 'You' : last.actor === 'tori' ? 'Tori' : 'Reactor';
-    if (VERB[a] || NAMED[a]) last.detail.asked = `Saved action: ${VERB[a] ?? NAMED[a]}`;
+    if (VERB[a] || NAMED[a]) last.detail.asked = VERB[a] ?? NAMED[a]!;
   }
   for (const d of i.decisions) out.push({ id: `dec:${d.id ?? d.at}`, ts: d.at, updated: d.at, kind: 'decision', text: d.answered ? `Decision answered: ${d.ask}` : `Decision raised: ${d.ask}`, summary: '', detail: { trigger: d.answered ? 'Decision answer' : 'Reactor', queuedAt: d.at }, state: d.answered ? 'done' : 'requested', actor: 'reactor', key: i.key });
   for (const c of i.comments) out.push({ id: `note:${c.at}`, ts: c.at, updated: c.at, kind: 'message', text: c.text, summary: '', detail: { trigger: 'You', asked: 'Message the agent', queuedAt: c.at }, state: c.delivery === 'seen' ? 'acked' : c.delivery === 'delivered' ? 'delivered' : 'saved', actor: 'owner', key: i.key });
   // The row says what happened in one line, with the cause for a stop. @req FR:reactor/chat/activity.detail
   for (const e of out) {
-    const verb = VERB[e.kind] ?? (e.kind === 'run' ? 'Run' : '');
-    e.summary = e.id.startsWith('req:') || e.id.startsWith('run:') ? `${verb} ${STATE_WORD[e.state] ?? e.state}${e.reason ? `: ${e.reason.replace(/^./, (c) => c.toUpperCase())}` : e.noReason ? '' : ''}` : e.text;
+    const run = i.runs.find((r) => r.id === e.detail.runId);
+    const verb = VERB[e.kind] ?? (e.kind === 'run' ? RUN_NAME[run?.kind ?? ''] ?? 'Agent run' : '');
+    // A finished row says what came of it; a stopped one says why.
+    const tail = e.reason ?? (e.state === 'done' ? e.detail.outcome : undefined);
+    e.summary = e.id.startsWith('req:') || e.id.startsWith('run:') ? `${verb} ${STATE_WORD[e.state] ?? e.state}${tail ? `: ${tail.replace(/^./, (c) => c.toUpperCase())}` : ''}` : e.text;
   }
   // Where the work ran: a cloud run has no transcript here, so its row marks the place, and the first run after it says where the work went on. @req FR:reactor/chat/activity.place
   let cloud = false;

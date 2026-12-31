@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mergeNote } from '../src/host/driver/words';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -1668,7 +1669,7 @@ describe('PR context and status in the driver', () => {
     await flush();
     // The friendly name of the PR, one plain sentence, and Details for the log. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
     expect(driver.view().notices).toEqual([{ id: 'status:o/r#2', at: expect.any(String), kind: 'info', text: 'FinOps hubs 2: Status update failed.', details: expect.objectContaining({ runLog: true, cause: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.' }), group: 'status.failed:o/r', groupTitle: 'Status update failed for FinOps hubs PRs', fix: 'Reactor tries again at the next status update.', action: { label: 'Try again', path: '/api/driver/notices/status%3Ao%2Fr%232/retry' } }]);
-    expect(driver.view().notes?.[0]).toMatchObject({ kind: 'check', action: 'update-status', outcome: 'failed', level: 'error', text: 'FinOps hubs 2: Status update failed: catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.' });
+    expect(driver.view().notes?.[0]).toMatchObject({ kind: 'check', action: 'update-status', outcome: 'failed', level: 'error', text: 'FinOps hubs 2: Couldn\'t update the status comment: catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.' });
     // The details of the notice: the PR, its link, and the output. @req FR:reactor/sweep-driver/status.details
     expect(driver.noticeDetail('status:o/r#2')).toMatchObject({ id: 'status:o/r#2', key: 'o/r#2', label: 'FinOps hubs 2', url: 'https://github.com/o/r/pull/2', output: expect.stringContaining('HTTP 502') });
     // The repo and PR fields, and an absolute time with the zone. @req FR:reactor/sweep-driver/notice.details
@@ -1682,7 +1683,7 @@ describe('PR context and status in the driver', () => {
     await driver.idle();
     await flush();
     expect(driver.view().notices).toBeUndefined();
-    expect(driver.view().notes?.at(-1)).toMatchObject({ kind: 'check', action: 'update-status', outcome: 'done', level: 'info', text: expect.stringContaining('Status update'), items: ['Labels updated.'] });
+    expect(driver.view().notes?.at(-1)).toMatchObject({ kind: 'check', action: 'update-status', outcome: 'done', level: 'info', text: expect.stringContaining('Updated the status comment'), items: ['Labels updated.'] });
     await driver.stop();
   });
 });
@@ -4433,10 +4434,10 @@ describe('a ready Autopilot PR', () => {
     const said = () => r.driver.activity('o/r#8').map((e) => e.text);
     r.driver.retryMerge('o/r#8', r.driver.rowPrint('o/r#8'));
     await settle(r);
-    expect(said()).toContainEqual(expect.stringContaining('No change. Running the merge check.'));
+    expect(said()).toContainEqual(expect.stringContaining('Refreshed. Nothing changed. Checking whether it can merge.'));
     now = rows({ talk: 2 });
     r.driver.retryMerge('o/r#8', 'old');
-    expect(said()).toContainEqual(expect.stringContaining('Updated. Running the merge check.'));
+    expect(said()).toContainEqual(expect.stringContaining('Refreshed. The PR changed. Checking whether it can merge.'));
   });
 
   // @req FR:reactor/sweep-driver/merge.ready.refresh.outcome
@@ -4447,7 +4448,7 @@ describe('a ready Autopilot PR', () => {
     const r = rig({ board: () => none, executors: [m.ex] });
     r.driver.retryMerge('o/r#8', r.driver.rowPrint('o/r#8'));
     await settle(r);
-    expect(r.driver.activity('o/r#8').map((e) => e.text)).toContainEqual(expect.stringContaining('No change. No merge check: no Autopilot label.'));
+    expect(r.driver.activity('o/r#8').map((e) => e.text)).toContainEqual(expect.stringContaining("Refreshed. Nothing changed. Not merging: Autopilot isn't turned on for it."));
     expect(m.calls).toHaveLength(0);
   });
 
@@ -4464,7 +4465,7 @@ describe('a ready Autopilot PR', () => {
     await flush();
     await settle(r);
     expect(read).toEqual(['o/r#8']);
-    expect(r.driver.activity('o/r#8').map((e) => e.text)).toContainEqual(expect.stringContaining('Updated. Running the merge check.'));
+    expect(r.driver.activity('o/r#8').map((e) => e.text)).toContainEqual(expect.stringContaining('Refreshed. The PR changed. Checking whether it can merge.'));
   });
 
   // @req FR:reactor/sweep-driver/merge.ready.after.chat
@@ -4517,7 +4518,7 @@ describe('a ready Autopilot PR', () => {
     const r = rig({ board: () => now, executors: [m.ex] });
     await settle(r);
     expect(m.calls).toEqual(['o/r#8']);
-    expect(r.driver.snapshot().items).toEqual([expect.objectContaining({ key: 'o/r#8', why: 'Merge waits: The checks are pending.' })]);
+    expect(r.driver.snapshot().items).toEqual([expect.objectContaining({ key: 'o/r#8', why: 'Not merged yet: The checks are pending.' })]);
     await settle(r);
     expect(m.calls).toHaveLength(1);
     now = rows({ talk: 2 });
@@ -4855,7 +4856,7 @@ describe('a refused merge', () => {
     expect(q.totals!.total).toBe(0);
     const list = withReactorWork({ v: 1, ...(board() as object) } as never, x.r.driver.work() as never);
     expect(list.rows.filter((row) => row.group === 'pending')).toHaveLength(q.totals!.total);
-    expect(list.rows[0]).toMatchObject({ group, detail: { held: `Merge waits: ${reason}` } });
+    expect(list.rows[0]).toMatchObject({ group, detail: { held: `Not merged yet: ${mergeNote(reason)}` } });
   });
 });
 

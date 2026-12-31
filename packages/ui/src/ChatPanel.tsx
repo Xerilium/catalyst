@@ -493,9 +493,11 @@ export function ChatPanel({ question, aboutPr, activity, host, target, title: fi
   /** An ignored send is dropped with no note or banner. @req FR:reactor/chat/composer.dupe */
   const ignore = () => undefined;
   const send = async (now = false) => {
-    // Send now interrupts only the step that runs when the host can; a hard stop of the whole run is the fallback. @req FR:reactor/chat/queue.now
-    const stepOnly = now && !!host.sendNow && !!turn;
-    const interruptRun = now && !stepOnly;
+    // Send now interrupts only the step that runs; no send stops a run. @req FR:reactor/chat/queue.now @req FR:reactor/chat/own.busy.send
+    const busy = view?.state === 'busy';
+    const stepOnly = now && !!host.sendNow && (!!turn || busy);
+    // A host that cannot stop one step stops the turn of the chat; a run is never stopped by a send.
+    const interruptRun = now && !host.sendNow && !busy;
     const place = view?.queued.length ?? 0;
     if (!view || (!text.trim() && !files.length)) return;
     const local = localCommand(text, allCmds);
@@ -509,7 +511,7 @@ export function ChatPanel({ question, aboutPr, activity, host, target, title: fi
     setText(''); setFiles([]); setFail(null); jump();
     try {
       const attachments = await Promise.all(held.filter((f) => IMAGE.test(f.type)).map(readFile));
-      await host.send(view.chatId, { text: body, ...(attachments.length ? { attachments } : {}), ...(interruptRun ? { interruptRun: true } : {}) });
+      await host.send(view.chatId, { text: body, ...(attachments.length ? { attachments } : {}), ...(interruptRun ? { interruptRun: true } : {}), ...(now && busy ? { now: true } : {}) });
       if (stepOnly) await host.sendNow!(view.chatId, place, body).catch((e: unknown) => { setQueueErr((x) => ({ ...x, [place]: errorText(e, S.chatFail) })); });
     } catch (e) { sent.current = undefined; setText((x) => x || body); setFiles((x) => (x.length ? x : held)); setFail({ text: errorText(e, S.chatFail), ...(e instanceof ChatFail && e.next ? { next: e.next } : {}) }); }
   };
@@ -801,7 +803,7 @@ export function ChatPanel({ question, aboutPr, activity, host, target, title: fi
           {/* @req FR:reactor/chat/composer.stop */}
           {stop
             ? <Button size="small" shape="circular" appearance="primary" className="rx-composersend" data-stop="" icon={<Stop16Filled aria-hidden />} aria-label={S.chatStop} title={S.chatStop} onClick={() => view && void host.interrupt(view.chatId)} />
-            : <Button size="small" shape="circular" appearance="primary" className="rx-composersend" icon={<ArrowUp16Regular />} aria-label={busy ? S.chatStopRunSend : S.chatSend} title={busy ? S.chatStopRunSend : S.chatSend} disabled={!can || (busy && !text.trim())} onClick={() => void send(busy)} />}
+            : <Button size="small" shape="circular" appearance="primary" className="rx-composersend" icon={<ArrowUp16Regular />} aria-label={S.chatSend} title={S.chatSend} disabled={!can || (busy && !text.trim())} onClick={() => void send()} />}
         </div>
       </div>
       {resetting && <ConfirmPopover title={S.chatResetTitle} onCancel={() => setResetting(false)} testId="chat-reset" actions={<><Button appearance="primary" onClick={() => void reset()}>{S.chatResetOk}</Button><Button appearance="secondary" onClick={() => setResetting(false)}>{S.chatResetNo}</Button></>}>{S.chatResetBody}</ConfirmPopover>}

@@ -5,6 +5,7 @@
  * @req FR:reactor/chat/parity
  * @req FR:reactor/chat/own
  */
+import { heldNote, OWNER_NOTE } from '../driver/words';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -26,7 +27,7 @@ import { CHAT_AGENT_POLL_MS, TORI_IDLE_MS } from '../limits';
 
 export type ChatResult = { ok: true; /** How a send-now ended when no step was interrupted: sent as a normal message, or gone out already. */ state?: 'sent' | 'already-sent' } | { ok: false; status: number; message: string; next?: ChatError['next'] };
 export interface Attachment { mediaType: string; data: string }
-export interface SendInput { /** Who wrote it; the owner when absent. Tori writes as reactor. */ from?: ChatSender; /** True once the thread shows the message, so the outbox never lists it twice. */ shown?: boolean; text: string; attachments?: Attachment[]; interruptRun?: boolean }
+export interface SendInput { /** Who wrote it; the owner when absent. Tori writes as reactor. */ from?: ChatSender; /** True once the thread shows the message, so the outbox never lists it twice. */ shown?: boolean; text: string; attachments?: Attachment[]; interruptRun?: boolean; /** Stop the step of the run that works, then deliver. */ now?: boolean }
 
 const IMAGES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 /** The most base64 text of one image: about 5 MB of picture. */
@@ -55,6 +56,8 @@ interface Chat {
   /** The PR is not of the owner, as read before the last query. */
   untrusted?: boolean;
   busyBy?: { runId: string; action: string };
+  /** When a message last went into the run that holds the session. */
+  told?: number;
   turn?: Turn; loop?: Promise<void>;
   listeners: Set<(e: ChatEvent) => void>;
   /** The version of the feed the page has. */
@@ -242,19 +245,36 @@ export function createChat(d: ChatDeps): ChatApi {
   const reload = async (c: Chat) => {
     delete c.past;
     const list = await loadHistory(c);
-    if (list.length && !c.turn && !c.loop) { c.messages = list; emit(c); }
+    if (list.length && !c.turn && !c.loop) { c.messages = list.map((m) => (m.text.endsWith(OWNER_NOTE) ? { ...m, text: m.text.slice(0, -OWNER_NOTE.length) } : m)); emit(c); }
   };
 
+  /** After a message went into a run, the thread reads its session again, so the reply shows while it works. */
+  const follow = (c: Chat) => {
+    if (!c.told || Date.now() - c.told < 2000) return;
+    c.told = Date.now();
+    const s = d.driver.lastSession(c.key);
+    if (s.sessionId) c.sessionId = s.sessionId;
+    if (s.cwd) c.cwd = s.cwd;
+    void reload(c);
+  };
+  /** Puts a message into the run that works on the PR; false when it takes none. @req FR:reactor/chat/own.busy.send */
+  const told = (c: Chat, m: SendInput, now: boolean): boolean => {
+    if (m.attachments?.length || !d.driver.tell?.(c.key, m.text, now)) return false;
+    c.told = Date.now();
+    c.messages.push({ id: newId(), role: 'owner', from: m.from ?? 'owner', text: m.text, at: Date.now() });
+    return true;
+  };
   /** A run frees the session, or takes it: the chat shows `Agent is running` or sends what waits. @req FR:reactor/chat/own.busy */
   const onDriver = (c: Chat) => {
     if (c.turn || c.loop) return;
     const b = d.driver.busyBy(c.key);
-    if (b) { if (!c.busyBy || c.busyBy.runId !== b.runId) { c.busyBy = b; emit(c); } return; }
+    if (b) { if (!c.busyBy || c.busyBy.runId !== b.runId) { c.busyBy = b; emit(c); } follow(c); return; }
     if (!c.busyBy) return;
     delete c.busyBy;
     emit(c);
     const next = c.waiting ?? takeQueued(c);
     delete c.waiting;
+    delete c.told;
     void reload(c).then(() => { if (next) void begin(c, next); });
   };
 
@@ -830,7 +850,9 @@ export function createChat(d: ChatDeps): ChatApi {
       const b = d.driver.busyBy(c.key);
       if (b) {
         c.busyBy = b;
-        // The message queues, muted, and goes out once the run frees the session. @req FR:reactor/chat/own.busy.send
+        // @req FR:reactor/chat/own.busy.send
+        if (!input.interruptRun && told(c, msg, !!input.now)) { emit(c); return { ok: true }; }
+        // A run that takes no message keeps it queued, and it goes out once the run frees the session.
         if (!input.interruptRun) { c.queued.push(msg); emit(c); return { ok: true }; }
         // @req FR:reactor/chat/own.busy.send
         c.waiting = msg;
@@ -894,7 +916,13 @@ export function createChat(d: ChatDeps): ChatApi {
       // An attached session of an agent takes the message at its own next step: nothing here can interrupt it. @req FR:reactor/chat/send.now.outcome
       if (c.kind === 'agent') return end('agent', { ok: false, status: 409, message: 'This session is not working in Reactor, so it cannot be interrupted. It gets the message at its next step.' });
       if (c.turn || c.loop) return end('between-steps', { ok: false, status: 409, message: 'Your message sends when this step ends.' });
-      if (d.driver.busyBy(c.key)) return end('held', { ok: false, status: 409, message: 'A run of this PR holds the session. The message goes out when the run ends.' });
+      const b = d.driver.busyBy(c.key);
+      if (b) {
+        if (!told(c, m, true)) return end('held', { ok: false, status: 409, message: heldNote(b.action, !!m.attachments?.length) });
+        c.queued.splice(at, 1);
+        emit(c);
+        return end('interrupted', { ok: true });
+      }
       // Nothing runs: send it now, as a normal message. @req FR:reactor/chat/send.now.outcome
       c.queued.splice(at, 1);
       delete c.error;

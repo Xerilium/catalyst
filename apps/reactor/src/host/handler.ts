@@ -350,10 +350,10 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       const anum = typeof b.number === 'number' ? b.number : 0;
       const track = stepper(extras, arepo, anum);
       track('autopilot');
-      const r = await extras.autopilot.attach(arepo, anum).catch((e: unknown) => { track('failed', e instanceof Error ? e.message : undefined); extras.history?.record({ key: `${arepo}#${anum}`, kind: 'action', action: 'autopilot', what: 'Autopilot label', outcome: 'failed', cause: e instanceof Error ? e.message : undefined }); throw e; });
-      if (!r.added) { track('failed', r.note); extras.history?.record({ key: `${arepo}#${anum}`, kind: 'action', action: 'autopilot', what: 'Autopilot label', outcome: 'failed', cause: r.note }); throw new ActionError(409, r.note ?? 'Reactor could not add the Autopilot label.'); }
+      const r = await extras.autopilot.attach(arepo, anum).catch((e: unknown) => { track('failed', e instanceof Error ? e.message : undefined); extras.history?.record({ key: `${arepo}#${anum}`, kind: 'action', action: 'autopilot', what: "Couldn't add the Autopilot label", outcome: 'failed', cause: e instanceof Error ? e.message : undefined }); throw e; });
+      if (!r.added) { track('failed', r.note); extras.history?.record({ key: `${arepo}#${anum}`, kind: 'action', action: 'autopilot', what: "Couldn't add the Autopilot label", outcome: 'failed', cause: r.note }); throw new ActionError(409, r.note ?? 'Reactor could not add the Autopilot label.'); }
       track('done');
-      extras.history?.record({ key: `${arepo}#${anum}`, kind: 'action', action: 'autopilot', what: 'Autopilot label', outcome: 'done' });
+      extras.history?.record({ key: `${arepo}#${anum}`, kind: 'action', action: 'autopilot', what: 'Added the Autopilot label', outcome: 'done' });
       json(res, 200, r);
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });

@@ -27,12 +27,17 @@ export function createHistory(): History {
   };
 }
 
-/** What each saved action reads as in History. */
-const WHAT: Record<string, string> = {
-  done: 'Mark done', review: 'Review request', snooze: 'Snooze', approve: 'Approve', ready: 'Take out of draft', autopilot: 'Autopilot label', 'assign-me': 'Assign to me', 'hand-off': 'Hand off', 'assign-back': 'Assign back to me', sweep: 'Sweep request', live: 'Live test flag',
-  pin: 'Pin', 'run-now': 'Run now', 're-request-review': 'Review asked again', 'request-changes': 'Request changes',
-  refresh: 'Refresh', blocker: 'Blocker flag', priority: 'Priority flag', stretch: 'Stretch flag', assist: 'Assist request', loop: 'Loop request', 'loop-autopilot': 'Loop then Autopilot request',
+/** What each action did, and what it says when it could not. @req FR:reactor/chat/activity.voice */
+const WHAT: Record<string, [string, string]> = {
+  done: ['Marked done', 'mark it done'], review: ['Requested a review', 'request a review'], snooze: ['Snoozed', 'snooze it'], approve: ['Approved', 'approve it'],
+  ready: ['Took it out of draft', 'take it out of draft'], autopilot: ['Added the Autopilot label', 'add the Autopilot label'], 'assign-me': ['Assigned it to you', 'assign it to you'],
+  'hand-off': ['Handed it off', 'hand it off'], 'assign-back': ['Assigned it back to you', 'assign it back to you'], sweep: ['Requested a sweep', 'request a sweep'], live: ['Flagged for a live test', 'flag it for a live test'],
+  pin: ['Pinned', 'pin it'], 'run-now': ['Started it now', 'start it'], 're-request-review': ['Asked for review again', 'ask for review again'], 'request-changes': ['Requested changes', 'request changes'],
+  refresh: ['Refreshed', 'refresh it'], blocker: ['Flagged as a blocker', 'flag it as a blocker'], priority: ['Flagged as priority', 'flag it as priority'], stretch: ['Flagged as a stretch goal', 'flag it as a stretch goal'],
+  assist: ['Asked for help on it', 'ask for help on it'], loop: ['Requested a PR loop', 'request a PR loop'], 'loop-autopilot': ['Requested a PR loop, then Autopilot', 'request a PR loop'],
+  milestone: ['Changed the milestone', 'change the milestone'], 'blocked-by': ['Changed what blocks it', 'change what blocks it'], blocks: ['Changed what it blocks', 'change what it blocks'],
 };
+const said = (action: string, ok: boolean): string => { const w = WHAT[action]; return w ? (ok ? w[0] : `Couldn't ${w[1]}`) : ok ? 'Saved your request' : "Couldn't save your request"; };
 
 const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -41,33 +46,32 @@ const why = (e: unknown): string => (e instanceof Error ? e.message : String(e))
  * @req FR:reactor/sweep-driver/context.history.complete
  */
 export function withHistory(actions: Actions, h: History): Actions {
-  const clicked = async <T>(key: string, action: string, what: string, run: () => Promise<T>): Promise<T> => {
+  const clicked = async <T>(key: string, action: string, run: () => Promise<T>): Promise<T> => {
     const end = h.begin();
     try {
       const r = await run();
-      h.record({ key, kind: 'action', action, what, outcome: 'done' });
+      h.record({ key, kind: 'action', action, what: said(action, true), outcome: 'done' });
       return r;
     } catch (e) {
-      h.record({ key, kind: 'action', action, what, outcome: 'failed', cause: why(e) });
+      h.record({ key, kind: 'action', action, what: said(action, false), outcome: 'failed', cause: why(e) });
       throw e;
     } finally { end(); }
   };
   return {
     ...actions,
     // @req FR:reactor/actions/milestone.history
-    ...(actions.setMilestone ? { setMilestone: (key: string, body: unknown) => clicked(key, 'milestone', 'Milestone change', () => actions.setMilestone!(key, body)) } : {}),
+    ...(actions.setMilestone ? { setMilestone: (key: string, body: unknown) => clicked(key, 'milestone', () => actions.setMilestone!(key, body)) } : {}),
     // @req FR:reactor/actions/blocks.history
-    ...(actions.setBlocks ? { setBlocks: (key: string, body: unknown, way?: BlockWay) => clicked(key, way === 'blockedBy' ? 'blocked-by' : 'blocks', way === 'blockedBy' ? 'Blocked by change' : 'Waiting PRs change', () => actions.setBlocks!(key, body, way)) } : {}),
+    ...(actions.setBlocks ? { setBlocks: (key: string, body: unknown, way?: BlockWay) => clicked(key, way === 'blockedBy' ? 'blocked-by' : 'blocks', () => actions.setBlocks!(key, body, way)) } : {}),
     async act(key, body) {
       const kind = String((body as { kind?: unknown } | undefined)?.kind ?? 'action');
-      const what = WHAT[kind] ?? 'Request';
       const end = h.begin();
       try {
         const r = await actions.act(key, body);
-        h.record({ key, kind: 'action', action: kind, what: (r as { ready?: boolean }).ready ? 'Take out of draft and Autopilot label' : what, outcome: 'done' });
+        h.record({ key, kind: 'action', action: kind, what: (r as { ready?: boolean }).ready ? 'Took it out of draft and added the Autopilot label' : said(kind, true), outcome: 'done' });
         return r;
       } catch (e) {
-        h.record({ key, kind: 'action', action: kind, what, outcome: 'failed', cause: why(e) });
+        h.record({ key, kind: 'action', action: kind, what: said(kind, false), outcome: 'failed', cause: why(e) });
         throw e;
       } finally { end(); }
     },

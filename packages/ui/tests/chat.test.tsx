@@ -175,7 +175,7 @@ describe('chat panel', () => {
   // @req FR:reactor/chat/own.busy
   // @req FR:reactor/chat/own.busy.send
   // @req FR:reactor/chat/composer.strip
-  it('shows a strip on the composer while a run uses the session, and offers to stop the run and send', async () => {
+  it('shows a strip on the composer while a run uses the session, and sends into it without stopping it', async () => {
     const user = userEvent.setup();
     const r = rig(base({ state: 'busy', busyBy: { runId: 'r9', action: 'Review' }, messages: [{ id: 'a', role: 'owner', text: 'hi' }] }));
     const strip = await screen.findByText('The AI is running · Review');
@@ -183,8 +183,8 @@ describe('chat panel', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('hi')).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'now');
-    await user.click(screen.getByRole('button', { name: 'Stop the run and send' }));
-    expect(r.host.send).toHaveBeenCalledWith('c1', { text: 'now', interruptRun: true });
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(r.host.send).toHaveBeenCalledWith('c1', { text: 'now' });
   });
   // @req FR:reactor/chat/states.signedout
   it('replaces the feed with a Sign in action when Claude Code is signed out, and disables the composer', async () => {
