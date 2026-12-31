@@ -2,8 +2,7 @@
 id: reactor/queue
 title: Reactor Queue
 description: Library that sorts the owner's open pull requests into attention groups, in one order, one next step each.
-dependencies:
-  - cli-pr-report
+dependencies: []
 ---
 
 <!-- markdownlint-disable single-title -->
@@ -308,7 +307,7 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
 Project Maintainer needs each PR's AI review to reach the board so that the board never asks them what an agent can decide.
 
 - **FR:overlay.input** (P1): Report records — by `owner/repo#n`
-  > - @req FR:cli-pr-report/$pr-report
+  > - @req FR:$pr-report
 - **FR:overlay.head** (P1): Queue MUST ignore a report whose head commit is not the PR's current head
   - **FR:overlay.pinned** (P2): Queue MUST keep a report that the host marks `pinned` for any head commit, and the host MAY add such reports to the file of the agents when it reads the queue
   > - @req FR:mine.state.report
@@ -417,6 +416,19 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - `at` (string) — Set time, ISO 8601
   - `until` (string, optional) — Snooze end, ISO 8601
   - `error` (string, optional) — Why the last step failed
+- **FR:$pr-report** (P1): **`PrReport`** — What an AI review found about one PR.
+  - `verdict` (string) — `approve` or `changes`
+  - `why` (string, optional) — Reason for the verdict, under 20 words
+  - `items` (string[], optional) — Unposted review items, each under 10 words
+  - `context`, `problem`, `proposal` (string, optional) — Decision text, each under 20 words
+  - `ask` (string, optional) — The one question for the owner
+  - `steps` (string[], optional) — Live test steps, each under 10 words
+  - `server` (string, optional) — Link of a running test server
+  - `holder` (string, optional) — Who holds the PR
+  - `eta` (string, optional) — Review ETA, ISO 8601
+  - `group` (string, optional) — A group the report forces
+  - `answered` (boolean, optional) — The owner answered the ask
+  - `headSha` (string) — Head commit the record covers
 - **FR:$pr-comment** (P1): **`PrComment`** — The owner's note on one PR.
   - `key` (string) — `owner/repo#n`
   - `text` (string) — The instruction

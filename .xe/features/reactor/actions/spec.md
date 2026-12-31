@@ -3,7 +3,6 @@ id: reactor/actions
 title: Reactor Actions
 description: Acts on a PR the moment the owner picks an action, through GitHub or a recorded request for an agent.
 dependencies:
-  - cli-pr-actions
   - reactor/queue
   - reactor/queue-feed
   - repo-labels
@@ -168,7 +167,6 @@ Project Maintainer needs to leave a note on a PR so that AI acts on it as an ins
   > - @req FR:reactor/queue/groups.pending
 - **FR:comment.edit** (P2): Host MUST replace the comment on a second `PUT` and remove it on `DELETE`
 - **FR:comment.instruction** (P1): AI MUST treat the comment text as an instruction and clear it when done
-  > - @req FR:cli-pr-actions/run.gate
 
 ### FR:milestone: Set the milestone of a PR
 
