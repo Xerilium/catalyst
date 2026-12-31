@@ -17,10 +17,12 @@ export interface WipDeps {
   addNote: (n: Omit<Note, 'at'>) => void;
   /** A repo lacks the WIP label, so the owner can be offered to add it. */
   noLabel?: (repo: string) => void;
+  /** The PR is another person's: a run on it reviews it. */
+  reviewed?: (key: string) => boolean;
 }
 
 
-export function createWip({ d, log, addNote, noLabel, now = Date.now }: WipDeps & { now?: () => number }) {
+export function createWip({ d, log, addNote, noLabel, reviewed, now = Date.now }: WipDeps & { now?: () => number }) {
   /** The repos that have no WIP label: Reactor says so once and tries no more until the time passes. @req FR:reactor/sweep-driver/wip.nolabel */
   const missing = new Map<string, number>();
   const repoOf = (key: string) => key.slice(0, key.indexOf('#')).toLowerCase();
@@ -40,8 +42,8 @@ export function createWip({ d, log, addNote, noLabel, now = Date.now }: WipDeps 
    */
   const wipOn = async (w: Work, e: Entry): Promise<boolean> => {
     if (!d.wip || !w.key.includes('#')) return false;
-    // A status update never adds the label, but it never runs on a PR that someone else holds with it. @req FR:reactor/sweep-driver/wip.held.status
-    if (w.kind === 'update-status') { try { return (await d.wip.has?.(w.key)) === true; } catch { return false; } }
+    // The label says a PR is being changed: a review or a status update never adds it, but never runs on a PR that someone else holds with it. @req FR:reactor/sweep-driver/wip.start @req FR:reactor/sweep-driver/wip.held.status
+    if (w.kind === 'update-status' || w.kind === 'review' || reviewed?.(w.key)) { try { return (await d.wip.has?.(w.key)) === true; } catch { return false; } }
     const gone = missing.get(repoOf(w.key));
     if (gone !== undefined && now() - gone < NO_LABEL_MS) return false;
     try {

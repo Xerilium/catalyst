@@ -3006,7 +3006,7 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
       const w = wipRig();
       const r = rig({ wip: w.wip });
       r.driver.start();
-      queue(r, 'o/r#1', 'review');
+      queue(r, 'o/r#1', 'sweep');
       await go(r);
       expect(w.calls).toEqual(['add o/r#1']);
       expect(r.registry.list()[0]!.wip).toBe('Status: WIP');
@@ -3022,11 +3022,34 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
     const w = wipRig();
     const r = rig({ wip: w.wip });
     r.driver.start();
-    queue(r, 'o/r#1', 'review');
+    queue(r, 'o/r#1', 'sweep');
     await go(r);
     r.driver.cancel(r.registry.list()[0]!.id);
     await flush();
     expect(w.calls).toEqual(['add o/r#1', 'drop o/r#1']);
+  });
+  // @req FR:reactor/sweep-driver/wip.start
+  it('adds no label to a PR it only reviews', async () => {
+    const theirs = { at: 'x', rows: [{ repo: 'o/r', number: 2, title: 't', url: 'u', action: 'review', group: 'unreviewed', detail: { author: 'someone' } }] };
+    for (const [key, kind] of [['o/r#1', 'review'], ['o/r#2', 'sweep'], ['o/r#2', 'assist']] as const) {
+      const w = wipRig();
+      const r = rig({ wip: w.wip, board: () => theirs as never });
+      r.driver.start();
+      queue(r, key, kind);
+      await go(r);
+      expect(r.fx.started, `${key} ${kind}`).toHaveLength(1);
+      expect(w.calls, `${key} ${kind}`).toEqual([]);
+    }
+  });
+  // @req FR:reactor/sweep-driver/wip.held
+  it('does not start a review on a PR that someone holds with WIP', async () => {
+    const w = wipRig();
+    const r = rig({ wip: { ...w.wip, has: async () => true } });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    await go(r);
+    expect(r.fx.started).toHaveLength(0);
+    expect(w.calls).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/wip.start
   it('adds no label for a status update', async () => {
@@ -3043,7 +3066,7 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
     const w = wipRig({ present: true });
     const r = rig({ wip: w.wip });
     r.driver.start();
-    const q = queue(r, 'o/r#1', 'review');
+    const q = queue(r, 'o/r#1', 'sweep');
     await go(r);
     expect(r.fx.started).toHaveLength(0);
     expect(w.calls).toEqual(['add o/r#1']);
@@ -3084,7 +3107,7 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
     const w = wipRig({ addFails: true });
     const r = rig({ wip: w.wip });
     r.driver.start();
-    queue(r, 'o/r#1', 'review');
+    queue(r, 'o/r#1', 'sweep');
     await go(r);
     expect(r.fx.started).toHaveLength(1);
     expect(r.logs.some(([e]) => e === 'driver.wip')).toBe(true);
@@ -3100,7 +3123,7 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
     const w = wipRig({ dropFails: true });
     const r = rig({ wip: w.wip });
     r.driver.start();
-    queue(r, 'o/r#1', 'review');
+    queue(r, 'o/r#1', 'sweep');
     await go(r);
     r.fx.started[0]!.finish({ status: 'done' });
     await flush();
@@ -3126,7 +3149,7 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
     const ex: SweepExecutor = { name: 'ui', canRun: () => true, run: (_w, ctx) => new Promise<Outcome>((ok) => { ctx.signal.addEventListener('abort', () => ok({ status: 'cancelled', detached: true }), { once: true }); ctx.spawned({ backend: 'cli', pid: 77 }); }) };
     const r = rig({ wip: w.wip, executors: [ex] });
     r.driver.start();
-    queue(r, 'o/r#1', 'review');
+    queue(r, 'o/r#1', 'sweep');
     await go(r);
     await r.driver.stop();
     expect(w.calls).toEqual(['add o/r#1']);
@@ -3137,7 +3160,7 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
     const w = wipRig();
     const r = rig({ wip: w.wip });
     r.driver.start();
-    queue(r, 'o/r#1', 'review');
+    queue(r, 'o/r#1', 'sweep');
     await go(r);
     const other = r.registry.start({ key: 'o/r#1', kind: 'update-status', backend: 'cli' });
     r.fx.started[0]!.finish({ status: 'done' });
@@ -3154,7 +3177,7 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
     const auto = { pending: () => [], started: () => undefined, ended: () => undefined, handled: () => { order.push('handled'); } };
     const r = rig({ wip: w.wip, auto });
     r.driver.start();
-    queue(r, 'o/r#1', 'review');
+    queue(r, 'o/r#1', 'sweep');
     await go(r);
     r.fx.started[0]!.finish({ status: 'done' });
     await flush();
@@ -3430,7 +3453,7 @@ describe('a PR handed to another person with the WIP label', () => {
       const wip = { label: () => 'Status: WIP', ensure: async (k: string) => { calls.push(`add ${k}`); return { added: !present }; }, drop: async (k: string) => { calls.push(`drop ${k}`); } };
       const r = rig({ wip });
       r.driver.start();
-      queue(r, 'o/r#1', 'review');
+      queue(r, 'o/r#1', 'sweep');
       await r.driver.tick();
       await flush();
       r.driver.release('o/r#1');
@@ -3607,7 +3630,7 @@ describe('queue is one source of truth', () => {
     const wip = { label: () => 'Status: WIP', ensure: async () => ({ added: false, present: true }), drop: async () => undefined } as unknown as Parameters<typeof createDriver>[0]['wip'];
     const r = rig({ wip, board: () => empty });
     r.driver.start();
-    queue(r, 'o/r#1', 'review');
+    queue(r, 'o/r#1', 'sweep');
     for (let i = 0; i < 4; i++) { r.clock.fire(31 * 60_000); await r.driver.tick(); await flush(); }
     expect(r.fx.started).toHaveLength(0);
     const item = r.driver.view().queue!.items.find((i) => i.key === 'o/r#1');

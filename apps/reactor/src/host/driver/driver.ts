@@ -1148,7 +1148,7 @@ export function createDriver(d: DriverDeps): Driver {
   let decisionsCount = 0;
   let decisionsStamp = '';
   const decisionsAt = (n: number): string => { if (n !== decisionsCount) { decisionsCount = n; decisionsStamp = new Date(clock.now()).toISOString(); } return decisionsStamp; };
-  const { wipFailed, wipOn, wipOff, found: wipLabelFound } = createWip({ d, log, addNote, noLabel: (repo) => {
+  const { wipFailed, wipOn, wipOff, found: wipLabelFound } = createWip({ d, log, addNote, reviewed: (key) => !!boardRow(key.toLowerCase())?.detail?.author && !botAuthored(key), noLabel: (repo) => {
     if (!d.wip?.create) return;
     const id = `wip-label:${repo.toLowerCase()}`;
     const name = repoLabel(repo, d.values()['queue.names']);
