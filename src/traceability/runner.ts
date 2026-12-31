@@ -44,7 +44,7 @@ export interface TraceabilityRunOptions {
 
   /**
    * Glob patterns to exclude from annotation scanning.
-   * @default The project `traceability.paths.exclude` setting
+   * @default ['** /node_modules/**', '** /*.d.ts', '** /*.js']
    */
   excludePatterns?: string[];
 
@@ -251,7 +251,7 @@ export async function runTraceabilityAnalysis(
   const scanner = new AnnotationScanner();
   let annotations: RequirementAnnotation[] = [];
   let totalFilesTraversed = 0;
-  const resolvedCodePaths = await expandPathPatterns(codePaths, process.cwd(), { exclude: excludePatterns });
+  const resolvedCodePaths = await expandPathPatterns(codePaths);
   for (const dir of resolvedCodePaths) {
     const result = await scanner.scanDirectory(dir, scanOpts);
     annotations.push(...result.annotations);
@@ -260,7 +260,7 @@ export async function runTraceabilityAnalysis(
 
   // Scan test directories for @req annotations
   // @req FR:req-traceability/scan.tests
-  const resolvedTestPaths = await expandPathPatterns(testPaths, process.cwd(), { exclude: excludePatterns });
+  const resolvedTestPaths = await expandPathPatterns(testPaths);
   for (const dir of resolvedTestPaths) {
     const result = await scanner.scanDirectory(dir, scanOpts);
     annotations.push(...result.annotations);

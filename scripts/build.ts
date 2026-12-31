@@ -6,7 +6,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { execSync } from 'child_process';
-import { removeCompiled } from './clean-compiled';
 
 
 // @req FR:devops-build/build.clean
@@ -17,8 +16,6 @@ for (const dir of ['dist']) {
     execSync(`rm -rf ${dir}`, { stdio: 'inherit' });
   }
 }
-// @req FR:devops-build/build.clean.compiled
-removeCompiled('src');
 
 // @req FR:devops-build/build.generate
 console.log('🤖 Generating AI provider registry...');

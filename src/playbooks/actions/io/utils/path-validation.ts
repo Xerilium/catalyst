@@ -47,8 +47,7 @@ export function validatePath(
   // Resolve to absolute path
   // If already absolute, returns as-is
   // If relative, resolves against current working directory
-  // Name the cwd: path.resolve can hold an old one after a chdir, as under Jest
-  const absolutePath = path.resolve(process.cwd(), normalized);
+  const absolutePath = path.resolve(normalized);
 
   return absolutePath;
 }
