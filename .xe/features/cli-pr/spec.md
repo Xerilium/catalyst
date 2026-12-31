@@ -1,7 +1,7 @@
 ---
 id: cli-pr
 title: CLI PR
-description: CLI commands that post Catalyst comments and record dependencies on pull requests without AI judgment.
+description: CLI commands that post Catalyst comments, keep PR state, and record dependencies on pull requests without AI judgment.
 dependencies:
   - cli-engine
   - playbook-actions-git
@@ -13,7 +13,7 @@ dependencies:
 
 ## Purpose
 
-Give AI agents and scripts one reliable command per pull request chore, so comments and dependencies come out the same every time. Reconciling labels, assignees and merges stays in `catalyst pr sync` (`FR:cli-engine/pr`).
+Give AI agents and scripts one reliable command per pull request chore, so comments, state, and dependencies come out the same every time. Reconciling labels, assignees and merges stays in `catalyst pr sync` (`FR:cli-engine/pr`).
 
 ## Scenarios
 
@@ -55,6 +55,19 @@ AI Agent needs to record that a pull request waits on other pull requests or iss
   > - @req FR:playbook-actions-git/github-pr-edit.blocked-by
 - **FR:block.comment** (P2): Command MUST post a comment on the PR that names each blocker
   - **FR:block.comment.skip** (P2): Command MUST NOT post the comment when every blocker was already set
+
+### FR:state: Read and write pull request state
+
+AI Agent needs one command that reads and writes a pull request's state, so that it works with or without a checkout.
+
+- **FR:state.@cli** (P2): Interface: `catalyst pr state <pr-number> [--patch <json>] [--repository {owner}/{repo}]`
+  > - @req FR:cli-engine/cli.dynamic.positional
+  > - @req FR:cli-engine/cli.dynamic.subcommands
+- **FR:state.@playbook** (P2): Interface: `src/resources/cli-commands/pr/state.yaml`
+- **FR:state.read** (P2): Command MUST print the state as JSON when it gets no patch
+  > - @req FR:playbook-actions-git/github-pr-state-get.output
+- **FR:state.write** (P2): Command MUST merge the patch and write when it gets a patch
+  > - @req FR:playbook-actions-git/github-pr-state-set.output
 
 ## Data Model
 

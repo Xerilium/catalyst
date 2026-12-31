@@ -89,3 +89,83 @@
 **Rejected**:
 
 - **Count it as failed**: A runner hiccup would hold every PR it touched until someone re-ran it.
+
+## PR state has no feature of its own
+
+**Decision**: `pull-request-workflow` owns the state comment format, `cli-pr` owns the command, and `playbook-actions-git` owns the actions and data model.
+
+**Date**: 2026-12-31
+
+**Why**: It is the split the comment marker already uses: the workflow owns the format of a PR comment Catalyst posts, `cli-pr` the command, and the actions feature the GitHub I/O. A `pr-state` feature matched no naming pattern.
+
+**Rejected**: A `pull-request-context` feature (`*-context` features define documents and templates, not a runtime comment); keeping `pr-state`.
+
+## No format document and no library export
+
+**Decision**: The requirements define the format, and `--help` shows the patch shape. The package exports no library entry point.
+
+**Date**: 2026-12-31
+
+**Why**: A separate format file restated the requirements, nothing loaded it, and it could drift from them. A Node export adds a public API before anyone needs it.
+
+**Rejected**: A format file in the feature folder or `docs/`; a template; an XML schema.
+
+## PR state lives in one PR comment, not in the repository
+
+**Decision**: Store each PR's state in one PR conversation comment, edited in place.
+
+**Date**: 2026-12-17
+
+**Why**: Cloud sessions and outside programs often have no checkout. A comment needs only the GitHub API, reviewers see it on the PR, and it goes away with nothing to clean up in the repository.
+
+**Rejected**: A file in the PR branch (needs a checkout and a commit per write, and pollutes the diff); the PR body (the author owns it, and edits clash with theirs); a new comment per write (spams the PR and makes "current state" ambiguous); an outside store (a new service to run and secure).
+
+## Hidden JSON is the source of truth; the markdown is a view
+
+**Decision**: Keep the state as JSON in a hidden HTML comment at the end of the body. Render a readable markdown view above it. Readers parse only the JSON.
+
+**Date**: 2026-12-17
+
+**Why**: Idempotent merges need stable item IDs and typed fields. Markdown cannot carry them reliably, and people may edit it. The view costs space, so the body budget covers both.
+
+**Rejected**: Markdown sections with per-section markers (no stable IDs, fragile to human edits); JSON only (reviewers cannot read it).
+
+## Trust a state comment only from a repository insider or a bot
+
+**Decision**: A reader takes the oldest marker comment whose author association is `OWNER`, `MEMBER`, or `COLLABORATOR`, or whose author is a bot.
+
+**Date**: 2026-12-17
+
+**Why**: Anyone who can comment on a PR can paste the marker. Trusting any marker lets an outsider plant false decisions that agents then act on. Limiting to the current `gh` user would break the shared, multi-writer contract.
+
+**Rejected**: Marker only (spoofable); current user only (each tool would see a different state).
+
+## Concurrency uses read, merge, re-check, write, verify
+
+**Decision**: A writer reads the comment, merges its patch, reads again just before the edit, merges again when `updated_at` changed, writes, then reads back to confirm its revision. It retries up to 3 times.
+
+**Date**: 2026-12-17
+
+**Why**: GitHub issue comment edits have no ETag or conditional update, so a stale write cannot be rejected by the server. Section-level, item-level merges keep both writers' changes in the common case.
+
+**Rejected**: ETag or `If-Match` (not supported for comment edits); plain last-write-wins (silently drops a concurrent writer's items).
+
+## PR state is not a rollout; it links to one
+
+**Decision**: Keep PR state separate from rollout files. In a Catalyst repository, the state's `rollout` field links to the rollout file. The state never copies its content.
+
+**Date**: 2026-12-17
+
+**Why**: A rollout is a local markdown file written by one agent and deleted when the work is done. PR state is a shared remote comment, written by many tools and kept after merge, so it needs JSON, stable item IDs, and merge rules. One owner per fact avoids two copies that drift.
+
+**Rejected**: Reusing the rollout structure (wrong lifecycle and writers); copying Active State into the comment (two owners); making a rollout section the source (needs a checkout).
+
+## Closing is a patch, not a flag
+
+**Decision**: No `--close` flag. A patch of `{"status":"closed"}` closes the state, and the set action closes it when the PR is merged or closed.
+
+**Date**: 2026-12-17
+
+**Why**: One way to do one thing. The flag duplicated the patch.
+
+**Rejected**: A separate close flag or action.

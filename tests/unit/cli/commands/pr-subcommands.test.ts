@@ -120,7 +120,7 @@ describe('catalyst pr', () => {
     expect(help).toContain('Usage: catalyst pr sync [options] [pr-number]');
     expect(help).toContain('--skip-merge');
     expect(help).toContain('Reconcile pull requests');
-    for (const name of ['comment', 'block', 'marker', 'retarget']) {
+    for (const name of ['comment', 'block', 'marker', 'retarget', 'state']) {
       expect(help).toContain(`Usage: catalyst pr ${name} `);
     }
     expect(help).toContain('--thread-state <value>');
@@ -136,7 +136,7 @@ describe('catalyst pr', () => {
     const help = await parse(['pr', '--help']);
     const listed = help.split('For agents:\n')[1]?.split(/\n\s*\n/)[0] ?? '';
 
-    expect([...listed.matchAll(/^ {2}(\S+)/gm)].map((m) => m[1]).sort()).toEqual(['block', 'comment', 'marker', 'retarget', 'sync']);
+    expect([...listed.matchAll(/^ {2}(\S+)/gm)].map((m) => m[1]).sort()).toEqual(['block', 'comment', 'marker', 'retarget', 'state', 'sync']);
   });
 
   // @req FR:cli-engine/pr.help.sync
@@ -162,8 +162,16 @@ describe('catalyst pr', () => {
     expect([...help.matchAll(/^ {2}(pr\S*)/gm)].map((m) => m[1])).toEqual(['pr']);
   });
 
+  // @req FR:cli-pr/state.@cli
+  it('runs pr state with a PR number and a patch', async () => {
+    await parse(['pr', 'state', '456', '--patch', '{}']);
+
+    expect(ran().playbook).toBe('pr/state.yaml');
+    expect(ran().options.input).toEqual(['pr-number=456', 'patch={}']);
+  });
+
   // @req FR:cli-engine/cli.dynamic.subcommands
-  it.each(['pr-comment', 'pr-block', 'pr-marker'])('has no top-level %s command', (name) => {
+  it.each(['pr-comment', 'pr-block', 'pr-marker', 'pr-state'])('has no top-level %s command', (name) => {
     expect(createProgram().commands.map((c) => c.name())).not.toContain(name);
   });
 });

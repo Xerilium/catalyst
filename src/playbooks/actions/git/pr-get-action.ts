@@ -4,6 +4,7 @@
  */
 
 import { stripCommentMarker, parseCommentMarker } from './comment-marker';
+import { isStateBody } from '../../../pr-state/format';
 import { type CheckSource, type LoopMode, AGENT_PREFIX, LOCAL_CI_PREFIX, LOOP_PASS_PREFIX, checkSource, localCiComment, loopMode } from './merge-policy';
 import { GitHubActionBase } from './base';
 import type { GitHubPRGetConfig, PRSnapshot } from './types';
@@ -260,7 +261,8 @@ const TOP_LEVEL_ONLY = new Set(['autopilot']);
 // @req FR:pull-request-workflow/reconcile.hash-commands.code
 export function hashCommands(body: string): string[] {
   // @req FR:pull-request-workflow/comment.legacy.hash-commands
-  if (parseCommentMarker(body) || AI_PREFIX.test(stripCommentMarker(body)) || /^\s*>/m.test(body)) {
+  // @req FR:pull-request-workflow/state.agent
+  if (isStateBody(body) || parseCommentMarker(body) || AI_PREFIX.test(stripCommentMarker(body)) || /^\s*>/m.test(body)) {
     return [];
   }
   const prose = body

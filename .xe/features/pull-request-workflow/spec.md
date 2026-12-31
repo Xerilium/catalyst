@@ -123,6 +123,28 @@ Tool author needs every comment Catalyst posts to carry a machine-readable marke
 - **FR:comment.prefix** (P1): PR rules that match the visible prefix MUST accept `⚛️ [Catalyst]`, `⚛️ [Catalyst][{platform}]`, `⚛️ [Reactor]`, and the earlier `🤖 [AI]` as the agent prefix
 - **FR:comment.pass-prefix** (P1): Local CI and pr-loop pass checks MUST accept `⚛️ [Catalyst] local CI passed` and `⚛️ [Catalyst] pr-loop passed`, and the earlier `🤖 [AI]` forms
 
+### FR:state: Keep one state comment per pull request
+
+Developer needs one shared record of a pull request's working state on the PR, so that the next session, person, or program can continue the work without a checkout.
+
+- **FR:state.marker** (P1): State builder MUST start the comment with `<!-- catalyst:pr-state v={version} -->`, where `{version}` is `1` until an incompatible change bumps it
+- **FR:state.schema** (P1): State (@req FR:playbook-actions-git/$pr-state)
+- **FR:state.view** (P2): State builder MUST put a human-readable view of each section below the marker
+  - **FR:state.view.prefix** (P2): State builder MUST start the view with `⚛️ [Catalyst] PR state`
+  - **FR:state.view.order** (P3): State builder MUST show the sections in this order: decisions, open threads, last report, follow-ups, session
+- **FR:state.data** (P1): State builder MUST store the state as JSON in a hidden `<!-- catalyst:pr-state:data` block at the end of the body, with the JSON on its own line and `-->` after it
+  - **FR:state.data.truth** (P1): State reader MUST take the state from the data block only, never from the view
+  - **FR:state.data.escape** (P1): State builder MUST escape `<` and `>` in the JSON as `\u003c` and `\u003e`
+- **FR:state.version** (P1): State reader MUST reject a marker version newer than the versions it supports
+- **FR:state.unknown** (P2): State builder MUST keep each unknown top-level field and section unchanged
+  - **FR:state.unknown.read** (P2): State reader MUST ignore unknown fields and sections
+- **FR:state.agent** (P1): Hash-command reader MUST ignore a hash command in a state comment
+- **FR:state.plain** (P2): In a repository without Catalyst, the state comment MUST be the only record of the working state of a PR
+- **FR:state.rollout** (P2): In a Catalyst repository, the state comment MUST link to the rollout file in the `rollout` field
+  - Rationale: One owner per fact. The rollout holds the run state while work is active; the comment holds what other people and tools need to see after.
+  > - @req FR:playbook-actions-git/$pr-state
+  - **FR:state.rollout.nocopy** (P2): The state comment MUST NOT copy the rollout content
+
 ### FR:update: Update pull request
 
 AI Agent needs to analyze PR feedback and implement approved changes so that all review threads get responses and valid suggestions are implemented with reviewer attribution.
