@@ -60,6 +60,15 @@ describe('gh call time limits', () => {
     expect(ghTimeout()).toBe(15_000);
   });
 
+  // @req FR:playbook-actions-git/github-pr-get.large-pr.timeout.checks
+  it('gives a call that reads the status check rollup at least 60 seconds', () => {
+    new Probe().gh(['pr', 'view', '16', '--json', 'number,statusCheckRollup,mergeable']);
+    expect(ghTimeout()).toBeGreaterThanOrEqual(60_000);
+
+    new Probe().command('gh pr view 16 --json statusCheckRollup');
+    expect(commandTimeout()).toBeGreaterThanOrEqual(60_000);
+  });
+
   // @req FR:playbook-actions-git/github-pr-get.large-pr.timeout
   it('names the time limit when a call times out', () => {
     mockExecFile.mockImplementation(() => {

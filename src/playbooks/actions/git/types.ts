@@ -360,6 +360,10 @@ export interface PRSnapshot {
   baseRef: string;
   labels: string[];
   assignees: string[];
+  /** The signed-in user has a review that is not published */
+  pendingReview: boolean;
+  /** The PR has assignees, and neither the author nor the signed-in user is one */
+  assignedToOthers: boolean;
   /** Latest review per reviewer */
   reviews: { author: string; state: string; bot: boolean }[];
   /** Latest run per check: pass, fail, pending, or skip (skipped/cancelled) */
@@ -388,6 +392,8 @@ export interface PRSnapshot {
   changesRequested: boolean;
   /** Every changed file that a user in CODEOWNERS owns has an owner who approved */
   codeOwnerApproved: boolean;
+  /** Who must still approve, as words, and the files that wait */
+  codeOwnerMissing: { who: string; files: string[] };
   /** A check on the head commit failed */
   checksFailed: boolean;
   /** Each check that failed or is running, and each workflow that has not reported a check yet */
@@ -402,6 +408,10 @@ export interface PRSnapshot {
   viewer: string;
   /** The signed-in user authored the PR, ignoring case */
   authoredByViewer: boolean;
+  /** GitHub says the author is a bot */
+  botAuthor: boolean;
+  /** The signed-in user's last verdict approves the head commit */
+  viewerApprovedHead: boolean;
   /** The run is in GitHub Actions and the token has no signed-in user */
   workflowToken: boolean;
   /** Login of whoever applied each label last, by label name */

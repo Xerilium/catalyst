@@ -1343,6 +1343,13 @@ describe("Pull Request Workflow", () => {
       matches(/\*\*Filter:\*\* drop any PR with a WIP label this run did not apply/),
     );
 
+    /** @req FR:pull-request-workflow/sweep.wip.filter */
+    it(
+      "should count a WIP label the caller added for this run as its own",
+      matches(/A label the caller says it added for this run counts as applied by this run/),
+    );
+
+
     /** @req FR:pull-request-workflow/sweep.wip.stale */
     it(
       "should remove stale WIP with no commit in 24 hours and no session",
@@ -1354,7 +1361,9 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/sweep.wip.start */
     it(
       "should add WIP when it starts sweeping a PR",
-      matches(/\*\*Start:\*\* add the WIP label when you start sweeping a PR/),
+      matches(
+        /\*\*Start:\*\* add the WIP label when you start a pass that changes a PR, .*Never add it to a PR you only review\./,
+      ),
     );
 
     /** @req FR:pull-request-workflow/sweep.wip.finish */
@@ -1984,6 +1993,16 @@ describe("Pull Request Workflow", () => {
       expect(await readFile(join(PLAYBOOKS_DIR, file), "utf-8")).toMatch(re);
     };
     const R = /Run `npx catalyst pr \{pr-number\} --skip-merge`/;
+
+    /** @req FR:pull-request-workflow/update.research.comments */
+    /** @req FR:pull-request-workflow/update.execute.hold.paused */
+    it.each(["update-pull-request.md", "sweep-pull-requests.md"])(
+      "%s answers a top-level comment and pauses a top-level hold",
+      async (file) => {
+        await has(file, /top-level comment[^\n]*needs a response|top-level comment[^\n]*unanswered/i)();
+        await has(file, /`#paused` alone on a line/)();
+      },
+    );
 
     /** @req FR:pull-request-workflow/review.lifecycle */
     it("review reconciles after posting", has("review-pull-request.md", R));

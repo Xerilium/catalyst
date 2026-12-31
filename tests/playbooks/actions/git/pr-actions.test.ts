@@ -811,11 +811,11 @@ describe('GitHubPREditAction', () => {
 
 describe('mergeRefusal', () => {
   const snap = (over: Partial<PRSnapshot> = {}): PRSnapshot => ({
-    number: 5, title: 'T', url: 'u', author: 'me', isDraft: false, state: 'OPEN', headSha: 'abc1234def', headRef: 'b', baseRef: 'main',
-    labels: [], assignees: [], reviews: [], checks: [{ name: 'ci', state: 'pass' }], threads: [],
+    number: 5, title: 'T', url: 'u', author: 'me', botAuthor: false, viewerApprovedHead: false, isDraft: false, state: 'OPEN', headSha: 'abc1234def', headRef: 'b', baseRef: 'main',
+    labels: [], assignees: [], pendingReview: false, assignedToOthers: false, reviews: [], checks: [{ name: 'ci', state: 'pass' }], threads: [],
     changedFiles: ['a.ts'], codeOwners: [], codeOwned: false, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN',
     reviewDecision: '', approved: false, reviewRequired: false, pendingCodeOwners: [], checksFailed: false, checksBlocking: [], checksPassed: true, threadsUnresolved: 0, threadsAwaitingAuthor: 0,
-    viewer: 'me', authoredByViewer: true, workflowToken: false, labeledBy: {}, codeOwnerApproved: true, codeOwnersConfigured: false, codeOwnedByOthers: false, changesRequested: false, hashCommands: {}, latestHashCommands: {}, authorCommentedAt: '', labelsRemovedAt: {}, readyAt: '', baseGone: false, headLongLived: false, sameRepository: true, skippedChecks: [],
+    viewer: 'me', authoredByViewer: true, workflowToken: false, labeledBy: {}, codeOwnerApproved: true, codeOwnerMissing: { who: '', files: [] }, codeOwnersConfigured: false, codeOwnedByOthers: false, changesRequested: false, hashCommands: {}, latestHashCommands: {}, authorCommentedAt: '', labelsRemovedAt: {}, readyAt: '', baseGone: false, headLongLived: false, sameRepository: true, skippedChecks: [],
     checkSource: 'remote', localCiUrl: '', loopReview: false, loopPassUrl: '',
     ...over,
   });
@@ -987,6 +987,49 @@ describe('GitHubPRMergeAction', () => {
     expect(result.value).toMatchObject({ merged: false, code: 'PullRequestChecksNotPassing', message: expect.stringContaining('lint') });
     expect(result.message).toMatch(/\(Code: PullRequestChecksNotPassing\)$/);
     expect(calls().some((c) => c.startsWith('pr merge'))).toBe(false);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-merge.stack
+  describe('a stacked PR', () => {
+    const STACKED = 'GraphQL: This pull request is part of a stack and must be merged using the asynchronous merge REST API.';
+    const stack = (base: string, states: object[]) => {
+      github({ view: { ...view, statusCheckRollup: [] } });
+      const rest = gh.getMockImplementation() as unknown as (f: string, a: string[]) => string;
+      let poll = 0;
+      gh.mockImplementation(((file: string, args: string[]) => {
+        const a = args.join(' ');
+        if (a.startsWith('pr merge')) { throw Object.assign(new Error('Command failed: gh pr merge'), { stderr: STACKED }); }
+        if (a === 'api repos/o/r/pulls/5') { return JSON.stringify({ base: { ref: base }, stack: { base: { ref: 'main' } } }); }
+        if (a.startsWith('pr list')) { return JSON.stringify([{ number: 4 }]); }
+        if (a.includes('merge-async')) { return JSON.stringify(states[Math.min(poll++, states.length - 1)]); }
+        return rest(file, args);
+      }) as any);
+    };
+    const run = () => new GitHubPRMergeAction().execute({ pr: 5, repository: 'o/r', retryDelaySeconds: 0 });
+    const asked = () => calls().filter((c) => c.includes('merge-async'));
+
+    // @req FR:playbook-actions-git/github-pr-merge.stack.bottom
+    it('merges the bottom PR with the asynchronous API at the head it read, and polls until it ends', async () => {
+      stack('main', [{ status: 'pending', details: { uuid: 'u-1' } }, { status: 'merged', details: { sha: 'f00' } }]);
+      expect((await run()).value).toEqual({ merged: true });
+      expect(asked()[0]).toContain('-X PUT repos/o/r/pulls/5/merge-async');
+      expect(asked()[0]).toContain('sha=abc1234');
+      expect(asked()[0]).toContain('merge_method=squash');
+      expect(asked()[1]).toBe('api repos/o/r/pulls/5/merge-async/u-1');
+    });
+
+    // @req FR:playbook-actions-git/github-pr-merge.stack.bottom
+    it('says what GitHub said when the asynchronous merge fails', async () => {
+      stack('main', [{ status: 'failed', details: { message: 'Required status check is missing.' } }]);
+      expect((await run()).value).toMatchObject({ merged: false, code: 'PullRequestMergeFailed', message: expect.stringContaining('Required status check is missing.') });
+    });
+
+    // @req FR:playbook-actions-git/github-pr-merge.stack.above
+    it('never asks to merge a higher PR, and names the PR below it', async () => {
+      stack('feature-a', []);
+      expect((await run()).value).toMatchObject({ merged: false, code: 'PullRequestStacked', message: 'PR is stacked. Merge PR 4 below it first.' });
+      expect(asked()).toEqual([]);
+    });
   });
 
   // @req FR:playbook-actions-git/github-pr-merge.head-sha
