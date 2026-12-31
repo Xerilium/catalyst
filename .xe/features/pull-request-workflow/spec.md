@@ -614,7 +614,7 @@ PR participants need each PR's labels and assignees to show its state and who ac
 
 PR author needs a stacked PR moved onto the base of the PR it was stacked on when that PR closes unmerged, so the stack doesn't point at a dead branch.
 
-- **FR:retarget.@gh-action** (P2): Interface: `src/resources/templates/workflows/catalyst-pr-retarget.yml`, a GitHub Actions workflow that runs `catalyst pr-retarget {number}` when a PR closes
+- **FR:retarget.@gh-action** (P2): Interface: `src/resources/templates/workflows/catalyst-pr-retarget.yml`, a GitHub Actions workflow that runs `catalyst pr retarget {number}` when a PR closes
   > - @req FR:retarget.@playbook
 - **FR:retarget.@playbook** (P2): Interface: `src/resources/playbooks/retarget-pull-requests.yaml`
 - **FR:retarget.input** (P2):

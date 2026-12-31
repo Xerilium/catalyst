@@ -67,4 +67,4 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           # Only this step holds the token; install scripts never see it
           GH_TOKEN: ${{ github.token }}
-        run: npx catalyst pr-retarget "${PR_NUMBER}"
+        run: npx catalyst pr retarget "${PR_NUMBER}"

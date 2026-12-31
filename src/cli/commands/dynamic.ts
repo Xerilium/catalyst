@@ -147,6 +147,15 @@ function inputsFromOptions(options: Record<string, unknown>, declared: InputPara
 }
 
 /**
+ * Released command names that moved into a group, kept so installed workflows
+ * and scripts still run
+ */
+const MOVED_COMMANDS: Record<string, string> = { 'pr/retarget': 'pr-retarget' };
+
+/** Name under which a group's own playbook is listed as its default subcommand */
+const DEFAULT_SUBCOMMANDS: Record<string, string> = { pr: 'sync' };
+
+/**
  * Give a command the options, arguments, and action of its playbook
  * @req FR:cli.dynamic
  */
@@ -219,9 +228,15 @@ function bindPlaybook(
     });
 }
 
+/** Show the full description in a command's help, and its first sentence in the list */
+function describe(command: Command, description: string, prefix = ''): void {
+  const first = description.split(/\.\s/)[0].replace(/\s+/g, ' ');
+  command.summary(`${prefix}${first}`).description(description);
+}
+
 /**
- * Turn `command` into a group: the named subcommands, plus its own playbook as a
- * hidden default. The group declares no options, so it can't take a
+ * Turn `command` into a group: the named subcommands, plus its own playbook as
+ * the default one. The group declares no options, so it can't take a
  * subcommand's flag (Commander gives a shared flag to the parent).
  *
  * @req FR:cli-engine/cli.dynamic.subcommands
@@ -239,18 +254,28 @@ function registerGroup(
     .description(readDescription(cmd.path))
     .usage('[pr-number] [options] | [command]');
 
+  // @req FR:cli-engine/pr.help
+  command.commandsGroup('For agents:');
+
+  // Without a listed name, the default stays hidden
   // @req FR:cli-engine/cli.dynamic.subcommands.bare
-  const bare = command.command('(default)', { isDefault: true, hidden: true });
+  // @req FR:cli-engine/pr.sync
+  // @req FR:cli-engine/pr.help.sync
+  const name = DEFAULT_SUBCOMMANDS[cmd.name];
+  const bare = command.command(name ?? '(default)', { isDefault: true, hidden: !name });
   bindPlaybook(bare, cmd, program, logLevel, playbookLogger);
-  bare
-    .description(readDescription(cmd.path))
-    .configureHelp({ commandUsage: (c) => `${program.name()} ${cmd.name} ${c.usage()}` });
+  describe(bare, readDescription(cmd.path), '(default) ');
 
   for (const sub of subcommands) {
+    // @req FR:cli-engine/pr.retarget.alias
+    const oldName = MOVED_COMMANDS[`${cmd.name}/${sub.name}`];
+    if (oldName) {
+      bindPlaybook(program.command(oldName, { hidden: true }), sub, program, logLevel, playbookLogger);
+    }
+
     const child = command.command(sub.name);
     bindPlaybook(child, sub, program, logLevel, playbookLogger);
-    const description = readDescription(sub.path);
-    child.summary(description.split(/\.\s/)[0].replace(/\s+/g, ' ')).description(description);
+    describe(child, readDescription(sub.path));
   }
 
   // Read at help time, so subcommands added later are listed too

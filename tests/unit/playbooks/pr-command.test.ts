@@ -1790,8 +1790,8 @@ describe("pr command: finops-hubs parity", () => {
   });
 });
 
-describe("pr-retarget command", () => {
-  const RETARGET = path.join(ROOT, "src/resources/cli-commands/pr-retarget.yaml");
+describe("pr retarget command", () => {
+  const RETARGET = path.join(ROOT, "src/resources/cli-commands/pr/retarget.yaml");
   const retarget = async (over: Partial<Fake>, inputs: Record<string, unknown> = { "pr-number": 5 }) => {
     github(over);
     const log = jest.spyOn(console, "log").mockImplementation(() => {});
@@ -1806,7 +1806,7 @@ describe("pr-retarget command", () => {
 
   // @req FR:cli-engine/pr.retarget
   // @req FR:pull-request-workflow/retarget.@playbook
-  it("is the pr-retarget command, running the retarget playbook", () => {
+  it("is the pr retarget command, running the retarget playbook", () => {
     const text = fs.readFileSync(RETARGET, "utf8");
     expect(text).toMatch(/^name: pr-retarget$/m);
     expect(text).toMatch(/- playbook: retarget-pull-requests/);

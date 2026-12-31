@@ -61,6 +61,22 @@ describe('catalyst pr', () => {
     expect(ran().options.input).toEqual(input);
   });
 
+  // @req FR:cli-engine/pr.sync
+  it.each([
+    [[]],
+    [['456']],
+    [['456', '--skip-merge']],
+    [['--all', '--dry-run']],
+  ])('runs pr sync %j the same as pr', async (args) => {
+    await parse(['pr', ...args]);
+    const bare = ran();
+    run.mockReset();
+    await parse(['pr', 'sync', ...args]);
+
+    expect(ran().playbook).toBe('pr.yaml');
+    expect(ran().options).toEqual(bare.options);
+  });
+
   // @req FR:cli-engine/cli.dynamic.subcommands
   // @req FR:cli-pr/comment.@cli
   it('runs pr comment with its own positional arguments and flags', async () => {
@@ -101,10 +117,10 @@ describe('catalyst pr', () => {
     const help = await parse(['pr', '--help']);
 
     expect(help).toContain('Usage: catalyst pr [pr-number] [options] | [command]');
-    expect(help).toContain('Usage: catalyst pr [options] [pr-number]');
+    expect(help).toContain('Usage: catalyst pr sync [options] [pr-number]');
     expect(help).toContain('--skip-merge');
     expect(help).toContain('Reconcile pull requests');
-    for (const name of ['comment', 'block', 'marker']) {
+    for (const name of ['comment', 'block', 'marker', 'retarget']) {
       expect(help).toContain(`Usage: catalyst pr ${name} `);
     }
     expect(help).toContain('--thread-state <value>');
@@ -113,6 +129,37 @@ describe('catalyst pr', () => {
     expect(help).toContain('(required)');
     // An unquoted ` #` in YAML starts a comment and cuts the description
     expect(help.replace(/\s+/g, ' ')).toContain('owner/repo#N, #N or N');
+  });
+
+  // @req FR:cli-engine/pr.help
+  it('lists the subcommands under "For agents" in pr --help', async () => {
+    const help = await parse(['pr', '--help']);
+    const listed = help.split('For agents:\n')[1]?.split(/\n\s*\n/)[0] ?? '';
+
+    expect([...listed.matchAll(/^ {2}(\S+)/gm)].map((m) => m[1]).sort()).toEqual(['block', 'comment', 'marker', 'retarget', 'sync']);
+  });
+
+  // @req FR:cli-engine/pr.help.sync
+  it('lists sync as the default that can merge', async () => {
+    const help = await parse(['pr', '--help']);
+
+    expect(help).toMatch(/^ {2}sync [^\n]*\(default\)[^\n]*can merge/m);
+  });
+
+  // @req FR:cli-engine/pr.retarget
+  // @req FR:cli-engine/pr.retarget.alias
+  it.each([[['pr', 'retarget']], [['pr-retarget']]])('runs the retarget playbook for %j', async (command) => {
+    await parse([...command, '456', '--dry-run']);
+
+    expect(ran().playbook).toBe('pr/retarget.yaml');
+    expect(ran().options.input).toEqual(['pr-number=456', 'dry-run=true']);
+  });
+
+  // @req FR:cli-engine/pr.help
+  it('shows pr as the only PR command in top-level help', async () => {
+    const help = await parse(['--help']);
+
+    expect([...help.matchAll(/^ {2}(pr\S*)/gm)].map((m) => m[1])).toEqual(['pr']);
   });
 
   // @req FR:cli-engine/cli.dynamic.subcommands

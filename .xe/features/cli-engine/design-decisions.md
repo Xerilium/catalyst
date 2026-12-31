@@ -22,7 +22,7 @@
 
 ## Command groups
 
-**Decision**: A `cli-commands/{command}/` directory holds the subcommands of `{command}`; the command's own playbook runs as a hidden default subcommand
+**Decision**: A `cli-commands/{command}/` directory holds the subcommands of `{command}`; the command's own playbook runs as its default subcommand, listed by name (`sync` for `pr`)
 
 **Date**: 2026-12-31
 
@@ -78,7 +78,7 @@
 
 - **Keep `--what-if`**: Matches PowerShell only; PowerShell `-WhatIf` stays inside PowerShell code.
 - **Drop `--what-if` at once**: Breaks scripts with no warning period.
-- **Reserve `dry-run` globally**: Breaks the `pr` and `pr-retarget` input flags.
+- **Reserve `dry-run` globally**: Breaks the `pr` and `pr retarget` input flags.
 
 **Evidence**:
 

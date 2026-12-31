@@ -13,7 +13,7 @@ dependencies:
 
 ## Purpose
 
-Give AI agents and scripts one reliable command per pull request chore, so comments and dependencies come out the same every time. Reconciling labels, assignees and merges stays in `catalyst pr` (`FR:cli-engine/pr`).
+Give AI agents and scripts one reliable command per pull request chore, so comments and dependencies come out the same every time. Reconciling labels, assignees and merges stays in `catalyst pr sync` (`FR:cli-engine/pr`).
 
 ## Scenarios
 
