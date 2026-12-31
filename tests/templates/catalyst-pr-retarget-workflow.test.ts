@@ -30,9 +30,9 @@ describe('catalyst-pr-retarget workflow template', () => {
   });
 
   // @req FR:pull-request-workflow/retarget.@gh-action
-  it('runs `catalyst pr-retarget` with the closed PR number', () => {
+  it('runs `catalyst pr retarget` with the closed PR number', () => {
     const run = steps.map((s) => String(s.run ?? '')).join('\n');
-    expect(run).toContain('npx catalyst pr-retarget "${PR_NUMBER}"');
+    expect(run).toContain('npx catalyst pr retarget "${PR_NUMBER}"');
     expect(steps.find((s) => s.name === 'Retarget').env.PR_NUMBER).toBe('${{ github.event.pull_request.number }}');
   });
 

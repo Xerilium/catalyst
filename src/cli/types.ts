@@ -50,6 +50,19 @@ export interface DepsOptions extends CLIOptions {
 }
 
 /**
+ * Options specific to the comment-marker command
+ * @req FR:cli-pr/marker.@cli
+ */
+export interface CommentMarkerOptions extends CLIOptions {
+  /** Comment type */
+  type: string;
+  /** Finding severity (type review only) */
+  severity?: string;
+  /** AI platform that posts the comment */
+  platform?: string;
+}
+
+/**
  * Options specific to the index command
  * @req FR:cli-engine/index.execute
  */

@@ -2,9 +2,10 @@
 # @req FR:cli-engine/pr.@playbook
 name: pr
 description: |
-  Reconcile pull requests: set lifecycle labels and assignees from live state,
-  then merge each Autopilot PR that meets every merge gate at its head commit
-  unless --skip-merge is set.
+  Reconcile pull requests and merge eligible ones: this command can merge.
+  Sets lifecycle labels and assignees from live state, then merges each
+  Autopilot PR that meets every merge gate at its head commit unless
+  --skip-merge is set.
   Reconciles the PR for the checked-out branch unless given a PR number or
   --all. Runs as a script with no AI judgment.
 owner: Engineer

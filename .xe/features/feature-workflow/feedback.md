@@ -34,3 +34,6 @@
 - Do not write non-trivial code during exploration or planning phases, even in autonomous modes
   - **Why:** During a recent rollout the AI created `scripts/generate-features-readme.ts` before the design was settled, then had to delete it when the approach changed. The file was never committed, so no review caught the waste — the cost was hidden churn and discarded effort.
   - **How to apply:** In Phase 0 (scope), Phase 1 (spec), and Phase 2 (plan), limit output to specs, plans, and design notes. Defer implementation code (new scripts, modules, non-trivial functions) until Phase 3 (implement) when the design is approved. Trivial scaffolding tied to an approved task is fine; speculative implementation is not.
+- Run `catalyst check` and read its `code.req-file-top` findings before every commit, and never add `@req` links to a file's opening comment
+  - **Source**: PR review on Xerilium/catalyst#456. New code and tests put `@req` links at the top of files; the reviewer asked whether `catalyst check` was run.
+  - **How to apply**: put each `@req` link on the lowest function, class, or test that implements or verifies it. When touching a file that already has top-of-file links, move them too.

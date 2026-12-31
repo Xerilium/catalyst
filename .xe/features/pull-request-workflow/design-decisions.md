@@ -76,7 +76,7 @@
 
 **Rejected**:
 
-- **Guard only in the workflow**: `catalyst pr-retarget` runs outside the workflow too.
+- **Guard only in the workflow**: `catalyst pr retarget` runs outside the workflow too.
 
 ## Leave out failed jobs that never started
 

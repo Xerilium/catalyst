@@ -140,6 +140,24 @@ export interface GitHubPRCommentConfig {
   body: string;
   /** Target repository (owner/repo format, defaults to current repository) */
   repository?: string;
+  /** Marker type; when set, the comment starts with the Catalyst comment marker */
+  type?: string;
+  /** Marker severity (type `Review` only) */
+  severity?: string;
+  /** AI platform for the marker `platform` field */
+  aiPlatform?: string;
+  /** Review thread node ID; the body is posted as a reply in that thread */
+  thread?: string;
+  /** With `thread`: resolve it, or reopen it as needing discussion */
+  threadState?: 'resolve' | 'discuss';
+  /** Line comment file; needs `line` */
+  path?: string;
+  /** Line comment line (right side) */
+  line?: number;
+  /** Head commit SHA the line comments attach to; pins them when a push lands mid-run */
+  commit?: string;
+  /** More line comments, posted in one review with the one above */
+  comments?: Array<{ path: string; line: number; body: string; type?: string; severity?: string }> | string;
 }
 
 /**
@@ -463,6 +481,8 @@ export interface GitHubPREditConfig {
   removeReviewers?: (string | null)[];
   addProjects?: (string | null)[];
   removeProjects?: (string | null)[];
+  /** PRs this one waits on, as `owner/repo#N`, `#N` or `N`; set as native GitHub blocked-by dependencies */
+  blockedBy?: (string | number | null)[];
   /** Report the changes without making them */
   dryRun?: boolean;
   repository?: string;

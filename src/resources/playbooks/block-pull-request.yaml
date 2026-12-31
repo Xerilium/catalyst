@@ -1,0 +1,30 @@
+# @req FR:cli-pr/block.@playbook
+name: block-pull-request
+description: Set a pull request's native GitHub blocked-by dependency on the PRs or issues it waits on, and say so in a comment on the PR. Needs the PR number and the blockers.
+owner: Engineer
+
+inputs:
+  - number: pr-number
+    description: GitHub PR number that waits
+    required: true
+  - string: blocked-by
+    description: Comma-separated PRs or issues it waits on, as owner/repo#N, #N or N
+    required: true
+  - string: platform
+    description: AI platform that posts the comment; AI when omitted
+    required: false
+
+steps:
+  # @req FR:cli-pr/block.set
+  - name: edit
+    github-pr-edit: ${{ get('pr-number') }}
+    blockedBy: ${{ String(get('blocked-by')).split(',').map((s) => s.trim()).filter(Boolean) }}
+
+  # @req FR:cli-pr/block.comment
+  # @req FR:cli-pr/block.comment.skip
+  - if: "${{ get('edit').changes !== 'change nothing' }}"
+    then:
+      - github-pr-comment: ${{ get('pr-number') }}
+        type: Status
+        aiPlatform: "${{ get('platform') || '' }}"
+        body: "${{ '⚛️ [Catalyst]' + (get('platform') ? '[' + get('platform') + ']' : '') + ' Blocked by ' + String(get('blocked-by')).split(',').map((s) => s.trim()).filter(Boolean).join(', ') + '. GitHub shows this PR as blocked until they land.' }}"

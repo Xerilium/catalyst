@@ -1,23 +1,17 @@
 /**
  * Catalyst CLI entry point
- * @req FR:cli.entry
- * @req FR:cli.help
- * @req FR:cli.version
- * @req FR:cli.verbosity
- * @req FR:cli.global
- * @req FR:cli.plugin-stale
- * @req FR:cli.plugin-version
  */
 
 import { Command, Option } from 'commander';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { RunOptions, TraceabilityOptions, DepsOptions, IndexOptions, CheckOptions } from './types';
+import type { RunOptions, TraceabilityOptions, DepsOptions, IndexOptions, CommentMarkerOptions, CheckOptions } from './types';
 import { runCommand } from './commands/run';
 import { traceabilityCommand } from './commands/traceability';
 import { depsCommand } from './commands/deps';
 import { indexCommand } from './commands/index';
 import { checkCommand } from './commands/check';
+import { commentMarkerCommand } from './commands/comment-marker';
 import { registerDynamicCommands } from './commands/dynamic';
 import { formatError, getExitCode } from './utils/errors';
 import { generateBanner } from './utils/output';
@@ -63,7 +57,7 @@ function getVersion(): string {
  * @req FR:cli.help
  * @req FR:cli.version
  */
-function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
+export function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
   const program = new Command();
 
   program
@@ -173,6 +167,21 @@ function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
   // @req FR:cli.dynamic
   registerDynamicCommands(program, logLevel, playbookLogger);
 
+  // @req FR:cli-pr/marker.@cli
+  const pr = program.commands.find((c) => c.name() === 'pr') ?? program.command('pr');
+  pr.command('marker')
+    .summary('Print the hidden marker line for a PR comment you build by hand')
+    .description(
+      'Print the hidden first line of a Catalyst-posted PR comment. Use it only for a body you post ' +
+        'yourself, such as a pending-review thread; `catalyst pr comment` adds the marker for you.',
+    )
+    .requiredOption('--type <type>', 'Comment type: Review, Reply, Status, CI, Loop (required)')
+    .option('--severity <severity>', 'Finding severity (Review only): Blocker, ShouldFix, Suggestion')
+    .option('--platform <ai-platform>', 'AI platform that posts the comment, such as Claude; AI when omitted')
+    .action((options: CommentMarkerOptions) => {
+      commentMarkerCommand(options);
+    });
+
   // Show help if no command provided
   program.action(() => {
     program.help();
@@ -252,6 +261,8 @@ function getDiagnosticsFromArgs(args: string[]): boolean {
  * Main CLI entry point
  * @req FR:cli.entry
  * @req FR:cli.global
+ * @req FR:cli.plugin-stale
+ * @req FR:cli.plugin-version
  */
 export async function main(args: string[]): Promise<void> {
   // Resolve log level from CLI arguments

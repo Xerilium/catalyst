@@ -38,12 +38,26 @@ const LISTS: [keyof Edits, string][] = [
   ['removeProjects', '--remove-project'],
 ];
 
+/** Split a blocker reference (`owner/repo#N`, `#N` or `N`) into its repository and number */
+function parseBlocker(ref: string | number, repository: string): { repo: string; number: number } {
+  const m = /^(?:([\w.-]+\/[\w.-]+))?#?(\d+)$/.exec(String(ref).trim());
+  if (!m || Number(m[2]) <= 0) {
+    throw new CatalystError(
+      `Blocker "${ref}" is not a PR reference`,
+      'GitHubPREditConfigInvalid',
+      'Use owner/repo#N, #N, or N',
+    );
+  }
+  return { repo: m[1] || repository, number: Number(m[2]) };
+}
+
 /**
  * Action to change any editable property of a PR
  */
 // @req FR:playbook-actions-git/github-pr-edit.@action
 // @req FR:playbook-actions-git/github-pr-edit.input
 // @req FR:playbook-actions-git/github-pr-edit.no-shell
+// @req FR:playbook-actions-git/github-pr-edit.blocked-by
 export class GitHubPREditAction extends GitHubActionBase<GitHubPREditConfig, PRSnapshot & { changes?: string }> {
   static readonly actionType = 'github-pr-edit';
 
@@ -118,25 +132,56 @@ export class GitHubPREditAction extends GitHubActionBase<GitHubPREditConfig, PRS
       }
     }
 
+    // Native GitHub dependencies: add each blocker the PR doesn't already have
+    // @req FR:playbook-actions-git/github-pr-edit.blocked-by
+    const blockers = [...new Set((config.blockedBy ?? []).filter((b) => b !== null && String(b).trim() !== '') as (string | number)[])]
+      .map((b) => parseBlocker(b, repository));
+    const self = blockers.find((b) => b.repo === repository && b.number === config.pr);
+    if (self) {
+      throw new CatalystError(
+        `PR ${config.pr} cannot block itself`,
+        'GitHubPREditConfigInvalid',
+        'Name a different PR or issue as the blocker',
+      );
+    }
+    const toBlock: { repo: string; number: number; id: string }[] = [];
+    if (blockers.length) {
+      const have = this.executeGh(['api', `repos/${repository}/issues/${config.pr}/dependencies/blocked_by`, '--jq', '.[].id'])
+        .split(/\s+/).filter(Boolean);
+      for (const b of blockers) {
+        const id = this.executeGh(['api', `repos/${b.repo}/issues/${b.number}`, '-q', '.id']).trim();
+        if (id && !have.includes(id) && !toBlock.some((t) => t.id === id)) {
+          toBlock.push({ ...b, id });
+        }
+      }
+      if (toBlock.length) {
+        edits.blockedBy = toBlock.map((b) => `${b.repo}#${b.number}`);
+      }
+    }
+
     // Nothing to change: no edit, so reruns on an unchanged PR stay quiet
     // @req FR:playbook-actions-git/github-pr-edit.dry-run
-    this.changes = '';
     this.dry = config.dryRun === true;
-    if (config.dryRun) {
-      this.changes = Object.entries(edits)
-        .map(([key, value]) => {
-          const words = key.replace(/([A-Z])/g, ' $1').toLowerCase();
-          const what = Array.isArray(value) ? value.join(', ') : String(value);
-          return `${VALUES.some(([k]) => k === key) ? 'set ' : ''}${words}${key === 'removeMilestone' ? '' : ` ${what}`}`;
-        })
-        .join('; ');
-    } else if (args.length) {
-      this.executeGh(['pr', 'edit', String(config.pr), '-R', repository, ...args]);
+    this.changes = Object.entries(edits)
+      .map(([key, value]) => {
+        const words = key.replace(/([A-Z])/g, ' $1').toLowerCase();
+        const what = Array.isArray(value) ? value.join(', ') : String(value);
+        return `${VALUES.some(([k]) => k === key) ? 'set ' : ''}${words}${key === 'removeMilestone' ? '' : ` ${what}`}`;
+      })
+      .join('; ');
+    if (!config.dryRun) {
+      if (args.length) {
+        this.executeGh(['pr', 'edit', String(config.pr), '-R', repository, ...args]);
+      }
+      for (const b of toBlock) {
+        this.executeGh(['api', '-X', 'POST', `repos/${repository}/issues/${config.pr}/dependencies/blocked_by`, '-F', `issue_id=${b.id}`]);
+      }
     }
     this.changed = Object.keys(edits).length;
     const snapshot = readPullRequest((a) => this.executeGh(a), repository, config.pr);
     if (!this.dry) {
-      return snapshot;
+      // @req FR:playbook-actions-git/github-pr-edit.dry-run
+      return { ...snapshot, changes: this.changes || 'change nothing' };
     }
     // A dry run says what it would change, and returns the labels and assignees as the edit would leave them
     // @req FR:playbook-actions-git/github-pr-edit.dry-run.projected

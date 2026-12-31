@@ -1,0 +1,25 @@
+# @req FR:cli-pr/block.@playbook
+name: pr-block
+description: |
+  Record that a pull request waits on other pull requests or issues, as GitHub's
+  native blocked-by dependency, and say so in a comment on the PR. Runs as a
+  script with no AI judgment.
+owner: Engineer
+
+inputs:
+  - number: pr-number
+    description: GitHub PR number that waits
+    required: true
+  - string: blocked-by
+    description: "Comma-separated PRs or issues it waits on, as owner/repo#N, #N or N"
+    required: true
+  - string: platform
+    description: AI platform that posts the comment, such as Claude; AI when omitted
+    required: false
+
+steps:
+  - playbook: block-pull-request
+    inputs:
+      pr-number: ${{ get('pr-number') }}
+      blocked-by: "${{ get('blocked-by') }}"
+      platform: "${{ get('platform') || '' }}"

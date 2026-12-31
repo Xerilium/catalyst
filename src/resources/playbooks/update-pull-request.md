@@ -83,7 +83,7 @@ If `pr-number` known, go to Phase 1
    }'
    ```
 
-   From thread data, identify threads that need a response. Two kinds count: (1) the latest reply is from a user; (2) a Catalyst review finding (a `⚛️ [Catalyst]` comment with a 🚫/⚠️/💡 label) that no Catalyst response (`✅ Implemented`, `🤔 Needs discussion`, `❓ Question`, `✅ Force-accepted`) has answered. Track: thread preview, `#force-accept` tags, file/line context, comment `databaseId` values.
+   From thread data, identify threads that need a response. Two kinds count: (1) the latest reply is from a user; (2) a Catalyst review finding (a comment whose first line is a `catalyst:comment` marker with `type=Review`, or an older `⚛️ [Catalyst]` comment with a 🚫/⚠️/💡 label) that no Catalyst response (`✅ Implemented`, `🤔 Needs discussion`, `❓ Question`, `✅ Force-accepted`) has answered. Track: thread preview, `#force-accept` tags, file/line context, comment `databaseId` values.
 
 3. **Fetch check-run annotations** for the PR's head commit — inline CI findings (e.g. lint/test errors) that GitHub attaches to specific diff lines and surfaces only in the Checks view, not in `gh pr view`/`gh pr diff` or the review-comment API:
 
@@ -144,15 +144,16 @@ NEVER use cryptic shorthand (e.g., "S1: Refuse `-SkipBuild` for prod") — a rea
 
 1. **Post autonomous responses first** — questions and needs-discussion replies do not require user approval.
 2. **Implement approved changes** following project conventions. Track explicitly changed files. Includes batch-approved routine fixes.
-3. **Response templates** — every response MUST use `⚛️ [Catalyst][{ai-platform}]` prefix. The prefix applies to comment and review bodies ONLY; NEVER add it to PR, issue or discussion titles or commit messages. NOTE: GitHub attributes comments to the executing user's `gh` token; the `⚛️ [Catalyst]` body marker is the only signal that the comment came from Catalyst (commit-style `Co-authored-by` trailers do not apply to comments).
+3. **Response templates** — every response MUST start with the Catalyst comment marker on its own first line, then `⚛️ [Catalyst][{ai-platform}]` on the next. Build the marker with `npx catalyst pr marker --type reply --platform {ai-platform}` (`--type status` for the summary comment); never write one by hand. The prefix applies to comment and review bodies ONLY; NEVER add it to PR, issue or discussion titles or commit messages. NOTE: GitHub attributes comments to the executing user's `gh` token; the `catalyst:comment` marker line and the `⚛️ [Catalyst]` prefix are the only signals that the comment came from Catalyst (commit-style `Co-authored-by` trailers do not apply to comments).
    - **✅ Implemented** — brief summary if deviating from request
    - **🤔 Needs discussion** (post autonomously) — concerns and alternative. Include: `Reply with #force-accept if you'd like me to implement this anyway.`
    - **✅ Force-accepted** — implemented as requested, note original concern
    - **❓ Question** (post autonomously) — clarifying question(s)
 4. **Post replies** using `databaseId` from thread query. Use the _original_ comment ID, not a reply's ID. Every response MUST result in action — never acknowledge without acting.
-   - Review comments: `gh api repos/{owner}/{repo}/pulls/{pr-number}/comments/<comment-id>/replies -f body="<response-body>"`
-   - General PR comments: `gh pr comment {pr-number} --body "<comment-body>"`
+   - Review comments: `npx catalyst pr comment {pr-number} --thread <thread-node-id> --type reply --platform {ai-platform} --body "⚛️ [Catalyst][{ai-platform}] <response-body>"` (it adds the marker; add `--thread-state resolve` to resolve)
+   - General PR comments: `npx catalyst pr comment {pr-number} --type status --platform {ai-platform} --body "⚛️ [Catalyst][{ai-platform}] <comment-body>"` (it adds the marker; do not build one by hand)
    - Check-run annotations: no reply call (no thread exists) — fix the code; confirm the fix in the Phase 7 summary comment
+   - Blocker: when you find this PR waits on another PR, run `npx catalyst pr block {pr-number} --blocked-by {owner/repo#N} --platform {ai-platform}` to set the native GitHub dependency (a blocker may be a PR or an issue), and say so in the summary. Never set it speculatively
    - Hold: when the author asks to hold the PR or thread for review, add 🧭 to the reply and leave the thread unresolved, so it waits on the author
    - If the user chose unthreaded replies, or a reply fails with `422` `user_id can only have one pending review per pull request`, use the pending-review fallback in Error Handling. Treat any other `422`/`404` as a normal API error.
 
@@ -184,6 +185,7 @@ Only if implementation changes were made:
 5. **Post summary comment:**
 
    ```markdown
+   {marker-status}
    ⚛️ [Catalyst][{ai-platform}] **PR Update Summary**
 
    **Addressed:** {count} thread(s), {count} check-run annotation(s)
@@ -244,11 +246,11 @@ After the last push or reply: Run `npx catalyst pr {pr-number} --skip-merge` to 
 - **Permission denied:** Check push access to PR branch
 - **API errors:** Retry with backoff for transient failures
 - **Merge conflicts:** Stop and notify user; do not force push
-- **Pending review blocks threaded replies:** replies return `422` `user_id can only have one pending review per pull request`; do not retry. Fallback: post one general comment via `gh pr comment {pr-number} --body-file <file>`, one heading per thread (`file:line` and comment `databaseId`). State that replies are not threaded because of an unsubmitted review. Comments in a pending review show in `reviewThreads` but return `404` from REST; handle them the same way.
+- **Pending review blocks threaded replies:** replies return `422` `user_id can only have one pending review per pull request`; do not retry. Fallback: post one general comment via `gh pr comment {pr-number} --body-file <file>`, starting the file with the marker from `npx catalyst pr marker --type reply --platform {ai-platform}`, one heading per thread (`file:line` and comment `databaseId`). State that replies are not threaded because of an unsubmitted review. Comments in a pending review show in `reviewThreads` but return `404` from REST; handle them the same way.
 
 ## Success Criteria
 
-- [ ] All threads have responses with `⚛️ [Catalyst]` prefix — in-thread, or in one consolidated comment when a pending review blocks replies; check-run annotations are fixed and confirmed in the summary comment
+- [ ] All threads have responses with the marker line and `⚛️ [Catalyst]` prefix — in-thread, or in one consolidated comment when a pending review blocks replies; check-run annotations are fixed and confirmed in the summary comment
 - [ ] User approved implementation plan before file changes
 - [ ] Agreed changes are implemented
 - [ ] Tests pass with no errors

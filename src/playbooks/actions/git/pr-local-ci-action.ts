@@ -16,6 +16,7 @@ import * as yaml from 'js-yaml';
 import { GitHubActionBase } from './base';
 import { LOCAL_CI_CHECK, OWN_WORKFLOW, OWN_WORKFLOW_PATH, readPullRequest, workflowRunsOnPR } from './pr-get-action';
 import { LOCAL_CI_PREFIX } from './merge-policy';
+import { buildCommentMarker } from './comment-marker';
 import type { GitHubPRLocalCIConfig, PRLocalCIResult, PRSnapshot } from './types';
 import { CatalystError } from '@core/errors';
 import { MAX_OUTPUT_BYTES } from '@core/limits';
@@ -294,7 +295,8 @@ export class GitHubPRLocalCIAction extends GitHubActionBase<GitHubPRLocalCIConfi
     if (now.headRefOid.toLowerCase() !== sha.toLowerCase()) {
       return '';
     }
-    const body = [`${LOCAL_CI_PREFIX} for ${sha}`, '', ...lines, ...(skipped.length ? ['', 'Not run:', ...skipped.map((s) => `- ${s}`)] : [])].join('\n');
+    // @req FR:playbook-actions-git/github-pr-local-ci.marker
+    const body = [buildCommentMarker({ type: 'ci' }), `${LOCAL_CI_PREFIX} for ${sha}`, '', ...lines, ...(skipped.length ? ['', 'Not run:', ...skipped.map((s) => `- ${s}`)] : [])].join('\n');
     return gh(['pr', 'comment', String(pr), '-R', repository, '--body', body]);
   }
 

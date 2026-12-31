@@ -1,0 +1,58 @@
+# @req FR:cli-pr/comment.@playbook
+name: pr-comment
+description: |
+  Post a comment on a pull request, starting with the Catalyst comment marker:
+  top-level, a reply in a review thread, or line comments in one review. Runs as
+  a script with no AI judgment.
+owner: Engineer
+
+inputs:
+  - number: pr-number
+    description: GitHub PR number to comment on
+    required: true
+  - string: body
+    description: Comment text, starting with the visible prefix such as `⚛️ [Catalyst][Claude]`; optional only when resolving or reopening a thread
+    required: false
+  - string: type
+    description: "Marker type: Review, Reply, Status, CI or Loop"
+    required: false
+  - string: severity
+    description: "Marker severity, for type Review only: Blocker, ShouldFix or Suggestion"
+    required: false
+  - string: platform
+    description: AI platform that posts the comment, such as Claude; AI when omitted
+    required: false
+  - string: thread
+    description: Review thread node ID to reply in
+    required: false
+  - string: thread-state
+    description: "With thread: resolve, or discuss to reopen it as needing discussion"
+    required: false
+  - string: path
+    description: File of a line comment; needs line
+    required: false
+  - number: line
+    description: Line of a line comment; needs path
+    required: false
+  - string: commit
+    description: Head commit SHA the line comments attach to
+    required: false
+  - string: comments
+    description: 'More line comments for the same review, as JSON: [{"path":"a.ts","line":3,"body":"..."}]'
+    required: false
+
+steps:
+  # @req FR:cli-pr/comment.post
+  # @req FR:cli-pr/comment.thread
+  # @req FR:cli-pr/comment.line
+  - github-pr-comment: ${{ get('pr-number') }}
+    body: "${{ get('body') || '' }}"
+    type: "${{ get('type') || (get('thread') ? 'Reply' : (get('path') || get('comments')) ? 'Review' : 'Status') }}"
+    severity: "${{ get('severity') || '' }}"
+    aiPlatform: "${{ get('platform') || '' }}"
+    thread: "${{ get('thread') || '' }}"
+    threadState: "${{ get('thread-state') || '' }}"
+    path: "${{ get('path') || '' }}"
+    line: "${{ get('line') || '' }}"
+    comments: "${{ get('comments') || '' }}"
+    commit: "${{ get('commit') || '' }}"

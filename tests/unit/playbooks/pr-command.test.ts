@@ -1067,7 +1067,7 @@ describe("pr command (reconcile)", () => {
       it("holds a PR with passing GitHub checks until a local CI pass comment exists, and never flags attention", async () => {
         const { said } = await hold({ config: LOCAL, checks: ["SUCCESS"] });
         expect(merged()).toEqual([]);
-        expect(said).toContain("Local CI (no \"🤖 [AI] local CI passed\" comment for abc1234)");
+        expect(said).toContain("Local CI (no \"⚛️ [Catalyst] local CI passed\" comment for abc1234)");
         const failed = await hold({ config: LOCAL, checks: ["FAILURE"] });
         expect(failed.said).toContain("Local CI");
         expect(edits().some((e) => e.includes("--add-label") && e.includes("Attention"))).toBe(false);
@@ -1647,7 +1647,7 @@ describe("pr command: finops-hubs parity", () => {
     it.each(["review-pull-request.md", "update-pull-request.md", "loop-pull-request.md"])(
       "%s never runs catalyst pr without --skip-merge",
       (name) => {
-        const calls = pb(name).match(/npx catalyst pr[^\n`]*/g) ?? [];
+        const calls = pb(name).match(/npx catalyst pr(?!\s+(?:comment|block|marker)\b)(?:\s[^\n`]*)?(?=\n|`|$)/g) ?? [];
         const run = calls.filter((c) => /\{pr-number\}/.test(c));
         expect(run.length).toBeGreaterThan(0);
         for (const c of run) { expect(c).toContain("--skip-merge"); }
@@ -1790,8 +1790,8 @@ describe("pr command: finops-hubs parity", () => {
   });
 });
 
-describe("pr-retarget command", () => {
-  const RETARGET = path.join(ROOT, "src/resources/cli-commands/pr-retarget.yaml");
+describe("pr retarget command", () => {
+  const RETARGET = path.join(ROOT, "src/resources/cli-commands/pr/retarget.yaml");
   const retarget = async (over: Partial<Fake>, inputs: Record<string, unknown> = { "pr-number": 5 }) => {
     github(over);
     const log = jest.spyOn(console, "log").mockImplementation(() => {});
@@ -1806,7 +1806,7 @@ describe("pr-retarget command", () => {
 
   // @req FR:cli-engine/pr.retarget
   // @req FR:pull-request-workflow/retarget.@playbook
-  it("is the pr-retarget command, running the retarget playbook", () => {
+  it("is the pr retarget command, running the retarget playbook", () => {
     const text = fs.readFileSync(RETARGET, "utf8");
     expect(text).toMatch(/^name: pr-retarget$/m);
     expect(text).toMatch(/- playbook: retarget-pull-requests/);

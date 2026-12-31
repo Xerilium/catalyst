@@ -54,8 +54,12 @@ Developer needs to interact with Catalyst from the terminal so that playbooks ca
   - CLI uses `Engine.run()` for execution (via existing `runCommand()`)
   - Commands appear in `catalyst --help` output
 
+- **FR:cli.dynamic.subcommands** (P2): CLI MUST expose each playbook in `cli-commands/{command}/` as `catalyst {command} {subcommand}`
+  - **FR:cli.dynamic.subcommands.bare** (P2): CLI MUST run the `{command}` playbook when no subcommand is named
+  - **FR:cli.dynamic.subcommands.help** (P2): CLI MUST show the usage, description, and options of the bare command and every subcommand in `catalyst {command} --help`
+
 - **FR:cli.dynamic.input-flags** (P2): CLI MUST expose each declared playbook input as a `--<input>` option alongside `-i <input>=<value>`
-  - Option description comes from the input's `description`, with any `allowed` values listed
+  - Option description comes from the input's `description`, with any `allowed` values listed and required inputs marked
   - The named option takes precedence when both set the same input
     > - @req FR:cli.dynamic.positional.precedence
   - Inputs whose names collide with a command's own options are skipped
@@ -215,15 +219,22 @@ Developer or AI Agent needs to regenerate the feature index from the CLI so that
 
 Developer or AI Agent needs to reconcile a pull request from the CLI so that its labels, assignees, and Autopilot merge follow its live state without AI judgment.
 
-- **FR:pr.@cli** (P2): Interface: `catalyst pr [pr-number] [--all] [--dry-run] [--skip-merge] [--skip-checks <names>]`
+- **FR:pr.@cli** (P2): Interface: `catalyst pr sync [pr-number] [--all] [--dry-run] [--skip-merge] [--skip-checks <names>]`
   > - @req FR:cli.dynamic.positional
+  > - @req FR:cli.dynamic.subcommands
+- **FR:pr.sync** (P2): CLI MUST run `pr sync` for `catalyst pr` with the same arguments
+  > - @req FR:cli.dynamic.subcommands.bare
 - **FR:pr.@playbook** (P2): Interface: `src/resources/cli-commands/pr.yaml`
   > - @req FR:pull-request-workflow/reconcile.batch.@playbook
 - **FR:pr.skip-merge** (P2): Command MUST NOT merge any PR when `--skip-merge` is set
   - **FR:pr.skip-merge.sync** (P2): Command MUST still reconcile labels and assignees when `--skip-merge` is set
   > - @req FR:pull-request-workflow/reconcile.skip-merge
-- **FR:pr.retarget** (P2): Interface: `catalyst pr-retarget <pr-number> [--dry-run]`, from `src/resources/cli-commands/pr-retarget.yaml`
+- **FR:pr.retarget** (P2): Interface: `catalyst pr retarget <pr-number> [--dry-run]`, from `src/resources/cli-commands/pr/retarget.yaml`
   > - @req FR:pull-request-workflow/retarget.@playbook
+  > - @req FR:cli.dynamic.subcommands
+  - **FR:pr.retarget.alias** (P2): CLI MUST run the retarget command for `catalyst pr-retarget`, and MUST NOT list that name in help
+- **FR:pr.help** (P2): CLI MUST list the `pr` subcommands under a "For agents" heading in `catalyst pr --help`
+  - **FR:pr.help.sync** (P2): CLI MUST list `sync` as the default subcommand and say that it can merge
 
 ### FR:exit: Exit Codes
 
