@@ -20,7 +20,7 @@ Turn a saved owner decision into a finished step on one PR, always through the s
 
 ### FR:run: Run one PR action
 
-Project Maintainer needs a saved action run on its PR so that approval, Autopilot, and sweep happen safely without a manual step.
+Project Maintainer needs a saved action run on its PR so that `done` and `approve` finish safely, and `review`, `sweep`, and `autopilot` name the command to run.
 
 - **FR:run.@cli** (P1): Interface: `catalyst pr act <number> <action> [--json]`, run from the PR's repo checkout
 - **FR:run.input** (P1): Input: the PR number and one action from `done`, `review`, `approve`, `autopilot`, or `sweep`

@@ -151,6 +151,8 @@ export function checkPublish(source: string, ctx: PublishContext, depth = 0): st
     noteFiles(cmd, words, name);
     if (name !== 'gh') continue;
     while (args[0] && /^(?:-R|--repo|--hostname)$/.test(args[0].v)) args = args.slice(2);
+    // `-iXPOST` is `-i -X POST`.
+    if (args[0]?.v === 'api') args = args.map((a) => ({ v: a.v.replace(/^-i+(?=[XfFqHtp])/, '-'), dyn: a.dyn }));
     /** The values of a flag, in each form the flag may take. */
     const values = (short: string, long: string): Word[] => args.flatMap((a, k) => {
       if (a.v === '-' + short || a.v === '--' + long) return args[k + 1] ? [args[k + 1]!] : [];

@@ -202,10 +202,6 @@ Project Maintainer needs to say what a PR waits on, and which PRs wait on it, so
   - `kind` (string) — `review`, `sweep`, or `assist`
   - `repoClass` (string) — `catalyst` or `other`
   - `command` (string, optional) — The command with `{pr}` and `{repo}` filled in
-## Architecture Constraints
-
-- Host MUST do GitHub writes only through one writer module, so no route calls a GitHub endpoint itself
-  > - @req FR:reactor/queue-feed/private.write
   - `runIn` (string, optional) — `local` or `cloud`: where this one request runs, over the setting
   - `status` (string) — `queued`, `claimed`, `done`, `failed`, or `cancelled`
   - `at` (string) — Record time, ISO 8601
@@ -214,3 +210,7 @@ Project Maintainer needs to say what a PR waits on, and which PRs wait on it, so
 ## External Dependencies
 
 None
+## Architecture Constraints
+
+- Host MUST do GitHub writes only through one writer module, so no route calls a GitHub endpoint itself
+  > - @req FR:reactor/queue-feed/private.write

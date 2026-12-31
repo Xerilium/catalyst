@@ -39,11 +39,12 @@ describe('plain text', () => {
 
 // @req FR:reactor/focus/layout.context.state
 describe('the status line', () => {
-  it('shows the state and the time, and not the milestone that the top line shows', async () => {
+  it('shows the state, and not the minutes or the milestone that other lines show', async () => {
     await go([mk(1, 'approval', { milestone: { name: 'Support plans' } } as never, { action: 'approve', minutes: 4 })]);
     const line = screen.getByTestId('focus-why');
     expect(line).not.toHaveTextContent('Support plans');
-    expect(line.textContent).toMatch(/^[^·]+ · 4 min$/);
+    expect(line.textContent).not.toMatch(/min|·/);
+    expect(screen.getByTestId('focus-next').textContent).toMatch(/· 4 min$/);
     expect(screen.getByTestId('focus-milestone')).toHaveTextContent('Support plans');
   });
 });

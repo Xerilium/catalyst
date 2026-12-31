@@ -10,6 +10,9 @@ import { S, t } from './strings';
 /** True for a PR of the owner: the host says so, else it has no other author. */
 export const ownsPr = (r: Pick<QueueRow, 'detail'>): boolean => r.detail?.mine ?? !r.detail?.author;
 
+/** True when a run on this PR only reads and comments: the owner did not write it, and it is no bot PR they took over. @req FR:reactor/sweep-driver/switch.untrusted.tools.note */
+export const aiReadsOnly = (r: Pick<QueueRow, 'detail'>): boolean => !ownsPr(r) && r.detail?.adopted !== 'bot';
+
 /**
  * The one rule for the Autopilot action, for every surface: offer it for every PR of the owner that lacks the label, in any group, draft or not, paused or not; never for the PR of someone else or one that has it.
  * The groups under Needs Autopilot hold PRs without the label, so they keep it.

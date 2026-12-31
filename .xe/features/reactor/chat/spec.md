@@ -238,9 +238,9 @@ Project Maintainer needs to tell what they typed from what automation sent.
 - **FR:who.command** (P1): The line of a Catalyst action that Reactor ran MUST show the exact command, such as `/catalyst:pr-sweep 2508 autonomous`, with the full name and the PR number, and never the alias of the repo
 - **FR:who.agents** (P2): Chat MUST name the AI that wrote a prompt, with its icon, for Claude, Gemini, Copilot, and Codex, and a generic robot icon for any other agent
 
-
 ### FR:tori: Talk to Tori, the agent of Reactor
 Project Maintainer needs one agent that knows Reactor and every PR, apart from the agent of each PR.
+
 
 - **FR:tori.agent** (P1): Reactor MUST name its manager agent Tori, and the label of the entry MUST say Chat; Tori MUST know Reactor, its state, and all PRs, and MUST NOT be the agent of one PR
 - **FR:tori.panel** (P1): Chat with Tori MUST open in a panel of its own with no PR and Chat split and no PR pane, and MUST be reachable from the left nav, Settings, Monitoring, and the top bar when the left nav is hidden
@@ -317,9 +317,9 @@ Project Maintainer needs every state of the chat to look finished.
   - **FR:composer.ring** (P2): The composer MUST show one focus ring, on its frame, and none on the box inside it
   - **FR:tail.robust** (P1): The reader of a session transcript MUST never throw and never hold the loop: a file over 4 MB reads only its end in async slices, a corrupt or half-written line is skipped, and a missing file, a folder, or binary bytes read as no messages
   - **FR:tail.session** (P1): The host MUST read the transcript of every idle open session again at a short interval, whether or not a view is open, so a line written from Claude Desktop, a terminal, or another agent shows in the next view and in the reply note without a refresh
-  - **FR:head.tile** (P1): The agent icon MUST be a white mark on a dark gradient tile that keeps its contrast in the light and the dark theme, at the header and post sizes: Reactor deep indigo to teal, Catalyst teal to indigo
     - **FR:tail.session.cheap** (P2): The host MUST NOT read an unchanged transcript again, or start a read while the last one runs
 - **FR:kinds.agent** (P1): The chat MUST open with any agent of the owner as its own kind, an agent chat: Page MUST send each message to the agent itself and never through Tori; MUST show the role, the presence, the permission mode (read only), and the latest report; MUST queue a message while the agent works; MUST show a message the agent holds for approval as a notice in the thread; MUST NOT offer a way to change the model, the mode, or the session of the agent; and MUST offer Open in Claude Desktop only when the host can open it
+  - **FR:head.tile** (P1): The agent icon MUST be a white mark on a dark gradient tile that keeps its contrast in the light and the dark theme, at the header and post sizes: Reactor deep indigo to teal, Catalyst teal to indigo
 - **FR:kinds.agent.picker** (P1): A shared Chat with agent control MUST open the chat of the one agent in scope, or ask which one when several are, from the release view, the sessions switcher, and the Agents list
 - **FR:attention.unread** (P1): The Chat icon MUST show one badge with the unread agent messages and the unread messages of Tori; the badge MUST use the accent when any needs the owner, else a muted color; opening a chat MUST clear its unread messages
 - **FR:switch.list** (P2): The chat header, and the Tori panel, MUST offer a Switch session popover that lists the active and recent PR agent sessions, from the sessions that Monitoring lists, with working first, each with its presence badge, repo and PR number, and a one-line status; the popover MUST work by keyboard and MUST show no button when no session has a PR
@@ -379,9 +379,9 @@ These requirements have no code yet, or no proof. Priorities stay as written. Th
 - Not proven: `FR:tab.toggle`, `FR:head.tile`, `FR:read.tables.fold`, `FR:work.count.over`, `NFR:first-token`
 - `FR:tori.kb`
 
-
 ## Architecture Constraints
 - Host MUST build the chat on the Claude Agent SDK and resume the saved session by id; it MUST NOT use another protocol
+
 - Host MUST answer each permission request of the SDK from the rules at once, and MUST NOT send one to the page
 - Host MUST keep chat code behind injected edges, so no test starts a real agent
 

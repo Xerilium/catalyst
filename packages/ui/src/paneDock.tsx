@@ -469,7 +469,7 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
             <BotApprove onPick={(k) => onAct(row, k)} />
           )}
           {/* The action menu sits left of the PR and Chat toggle, so the Chat item is not in it. @req FR:reactor/app/pane.toolbar.actions.order */}
-          {row && strip?.data.select && <ActionMenu {...withoutChat(strip.data.select)} strip omit={['sweep', 'autopilot', 'approve', 'approve-merge']} own={mine} {...(extraOf(row).validActions ? { valid: extraOf(row).validActions } : {})} applied={appliedOf(row)} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
+          {row && strip?.data.select && <ActionMenu {...withoutChat(strip.data.select)} strip omit={['sweep', 'autopilot', 'approve', 'approve-merge']} own={mine} adopted={row.detail?.adopted === 'bot'} {...(extraOf(row).validActions ? { valid: extraOf(row).validActions } : {})} applied={appliedOf(row)} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
           {(state.tabs || chatTab) && (
             <PrimaryToggle<PaneTab> label={S.paneTabs} role="tablist" className="rx-pvtabs" value={chatOn ? 'chat' : state.tabs?.active ?? 'pr'} onPick={(k) => (chatTab ? chatTab(k) : pane({ type: 'tab', tab: k as 'pr' | 'server' }))} items={tabItems(!!state.tabs, !!chatTab)} extras={chatExtras} />
           )}

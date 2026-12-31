@@ -206,7 +206,7 @@ Project Maintainer needs the card in a fixed order, so that the eye lands on the
   - **FR:layout.context.tier** (P1): Card MUST NOT use the word `tier`
   - **FR:layout.context.due** (P1): The milestone of a card MUST show with its due date and days left, as the due chip words it, in every mode; the card MUST show the name alone when the milestone has no due date, or when the Focus header already shows that date
   - **FR:layout.context.review** (P1): The context of a PR with no approval in `Pending review` MUST say `Not approved yet` in place of the group name
-  - **FR:layout.context.state** (P1): The status line MUST show the state and the time, and no milestone
+  - **FR:layout.context.state** (P1): The status line MUST show the state and no milestone, and MUST NOT repeat the minutes of `FR:order.why`
 - **FR:layout.unblocks** (P2): Card MUST show `Unblocks n PRs` last in the context as a collapsed section with a right-aligned chevron
   - **FR:layout.unblocks.list** (P2): The open section MUST list `#number title` one per line, with an ellipsis, a tooltip, and no link
 - **FR:layout.question** (P0): Card MUST show the question of the AI as a heading, with its description and its options below

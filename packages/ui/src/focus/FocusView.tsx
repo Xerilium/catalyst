@@ -32,6 +32,7 @@ import { FactsStrip } from './FactsStrip';
 import { dueChip, finishOf, shipInfo, type Seg } from './ship';
 import { DecisionCard, decisionOf } from './DecisionCard';
 import { TaskCard } from './TaskCard';
+import { aiReadsOnly } from '../actionSets';
 import { isFollowupRow } from '../FollowupsGroup';
 import { plain, plainItem } from './plain';
 import { SignpostIcon } from './SignpostIcon';
@@ -787,7 +788,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
             {/* The state and the time only: the milestone shows in the top line. @req FR:reactor/focus/layout.context.state */}
             {/* @req FR:reactor/focus/card.content.why @req FR:reactor/focus/order.why */}
             {card && !preparing && !manual && <p className="rx-fo-why" data-testid="focus-next">{card.why}</p>}
-            <p className="rx-fo-why" data-testid="focus-why">{[preparing || manual ? '' : groupName, sz ? t('focusSize', { files: sz.files, added: sz.added, deleted: sz.deleted }) : '', card ? `${card.minutes} min` : ''].filter(Boolean).join(' · ')}{updated === key && <span className="rx-fo-upd" data-testid="focus-updated">{S.focusUpdated}</span>}</p>
+            <p className="rx-fo-why" data-testid="focus-why">{[preparing || manual ? '' : groupName, sz ? t('focusSize', { files: sz.files, added: sz.added, deleted: sz.deleted }) : '', card && (preparing || manual) ? `${card.minutes} min` : ''].filter(Boolean).join(' · ')}{updated === key && <span className="rx-fo-upd" data-testid="focus-updated">{S.focusUpdated}</span>}</p>
             {/* The state of an agent run on this step, until it finishes and the step moves on. @req FR:reactor/focus/queue.live.agent */}
             {(() => { const w = row.intents?.find((i) => i.status !== 'failed'); return w ? <Callout tone="info" data-testid="focus-working" data-state={w.status}><span className="rx-sbt">{w.status === 'running' ? S.focusIntentRunning : S.focusIntentQueued}</span></Callout> : null; })()}
             {key && auto[key] && !gone && <Callout tone="info" data-testid="focus-resolved"><span className="rx-sbt">{auto[key]!.label}</span></Callout>}
@@ -821,6 +822,8 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
                     {secondary && <Button appearance="secondary" size="small" data-testid={`focus-alt-${secondary.id}`} onClick={() => run(secondary)}>{secondary.label}</Button>}
                     {overflowMenu}
                   </div>}
+                  {/* @req FR:reactor/sweep-driver/switch.untrusted.tools.note */}
+                  {!preparing && row && aiReadsOnly(row) && [primary, secondary].some((a) => a?.kind === 'assist' || a?.kind === 'sweep') && <p className="rx-fo-why" data-testid="focus-readonly">{S.aiReadOnly}</p>}
                 </>
             )}
           </section>

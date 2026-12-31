@@ -52,10 +52,10 @@ export interface ChatView {
   notice?: string; error?: { text: string; next: ChatNext };
   /** An agent chat: the role, the permission mode of its session, its latest report, and a message it holds for approval. @req FR:reactor/releases/engage.status */
   agent?: { id: string; role?: string; mode?: string; status?: string; held?: { text: string }; /** A session Reactor did not start: its questions cannot show here. @req FR:reactor/chat/ask.external */ noAsk?: boolean };
-  /** A question of the agent that waits for the owner. @req FR:reactor/chat/ask.question */
   /** The PR Tori helps with, while the context is attached. @req FR:reactor/chat/tori.context */
   context?: { repo: string; number: number; sessionId?: string };
-  ask?: { id: string; questions: { question: string; header?: string; multiSelect: boolean; options: { label: string; description?: string }[] }[] };
+  /** A question of the agent that waits for the owner. @req FR:reactor/chat/ask.question */
+  ask?: { id: string; questions: { /** The text the owner reads before they answer, such as what a click sends. */ context?: string; question: string; header?: string; multiSelect: boolean; options: { label: string; description?: string }[] }[] };
 }
 
 /** The agents of the owner, and the unread count of their messages. */

@@ -582,6 +582,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 /* The menu says why AI actions are off; the item stays legible though disabled. @req FR:reactor/sweep-driver/ai.menu.off */
 .rx-mi-off.fui-MenuItem { color: var(--gen-color-text-secondary); }
 .rx-mi-off.fui-MenuItem { max-width: 280px; white-space: normal; }
+.rx-mi-note { max-width: 280px; padding: var(--gen-space-xxs) var(--gen-space-s); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
 
 /* The stop card: why Auto-sweep does not run, and the one action that fixes it. A pause is a warning; a hold or off is a note. */
 .rx-stopped { display: block; margin-bottom: var(--gen-space-m); }

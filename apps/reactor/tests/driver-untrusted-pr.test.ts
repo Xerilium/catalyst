@@ -127,7 +127,7 @@ describe('the Catalyst of a PR the owner did not write', () => {
     const w = world();
     await w.ex.run(work({ id: 'q1', kind: 'review' }), ctx());
     expect(w.specs[0]!.instructions).toContain('main rules');
-    expect(w.specs[0]!.env.GIT_CONFIG_KEY_0).toBe('core.hooksPath');
+    expect(w.specs[0]!.env.GIT_CONFIG_KEY_1).toBe('core.hooksPath');
     const fork = world({ fork: true });
     await fork.ex.run(work({ id: 'q1', kind: 'review' }), ctx());
     expect(fork.specs[0]!.instructions ?? '').not.toContain('main rules');

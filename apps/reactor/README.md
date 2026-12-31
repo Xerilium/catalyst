@@ -27,6 +27,8 @@ See [dev notes](docs/dev.md) for tests and [releasing](docs/release.md) for inst
 PRs are in groups, such as Needs decision, Queued for AI, and Waiting on others. Open a row menu to act:
 
 - **Review, Sweep, Assist:** ask AI to review the PR, update it, or move it forward.
+  - On a PR you did not write, AI can only read and comment. It cannot change the code.
+  - A bot PR you took over counts as yours.
 - **Loop:** review and update rounds until the review is clean. It uses more tokens.
 - **Approve, Request changes:** submit your review on a PR of another person.
 - **Autopilot:** add the Autopilot label to your PR. Reactor then works it until it can merge.

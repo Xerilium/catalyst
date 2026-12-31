@@ -4,6 +4,7 @@
  * @req FR:reactor/chat/ask.question
  * @req FR:reactor/chat/ask.decline
  * @req FR:reactor/chat/ask.card
+ * @req FR:reactor/chat/tori.consent
  */
 import type { ChatSender, ChatView } from './chat';
 import { Avatar } from './chatParts';
@@ -18,9 +19,10 @@ export function AskCard({ ask, who, from = 'agent', send }: { ask: Ask; who: str
     <div className="rx-qcard" role="group" aria-label={`${S.chatAskTitle} ${who}`} data-testid="chat-ask">
       <div className="rx-askhead"><Avatar from={from} size={24} /><span>{S.chatAskTitle} <b className="rx-agentname">{who}</b></span></div>
       <QuestionCard
-        questions={ask.questions.map((q) => ({ question: q.question, ...(q.header ? { header: q.header } : {}), options: q.options, multi: q.multiSelect === true, allowText: true }))}
+        questions={ask.questions.map((q) => ({ question: q.question, ...(q.header ? { header: q.header } : {}), ...(q.context ? { context: <div className="rx-qplain">{q.context}</div> } : {}), options: q.options, multi: q.multiSelect === true, allowText: true }))}
         sendLabel={() => S.chatAskSend}
         textLabel={(_n, q) => `${S.chatAskOther}: ${q}`}
+        testIds={{ context: 'chat-ask-context' }}
         onSend={(a) => send({ answers: Object.fromEntries(ask.questions.map((q, i) => [q.question, a[i]!])) })}
         onSkip={() => send({ declined: true })}
       />

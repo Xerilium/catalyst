@@ -12,7 +12,7 @@ export function chatAskDecision(key: string, chatId: string, askId: string, ques
   const set: QuestionSet = {
     version: 1, id: `chat-${askId}`, summary: cutWord(first, LIMITS.question), state: 'open', source: 'chat', chat: { chatId, askId, texts: questions.map((q) => q.question) }, action: 'chat', asked: new Date().toISOString(),
     questions: questions.map((q, i) => ({
-      id: `q${i}`, header: cutWord(q.header || q.question, LIMITS.header), question: cutWord(q.question, LIMITS.question), allowOther: true, ...(q.multiSelect ? { multiSelect: true } : {}),
+      id: `q${i}`, header: cutWord(q.header || q.question, LIMITS.header), question: cutWord(q.question, LIMITS.question), ...(q.context ? { context: cutWord(q.context, LIMITS.context) } : {}), allowOther: true, ...(q.multiSelect ? { multiSelect: true } : {}),
       options: q.options.slice(0, LIMITS.optionsMax).map((o) => ({ label: cutWord(o.label, LIMITS.label), ...(o.description ? { description: o.description } : {}) })),
     })),
   };

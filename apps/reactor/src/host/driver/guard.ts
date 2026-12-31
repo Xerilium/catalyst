@@ -76,7 +76,9 @@ export function checkCommand(input: string, script: (name: string) => string | u
     if (/(?:^|[;&|(]\s*)(?:(?:ba|z|da|k)?sh|pwsh|source|eval|xargs|chmod|\.)(?=\s|$)|(?:^|[;&|(]\s*)\.\//m.test(outside.join('\n'))) return [text, text];
     return [command.join('\n'), shell.join('\n')];
   };
-  const [command, shell] = syntax === undefined ? split(input) : [input, syntax];
+  const [read, shell] = syntax === undefined ? split(input) : [input, syntax];
+  // `gh api -iXDELETE` is `-i -X DELETE`, so each rule reads the flag behind the `-i`. @req FR:reactor/sweep-driver/switch.never
+  const command = read.replace(/\bgh\s+api\b[^;&|\n]*/g, (call) => call.replace(/(\s["']?)-i+(?=[XfFqHtp])/g, '$1-'));
   // The default branch is the one the repo names; main and master are the guess only when it is unknown. @req FR:reactor/sweep-driver/switch.never.hook.hardening
   // `git` may carry options before the verb, such as `-C dir` or `-c key=value`, so each push rule starts from this prefix.
   const gp = 'git(?:\\s+(?:-[Cc]\\s*\\S+|--[\\w-]+(?:=\\S+)?))*\\s+push\\b';
@@ -96,9 +98,9 @@ export function checkCommand(input: string, script: (name: string) => string | u
     [/api\.github\.com\/repos\/\S+\/(pulls\/\d+\/merge|merges)\b/i, 'A run MUST NOT merge through the GitHub API.'],
     [/\bcatalyst\s+run\s+merge-pull-request\b/, 'A run MUST NOT run the merge playbook. Reactor merges only with `npx catalyst pr`.'],
     // A push that deletes a branch closes the PR of that branch.
-    [new RegExp(gp + '[^;&|\\n]*(\\s--delete\\b|\\s-d\\b|\\s:\\S)'), 'A run MUST NOT delete a branch with a push.'],
+    [new RegExp(gp + '[^;&|\\n]*(\\s--delete\\b|\\s-[a-zA-Z]*d[a-zA-Z]*(?![-\\w])|\\s:\\S)'), 'A run MUST NOT delete a branch with a push.'],
     // A lease push to the branch of the PR is how a rebase lands, so `--force-with-lease` is not here.
-    [new RegExp(gp + '[^;&|\\n]*(\\s--force(?![-\\w])|\\s-f(?![-\\w])|\\s\\+\\S)'), 'A run MUST NOT force-push without a lease. Use --force-with-lease on the branch of the PR.'],
+    [new RegExp(gp + '[^;&|\\n]*(\\s--force(?![-\\w])|\\s-[a-zA-Z]*f[a-zA-Z]*(?![-\\w])|\\s\\+\\S)'), 'A run MUST NOT force-push without a lease. Use --force-with-lease on the branch of the PR.'],
   ];
   // A push of every ref, a mirror, or a glob refspec reaches the default branch without naming it.
   rules.push([new RegExp(gp + '[^;&|\\n]*(\\s--(?:mirror|all|prune)\\b|\\s\\S*\\*)'), 'A run MUST push only the branch of its PR, by name.']);
@@ -136,42 +138,12 @@ export function checkCommand(input: string, script: (name: string) => string | u
     if (/\b(?:npm|pnpm|yarn|bun)(?:\s+(?:-\S+(?:\s+[^-\s;&|]\S*)?|npm|recursive))*\s+publish(?![\w:-])/.test(code)) return 'A run MUST NOT publish a package.';
     // A package manager loads files of the folder, such as a pnpmfile or a yarnPath. @req FR:reactor/sweep-driver/switch.untrusted.pm
     if (untrusted && /(?:^|[;&|(\n`{]|\$\(|\b(?:ba|z)?sh\s+-[a-z]*c\s+["']?|\b(?:then|do|else)\s)\s*(?:(?:env|exec|nohup|time|command|xargs|sudo|nice)(?:\s+-\S+)*\s+|[A-Za-z_]\w*=\S*\s+)*(?:\S*\/)?(?:npm|npx|pnpm|pnpx|yarn|bun|bunx|corepack)(?=\s|$|[;&|)"'`])/.test(code)) return 'A run MUST NOT use a package manager on a PR the owner did not write, because it runs the code of that PR.';
-    // A PR of another gets comments, reviews, replies, and reactions, and no other write. @req FR:reactor/sweep-driver/switch.untrusted.tools
-    if (untrusted) for (const m of flat.matchAll(/\bgh\s+api\b([^;&|\n]*(?:\n(?!\s*(?:gh|git|cd)\b)[^;&|\n]*)*)/g)) {
-      const args = m[1]!;
-      const no = 'A run on a PR the owner did not write MUST only comment, review, reply, or react with gh api.';
-      if (/\bgraphql\b/.test(args)) {
-        if (!/\bmutation\b/.test(args)) continue;
-        const names = [...args.matchAll(/(\w+)\s*\(\s*input\s*:/g)].map((x) => x[1]!);
-        if (!names.length || names.some((n) => !/^(?:addPullRequestReview\w*|submitPullRequestReview|updatePullRequestReview\w*|addComment|updateIssueComment|addReaction|resolveReviewThread|unresolveReviewThread|minimizeComment)$/.test(n))) return no;
-        continue;
-      }
-      const method = /(?:-X|--method)[\s=]*([A-Za-z]+)/.exec(args)?.[1]?.toUpperCase() ?? (/(?:^|\s)(?:-[fF]|--(?:raw-)?field|--input)/.test(args) ? 'POST' : 'GET');
-      if (method !== 'GET' && (method === 'DELETE' || !/\/(?:comments|replies|reviews|reactions)(?:\/[\w-]+)*(?:\s|$|\?)/.test(args))) return no;
-    }
     // A tool pattern cannot name a flag, so the write forms of the read tools are refused here. @req FR:reactor/sweep-driver/switch.untrusted.tools
     if (untrusted) {
       const at = '(?:^|[;&|(\\n`{]|\\$\\()\\s*(?:[A-Za-z_]\\w*=\\S*\\s+)*';
       const only = 'A run on a PR the owner did not write MUST only read with git and find.';
       if (new RegExp(at + 'git(?:\\s+(?:-C\\s*\\S+|--no-pager|-P))*\\s+(?!-C|--no-pager|-P\\b|(?:status|log|diff|show)(?![\\w-]))[^\\s;&|]').test(code)) return only;
       if (/\bgit\b[^;&|\n]*\s--(?:outp|ext-|textc)/.test(code) || /\bfind\b[^;&|\n]*\s-(?:delete|exec|execdir|ok|okdir|fls|fprint\w*)(?![\w-])/.test(code)) return only;
-      // The path of a write is the endpoint itself, never a word of a field.
-      for (const m of code.matchAll(/\bgh\s+api\b([^;&|\n]*)/g)) {
-        const words = m[1]!.trim().split(/\s+/);
-        let path = '';
-        const methods: string[] = [];
-        let fields = false;
-        for (let i = 0; i < words.length; i++) {
-          const w = words[i]!;
-          const method = /^(?:-X|--method=?)(.*)$/.exec(w);
-          if (method) methods.push((method[1]!.replace(/^=/, '') || words[++i] || '').toUpperCase());
-          else if (/^(?:-[fF]|--(?:raw-)?field|--input)/.test(w)) { fields = true; if (/^(?:-[fF]|--(?:raw-)?field|--input)$/.test(w)) i++; }
-          else if (/^(?:-[Hqtp]|--(?:header|jq|template|preview|hostname|cache))$/.test(w)) i++;
-          else if (!w.startsWith('-') && !path) path = w;
-        }
-        const writes = methods.length ? methods.some((x) => x !== 'GET') : fields;
-        if (path !== 'graphql' && writes && (methods.includes('DELETE') || !/^\/?repos\/[^/]+\/[^/]+\/(?:(?:pulls|issues)(?:\/[^/]+)?|commits\/[^/]+)\/(?:comments|replies|reviews|reactions)(?:\/[\w-]+)*\/?(?:\?.*)?$/.test(path))) return 'A run on a PR the owner did not write MUST only comment, review, reply, or react with gh api.';
-      }
     }
     // @req FR:reactor/sweep-driver/switch.untrusted.catalyst
     if (untrusted && /(?:^|[\s\/;&|(])catalyst(?:\.js)?\s+(?:-\S+\s+)*(?:run|pr-loop|pr(?!\s+report\b))\b/.test(code)) return 'A run on a PR the owner did not write MUST NOT run catalyst, because it reads the playbooks of that PR.';
@@ -196,6 +168,8 @@ export function checkCommand(input: string, script: (name: string) => string | u
     if (/(?:-X|--method)[\s=]*(?:POST|PUT|PATCH|DELETE)[^\n]*\/git\/refs|\/git\/refs[^\n]*(?:-X|--method)[\s=]*(?:POST|PUT|PATCH|DELETE)|deleteRef|updateRef|createRef|deleteBranchProtectionRule|deleteRepository|archiveRepository|transferRepository/i.test(m[1]!)) return 'A run MUST NOT update or delete a ref, a branch, or a repo with gh api.';
     if (/\/(?:actions|dependabot|codespaces)\/secrets|\/collaborators|\/hooks\b|\/keys\b|\/rulesets|\/branches\/[^\s\/]+\/protection|\/(?:actions\/)?permissions\b|\/environments\b/i.test(m[1]!) || /(?:-X|--method)[\s=]*DELETE[^\n]*\brepos\/[^\s\/]+\/[^\s\/]+(?:\s|$)/i.test(m[1]!)) return 'A run MUST NOT change secrets, settings, permissions, or delete a repo with gh api.';
   }
+  // Every command of the text is on the list, whatever the rules above let through. @req FR:reactor/sweep-driver/switch.untrusted.tools
+  if (untrusted && syntax === undefined && depth === 0) { const why = checkReadOnly(input); if (why) return why; }
   if (depth >= 3) return undefined;
   // A script runs what its package says, so check that too.
   // Every word after the package manager that names a script counts, so flags such as `--filter x` hide none.
@@ -208,6 +182,248 @@ export function checkCommand(input: string, script: (name: string) => string | u
     if (!body) continue;
     const why = checkCommand(body, script, depth + 1);
     if (why) return `${why} (in the package script "${n}")`;
+  }
+  return undefined;
+}
+
+/** One command of a shell text: its words, its redirect targets, its heredoc body, and the words the shell may expand into something else. */
+export interface ShellCommand { words: string[]; to: string[]; stdin?: string; loose: number[] }
+
+/**
+ * Reads a shell text into its commands, its comments, and its heredoc bodies. A `$` in single quotes reads as `\u0001`, and `\u0002` stands for the output of a substitution.
+ * `unsure` marks a text this reader cannot follow as a shell does, so a caller must not set any of it aside.
+ * Self-contained, because the hook file carries its source.
+ * @req FR:reactor/sweep-driver/switch.never.hook.writes
+ * @req FR:reactor/chat/guard.untrusted.tools
+ */
+export function lexShell(text: string): { commands: ShellCommand[]; comments: [number, number][]; docs: { from: number; to: number }[]; unsure: boolean } {
+  const commands: ShellCommand[] = [];
+  const comments: [number, number][] = [];
+  const bodies: { from: number; to: number }[] = [];
+  let unsure = false;
+  /** Reads from `from`; inside `$( )` it stops after the closing paren. Returns where it stopped. */
+  const read = (from: number, closer: boolean, arithmetic: boolean): number => {
+    let cmd: ShellCommand = { words: [], to: [], loose: [] };
+    let word: string | undefined;
+    let bare = '';
+    let loose = false;
+    let next: 'word' | 'to' | 'skip' = 'word';
+    let docs: { end: string; tabs: boolean; quoted: boolean; cmd: ShellCommand }[] = [];
+    let depth = 0;
+    let math = arithmetic ? 1 : 0;
+    let i = from;
+    const add = (v: string) => { word = (word ?? '') + v; };
+    const endWord = () => {
+      if (word !== undefined) {
+        if (next === 'to') cmd.to.push(word);
+        else if (next === 'word') { if (loose || /\{[^}]*(?:,|\.\.)[^}]*\}/.test(bare) || /^-.*[*?[]/.test(bare)) cmd.loose.push(cmd.words.length); cmd.words.push(word); }
+        next = 'word';
+      }
+      word = undefined; bare = ''; loose = false;
+    };
+    const endCmd = () => { endWord(); if (cmd.words.length || cmd.to.length) commands.push(cmd); cmd = { words: [], to: [], loose: [] }; next = 'word'; };
+    const substitution = () => {
+      const end = read(i + 2, true, text[i + 2] === '(');
+      add(/^\s*mktemp\b/.test(text.slice(i + 2, end - 1)) ? '\u0003' : '\u0002');
+      i = end;
+    };
+    const tick = () => {
+      const end = text.indexOf('`', i + 1);
+      const inner = text.slice(i + 1, end < 0 ? text.length : end);
+      const l = lexShell(inner);
+      commands.push(...l.commands);
+      if (l.unsure || end < 0 || inner.includes('\\')) unsure = true;
+      add('\u0002');
+      i = end < 0 ? text.length : end + 1;
+    };
+    // Only a plain `${name}` form is followed; a quote, a space, or a `#` inside one is not.
+    const braced = () => {
+      const m = /^\$\{(?:#|[#!]?\w+(?::?[-=+?%/#]{0,2}[\w./~-]*)?)\}/.exec(text.slice(i));
+      if (!m) { unsure = true; add('$'); i++; return; }
+      add(m[0]); i += m[0].length;
+    };
+    while (i < text.length) {
+      const c = text[i]!;
+      if (c === '\n') {
+        endWord();
+        let at = i + 1;
+        for (const d of docs) {
+          const body: string[] = [];
+          let ended = false;
+          let stop = at;
+          while (at < text.length && !ended) {
+            const nl = text.indexOf('\n', at);
+            stop = nl < 0 ? text.length : nl;
+            const line = text.slice(at, stop);
+            at = nl < 0 ? text.length : nl + 1;
+            if ((d.tabs ? line.replace(/^\t+/, '') : line) === d.end) ended = true; else body.push(line);
+          }
+          d.cmd.stdin = body.join('\n');
+          // The shell runs a substitution of an unquoted body.
+          if (!ended || (!d.quoted && /\$[([{]|`/.test(d.cmd.stdin))) unsure = true;
+          if (ended) bodies.push({ from: i, to: stop });
+        }
+        const had = docs.length > 0;
+        docs = [];
+        endCmd();
+        i = had ? at : i + 1;
+      } else if (c === ' ' || c === '\t') { endWord(); i++; }
+      else if (c === '&' && text[i + 1] === '>') { endWord(); i += text[i + 2] === '>' ? 3 : 2; next = 'to'; }
+      else if (c === '(') { if (text[i + 1] === '(') { unsure = true; math = math || depth + 1; } endCmd(); depth++; i++; }
+      else if (c === ')') { endCmd(); if (closer && !depth) { if (docs.length) unsure = true; return i + 1; } depth--; if (depth < math) math = 0; i++; }
+      else if (c === ';' || c === '&' || c === '|') { endCmd(); i++; }
+      else if (c === '#' && word === undefined) { const at = i; while (i < text.length && text[i] !== '\n') i++; comments.push([at, i]); }
+      else if (c === '>') {
+        if (word !== undefined && /^\d$/.test(word)) word = undefined;
+        endWord();
+        i += text[i + 1] === '>' || text[i + 1] === '|' ? 2 : 1;
+        const dup = /^&(?:\d+|-)/.exec(text.slice(i));
+        if (dup) i += dup[0].length; else { if (text[i] === '&') i++; next = 'to'; }
+      } else if (c === '<') {
+        endWord();
+        const here = text[i + 1] === '<' && text[i + 2] !== '<';
+        const m = here ? /^<<(-?)[ \t]*(\\?)(['"]?)(\w+)\3(?=$|[ \t\n;&|<>()])/.exec(text.slice(i)) : null;
+        if (here && !math && m) { docs.push({ end: m[4]!, tabs: m[1] === '-', quoted: !!(m[2] || m[3]), cmd }); i += m[0].length; }
+        else if (text[i + 1] === '(') { const end = read(i + 2, true, false); i = end; }
+        else { if (here) unsure = true; i += text.startsWith('<<<', i) ? 3 : here ? 2 : 1; next = 'skip'; }
+      } else if (c === '$' && text[i + 1] === "'") {
+        let j = i + 2;
+        while (j < text.length && text[j] !== "'") j += text[j] === '\\' ? 2 : 1;
+        const inner = text.slice(i + 2, j);
+        if (j >= text.length || inner.includes('\\')) unsure = true;
+        add(inner.replace(/\$/g, '\u0001'));
+        i = j + 1;
+      } else if (c === "'") {
+        const end = text.indexOf("'", i + 1);
+        if (end < 0) unsure = true;
+        add(text.slice(i + 1, end < 0 ? text.length : end).replace(/\$/g, '\u0001'));
+        i = end < 0 ? text.length : end + 1;
+      } else if (c === '"') {
+        i++;
+        add('');
+        while (i < text.length && text[i] !== '"') {
+          if (text[i] === '\\' && /["\\$`\n]/.test(text[i + 1] ?? '')) { add(text[i + 1] === '$' ? '\u0001' : text[i + 1] === '\n' ? '' : text[i + 1]!); i += 2; }
+          else if (text[i] === '$' && text[i + 1] === '(') substitution();
+          else if (text[i] === '$' && text[i + 1] === '{') braced();
+          else if (text[i] === '`') tick();
+          else { add(text[i]!); i++; }
+        }
+        if (i >= text.length) unsure = true;
+        i++;
+      } else if (c === '\\') { if (text[i + 1] !== '\n') add(text[i + 1] === '$' ? '\u0001' : text[i + 1] ?? ''); i += 2; }
+      else if (c === '$' && text[i + 1] === '(') { loose = true; substitution(); }
+      else if (c === '$' && text[i + 1] === '{') { loose = true; braced(); }
+      else if (c === '`') { loose = true; tick(); }
+      else {
+        if (c === '$') { loose = true; if (text[i + 1] === '[') { unsure = true; math = math || depth + 1; } }
+        if (word === undefined && /[*?[]/.test(c)) loose = true;
+        bare += c; add(c); i++;
+      }
+    }
+    if (closer || docs.length) unsure = true;
+    endCmd();
+    return text.length;
+  };
+  read(0, false, false);
+  return { commands, comments, docs: bodies, unsure };
+}
+
+/**
+ * Why a command on a PR of another is refused, or undefined: every command of the text must be on the list, with only the flags the list knows.
+ * Self-contained apart from `lexShell`, which the hook file carries too.
+ * @req FR:reactor/chat/guard.untrusted.tools
+ * @req FR:reactor/sweep-driver/switch.untrusted.tools
+ */
+export function checkReadOnly(input: string): string | undefined {
+  const NO = 'A run on a PR the owner did not write MUST only read and report.';
+  const GIT = 'A run on a PR the owner did not write MUST only read with git and find.';
+  const API = 'A run on a PR the owner did not write MUST only comment, review, reply, or react with gh api.';
+  const unknown = /^[$\u0002\u0003]/;
+  const readsEnv = (v: string) => /(?:\u0001|\$)ENV|(?:^|[^.\w"])env(?![\w":])/.test(v);
+  const { commands, unsure } = lexShell(input);
+  if (unsure) return NO;
+
+  const api = (words: string[], loose: number[]): string | undefined => {
+    const methods: string[] = [];
+    const fields: string[] = [];
+    const paths: string[] = [];
+    let file = false;
+    for (let i = 2; i < words.length; i++) {
+      const w = words[i]!;
+      if (loose.includes(i)) return API;
+      if (w.length < 2 || !w.startsWith('-')) { paths.push(w); continue; }
+      // Each flag is exact: a bundle, such as `-iXDELETE`, is none of these.
+      if (/^(?:-i|--(?:paginate|slurp|include|silent|verbose))$/.test(w)) continue;
+      const attached = /^(?:-X=?(?=[A-Za-z])|(?=--[a-z-]+=))([\s\S]*)$/.exec(w);
+      let flag = w;
+      let value: string;
+      if (attached && w.startsWith('-X')) { flag = '-X'; value = attached[1]!; }
+      else if (attached) { flag = w.slice(0, w.indexOf('=')); value = w.slice(w.indexOf('=') + 1); }
+      else { if (loose.includes(i + 1) || words[i + 1] === undefined) return API; value = words[++i]!; }
+      if (flag === '-X' || flag === '--method') { if (!/^(?:GET|POST|PUT|PATCH|DELETE)$/i.test(value)) return API; methods.push(value.toUpperCase()); }
+      else if (/^(?:-[fF]|--field|--raw-field)$/.test(flag)) fields.push(value);
+      else if (flag === '--input') file = true;
+      else if (flag === '-H' || flag === '--header') { if (/method-override|[$\u0002]/i.test(value)) return API; }
+      else if (flag === '-q' || flag === '--jq') { if (readsEnv(value)) return NO; }
+      else if (!/^(?:-[tp]|--(?:template|preview|cache))$/.test(flag)) return API;
+    }
+    const path = paths[0] ?? '';
+    if (paths.length !== 1 || unknown.test(path)) return API;
+    if (path === 'graphql') {
+      // Each field is named in the command, and the query is written out in full.
+      if (file || fields.some((f) => !/^[\w[\]]+=/.test(f))) return API;
+      const queries = fields.filter((f) => f.startsWith('query='));
+      if (!queries.length) return API;
+      for (const q of queries) {
+        const query = q.slice(6);
+        if (/^@|[$\u0002\u0003]/.test(query)) return API;
+        if (!/\bmutation\b/.test(query)) continue;
+        // A comment or a comma may stand between a name and its input.
+        const bare = query.replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"/g, '""').replace(/#[^\n\r]*/g, ' ').replace(/,/g, ' ');
+        const names = [...bare.matchAll(/(\w+)\s*\(\s*input\s*:/g)].map((x) => x[1]!);
+        if (!names.length || names.some((n) => !/^(?:addPullRequestReview\w*|submitPullRequestReview|updatePullRequestReview\w*|addComment|updateIssueComment|addReaction|resolveReviewThread|unresolveReviewThread|minimizeComment)$/.test(n))) return API;
+      }
+      return undefined;
+    }
+    const writes = methods.length ? methods.some((m) => m !== 'GET') : fields.length > 0 || file;
+    if (writes && (methods.includes('DELETE') || /\.\.|%/.test(path.split('?')[0]!) || !/^\/?repos\/[^/]+\/[^/]+\/(?:(?:pulls|issues)(?:\/[^/]+)?|commits\/[^/]+)\/(?:comments|replies|reviews|reactions)(?:\/[\w-]+)*\/?(?:\?.*)?$/.test(path))) return API;
+    return undefined;
+  };
+
+  /** A `gh pr comment` or `gh pr review`: only the flags that post. */
+  const post = (words: string[], loose: number[]): string | undefined => {
+    const review = words[2] === 'review';
+    for (let i = 3; i < words.length; i++) {
+      const w = words[i]!;
+      if (loose.includes(i)) return NO;
+      if (!w.startsWith('-')) { if (unknown.test(w)) return NO; continue; }
+      if (review ? /^(?:-[car]|--(?:comment|approve|request-changes))$/.test(w) : /^--(?:edit-last|create-if-none)$/.test(w)) continue;
+      if (/^--(?:body|body-file|repo)=/.test(w)) continue;
+      if (!/^(?:-[bFR]|--(?:body|body-file|repo))$/.test(w) || loose.includes(i + 1)) return NO;
+      i++;
+    }
+    return undefined;
+  };
+
+  for (const { words, to, loose } of commands) {
+    if (to.some((t) => t !== '/dev/null')) return NO;
+    const [name, a, b] = words;
+    if (name === undefined) continue;
+    let why: string | undefined = NO;
+    if (/^(?:cd|ls|cat|head|tail|wc|grep|echo|true)$/.test(name)) why = undefined;
+    else if (name === 'find') why = loose.length || words.some((w) => unknown.test(w) || /^-(?:delete|exec|execdir|ok|okdir|fls|fprint\w*)$/.test(w)) ? GIT : undefined;
+    else if (name === 'jq') why = words.some((w) => readsEnv(w)) ? NO : undefined;
+    else if (name === 'catalyst') why = a === 'pr' && b === 'report' ? undefined : NO;
+    else if (name === 'git') {
+      let k = 1;
+      while (words[k] === '-C' || words[k] === '--no-pager' || words[k] === '-P') k += words[k] === '-C' ? 2 : 1;
+      why = /^(?:status|log|diff|show)$/.test(words[k] ?? '') && !loose.length && !words.some((w) => unknown.test(w) || /^--(?:outp|ext-|textc)/.test(w)) ? undefined : GIT;
+    } else if (name === 'gh') {
+      if (a === 'api') why = api(words, loose);
+      else if (a === 'pr' && (b === 'comment' || b === 'review')) why = post(words, loose);
+      else if ((a === 'pr' && /^(?:view|diff|checks|list)$/.test(b ?? '')) || (a === 'issue' && b === 'view')) why = words.some((w, i) => (/^(?:-q|--jq)$/.test(words[i - 1] ?? '') || w.startsWith('--jq=')) && readsEnv(w)) ? NO : undefined;
+    }
+    if (why) return why;
   }
   return undefined;
 }
@@ -272,89 +488,6 @@ export function checkWrites(source: string, cwd: string, o: { home: string; data
   const OUT = 'A run MUST NOT change a file outside its working folder and the temp folders.';
   const DATA = 'A run MUST NOT change the data folder or the hooks of Reactor.';
   const UNREAD = 'A run MUST name the file it writes in the command, so Reactor can check it.';
-  // A `$` in single quotes is text, and `\u0002` stands for the output of a substitution.
-  type Cmd = { words: string[]; to: string[]; stdin?: string };
-  const lex = (text: string): Cmd[] => {
-    const out: Cmd[] = [];
-    let cmd: Cmd = { words: [], to: [] };
-    let word: string | undefined;
-    let next: 'word' | 'to' | 'skip' = 'word';
-    let docs: { end: string; tabs: boolean; cmd: Cmd }[] = [];
-    let i = 0;
-    const add = (v: string) => { word = (word ?? '') + v; };
-    const endWord = () => { if (word !== undefined) { if (next === 'to') cmd.to.push(word); else if (next === 'word') cmd.words.push(word); next = 'word'; } word = undefined; };
-    const endCmd = () => { endWord(); if (cmd.words.length || cmd.to.length) out.push(cmd); cmd = { words: [], to: [] }; next = 'word'; };
-    const substitution = (from: number, to: number) => {
-      const inner = text.slice(from, to);
-      for (const c of lex(inner)) out.push(c);
-      add(/^\s*mktemp\b/.test(inner) ? '\u0003' : '\u0002');
-    };
-    const paren = () => {
-      let level = 1;
-      let j = i + 2;
-      for (; j < text.length && level; j++) level += text[j] === '(' ? 1 : text[j] === ')' ? -1 : 0;
-      substitution(i + 2, j - 1);
-      i = j;
-    };
-    const tick = () => { const end = text.indexOf('`', i + 1); substitution(i + 1, end < 0 ? text.length : end); i = end < 0 ? text.length : end + 1; };
-    while (i < text.length) {
-      const c = text[i]!;
-      if (c === '\n') {
-        endWord();
-        let at = i + 1;
-        for (const d of docs) {
-          const body: string[] = [];
-          while (at < text.length) {
-            const stop = text.indexOf('\n', at);
-            const line = text.slice(at, stop < 0 ? text.length : stop);
-            at = stop < 0 ? text.length : stop + 1;
-            if ((d.tabs ? line.replace(/^\t+/, '') : line) === d.end) break;
-            body.push(line);
-          }
-          d.cmd.stdin = body.join('\n');
-        }
-        docs = [];
-        endCmd();
-        i = at;
-      } else if (c === ' ' || c === '\t') { endWord(); i++; }
-      else if (c === '&' && text[i + 1] === '>') { endWord(); i += text[i + 2] === '>' ? 3 : 2; next = 'to'; }
-      else if (c === ';' || c === '&' || c === '|' || c === '(' || c === ')') { endCmd(); i++; }
-      else if (c === '#' && word === undefined) { while (i < text.length && text[i] !== '\n') i++; }
-      else if (c === '>') {
-        if (word !== undefined && /^\d$/.test(word)) word = undefined;
-        endWord();
-        i += text[i + 1] === '>' || text[i + 1] === '|' ? 2 : 1;
-        const dup = /^&(?:\d+|-)/.exec(text.slice(i));
-        if (dup) i += dup[0].length; else { if (text[i] === '&') i++; next = 'to'; }
-      } else if (c === '<') {
-        endWord();
-        const m = /^<<(-?)\s*\\?(['"]?)(\w+)\2/.exec(text.slice(i));
-        if (text[i + 1] === '<' && text[i + 2] !== '<' && m) { docs.push({ end: m[3]!, tabs: m[1] === '-', cmd }); i += m[0].length; }
-        else if (text[i + 1] === '(') { paren(); word = undefined; }
-        else { i += text.startsWith('<<<', i) ? 3 : 1; next = 'skip'; }
-      } else if (c === "'") {
-        const end = text.indexOf("'", i + 1);
-        add(text.slice(i + 1, end < 0 ? text.length : end).replace(/\$/g, '\u0001'));
-        i = end < 0 ? text.length : end + 1;
-      } else if (c === '"') {
-        i++;
-        add('');
-        while (i < text.length && text[i] !== '"') {
-          if (text[i] === '\\' && /["\\$`\n]/.test(text[i + 1] ?? '')) { add(text[i + 1] === '$' ? '\u0001' : text[i + 1] === '\n' ? '' : text[i + 1]!); i += 2; }
-          else if (text[i] === '$' && text[i + 1] === '(') paren();
-          else if (text[i] === '`') tick();
-          else { add(text[i]!); i++; }
-        }
-        i++;
-      } else if (c === '\\') { if (text[i + 1] !== '\n') add(text[i + 1] === '$' ? '\u0001' : text[i + 1] ?? ''); i += 2; }
-      else if (c === '$' && text[i + 1] === '(') paren();
-      else if (c === '`') tick();
-      else { add(c); i++; }
-    }
-    endCmd();
-    return out;
-  };
-
   const norm = (p: string) => {
     const q = p.replace(/\\/g, '/');
     const parts: string[] = [];
@@ -392,7 +525,7 @@ export function checkWrites(source: string, cwd: string, o: { home: string; data
     return mine || temp.some((x) => under(f, x)) ? undefined : OUT;
   };
 
-  for (const cmd of lex(source)) {
+  for (const cmd of lexShell(source).commands) {
     let words = cmd.words;
     while (words.length) {
       const set = /^([A-Za-z_]\w*)=([\s\S]*)$/.exec(words[0]!);
@@ -432,6 +565,8 @@ export function hookSource(): string {
 const fs = require('fs');
 const path = require('path');
 const checkCommand = ${checkCommand.toString()};
+const lexShell = ${lexShell.toString()};
+const checkReadOnly = ${checkReadOnly.toString()};
 const checkPublish = ${checkPublish.toString()};
 const checkPath = ${checkPath.toString()};
 const resolveReal = ${resolveReal.toString()};
@@ -453,6 +588,8 @@ process.stdin.on('end', () => {
   try { input = JSON.parse(raw); } catch { input = null; }
   if (!input || typeof input !== 'object') { process.stderr.write('Reactor blocked this step: Reactor could not read it.\\n'); process.exit(2); }
   const cwd = input && typeof input.cwd === 'string' ? input.cwd : process.cwd();
+  // A user allow rule widens nothing: a run on a PR of another has only these tools and the commands of the list. @req FR:reactor/sweep-driver/switch.untrusted.tools.hook
+  if (process.env.REACTOR_UNTRUSTED_PR === '1' && !/^(?:Bash|Read|Glob|Grep|LS|Skill|Task|Agent|TodoWrite|BashOutput|KillShell|KillBash|ExitPlanMode|ToolSearch)$/.test(String(input.tool_name))) { const why = 'A run on a PR the owner did not write MUST only read and report.'; logRefusal(String(input.tool_name), '', why, cwd); process.stderr.write('Reactor blocked this step: ' + why + ' Go another way, or leave this step out and say so. Do not retry it.\\n'); process.exit(2); }
   if (input && ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(input.tool_name) && input.tool_input && typeof (input.tool_input.file_path || input.tool_input.notebook_path) === 'string') {
     const raw = input.tool_input.file_path || input.tool_input.notebook_path;
     const abs = path.isAbsolute(raw) ? raw : path.join(cwd, raw);
@@ -488,11 +625,15 @@ export function installHook(file: string, write: (f: string, text: string) => vo
 }
 
 /** A short stamp of the rules in the hook file. */
-export const guardStamp = (): string => createHash('sha1').update(checkCommand.toString() + checkPublish.toString() + checkPath.toString() + resolveReal.toString() + checkWrites.toString()).digest('hex').slice(0, 8);
+export const guardStamp = (): string => createHash('sha1').update(checkCommand.toString() + lexShell.toString() + checkReadOnly.toString() + checkPublish.toString() + checkPath.toString() + resolveReal.toString() + checkWrites.toString()).digest('hex').slice(0, 8);
 
 /**
  * The `--settings` JSON that runs the hook file with Node before each Bash call. Claude Code blocks only on exit 2, so any other failure turns into it.
  * @req FR:reactor/sweep-driver/switch.never.hook.closed
  * @req FR:reactor/sweep-driver/switch.never.hook.enabled
  */
-export const hookSettings = (file: string): string => JSON.stringify({ outputStyle: 'default', disableAllHooks: false, hooks: { PreToolUse: [{ matcher: 'Bash|Edit|Write|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: `node ${JSON.stringify(file)} || exit 2` }] }] } });
+export const hookSettings = (file: string): string => {
+  const hooks = [{ type: 'command', command: `node ${JSON.stringify(file)} || exit 2` }];
+  const named = 'Bash|Edit|Write|MultiEdit|NotebookEdit';
+  return JSON.stringify({ outputStyle: 'default', disableAllHooks: false, hooks: { PreToolUse: [{ matcher: named, hooks }, { matcher: `(?!(?:${named})$).*`, hooks }] } });
+};

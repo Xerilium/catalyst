@@ -1,7 +1,7 @@
 /**
  * The board rows: one line per PR, its extras, its action, its comment, and its details.
  */
-import { createContext, memo, useMemo, useRef, type KeyboardEvent, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, createContext, memo, useMemo, useRef, type KeyboardEvent, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { Labels } from './Label';
 import { ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail, type Milestone, type BlockWay } from '@xerilium/catalyst-queue/schema';
 import { BranchFork16Regular, BranchRequest16Regular, ArrowRepeatAll16Regular, Play16Regular, ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, ThumbDislike16Regular, Pin16Regular, Pin16Filled, CheckmarkCircle16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, MoreHorizontal24Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea, Chat16Regular, PersonAdd16Regular, PersonArrowRight16Regular, ArrowUndo16Regular } from './genesis';
@@ -380,7 +380,7 @@ const FLAG_ITEMS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
 const OTHERS_ONLY: readonly ActionKind[] = ['approve'];
 const OWN_ONLY: readonly ActionKind[] = ['sweep', 'autopilot', 'loop', 'loop-autopilot'];
 // @req FR:reactor/board-page/act.menu.shared
-export function ActionMenu({ held = false, runNow = false, chat, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false, strip = false, omit = [], valid, bot = false, milestoneName, loadMilestones, onMilestone, milestoneBusy, onBlocks }: SelectProps & { /** The actions the host says are valid for this PR; Review, Loop, and Loop then Autopilot show only when it lists them. */ valid?: readonly ActionKind[] } & { /** The trigger of the PR strip: a toolbar icon button with its own open state. */ strip?: boolean; /** Kinds to leave out: the ones the host already shows. */ omit?: readonly ActionKind[]; /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
+export function ActionMenu({ held = false, runNow = false, chat, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false, strip = false, omit = [], valid, bot = false, adopted = false, milestoneName, loadMilestones, onMilestone, milestoneBusy, onBlocks }: SelectProps & { /** The actions the host says are valid for this PR; Review, Loop, and Loop then Autopilot show only when it lists them. */ valid?: readonly ActionKind[] } & { /** The trigger of the PR strip: a toolbar icon button with its own open state. */ strip?: boolean; /** Kinds to leave out: the ones the host already shows. */ omit?: readonly ActionKind[]; /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** A bot PR the owner took over. */ adopted?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
   // Only what applies: no Review or Approve on the owner's PR, no Sweep or Autopilot on another's, and no flag the PR already has. @req FR:reactor/board-page/act.select.applies
@@ -447,6 +447,9 @@ export function ActionMenu({ held = false, runNow = false, chat, kind, labels, f
                 </MenuPopover>
               </Menu>
             )
+            : k === 'assist' && !own && !adopted
+            // @req FR:reactor/sweep-driver/switch.untrusted.tools.note
+            ? <Fragment key={k}>{listItem(k)}<div role="presentation" className="rx-mi-note">{S.aiReadOnly}</div></Fragment>
             : listItem(k)))}
           {loadMilestones && onMilestone && <MilestoneMenu current={milestoneName} disabled={!!busy || !!milestoneBusy} load={loadMilestones} column={column} onPick={(p) => { setMenuOpen(false); onMilestone(p); }} />}
           {onBlocks && <MenuItem key="blocked-by" icon={<BranchRequest16Regular aria-hidden />} title={S.blockedByHint} disabled={!!busy} onClick={() => onBlocks('blockedBy')}>{S.blockedByItem}</MenuItem>}
@@ -566,7 +569,7 @@ function BoardRowView({ why, row, group, now, open, active, tabbable, viewed, ex
           <span data-cell="extras" className="rx-ex">{/* @req FR:reactor/board-page/open.list.ranked.why */}{why && <span className="rx-rankwhy" title={why}>{why}</span>}<Extras row={row} group={group} now={now} open={open} saved={saved} held={!!select?.held} /></span>
         </span>
         <span data-cell="chips" className="rx-rpin"><Pinned row={row} group={group} /></span>
-        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}><Bot16Regular aria-hidden /></Link>}{select && <ActionMenu {...select} bot={!!d?.bot} own={d?.mine ?? !d?.author} {...(extraOf(row).validActions ? { valid: extraOf(row).validActions } : {})} applied={appliedOf(row)} canRequest={group === 'review'} pinned={!!d?.pinned} draft={!!d?.draft} runNow={d?.queued?.sub === 'review' || d?.queued?.sub === 'update'} />}</span>
+        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}><Bot16Regular aria-hidden /></Link>}{select && <ActionMenu {...select} bot={!!d?.bot} adopted={d?.adopted === 'bot'} own={d?.mine ?? !d?.author} {...(extraOf(row).validActions ? { valid: extraOf(row).validActions } : {})} applied={appliedOf(row)} canRequest={group === 'review'} pinned={!!d?.pinned} draft={!!d?.draft} runNow={d?.queued?.sub === 'review' || d?.queued?.sub === 'update'} />}</span>
       </div>
       {/* The host handled a comment or request of the owner: a quiet line, for any PR. @req FR:reactor/board-page/row.ack */}
       {d?.ack && (

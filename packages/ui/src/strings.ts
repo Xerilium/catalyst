@@ -791,6 +791,7 @@ export const EN = {
   act_live: 'Live test',
   act_refresh: 'Refresh',
   act_assist: 'Assist',
+  aiReadOnly: 'AI can only read and comment. It cannot change the code.',
   act_release: 'Importance',
   actQuick: 'Quick actions',
   act_chat: 'Chat',

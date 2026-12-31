@@ -23,7 +23,7 @@ Let the owner answer the question of an AI session in the place where it shows, 
 
 ### FR:card: One form for every decision
 
-Project Maintainer needs every card to be answerable in one click so that no decision needs a hunt for a message box.
+Project Maintainer needs to select an option on the card and then `Send` it, so that no decision needs a hunt for a message box.
 
 - **FR:card.only** (P0): A card MUST exist only when the owner must choose or approve something AI cannot; work AI can do MUST be queued, never shown
 - **FR:card.shape** (P0): Every card MUST have one question shown in full, one short context line, two to four options with the recommended one first and its reason, and free text; a set of another shape MUST NOT show

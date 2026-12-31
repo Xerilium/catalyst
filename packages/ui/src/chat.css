@@ -384,6 +384,7 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-qprogress { margin: 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
 .rx-qh { margin: 0; font-size: 15px; line-height: var(--gen-type-body2-line-height); font-weight: var(--gen-type-weight-semibold); overflow-wrap: anywhere; }
 .rx-qctx { font-size: 13px; line-height: var(--gen-type-body1-line-height); color: var(--gen-color-text-secondary); overflow-wrap: anywhere; }
+.rx-qplain { white-space: pre-wrap; }
 .rx-qc .rx-askchip { align-self: flex-start; }
 .rx-qopts { display: flex; flex-direction: column; gap: var(--gen-space-xxs); }
 .rx-qlabel { display: flex; flex-direction: column; min-width: 0; }

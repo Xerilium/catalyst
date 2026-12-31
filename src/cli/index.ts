@@ -180,7 +180,7 @@ export function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Com
   const pr = program.commands.find((c) => c.name() === 'pr') ?? program.command('pr').description('Pull request commands');
   pr
     .command('act <number> <action>')
-    .description('Run one saved action (done, review, approve, autopilot, sweep) on a PR through the quality gates')
+    .description('Run `done` or `approve` on a PR. `review`, `sweep`, and `autopilot` print the commands to run.')
     .option('--json', 'Output in compact JSON format')
     .action(async (number: string, action: string, options: { json?: boolean }) => {
       const parentOpts = program.opts();

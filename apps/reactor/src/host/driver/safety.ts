@@ -88,6 +88,11 @@ export function runEnv(env: NodeJS.ProcessEnv, o: { untrusted?: boolean } = {}):
   for (const k of ['VITEST_MAX_WORKERS', 'VITEST_MAX_FORKS', 'VITEST_MAX_THREADS']) out[k] ??= '2';
   out.CATALYST_DRIVER = 'reactor';
   out.CATALYST_DRIVER_TRAILER = REACTOR_TRAILER;
+  // A PR of another may carry a bare repo with its own config, so git uses one only when named. @req FR:reactor/sweep-driver/switch.untrusted
+  if (o.untrusted) {
+    const n = Number(out.GIT_CONFIG_COUNT) || 0;
+    Object.assign(out, { GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: "safe.bareRepository", [`GIT_CONFIG_VALUE_${n}`]: "explicit" });
+  }
   return out;
 }
 

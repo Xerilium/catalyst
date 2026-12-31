@@ -15,7 +15,9 @@ describe('a card to turn on Autopilot', () => {
   // @req FR:reactor/focus/layout.question.plain.autopilot
   it('says that nobody approved it, and what Autopilot does', async () => {
     await go([mk(1, 'autopilot', { mine: true } as never, { action: 'autopilot', minutes: 2 } as never)]);
-    expect(screen.getByTestId('focus-why')).toHaveTextContent('Not approved yet · 2 min');
+    expect(screen.getByTestId('focus-why')).toHaveTextContent('Not approved yet');
+    expect(screen.getByTestId('focus-why')).not.toHaveTextContent('min');
+    expect(screen.getByTestId('focus-next').textContent).toMatch(/· 2 min$/);
     expect(screen.getByTestId('focus-why')).not.toHaveTextContent('Waiting for reviewers');
     expect(screen.getByTestId('focus-does')).toHaveTextContent('AI fixes comments, checks, and conflicts until this PR can merge.');
   });

@@ -2,7 +2,7 @@
  * The rules of a chat: a step is allowed or refused at once, and no step ever waits on the owner.
  * The merge, ready, label, push, and force rules are the ones of a sweep run, so one check serves both.
  */
-import { checkCommand, checkPath, checkWrites, resolveReal } from '../driver/guard';
+import { checkCommand, checkPath, checkWrites, lexShell, resolveReal } from '../driver/guard';
 import { reactorDir } from '../userdir';
 import * as fs from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -60,14 +60,24 @@ export function changesPr(tool: string, input: Record<string, unknown>): boolean
 const DATA_READERS = new Set(['cat', 'tee', 'grep', 'egrep', 'fgrep', 'rg', 'jq', 'sed', 'awk', 'sort', 'uniq', 'wc', 'head', 'tail', 'cut', 'tr', 'diff', 'gh', 'git', 'echo', 'printf', 'cd', 'ls', 'true']);
 
 /**
- * Removes the body of each heredoc that only a known data reader takes. Any other body is a command text, so it stays and is checked.
+ * Removes each comment, and the body of each heredoc that only a known data reader takes. Any other body is a command text, so it stays and is checked.
+ * The shell reader of the write check says what is a heredoc; a text it cannot follow stays whole.
  * @req FR:reactor/chat/guard.ordinary
  */
 export function dropHeredocs(command: string): string {
-  return command.replace(/^([^\n]*<<-?\s*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?\n[ \t]*\3[ \t]*(?=\n|$)/gm, (all, head: string) => {
-    const words = head.replace(/<<-?\s*(['"]?)\w+\1/, ' ').split(/&&|\|\||;|\|/).map((x) => x.trim().replace(/^(?:\w+=\S*\s+)+/, '').split(/\s+/)[0] ?? '').filter(Boolean);
-    return words.length && words.every((w) => DATA_READERS.has(w.replace(/^.*\//, ''))) && !/\$\(|`/.test(head) ? head : all;
+  const { comments, docs, unsure } = lexShell(command);
+  if (unsure) return command;
+  const data = docs.filter(({ from }) => {
+    // The whole logical line: a backslash joins the lines before it.
+    let start = command.lastIndexOf('\n', from - 1) + 1;
+    while (start > 1 && command[start - 2] === '\\') start = command.lastIndexOf('\n', start - 2) + 1;
+    const head = command.slice(start, from);
+    const words = head.replace(/<<-?\s*(['"]?)\w+\1/g, ' ').split(/&&|\|\||;|\|/).map((x) => x.trim().replace(/^(?:\w+=\S*\s+)+/, '').split(/\s+/)[0] ?? '').filter(Boolean);
+    return words.length > 0 && words.every((w) => DATA_READERS.has(w.replace(/^.*\//, ''))) && !/\$\(|`|(?:\||&&)\s*$/.test(head);
   });
+  let out = command;
+  for (const [a, b] of [...comments, ...data.map((d): [number, number] => [d.from, d.to])].sort((x, y) => y[0] - x[0])) out = out.slice(0, a) + out.slice(b);
+  return out;
 }
 
 /**
@@ -151,16 +161,6 @@ export function denial(why: string): string {
  * Each subcommand of a shell command is checked against the deny rules of the sweep runs, then the writes of the command are checked against the working folder.
  * @req NFR:reactor/chat/no-prompt
  */
-/** The commands of a chat on a PR of another. */
-const REPORT = /^(?:cd|gh\s+(?:pr\s+(?:view|diff|checks|list|comment|review)|issue\s+view|api)|git\s+(?:-C\s+\S+\s+)?(?:status|log|diff|show)|ls|cat|head|tail|wc|grep|jq|echo|true|catalyst\s+pr\s+report)(?=\s|$)/;
-
-/** True when each part of a command only reads or reports. @req FR:reactor/chat/guard.untrusted.tools */
-function onlyReports(command: string): boolean {
-  // A quoted heredoc that feeds `cat`, such as the body of a comment, is text.
-  const text = command.replace(/(\bcat\s+<<-?\s*'(\w+)')[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, '$1');
-  return subcommands(text).every((s) => REPORT.test(s) && !/\s--(?:output|ext-diff)\b/.test(s) && !/>(?!&\d)(?!\s*\/dev\/null)/.test(unquoted(s)));
-}
-
 const ONLY_REPORTS = 'A chat on a PR the owner did not write only reads and reports.';
 
 /** The tools that end or remove a session; messaging, starting, and handing off stay open. @req FR:reactor/chat/tori.persona.sessions */
@@ -198,11 +198,8 @@ export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: 
   // @req FR:reactor/chat/guard.untrusted.tools
   if (o.untrusted && tool !== 'Bash' && tool !== 'AskUserQuestion' && tool !== 'mcp__reactor__read_web_page' && !READ_TOOLS.has(tool)) return ONLY_REPORTS;
   if (tool === 'Bash' && typeof input.command === 'string') {
-    if (o.untrusted) {
-      const whole = checkCommand(input.command, scripts, 0, undefined, undefined, true);
-      if (whole) return whole.replace(/^A run/, 'A chat');
-      return onlyReports(input.command) ? secretCommand(input.command) : ONLY_REPORTS;
-    }
+    // The one check of a PR of another: every command is on the list. @req FR:reactor/chat/guard.untrusted.tools
+    if (o.untrusted) return checkCommand(input.command, scripts, 0, undefined, undefined, true)?.replace(/^A run( MUST)?/, 'A chat$1') ?? secretCommand(input.command);
     // The data of Reactor stays as it is, whatever command writes. @req FR:reactor/sweep-driver/switch.never.hook.writes
     if (o.cwd) {
       const kept = checkWrites(input.command, o.cwd, { home: homedir(), data: reactorDir(), temp: [tmpdir(), '/tmp', '/private/tmp'], real: (p) => resolveReal(p, fs), inside: (f, root) => checkPath(f, root) });
@@ -210,7 +207,7 @@ export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: 
     }
     // Catalyst enforces its own gates, so every `catalyst` command runs; the raw git and gh steps stay under the owner rules.
     // The whole command, because the split below hides a pipe and a catalyst command hides its line. @req FR:reactor/sweep-driver/switch.never.owner-only @req FR:reactor/chat/guard.untrusted
-    const whole = checkCommand(input.command, scripts, 0, undefined, undefined, o.untrusted);
+    const whole = checkCommand(input.command, scripts);
     if (whole && /pipe text into a shell|package manager/.test(whole)) return whole.replace(/^A run MUST/, 'A chat MUST');
     const subs = subcommands(input.command);
     const mine = (s: string) => /^(?:npx\s+(?:-y\s+)?|pnpm\s+(?:exec\s+)?|pnpx\s+)?(?:@xerilium\/)?catalyst(?:\s|$)/.test(s);
