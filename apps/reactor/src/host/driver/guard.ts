@@ -143,7 +143,7 @@ export function checkCommand(input: string, script: (name: string) => string | u
       const at = '(?:^|[;&|(\\n`{]|\\$\\()\\s*(?:[A-Za-z_]\\w*=\\S*\\s+)*';
       const only = 'A run on a PR the owner did not write MUST only read with git and find.';
       if (new RegExp(at + 'git(?:\\s+(?:-C\\s*\\S+|--no-pager|-P))*\\s+(?!-C|--no-pager|-P\\b|(?:status|log|diff|show)(?![\\w-]))[^\\s;&|]').test(code)) return only;
-      if (/\bgit\b[^;&|\n]*\s--(?:outp|ext-|textc)/.test(code) || /\bfind\b[^;&|\n]*\s-(?:delete|exec|execdir|ok|okdir|fls|fprint\w*)(?![\w-])/.test(code)) return only;
+      if (/\bgit\b[^;&|\n]*\s--(?:outp|ext|textc)/.test(code) || /\bfind\b[^;&|\n]*\s-(?:delete|exec|execdir|ok|okdir|fls|fprint\w*)(?![\w-])/.test(code)) return only;
     }
     // @req FR:reactor/sweep-driver/switch.untrusted.catalyst
     if (untrusted && /(?:^|[\s\/;&|(])catalyst(?:\.js)?\s+(?:-\S+\s+)*(?:run|pr-loop|pr(?!\s+report\b))\b/.test(code)) return 'A run on a PR the owner did not write MUST NOT run catalyst, because it reads the playbooks of that PR.';
@@ -191,6 +191,7 @@ export interface ShellCommand { words: string[]; to: string[]; stdin?: string; l
 
 /**
  * Reads a shell text into its commands, its comments, and its heredoc bodies. A `$` in single quotes reads as `\u0001`, and `\u0002` stands for the output of a substitution.
+ * A `-1` in `loose` marks a command that no list can vouch for: it expands a variable, loses a redirect target, or has a paren inside it, which zsh may run.
  * `unsure` marks a text this reader cannot follow as a shell does, so a caller must not set any of it aside.
  * Self-contained, because the hook file carries its source.
  * @req FR:reactor/sweep-driver/switch.never.hook.writes
@@ -213,8 +214,10 @@ export function lexShell(text: string): { commands: ShellCommand[]; comments: [n
     let math = arithmetic ? 1 : 0;
     let i = from;
     const add = (v: string) => { word = (word ?? '') + v; };
+    const expands = /\$[A-Za-z_{0-9@*=~^+]/;
     const endWord = () => {
       if (word !== undefined) {
+        if (next === 'skip' && expands.test(word)) cmd.loose.push(-1);
         if (next === 'to') cmd.to.push(word);
         else if (next === 'word') { if (loose || /\{[^}]*(?:,|\.\.)[^}]*\}/.test(bare) || /^-.*[*?[]/.test(bare)) cmd.loose.push(cmd.words.length); cmd.words.push(word); }
         next = 'word';
@@ -259,25 +262,28 @@ export function lexShell(text: string): { commands: ShellCommand[]; comments: [n
             if ((d.tabs ? line.replace(/^\t+/, '') : line) === d.end) ended = true; else body.push(line);
           }
           d.cmd.stdin = body.join('\n');
+          if (!d.quoted && expands.test(d.cmd.stdin)) d.cmd.loose.push(-1);
           // The shell runs a substitution of an unquoted body.
           if (!ended || (!d.quoted && /\$[([{]|`/.test(d.cmd.stdin))) unsure = true;
           if (ended) bodies.push({ from: i, to: stop });
         }
         const had = docs.length > 0;
         docs = [];
+        if (next !== 'word') cmd.loose.push(-1);
         endCmd();
         i = had ? at : i + 1;
       } else if (c === ' ' || c === '\t') { endWord(); i++; }
       else if (c === '&' && text[i + 1] === '>') { endWord(); i += text[i + 2] === '>' ? 3 : 2; next = 'to'; }
-      else if (c === '(') { if (text[i + 1] === '(') { unsure = true; math = math || depth + 1; } endCmd(); depth++; i++; }
+      else if (c === '(') { if (text[i + 1] === '(') { unsure = true; math = math || depth + 1; } if (word !== undefined || cmd.words.length || next !== 'word') cmd.loose.push(-1); endCmd(); depth++; i++; }
       else if (c === ')') { endCmd(); if (closer && !depth) { if (docs.length) unsure = true; return i + 1; } depth--; if (depth < math) math = 0; i++; }
-      else if (c === ';' || c === '&' || c === '|') { endCmd(); i++; }
+      else if (c === ';' || c === '&' || c === '|') { endWord(); if (next !== 'word') cmd.loose.push(-1); endCmd(); i++; }
       else if (c === '#' && word === undefined) { const at = i; while (i < text.length && text[i] !== '\n') i++; comments.push([at, i]); }
       else if (c === '>') {
         if (word !== undefined && /^\d$/.test(word)) word = undefined;
         endWord();
         i += text[i + 1] === '>' || text[i + 1] === '|' ? 2 : 1;
-        const dup = /^&(?:\d+|-)/.exec(text.slice(i));
+        // `>&1.rc` writes a file: only a whole word of digits, or `-`, is a descriptor.
+        const dup = /^&(?:\d+|-)(?=$|[ \t\n;&|<>()])/.exec(text.slice(i));
         if (dup) i += dup[0].length; else { if (text[i] === '&') i++; next = 'to'; }
       } else if (c === '<') {
         endWord();
@@ -343,6 +349,10 @@ export function checkReadOnly(input: string): string | undefined {
   const { commands, unsure } = lexShell(input);
   if (unsure) return NO;
 
+  // A URL or a `HOST/owner/repo` sends the call, and what it carries, to another host.
+  const away = (ref: string) => ref.includes('://') && !/^https:\/\/github\.com\//.test(ref);
+  const awayRepo = (repo: string) => !/^(?:(?:https:\/\/)?github\.com\/)?[\w.-]+\/[\w.-]+$/.test(repo);
+
   const api = (words: string[], loose: number[]): string | undefined => {
     const methods: string[] = [];
     const fields: string[] = [];
@@ -361,14 +371,15 @@ export function checkReadOnly(input: string): string | undefined {
       else if (attached) { flag = w.slice(0, w.indexOf('=')); value = w.slice(w.indexOf('=') + 1); }
       else { if (loose.includes(i + 1) || words[i + 1] === undefined) return API; value = words[++i]!; }
       if (flag === '-X' || flag === '--method') { if (!/^(?:GET|POST|PUT|PATCH|DELETE)$/i.test(value)) return API; methods.push(value.toUpperCase()); }
-      else if (/^(?:-[fF]|--field|--raw-field)$/.test(flag)) fields.push(value);
-      else if (flag === '--input') file = true;
-      else if (flag === '-H' || flag === '--header') { if (/method-override|[$\u0002]/i.test(value)) return API; }
+      // `-F` reads `@file` and sends it; `-f` sends the text as it is.
+      else if (/^(?:-[fF]|--field|--raw-field)$/.test(flag)) { if ((flag === '-F' || flag === '--field') && /^[^=]*=@(?!-$)/.test(value)) return API; fields.push(value); }
+      else if (flag === '--input') { if (value !== '-') return API; file = true; }
+      else if (flag === '-H' || flag === '--header') { if (/method-override|^\s*host\s*:|[$\u0002]/i.test(value)) return API; }
       else if (flag === '-q' || flag === '--jq') { if (readsEnv(value)) return NO; }
       else if (!/^(?:-[tp]|--(?:template|preview|cache))$/.test(flag)) return API;
     }
     const path = paths[0] ?? '';
-    if (paths.length !== 1 || unknown.test(path)) return API;
+    if (paths.length !== 1 || unknown.test(path) || path.includes('://')) return API;
     if (path === 'graphql') {
       // Each field is named in the command, and the query is written out in full.
       if (file || fields.some((f) => !/^[\w[\]]+=/.test(f))) return API;
@@ -390,17 +401,47 @@ export function checkReadOnly(input: string): string | undefined {
     return undefined;
   };
 
-  /** A `gh pr comment` or `gh pr review`: only the flags that post. */
+  /** A `gh pr comment` or `gh pr review`: only the flags that post, with a body from the command or its stdin. */
   const post = (words: string[], loose: number[]): string | undefined => {
     const review = words[2] === 'review';
     for (let i = 3; i < words.length; i++) {
       const w = words[i]!;
       if (loose.includes(i)) return NO;
-      if (!w.startsWith('-')) { if (unknown.test(w)) return NO; continue; }
+      if (!w.startsWith('-')) { if (unknown.test(w) || away(w)) return NO; continue; }
       if (review ? /^(?:-[car]|--(?:comment|approve|request-changes))$/.test(w) : /^--(?:edit-last|create-if-none)$/.test(w)) continue;
-      if (/^--(?:body|body-file|repo)=/.test(w)) continue;
-      if (!/^(?:-[bFR]|--(?:body|body-file|repo))$/.test(w) || loose.includes(i + 1)) return NO;
-      i++;
+      const m = /^(--(?:body|body-file|repo))=([\s\S]*)$/.exec(w);
+      const flag = m ? m[1]! : w;
+      if (!/^(?:-[bFR]|--(?:body|body-file|repo))$/.test(flag) || (!m && loose.includes(i + 1))) return NO;
+      const value = m ? m[2]! : words[++i] ?? '';
+      if ((flag === '-F' || flag === '--body-file') && value !== '-') return NO;
+      if ((flag === '-R' || flag === '--repo') && awayRepo(value)) return NO;
+    }
+    return undefined;
+  };
+
+  /** A `gh` read: each flag is exact and known, so a value attached to a short flag, such as `-qenv`, is none of them. */
+  const view = (words: string[], loose: number[]): string | undefined => {
+    if (loose.length) return NO;
+    for (let i = 3; i < words.length; i++) {
+      const w = words[i]!;
+      if (!w.startsWith('-')) { if (away(w)) return NO; continue; }
+      if (/^(?:-[cd]|--(?:comments|name-only|patch|required|watch|fail-fast|draft))$/.test(w)) continue;
+      const m = /^(--[a-z-]+)=([\s\S]*)$/.exec(w);
+      const flag = m ? m[1]! : w;
+      if (!/^(?:-[RqtLSslABHaie]|--(?:repo|jq|template|json|limit|search|state|label|author|assignee|base|head|app|color|interval|exclude))$/.test(flag)) return NO;
+      const value = m ? m[2]! : words[++i] ?? '';
+      if ((flag === '-q' || flag === '--jq') && readsEnv(value)) return NO;
+      if ((flag === '-R' || flag === '--repo') && awayRepo(value)) return NO;
+    }
+    return undefined;
+  };
+
+  /** `jq` with no program from a file or a module, which a PR can write. */
+  const jq = (words: string[], loose: number[]): string | undefined => {
+    if (loose.length) return NO;
+    for (const w of words.slice(1)) {
+      if (readsEnv(w) || /(?:^|[;\s])(?:include|import)(?:\s|#[^\n]*\n)*"/.test(w)) return NO;
+      if (w.startsWith('-') && !/^(?:-|--|-[rRnscCMSaej0]+|--(?:raw-output0?|raw-input|compact-output|slurp|null-input|exit-status|sort-keys|join-output|ascii-output|color-output|monochrome-output|tab|indent|stream|arg|argjson|slurpfile|rawfile|args|jsonargs))$/.test(w)) return NO;
     }
     return undefined;
   };
@@ -409,19 +450,21 @@ export function checkReadOnly(input: string): string | undefined {
     if (to.some((t) => t !== '/dev/null')) return NO;
     const [name, a, b] = words;
     if (name === undefined) continue;
+    // A variable prints the environment.
+    if (loose.includes(-1) || words.some((w) => /\$[A-Za-z_{0-9@*=~^+]/.test(w))) return NO;
     let why: string | undefined = NO;
     if (/^(?:cd|ls|cat|head|tail|wc|grep|echo|true)$/.test(name)) why = undefined;
     else if (name === 'find') why = loose.length || words.some((w) => unknown.test(w) || /^-(?:delete|exec|execdir|ok|okdir|fls|fprint\w*)$/.test(w)) ? GIT : undefined;
-    else if (name === 'jq') why = words.some((w) => readsEnv(w)) ? NO : undefined;
+    else if (name === 'jq') why = jq(words, loose);
     else if (name === 'catalyst') why = a === 'pr' && b === 'report' ? undefined : NO;
     else if (name === 'git') {
       let k = 1;
       while (words[k] === '-C' || words[k] === '--no-pager' || words[k] === '-P') k += words[k] === '-C' ? 2 : 1;
-      why = /^(?:status|log|diff|show)$/.test(words[k] ?? '') && !loose.length && !words.some((w) => unknown.test(w) || /^--(?:outp|ext-|textc)/.test(w)) ? undefined : GIT;
+      why = /^(?:status|log|diff|show)$/.test(words[k] ?? '') && !loose.length && !words.some((w) => unknown.test(w) || /^--(?:outp|ext|textc)/.test(w)) ? undefined : GIT;
     } else if (name === 'gh') {
       if (a === 'api') why = api(words, loose);
       else if (a === 'pr' && (b === 'comment' || b === 'review')) why = post(words, loose);
-      else if ((a === 'pr' && /^(?:view|diff|checks|list)$/.test(b ?? '')) || (a === 'issue' && b === 'view')) why = words.some((w, i) => (/^(?:-q|--jq)$/.test(words[i - 1] ?? '') || w.startsWith('--jq=')) && readsEnv(w)) ? NO : undefined;
+      else if ((a === 'pr' && /^(?:view|diff|checks|list)$/.test(b ?? '')) || (a === 'issue' && b === 'view')) why = view(words, loose);
     }
     if (why) return why;
   }
