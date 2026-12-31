@@ -60,7 +60,7 @@ describe('the menu of a PR link', () => {
     expect(fireEvent.contextMenu(other!)).toBe(true);
     expect(fireEvent.contextMenu(box.querySelector('textarea')!)).toBe(true);
     expect(fireEvent.contextMenu(pr!)).toBe(false);
-    expect(within(await screen.findByRole('menu')).getAllByRole('menuitem')).toHaveLength(2);
+    expect(within(await screen.findByRole('menu')).getAllByRole('menuitem')).toHaveLength(3);
     box.remove();
   });
 });

@@ -495,6 +495,26 @@ export class GitHub {
   }
 
   /**
+   * The open milestones of many repos, each with its count of open PRs. A repo that cannot be read is left out.
+   * @req FR:reactor/followups/facts.milestone.read
+   */
+  async openMilestones(repos: readonly string[]): Promise<Map<string, import('./suggestions').MilestoneFacts[]>> {
+    const safe = repos.filter((r) => /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(r));
+    const out = new Map<string, import('./suggestions').MilestoneFacts[]>();
+    for (let i = 0; i < safe.length; i += 20) {
+      const group = safe.slice(i, i + 20);
+      const query = group.map((repo, n) => { const [owner, name] = repo.split('/'); return `r${n}: repository(owner: "${owner}", name: "${name}") { milestones(states: OPEN, first: 100) { nodes { number title dueOn pullRequests(states: OPEN) { totalCount } } } }`; }).join(' ');
+      const r = (await this.call('https://api.github.com/graphql', { query: `query { ${query} }` })) as Node;
+      if (!r.data) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
+      group.forEach((repo, n) => {
+        const found = r.data[`r${n}`]?.milestones as Node | undefined;
+        if (found) out.set(repo, nodes(found).map((m) => ({ number: m.number, title: m.title, openPrs: m.pullRequests?.totalCount ?? 0, ...(m.dueOn ? { dueOn: m.dueOn } : {}) })));
+      });
+    }
+    return out;
+  }
+
+  /**
    * One search, paged past 50.
    * @req FR:reactor/github-connection/read.page
    * @req FR:reactor/github-connection/read.window.search

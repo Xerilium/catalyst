@@ -18,12 +18,33 @@ export function nameBundle(plist: string): string {
 }
 
 /**
- * The plist of the dev copy: the Reactor name, program, icon, and its own id, so macOS keeps it apart from other Electron apps. Pure.
+ * The plist of the dev copy: the Reactor name, program, icon, its own id, so macOS keeps it apart from other Electron apps, and the link scheme. Pure.
  * @req FR:reactor/app/host.name.dev.bundle
+ * @req FR:reactor/app/link.scheme.dev.bundle
  */
 export function devBundle(plist: string): string {
   let out = nameBundle(plist);
   out = setKey(out, 'CFBundleExecutable', DEV_EXE);
   out = setKey(out, 'CFBundleIconFile', 'reactor.icns');
-  return setKey(out, 'CFBundleIdentifier', 'com.xerilium.catalyst.reactor.dev');
+  return addScheme(setKey(out, 'CFBundleIdentifier', 'com.xerilium.catalyst.reactor.dev'));
+}
+
+/** Adds the URL type at the end of the top dictionary, once. */
+function addScheme(xml: string): string {
+  if (xml.includes('CFBundleURLTypes')) return xml;
+  const at = xml.lastIndexOf('</dict>');
+  const types = '<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Reactor link</string><key>CFBundleURLSchemes</key><array><string>reactor</string></array></dict></array>';
+  return xml.slice(0, at) + types + xml.slice(at);
+}
+
+/**
+ * The files of the app folder inside the dev copy. macOS opens the copy with no argument for a link, so the copy itself names the app to run.
+ * The name and the version stay those of the app, so the data folder does not change. Pure.
+ * @req FR:reactor/app/link.scheme.dev.bundle
+ */
+export function devAppStub(pkg: { name?: string; version?: string }, entry: string): Record<string, string> {
+  return {
+    'package.json': JSON.stringify({ name: pkg.name, version: pkg.version, main: 'main.cjs' }),
+    'main.cjs': `require(${JSON.stringify(entry)});\n`,
+  };
 }

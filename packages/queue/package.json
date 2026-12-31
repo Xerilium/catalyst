@@ -56,6 +56,8 @@
     "./need": "./src/need.ts",
     "./resolve": "./src/resolve.ts",
     "./marker": "./src/marker.ts",
-    "./prRef": "./src/prRef.ts"
+    "./prRef": "./src/prRef.ts",
+    "./prLink": "./src/prLink.ts",
+    "./suggestions": "./src/suggestions.ts"
   }
 }

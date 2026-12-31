@@ -18,7 +18,7 @@ export interface MilestoneChip { key: string; name: string; /** Each repo that h
 export const rowKey = (r: Pick<QueueRow, 'repo' | 'number'>) => `${r.repo}#${r.number}`;
 
 /** The identity of a row in a count: a follow-up by its id, a PR by its key. */
-export const idOfRow = (r: QueueRow): string => { const f = (r as { followup?: { id: string } }).followup; return f ? `followup:${f.id}` : rowKey(r); };
+export const idOfRow = (r: QueueRow): string => { const { followup: f, suggestion: g } = r as { followup?: { id: string }; suggestion?: { id: string } }; return f ? `followup:${f.id}` : g ? `suggestion:${g.id}` : rowKey(r); };
 
 /**
  * The one count of a list: the distinct PRs (and follow-ups) in it.
@@ -81,7 +81,7 @@ export const DECISION_SUBS = ['questions', 'approvals', 'followups', 'escalation
 export type DecisionSub = (typeof DECISION_SUBS)[number];
 /** The sub-group of a row of Needs decision: every row has one. */
 export function decisionKind(r: QueueRow): DecisionSub {
-  if ('followup' in r && (r as { followup?: unknown }).followup) return 'followups';
+  if (('followup' in r && (r as { followup?: unknown }).followup) || 'suggestion' in r) return 'followups';
   const a = r.detail?.question?.action;
   if (r.detail?.question && !a) return 'questions';
   return a === 'assist' ? 'approvals' : 'escalations';
@@ -188,7 +188,7 @@ export function listRows(rows: QueueRow[], s: Sel): QueueRow[] {
 export function outsideMatches(rows: QueueRow[], s: Sel, shown: ReadonlySet<string>): QueueRow[] {
   if (!s.search.trim()) return [];
   const score = (r: QueueRow): number => [s.repos.length > 0 && hasRepo(s, r), s.milestones.length > 0 && hasMs(s, r), !!s.needs && isNeedsMe(groupOfRow(r)), !!s.pinned && groupOfRow(r) === 'pinned'].filter(Boolean).length;
-  return once(rows).filter((r) => !(r as { followup?: unknown }).followup && !shown.has(idOfRow(r)) && hasText(s, r))
+  return once(rows).filter((r) => !(r as { followup?: unknown }).followup && !('suggestion' in r) && !shown.has(idOfRow(r)) && hasText(s, r))
     .sort((a, b) => score(b) - score(a) || GROUP_ORDER.indexOf(groupOfRow(a)) - GROUP_ORDER.indexOf(groupOfRow(b)));
 }
 

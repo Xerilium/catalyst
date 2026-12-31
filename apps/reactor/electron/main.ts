@@ -20,6 +20,7 @@ import { shouldOffer, updateSkip } from './update';
 import { allowedAgent, allowedNavigation, badgeOf, allowedPermission, trustedSender, windowPrefs } from './policy';
 import { openRoute, parsePaneCommand } from './pane';
 import { createPane } from './paneview';
+import { claimScheme, createLinkGate, linkInArgv } from './link';
 import { createPageReader } from './webread';
 import { CATALYST_VERSION } from '../src/version';
 import { aboutOptions, HELP_LINKS, menuTemplate, OVERLAY_HEIGHT, overlayColors, parseCommand, windowOptions, type ShellCommand } from './chrome';
@@ -77,6 +78,27 @@ function badgeFromTitle(win: BrowserWindow) {
 function focusExistingWindow() {
   const w = board;
   if (w && !w.isDestroyed()) { if (w.isMinimized()) w.restore(); w.focus(); }
+}
+
+/** Holds a link until the board listens. */
+const links = createLinkGate({
+  send: (l) => { if (board && !board.isDestroyed()) board.webContents.send('reactor:link', l); },
+  log: (event, fields) => linkLog(event, fields),
+});
+/** The host log, once it exists. */
+let linkLog: (event: string, fields: Record<string, unknown>) => void = () => undefined;
+
+/**
+ * Takes one link from outside; a good one brings the window to the front.
+ * @req FR:reactor/app/link.front
+ * @req FR:reactor/app/link.safe
+ */
+function openLink(url: unknown) {
+  if (!links.receive(url) || !board || board.isDestroyed()) return;
+  if (board.isMinimized()) board.restore();
+  board.show();
+  board.focus();
+  app.focus({ steal: true });
 }
 
 /**
@@ -187,6 +209,10 @@ async function open() {
   if (saved.maximized) win.maximize();
   keepState(win);
   board = win;
+  linkLog = (e, f) => log.write(e, f);
+  // A page that loads again is not ready until it listens. @req FR:reactor/app/link.wait
+  win.webContents.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) links.reset(); });
+  win.webContents.on('render-process-gone', () => links.reset());
   denyNewWindows(win);
   pinToOrigin(win, origin);
   badgeFromTitle(win);
@@ -357,9 +383,17 @@ ipcMain.handle('reactor:menu', (e) => {
   if (fromPage(e) && win) Menu.getApplicationMenu()?.popup({ window: win, x: 8, y: 44 });
 });
 
+/** The board page listens for links. @req FR:reactor/app/link.wait */
+ipcMain.on('reactor:link-ready', (e) => { if (fromPage(e) && e.sender === board?.webContents) links.ready(); });
+
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', focusExistingWindow);
+  // Windows sends a link as an argument of a second start; macOS sends an event, which may come before the app is ready. @req FR:reactor/app/link.scheme @req FR:reactor/app/host.single
+  app.on('second-instance', (_e, argv) => { focusExistingWindow(); const url = linkInArgv(argv); if (url) openLink(url); });
+  app.on('open-url', (e, url) => { e.preventDefault(); openLink(url); });
+  const first = linkInArgv(process.argv);
+  if (first) openLink(first);
+  claimScheme(app, { execPath: process.execPath, defaultApp: !!process.defaultApp });
   app.whenReady().then(open).catch((e) => { console.error(e); app.quit(); });
   app.on('window-all-closed', () => app.quit());
 }

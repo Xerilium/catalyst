@@ -80,8 +80,12 @@ import { createDesktop } from './desktop';
 import { createDriverRoutes, type DriverRoutes } from './routes';
 import { createFollowups } from '../followups';
 import { createFollowupRoutes } from '../followups-routes';
+import { createSuggestionRoutes, createSuggestions } from '../suggestions';
 import { RELEASES } from '../catalyst';
 import { knownRepos } from '@xerilium/catalyst-queue/policy';
+import { prExcluded } from '@xerilium/catalyst-queue/exclude';
+import { GitHub } from '@xerilium/catalyst-queue/github';
+import { loadPolicy } from '@xerilium/catalyst-queue/read';
 import { createWebRead, parseHosts, type WebReadDeps } from '../webread';
 import { homedir } from 'node:os';
 import { createChat } from '../chat/chat';
@@ -485,18 +489,31 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   // A saved note also goes into the live chat session of its PR; with none, it stays saved and rides the next run. @req FR:reactor/chat/note.deliver
   if (!mock) actions.onComment = (c) => { void chat.deliver(c.key, c.text, c.at).catch(() => undefined); };
   const chatRoutes = createChatRoutes(chat);
+  /** The known repos of Reactor: the emoji and owner entries and the repos of the board, less the excluded ones. @req FR:reactor/queue/policy.repos */
+  const workRepos = (): string[] => {
+    const v = values();
+    const out = [...knownRepos(v['queue.emoji'] ?? '', (v['queue.owners'] ?? '').split(/[;,]/).map((x) => x.trim()).filter(Boolean)), ...(board?.rows.map((r) => r.repo) ?? [])];
+    const skip = new Set((v['queue.exclude-repos'] ?? '').split(/[;,]/).map((x) => x.trim().toLowerCase()).filter(Boolean));
+    const seen = new Set<string>();
+    return out.filter((r) => r.includes('/') && !skip.has(r.toLowerCase()) && !seen.has(r.toLowerCase()) && !!seen.add(r.toLowerCase()));
+  };
+  // The suggestions from GitHub facts: no AI, and no write to GitHub. @req FR:reactor/followups/facts.rules @req FR:reactor/followups/facts.readonly
+  const suggestions = createSuggestions({
+    file: reactorPath(...(mock ? ['mock', 'suggestions.json'] : ['suggestions.json'])),
+    repos: workRepos,
+    facts: () => {
+      const policy = loadPolicy(policyFile(env, appDir), { readFile: (p) => readFileSync(p, 'utf8') });
+      return (store.facts?.() ?? []).filter((f) => !prExcluded(f, policy));
+    },
+    milestones: async (repos) => (mock ? new Map() : new GitHub(await tokenSource(env).get(), githubMeter(env).wrap((url: string, init: Parameters<typeof fetch>[1]) => withApiBase(fetch, env)(url, init)) as never).openMilestones(repos)),
+    log: write,
+  });
   // The follow-ups: listed for the owner, started as fresh sessions in the target repo by the one driver. @req FR:reactor/followups/start
   const followups = createFollowups({
     ...(mock ? { file: reactorPath('mock', 'followups.json') } : {}),
     values,
     // The known repos of Reactor: the emoji and owner entries and the repos of the board, less the excluded ones. @req FR:reactor/queue/policy.repos
-    repos: () => {
-      const v = values();
-      const out = [...knownRepos(v['queue.emoji'] ?? '', (v['queue.owners'] ?? '').split(/[;,]/).map((x) => x.trim()).filter(Boolean)), ...(board?.rows.map((r) => r.repo) ?? [])];
-      const skip = new Set((v['queue.exclude-repos'] ?? '').split(/[;,]/).map((x) => x.trim().toLowerCase()).filter(Boolean));
-      const seen = new Set<string>();
-      return out.filter((r) => r.includes('/') && !skip.has(r.toLowerCase()) && !seen.has(r.toLowerCase()) && !!seen.add(r.toLowerCase()));
-    },
+    repos: workRepos,
     catalystRepo: () => env.REACTOR_CATALYST_REPO || RELEASES,
     autoOn: () => driver.autoOn() && !driver.paused(),
     sourceClosed: (pr) => !!board && board.rows.length > 0 && !board.rows.some((r) => `${r.repo}#${r.number}`.toLowerCase() === pr.toLowerCase()),
@@ -688,7 +705,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     // One entry for each collection; the other settings keep one entry each. @req FR:reactor/sweep-driver/config.history.collection
     settingsChanged: (c) => { launch.changed(c.map((x) => x.key)); const { notes, rest } = collectionNotes(c, collections, collectionNames); for (const n of notes) driver.note(n); for (const x of rest) driver.note(configNote(x)); },
     bindSettings: (put) => { putSettings = put; },
-    routes: both(tldr.routes, both(createAgentRoutes(agents), both(toriHost.routes, both(createFollowupRoutes(followups, () => driver.poke()), both(chatRoutes, both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } }, signIn))))))), preflight,
+    routes: both(tldr.routes, both(createAgentRoutes(agents), both(toriHost.routes, both(createFollowupRoutes(followups, () => driver.poke()), both(createSuggestionRoutes(suggestions), both(chatRoutes, both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } }, signIn)))))))), preflight,
     start() {
       // A stall of the main loop over 200 ms goes to the log. @req NFR:reactor/sweep-driver/perf.stall
       if (!mock) {

@@ -294,7 +294,9 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
   const reload = () => pane?.command({ type: 'reload' });
   /** The top bar's pane button. @req FR:reactor/app/pane.toolbar */
   const toggle = () => { if (savedRef.current.open) close(); else patch({ open: true }); };
-  return { openUrl, wrap, active, reload, toggle, isOpen: open };
+  /** Puts the PR page in front of the Chat tab. @req FR:reactor/app/link.show */
+  const showPr = () => { wantKey.current = ''; setChatTab(false); };
+  return { openUrl, wrap, active, reload, toggle, showPr, isOpen: open };
 }
 
 /**

@@ -3,10 +3,11 @@
  */
 import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, shell, WebContentsView, session } from 'electron';
 import type { PaneCommand, PaneEvent, PaneNotice, PaneState } from '@xerilium/catalyst-ui';
+import { reactorLinkOf } from '@xerilium/catalyst-queue/prLink';
 import { menuIconPng } from './menuicons';
 import { contextMenuTemplate, paneMenuTemplate, paneShortcut, type PaneMenuCommand } from './panemenu';
 import { allowedExternal } from './policy';
-import { MAX_HOSTS, forwardedKey, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, lockPermissions, requestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, paneFactor, scaleBounds, serverAddress, serverNavAllowed, serverTarget, serverWindowOpen, signinUrl } from './pane';
+import { MAX_HOSTS, forwardedKey, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, lockPermissions, requestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, jumpsToReview, paneFactor, scaleBounds, serverAddress, serverNavAllowed, serverTarget, serverWindowOpen, signinUrl } from './pane';
 
 const ZOOM_STEP = 0.5;
 /** The Server tab's own session, apart from the GitHub pane and the board, kept for the run. */
@@ -236,7 +237,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void, log
     // Error -3 is a load the page cancelled.
     wc.on('did-fail-load', (_e, code, _d, _u, main) => { if (main && code !== -3) { notice = { kind: 'error' }; emit(); } });
     wc.on('context-menu', () => {
-      Menu.buildFromTemplate(contextMenuTemplate({ canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), run: exec })).popup({ window: win });
+      Menu.buildFromTemplate(contextMenuTemplate({ canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), run: exec, pr: !!reactorLinkOf(wc.getURL()) })).popup({ window: win });
     });
     if (app.isPackaged) wc.on('devtools-opened', () => wc.closeDevTools());
     wc.on('before-input-event', (e, i) => {
@@ -259,6 +260,8 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void, log
       case 'browser': if (allowedExternal(wc.getURL()) || (tab === 'server' && serverAddress(wc.getURL()))) void shell.openExternal(wc.getURL()); break;
       case 'find': if (!win.isDestroyed()) send({ type: 'find' }); break;
       case 'zoom-in': zoomTab('in'); break;
+      // @req FR:reactor/app/link.copy
+      case 'copy-reactor': { const link = reactorLinkOf(wc.getURL()); if (link) clipboard.writeText(link); break; }
       case 'zoom-out': zoomTab('out'); break;
       case 'zoom-reset': zoomTab('reset'); pinch(shown(), true); break;
       case 'sites': if (!win.isDestroyed()) send({ type: 'sites' }); break;
@@ -279,7 +282,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void, log
     const f = win.webContents.getZoomFactor();
     // Each item shows its icon. A template image takes the color of the menu on macOS. @req FR:reactor/app/pane.toolbar.menu
     const mac = process.platform === 'darwin';
-    const items = paneMenuTemplate({ run: exec }).map(({ glyph, ...i }) => {
+    const items = paneMenuTemplate({ run: exec, pr: !!reactorLinkOf(shown()!.webContents.getURL()) }).map(({ glyph, ...i }) => {
       if (!glyph) return i;
       const icon = nativeImage.createFromBuffer(menuIconPng(glyph, 32, mac ? [0, 0, 0] : [90, 90, 90]), { scaleFactor: 2 });
       if (mac) icon.setTemplateImage(true);
@@ -297,7 +300,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void, log
       // Another PR starts at actual size. @req FR:reactor/app/pane.zoom
       if (v.webContents.getURL() && !sameAddress(v.webContents.getURL(), url)) { zooms.pr = 0; zooms.server = 0; v.webContents.setZoomLevel(0); pinch(v, true); }
       if (tab === 'server') { tab = 'pr'; apply(); }
-      if (sameAddress(v.webContents.getURL(), url)) { emit(); return; }
+      if (sameAddress(v.webContents.getURL(), url) && !jumpsToReview(v.webContents.getURL(), url)) { emit(); return; }
       notice = undefined;
       void nav(v.webContents, url).catch(() => undefined);
     },

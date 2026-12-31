@@ -806,6 +806,9 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-nextq li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-people { margin: var(--gen-space-s) 0 0; padding: 0; list-style: none; max-height: 240px; overflow: auto; }
 .rx-outside { margin-top: var(--gen-space-l); }
+.rx-linked { margin-bottom: var(--gen-space-l); }
+.rx-linked header { display: flex; align-items: center; gap: var(--gen-space-s); }
+.rx-linked h2 { margin: 0; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); }
 .rx-outside h2 { margin: 0 0 var(--gen-space-s); font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); }
 .rx-outside ul { margin: 0 0 var(--gen-space-s); padding: 0; list-style: none; }
 .rx-outside li { display: flex; flex-wrap: wrap; gap: var(--gen-space-s); padding: var(--gen-space-xs) 0; }

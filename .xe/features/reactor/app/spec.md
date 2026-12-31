@@ -322,6 +322,25 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
   - **FR:pane.secure.auth.keep** (P2): Page MUST keep each confirmed host in the page state and send it to the shell at launch
 - **FR:pane.bridge** (P1): Shell MUST answer the pane calls only for the window's own origin
 
+### FR:link: Open one PR from another app
+
+Project Maintainer needs a link to one pull request so that any app can take them to it in Reactor.
+
+- **FR:link.@url** (P1): Interface: `reactor://{owner}/{repo}/{number}` and `reactor://{owner}/{repo}/pull/{number}`
+- **FR:link.parse** (P1): Shell MUST ignore every link that is not exactly one of these forms, with GitHub name characters, a positive whole number, and a short length
+  - **FR:link.parse.address** (P1): Reactor MUST build the GitHub address of the PR from the checked parts, and MUST NOT load an address that a link carries
+- **FR:link.safe** (P1): A link MUST only show a PR, and MUST NOT act on it, run a command, send a message, or change a setting
+- **FR:link.scheme** (P1): Installed app MUST register the `reactor` scheme on macOS and Windows, so a link starts a closed Reactor
+  - **FR:link.scheme.dev** (P2): A run from source MUST take the scheme only when no other app holds it
+  - **FR:link.scheme.dev.bundle** (P2): The macOS dev copy MUST declare the scheme and MUST start Reactor when a link opens it
+- **FR:link.front** (P1): A link MUST bring the one Reactor window to the front
+- **FR:link.wait** (P1): A link that arrives before the board is ready MUST wait for it, and the newest link wins
+- **FR:link.show** (P1): Page MUST select the row of the linked PR and open the PR in the pane
+  - **FR:link.show.hidden** (P1): Page MUST show a row that the view hides under a `Linked PR` heading, and MUST NOT change the saved filters or groups
+  - **FR:link.show.outside** (P1): Page MUST open a PR that the queue does not hold in the pane from its GitHub address
+- **FR:link.copy** (P2): Each menu that offers Copy link for a PR MUST also offer Copy Reactor link
+- **FR:link.agent** (P3): Reactor MUST tell its agents the link form, and MUST tell them not to post it on GitHub
+
 ### Non-functional Requirements
 
 - **NFR:test.e2e** (P2): The built app MUST have one end-to-end smoke in real Electron, with a fake GitHub, a fake claude, and a temp home, that checks the board, the pane, the chat history, the overlays over the pane, the stall of the host, the quit with seven sessions, the identity of a bin, and the buttons by author

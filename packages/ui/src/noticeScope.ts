@@ -6,6 +6,7 @@ import { waitsOnOwner } from '@xerilium/catalyst-queue/focus';
 import { classify } from '@xerilium/catalyst-queue/path';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { isFollowupRow } from './FollowupsGroup';
+import { isSuggestionRow } from './SuggestionsGroup';
 import { t } from './strings';
 
 export type ScopeKind = 'decisions' | 'suggested';
@@ -13,7 +14,7 @@ export type ScopeKind = 'decisions' | 'suggested';
 /** The rows of a scope, from every row of the board and no saved view. */
 export const scopeRows = (kind: ScopeKind, rows: QueueRow[]): QueueRow[] => (kind === 'suggested'
   ? rows.filter(isFollowupRow)
-  : rows.filter((r) => !isFollowupRow(r) && waitsOnOwner(r) && classify(r).step === 'decision'));
+  : rows.filter((r) => !isFollowupRow(r) && !isSuggestionRow(r) && waitsOnOwner(r) && classify(r).step === 'decision'));
 
 /** The notices of the host that name a count, by id. */
 const COUNTED: Record<string, ScopeKind> = { decisions: 'decisions', followups: 'suggested' };

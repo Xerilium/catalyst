@@ -2,8 +2,10 @@
  * The menu of a PR link: a right-click, the menu key, or Shift+F10 on any link to a PR, or on a row of the board, offers to copy its address and to open it on GitHub.
  * One listener serves every list, so Focus, chat, and Monitoring links need no code of their own.
  * @req FR:reactor/board-page/ui.link.menu
+ * @req FR:reactor/app/link.copy
  */
 import { useEffect, useState } from 'react';
+import { reactorLinkOf } from '@xerilium/catalyst-queue/prLink';
 import { paneLayerFor } from './confirmPopover';
 import { Copy16Regular, Menu, MenuItem, MenuList, MenuPopover, Open16Regular, PortalMountNodeProvider } from './genesis';
 import { S } from './strings';
@@ -48,11 +50,13 @@ export function PrLinkMenu({ open }: { open: (url: string, opts: { external: tru
   if (!at) return null;
   const close = () => { setAt(null); if (at.from.isConnected) setTimeout(() => at.from.focus({ preventScroll: true }), 0); };
   const layer = paneLayerFor(at.from);
+  const link = reactorLinkOf(at.url);
   const menu = (
     <Menu key={`${at.x},${at.y}`} open onOpenChange={(_, d) => { if (!d.open) close(); }} positioning={{ target: { getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) }, position: 'below', align: 'start' }}>
       <MenuPopover>
         <MenuList>
           <MenuItem icon={<Copy16Regular />} onClick={() => { void navigator.clipboard?.writeText(at.url); close(); }}>{S.paneCopy}</MenuItem>
+          {link && <MenuItem icon={<Copy16Regular />} onClick={() => { void navigator.clipboard?.writeText(link); close(); }}>{S.copyReactorLink}</MenuItem>}
           <MenuItem icon={<Open16Regular />} onClick={() => { open(at.url, { external: true }); close(); }}>{S.sOpenOnGitHub}</MenuItem>
         </MenuList>
       </MenuPopover>

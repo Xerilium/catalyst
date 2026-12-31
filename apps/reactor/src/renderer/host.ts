@@ -4,6 +4,7 @@
 import { FAILED } from '../failed';
 import type { ActResult, ActionKind, Banner, PageState, PollView, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
 import type { FocusCommand } from '@xerilium/catalyst-queue/focus';
+import type { PrLink } from '@xerilium/catalyst-queue/prLink';
 import { detectPlatform, type AccountView, type GoneView, type AutopilotView, type CatalystPr, type UpgradeCheck, type CatalystView, type RepoCatalyst, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type SetupId, type SetupOptionId, type SetupView, type ShellCommand } from '@xerilium/catalyst-ui';
 import { ApiError, ChatFail, type ChatEvent, type ChatNext, type ChatPresence, type ChatView, type AgentInfo } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
@@ -58,7 +59,7 @@ const route = (kind: 'actions' | 'comments' | 'milestone' | 'blocks' | 'blocked-
 interface Bridge {
   open(url: string, options?: OpenOptions): void; pane?(c: PaneCommand): void; onPane?(fn: (e: PaneEvent) => void): () => void;
   platform?: Platform; onCommand?(fn: (c: ShellCommand) => void): () => void; fullscreen?(): Promise<boolean>; onFullscreen?(fn: (on: boolean) => void): () => void; onQuitting?(fn: () => void): () => void; about?(): unknown; menu?(): unknown;
-  pickFolder?(): Promise<string | null>; confirm?(o: { message: string; detail?: string; confirm: string; cancel: string }): Promise<boolean>; setTheme?(mode: 'system' | 'light' | 'dark'): unknown; version?: string;
+  pickFolder?(): Promise<string | null>; onLink?(fn: (link: PrLink) => void): () => void; confirm?(o: { message: string; detail?: string; confirm: string; cancel: string }): Promise<boolean>; setTheme?(mode: 'system' | 'light' | 'dark'): unknown; version?: string;
 }
 const bridge = () => (globalThis as { reactor?: Bridge }).reactor;
 
@@ -85,6 +86,8 @@ export function httpHost(): ReactorHost {
     // A browser has no menu, so there is nothing to hear.
     onCommand: (fn) => bridge()?.onCommand?.(fn) ?? (() => undefined),
     get fullscreen() { const r = bridge(); return r?.fullscreen ? () => r.fullscreen!() : undefined; },
+    /** @req FR:reactor/app/link.show */
+    get onLink() { const r = bridge(); return r?.onLink ? (fn: (l: PrLink) => void) => r.onLink!(fn) : undefined; },
     get onQuitting() { const r = bridge(); return r?.onQuitting ? (fn: () => void) => r.onQuitting!(fn) : undefined; },
     get onFullscreen() { const r = bridge(); return r?.onFullscreen ? (fn: (on: boolean) => void) => r.onFullscreen!(fn) : undefined; },
     get menu() { const r = bridge(); return r?.menu ? () => { void r.menu!(); } : undefined; },
@@ -303,6 +306,16 @@ export function httpHost(): ReactorHost {
     },
     async followupAct(id: string, act: 'start' | 'dismiss' | 'edit', body: { brief?: string } = {}) {
       const res = await fetch(`/api/driver/followups/${encodeURIComponent(id)}/${act}`, { method: 'POST', body: JSON.stringify(body) });
+      if (!res.ok) await fail(res);
+    },
+    /** @req FR:reactor/followups/facts.show */
+    async suggestions() {
+      const res = await fetch('/api/driver/suggestions');
+      if (!res.ok) await fail(res);
+      return ((await res.json()) as { items: never[] }).items;
+    },
+    async dismissSuggestion(id: string) {
+      const res = await fetch('/api/driver/suggestions/dismiss', { method: 'POST', body: JSON.stringify({ id }) });
       if (!res.ok) await fail(res);
     },
     async followupOptions(key: string) {

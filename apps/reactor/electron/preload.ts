@@ -4,7 +4,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 /**
- * What the page sees as `window.reactor`: `platform`, `open(url)`, `pane(command)`, `onPane(listener)`, `onCommand(listener)`, `fullscreen()`, `onFullscreen(listener)`, `version`, `about()`, `menu()`, `confirm(options)`, and `setTheme(theme)`.
+ * What the page sees as `window.reactor`: `platform`, `open(url)`, `pane(command)`, `onPane(listener)`, `onCommand(listener)`, `fullscreen()`, `onFullscreen(listener)`, `onLink(listener)`, `version`, `about()`, `menu()`, `confirm(options)`, and `setTheme(theme)`.
  * @req FR:reactor/app/host.bridge
  * @req FR:reactor/app/native.keys
  */
@@ -26,6 +26,13 @@ const bridge = {
     const on = (_e: unknown, command: 'settings' | 'scope' | 'shortcuts' | 'refresh' | 'nav' | 'nav-size') => listener(command);
     ipcRenderer.on('reactor:command', on);
     return () => { ipcRenderer.removeListener('reactor:command', on); };
+  },
+  /** The PR of a `reactor://` link. To listen says the board is ready for one. @req FR:reactor/app/link.wait */
+  onLink: (listener: (link: unknown) => void) => {
+    const on = (_e: unknown, link: unknown) => listener(link);
+    ipcRenderer.on('reactor:link', on);
+    ipcRenderer.send('reactor:link-ready');
+    return () => { ipcRenderer.removeListener('reactor:link', on); };
   },
   /** Tells the page the instant the owner chooses Quit, before the host answers. @req FR:reactor/sweep-driver/quit.local */
   onQuitting: (listener: () => void) => {

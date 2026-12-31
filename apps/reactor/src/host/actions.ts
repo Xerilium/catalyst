@@ -5,21 +5,21 @@ import { readFileSync } from 'node:fs';
 import { readJsonFile, renameRetry, writeJsonAtomic } from './atomic';
 import { dirname, join } from 'node:path';
 import type { Log } from './log';
-import { ACTION_KINDS, DISPATCH_KINDS, FLAG_KINDS, type ActResult, type DispatchKind, type FlagKind, type PrAction, type PrSavedComment, type SavedActions } from '@xerilium/catalyst-queue/schema';
+import { ACTION_KINDS, DISPATCH_KINDS, FLAG_KINDS, type ActResult, type BlockWay, type DispatchKind, type FlagKind, type PrAction, type PrSavedComment, type SavedActions } from '@xerilium/catalyst-queue/schema';
 import { prLabel } from '@xerilium/catalyst-queue/settings';
 import { WriteError, commandFor, labelNames, repoClassOf, type GitHubWriter } from '@xerilium/catalyst-queue/write';
 import type { AgentDispatcher } from './dispatch';
 import { reactorPath } from './userdir';
+import { ActionError, statusOf } from './action-error';
+import { createPrEdits, type PrEdits } from './pr-edits';
 
 /** The one line for a repo without the Autopilot label. Kept here, so the autopilot module can import the error class. */
 export const NOT_AVAILABLE = "Autopilot isn't available in this repo.";
 
-/** A refusal the route turns into an HTTP status and a plain message. */
-export class ActionError extends Error {
-  constructor(public status: number, message: string, public detail: Record<string, unknown> = {}) { super(message); }
-}
+export { ActionError };
 
-export interface Actions {
+/** The milestone and dependency edits are optional, as a host with no GitHub writer has none. */
+export interface Actions extends Partial<PrEdits> {
   /** Saved snoozes, queued requests, and comments; an expired snooze is left out. */
   get(): SavedActions;
   /**
@@ -131,9 +131,6 @@ const MAX_TIMER = 2 ** 31 - 1;
 const short = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const A_AN: Record<DispatchKind, string> = { review: 'a review of', sweep: 'a sweep of', assist: 'an assist on', loop: 'a loop on' };
 
-/** The status an `ActionError` takes for a refusal from GitHub. */
-const statusOf = (e: WriteError): number => (e.status === 401 ? 401 : e.status >= 500 ? 502 : 409);
-
 /**
  * @req FR:reactor/actions/set.one
  * @req FR:reactor/actions/set.kinds
@@ -158,7 +155,7 @@ const statusOf = (e: WriteError): number => (e.status === 401 ? 401 : e.status >
  * @req FR:reactor/actions/comment.edit
  * @req FR:reactor/actions/comment.coexist
  */
-export function createActions({ file, now = () => new Date(), writer, dispatcher, settings = () => ({}), autopilotLabel = () => undefined, prCommands, refresh: refresh0 = async () => undefined, relist: relist0 = () => undefined, autopilotAvailable: available0 = async () => true, pins, adopted }: ActionsOptions): Actions {
+export function createActions({ file, now = () => new Date(), writer, dispatcher, settings = () => ({}), autopilotLabel = () => undefined, prCommands, refresh: refresh0 = async () => undefined, relist: relist0 = () => undefined, autopilotAvailable: available0 = async () => true, pins, adopted }: ActionsOptions): Actions & PrEdits {
   let dep = { release: (_key: string): void => undefined, refresh: refresh0, relist: relist0, autopilotAvailable: available0, draftReview: (_key: string): Promise<boolean> | boolean => false, nextKind: (_key: string): Promise<'review' | 'sweep' | undefined> | 'review' | 'sweep' | undefined => undefined };
   const refresh = (key: string) => dep.refresh(key);
   const relist = () => dep.relist();
@@ -204,6 +201,15 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
 
   let onComment: ((c: PrSavedComment) => void) | undefined;
   return {
+    // The milestone and dependency edits of the owner. @req FR:reactor/actions/milestone.set @req FR:reactor/actions/blocks.click
+    ...createPrEdits({
+      signedIn, reread, label: (key) => prLabel(key, settings()['queue.names']),
+      async locked(key, fn) {
+        if (busy.has(key)) throw new ActionError(409, `Another action on ${prLabel(key, settings()['queue.names'])} is still running.`);
+        busy.add(key);
+        try { return await fn(); } finally { busy.delete(key); }
+      },
+    }),
     get onComment() { return onComment; },
     set onComment(f) { onComment = f; },
     get,
@@ -446,8 +452,21 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
  * @req FR:reactor/queue-feed/fresh.log.events
  */
 export function withLog(actions: Actions, log: Log): Actions {
+  const logged = async <T extends { message: string }>(key: string, kind: string, run: () => Promise<T>): Promise<T> => {
+    const began = Date.now();
+    try {
+      const r = await run();
+      log.write('action', { key, kind, ok: true, ms: Date.now() - began, message: r.message });
+      return r;
+    } catch (e) {
+      log.write('action', { key, kind, ok: false, ms: Date.now() - began, error: e instanceof Error ? e.message : String(e) });
+      throw e;
+    }
+  };
   return {
     ...actions,
+    ...(actions.setMilestone ? { setMilestone: (key: string, body: unknown) => logged(key, 'milestone', () => actions.setMilestone!(key, body)) } : {}),
+    ...(actions.setBlocks ? { setBlocks: (key: string, body: unknown, way?: BlockWay) => logged(key, way === 'blockedBy' ? 'blocked-by' : 'blocks', () => actions.setBlocks!(key, body, way)) } : {}),
     get onComment() { return actions.onComment; },
     set onComment(f) { actions.onComment = f; },
     async act(key, body) {

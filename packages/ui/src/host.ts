@@ -1,6 +1,7 @@
 /**
  * What a shell gives the page. No credential is part of it: a host keeps any secret itself.
  */
+import type { PrLink } from '@xerilium/catalyst-queue/prLink';
 import type { OpenOptions, PaneHost } from './pane';
 import type { Platform } from './platform';
 import type { DriverView, Preflight, Run, Usage, Verification } from './capacity';
@@ -122,6 +123,8 @@ export interface QueueHost {
   fullscreen?(): Promise<boolean>;
   /** Calls `fn` when the window enters or leaves full screen. Returns the unsubscribe. */
   onFullscreen?(fn: (on: boolean) => void): () => void;
+  /** Calls `fn` for a link to one PR from another app. To listen says the board is ready for one. Returns the unsubscribe. @req FR:reactor/app/link.wait */
+  onLink?(fn: (link: PrLink) => void): () => void;
   /** The shell tells the page the instant the owner chooses Quit (menu, Cmd+Q, window close), before the host answers. @req FR:reactor/sweep-driver/quit.local */
   onQuitting?(fn: () => void): () => void;
   /** The shell sends one plain line each time the quit changes step. @req FR:reactor/sweep-driver/quit.local.status */
@@ -272,6 +275,10 @@ export interface QueueHost {
   /** The one line of a draft PR: what it does and its facts. @req FR:reactor/focus/layout.question.plain.autopilot.draft */
   tldr?(key: string): Promise<string | undefined>;
   followups?(): Promise<import('@xerilium/catalyst-queue/followups').Followup[]>;
+  /** The suggestions from GitHub facts that the owner did not dismiss. @req FR:reactor/followups/facts.show */
+  suggestions?(): Promise<import('@xerilium/catalyst-queue/suggestions').Suggestion[]>;
+  /** @req FR:reactor/followups/facts.dismiss */
+  dismissSuggestion?(id: string): Promise<void>;
   /** Starts, dismisses, or edits one follow-up; rejects with the host's plain message. @req FR:reactor/followups/list.start */
   followupAct?(id: string, act: 'start' | 'dismiss' | 'edit', body?: { brief?: string }): Promise<void>;
   /** The repos the Comment box offers for a PR, and the Catalyst repo. @req FR:reactor/followups/own.option.repos */

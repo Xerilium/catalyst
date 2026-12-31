@@ -4,7 +4,7 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import type { MenuIcon } from './menuicons';
 
-export type PaneMenuCommand = 'copy' | 'browser' | 'find' | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'sites' | 'signout' | 'back' | 'forward' | 'reload';
+export type PaneMenuCommand = 'copy' | 'copy-reactor' | 'browser' | 'find' | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'sites' | 'signout' | 'back' | 'forward' | 'reload';
 type Item = Omit<MenuItemConstructorOptions, 'click' | 'icon'> & { click?: () => void; /** The icon of the item, by name; the shell draws it. */ glyph?: MenuIcon };
 
 /**
@@ -12,13 +12,15 @@ type Item = Omit<MenuItemConstructorOptions, 'click' | 'icon'> & { click?: () =>
  * @req FR:reactor/app/pane.toolbar.menu
  * @req FR:reactor/app/pane.toolbar.menu.reload
  * @req FR:reactor/app/pane.toolbar.menu.native
+ * @req FR:reactor/app/link.copy
  */
-export function paneMenuTemplate({ run }: { run: (c: PaneMenuCommand) => void }): Item[] {
+export function paneMenuTemplate({ run, pr = false }: { run: (c: PaneMenuCommand) => void; /** The pane shows a PR. */ pr?: boolean }): Item[] {
   const item = (label: string, command: PaneMenuCommand, glyph: MenuIcon, accelerator?: string): Item => ({ label, glyph, click: () => run(command), ...(accelerator ? { accelerator, registerAccelerator: false } : {}) });
   return [
     item('Reload', 'reload', 'reload', 'CmdOrCtrl+R'),
     { type: 'separator' },
     item('Copy link', 'copy', 'copy', 'CmdOrCtrl+Shift+C'),
+    ...(pr ? [item('Copy Reactor link', 'copy-reactor', 'copy')] : []),
     item('Open in browser', 'browser', 'browser', 'CmdOrCtrl+Shift+O'),
     { type: 'separator' },
     item('Find in page…', 'find', 'find', 'CmdOrCtrl+F'),
@@ -34,14 +36,16 @@ export function paneMenuTemplate({ run }: { run: (c: PaneMenuCommand) => void })
 /**
  * The menu of a right-click inside the pane.
  * @req FR:reactor/app/pane.toolbar.menu
+ * @req FR:reactor/app/link.copy
  */
-export function contextMenuTemplate({ canBack, canForward, run }: { canBack: boolean; canForward: boolean; run: (c: PaneMenuCommand) => void }): Item[] {
+export function contextMenuTemplate({ canBack, canForward, run, pr = false }: { canBack: boolean; canForward: boolean; run: (c: PaneMenuCommand) => void; pr?: boolean }): Item[] {
   return [
     { label: 'Back', enabled: canBack, click: () => run('back') },
     { label: 'Forward', enabled: canForward, click: () => run('forward') },
     { label: 'Reload', click: () => run('reload') },
     { type: 'separator' },
     { label: 'Copy link', click: () => run('copy') },
+    ...(pr ? [{ label: 'Copy Reactor link', click: () => run('copy-reactor') }] : []),
     { label: 'Open in browser', click: () => run('browser') },
   ];
 }

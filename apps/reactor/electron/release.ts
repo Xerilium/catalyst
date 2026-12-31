@@ -45,6 +45,7 @@ export function assertSigning(platform: Platform, env: NodeJS.ProcessEnv): void 
  * @req FR:reactor/sweep-driver/cloud.setup.pack
  * @req FR:reactor/release/proof.sdk
  * @req FR:reactor/release/alone.shipped
+ * @req FR:reactor/app/link.scheme
  */
 export function builderConfig(env: NodeJS.ProcessEnv): Configuration {
   const signMac = isRelease(env);
@@ -54,6 +55,7 @@ export function builderConfig(env: NodeJS.ProcessEnv): Configuration {
     directories: { output: 'release', buildResources: 'build' },
     files: ['dist/**', 'package.json', '!dist/**/*.map', '!node_modules/**'],
     asar: true,
+    protocols: [{ name: 'Reactor link', schemes: ['reactor'] }],
     // A native module and its helper cannot run from the archive. @req FR:reactor/sweep-driver/cloud.setup.pack
     // The SDK and Catalyst ship as files too; `node` cannot read the archive. @req FR:reactor/release/proof.sdk @req FR:reactor/release/alone.shipped
     asarUnpack: ['dist/node_modules/node-pty/prebuilds/**', 'dist/node_modules/@anthropic-ai/claude-agent-sdk/**', 'dist/node_modules/@xerilium/catalyst/**'],

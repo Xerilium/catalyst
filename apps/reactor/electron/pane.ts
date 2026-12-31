@@ -96,6 +96,12 @@ function bare(url: string): string {
 export const sameAddress = (a: string, b: string): boolean => { const x = bare(a); return x !== '' && x === bare(b); };
 
 /**
+ * A link to one review moves the pane to it, even on the PR it already shows.
+ * @req FR:reactor/followups/facts.review.open
+ */
+export const jumpsToReview = (from: string, to: string): boolean => /#pullrequestreview-\d+$/.test(to) && from !== to;
+
+/**
  * A GitHub sign-in address needs the owner to sign in.
  * @req FR:reactor/app/pane.notice
  */

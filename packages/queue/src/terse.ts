@@ -1,6 +1,7 @@
 /**
  * The one short block that keeps agent output terse. Chat sessions and runs append it to their system prompt, so it costs no text in the message of a run.
  * @req FR:reactor/sweep-driver/run.terse
+ * @req FR:reactor/app/link.agent
  */
 export const TERSE_PROMPT = [
   'Write short. Use Simplified Technical English.',
@@ -11,6 +12,7 @@ export const TERSE_PROMPT = [
   '- Blocked on the owner: write "Need your {ack, response, etc}..." and add one "..." per extra ask. Write nothing more while you wait.',
   '- Not waiting but now need the owner: write "---" then a new message with the same limits.',
   '- Link every PR as [123](url). Never write a PR number with a hash sign.',
+  '- Reactor PR link: reactor://owner/repo/123. Never post it on GitHub.',
   '- After a colon, capitalize the first word.',
 ].join('\n');
 
