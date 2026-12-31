@@ -29,6 +29,7 @@ Project Maintainer needs every card to be answerable in one click so that no dec
 - **FR:card.shape** (P0): Every card MUST have one question shown in full, one short context line, two to four options with the recommended one first and its reason, and free text; a set of another shape MUST NOT show
   - **FR:card.shape.one** (P1): Several questions MUST show one at a time
 - **FR:card.click** (P0): One pointer click on an option of a single-choice question MUST answer it and resume the work; a key MUST only select
+- **FR:card.note** (P2): A note on an answer MUST sit under the option it comments on, and an answer in the owner's own words takes none
 - **FR:card.where** (P0): The expanded PR row, Focus, and the chat of the PR MUST show the same card and answer it the same way
 - **FR:card.restate** (P0): A question or blocker of another shape MUST get one automatic run per PR that restates it, with no card until it has the shape; if that run fails to give the shape, Host MUST write one History entry and one notice, and show no card
 - **FR:card.run** (P0): A finished run of any kind that ends with a `REACTOR-QUESTION` MUST raise a card or a restate run

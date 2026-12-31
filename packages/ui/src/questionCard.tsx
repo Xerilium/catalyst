@@ -8,7 +8,7 @@
  * @req FR:reactor/chat/ask.card
  * @req FR:reactor/decisions/use.keys.safe
  */
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, Checkbox, Input, Radio, RadioGroup, Textarea } from './genesis';
 import { S, t } from './strings';
 
@@ -131,6 +131,10 @@ export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, 
       ? <Input className="rx-qelse" data-other aria-label={q.textWithOption ? S.dqOther : `${otherLabel}: ${q.question}`} placeholder={q.textWithOption ? S.dqOther : otherLabel} value={a.other} maxLength={4000} onChange={(_, d) => update(step, { other: d.value })} />
       : <Textarea className="rx-qelse" data-other aria-label={textLabel(step + 1, q.question)} placeholder={S.focusReplyHint} value={a.other} onChange={(_, d) => update(step, { other: d.value })} resize="vertical" />
   );
+  // A note is a comment on the choice: it sits under the picked option, and an answer of the owner's own needs none. @req FR:reactor/decisions/card.note
+  const noteBox = q.allowNote && (q.multi || !rows.length || a.options.length > 0 || !!a.note) && (noting[step] || a.note
+    ? <Textarea className="rx-qelse" data-note aria-label={S.dqNote} placeholder={S.dqNote} value={a.note} onChange={(_, d) => update(step, { note: d.value })} resize="vertical" />
+    : <Button size="small" appearance="transparent" className="rx-qnote" onClick={() => setNoting((n) => set(n, step, true))}>{S.dqAddNote}</Button>);
   const ready = missing.length === 0 && !busy;
   const back = () => setStep((s) => Math.max(0, s - 1));
   const send = () => { if (ready) onSend(questions.map((_, i) => answer(i)), questions.map((_, i) => ({ ...parts[i]!, other: typedOf(i) }))); };
@@ -162,11 +166,9 @@ export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, 
       {q.context && <div className="rx-qctx" {...(step === 0 && testIds?.context ? { 'data-testid': testIds.context } : {})}>{q.context}</div>}
       {rows.length > 0 && (q.multi
         ? <div role="group" aria-label={name} className="rx-qopts">{rows.map((r) => <Checkbox key={r.value} label={r.node} checked={checked(r.value)} onChange={(_, d) => (r.value === ELSE ? pickElse(!!d.checked) : choose(d.checked ? [...a.options, r.value] : a.options.filter((x) => x !== r.value)))} />)}</div>
-        : <RadioGroup aria-label={name} className="rx-qopts" value={a.options[0] ?? (elseHere ? ELSE : '')} onChange={(_, d) => (d.value === ELSE ? pickElse(true) : choose([d.value]))}>{rows.map((r) => <Radio key={r.value} value={r.value} label={r.node} onClick={(e) => click(r.value, e.detail)} />)}</RadioGroup>)}
+        : <RadioGroup aria-label={name} className="rx-qopts" value={a.options[0] ?? (elseHere ? ELSE : '')} onChange={(_, d) => (d.value === ELSE ? pickElse(true) : choose([d.value]))}>{rows.map((r) => <Fragment key={r.value}><Radio key={r.value} value={r.value} label={r.node} onClick={(e) => click(r.value, e.detail)} />{a.options[0] === r.value && noteBox}</Fragment>)}</RadioGroup>)}
       {typedBox}
-      {q.allowNote && (noting[step] || a.note
-        ? <Textarea className="rx-qelse" data-note aria-label={S.dqNote} placeholder={S.dqNote} value={a.note} onChange={(_, d) => update(step, { note: d.value })} resize="vertical" />
-        : <Button size="small" appearance="transparent" className="rx-qnote" onClick={() => setNoting((n) => set(n, step, true))}>{S.dqAddNote}</Button>)}
+      {(q.multi || !rows.length || !a.options.length) && noteBox}
       <div className="rx-qact">
         {last || missing.length === 0
           ? <Button appearance="primary" data-primary {...(testIds?.send ? { 'data-testid': testIds.send } : {})} disabled={!ready} onClick={send}>{busy ? S.dqSending : sendLabel(questions.length)}</Button>

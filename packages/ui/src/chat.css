@@ -392,6 +392,7 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-qelse { width: 100%; }
 /* The note link sits under the options, never stretched across the card. */
 .rx-qc .rx-qnote { align-self: flex-start; padding-inline: var(--gen-space-s); }
+.rx-qc .rx-qopts > .rx-qnote, .rx-qc .rx-qopts > [data-note] { margin-inline-start: var(--gen-space-xxl); }
 .rx-qact { display: flex; flex-wrap: wrap; gap: var(--gen-space-s); }
 .rx-qmissing { margin: 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
 .rx-qsums { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-xxs); }

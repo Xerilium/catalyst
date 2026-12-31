@@ -113,15 +113,15 @@ describe("a question set in the shared card", () => {
       await user.keyboard('{ArrowUp}');
       expect(document.activeElement).toBe(first);
     });
-    it('takes no letter for the text box or the note, and sends with Ctrl+Enter', async () => {
+    it('takes no letter for the text box, and sends with Ctrl+Enter', async () => {
       const { user, post } = setup(single);
       await user.click(screen.getByText('Question Three?'));
       await user.keyboard('on');
       expect(screen.queryByRole('textbox')).toBeNull();
       await user.click(screen.getByRole('radio', { name: /Something else/ }));
       expect(screen.getByRole('textbox', { name: /Something else/ })).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Add a note' }));
-      expect(screen.getByRole('textbox', { name: 'Note (optional)' })).toBeInTheDocument();
+      // An answer of the owner's own needs no note. @req FR:reactor/decisions/card.note
+      expect(screen.queryByRole('button', { name: 'Add a note' })).toBeNull();
       await user.keyboard('{Control>}{Enter}{/Control}');
       await vi.waitFor(() => expect(post).not.toHaveBeenCalledWith('/api/decisions/s2/answer', { answers: [] }));
     });
