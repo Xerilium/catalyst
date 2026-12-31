@@ -183,6 +183,7 @@ describe("Pull Request Workflow", () => {
       const errors = await errorHandling(playbookPath);
       for (const part of [post, errors]) {
         expect(part).toMatch(/422[\s\S]*post nothing/i);
+        expect(part).toContain("user_id can only have one pending review per pull request");
         expect(part).toMatch(/never post findings as comments/i);
         expect(part).toMatch(/did not run/i);
       }
@@ -1262,7 +1263,7 @@ describe("Pull Request Workflow", () => {
 
     // @req FR:pull-request-workflow/sweep.route.pending-check
     // @req FR:pull-request-workflow/sweep.route.pending-check.unattended
-    it("should keep the pending-review check when it bypasses consultation", matches(/Never bypass the pending-review check[^\n]*unattended unless it can ask/i));
+    it("should keep the pending-review check when it bypasses consultation", matches(/Never bypass the pending-review check[^\n]*unattended unless it can ask\. Subagents are always unattended\.[^\n]*Do not work that PR again in this run\./));
 
     /** @req FR:pull-request-workflow/sweep.@playbook */
     it("should exist without YAML frontmatter", async () => {

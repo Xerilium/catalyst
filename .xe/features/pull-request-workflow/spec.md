@@ -299,7 +299,8 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
   - **FR:sweep.route.one-pass** (P1): Command MUST give each PR exactly one pass
   - **FR:sweep.route.same** (P1): Command MUST work a PR the same way whether or not it has the Autopilot or Blocked label
   - **FR:sweep.route.pending-check** (P1): Command MUST keep the pending-review check when it bypasses consultation
-    - **FR:sweep.route.pending-check.unattended** (P1): Command MUST count itself and its subagents as unattended unless it can ask
+    - **FR:sweep.route.pending-check.unattended** (P1): Command MUST count itself as unattended unless it can ask
+      - Subagents are always unattended
   - **FR:sweep.route.update** (P1): Command MUST run the update workflow on authored PRs with unresolved threads, failing checks, or conflicts
     - **FR:sweep.route.update.rebase** (P1): Command MUST rebase a PR onto its base branch only when the PR needs an already-merged commit to pass its gates, or when the rebase is the last step before the PR can merge
       - **FR:sweep.route.update.rebase.no-eager** (P1): Command MUST NOT rebase a PR just because it is behind or conflicting

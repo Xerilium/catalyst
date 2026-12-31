@@ -72,7 +72,7 @@ Work every PR the same way, Autopilot or Blocked or not. Each PR takes exactly o
 - **User authored it** → Execute @node_modules/@xerilium/catalyst/playbooks/update-pull-request.md (update pass)
 - **User reviews it** → Execute @node_modules/@xerilium/catalyst/playbooks/review-pull-request.md (review pass)
 
-In `autonomous` mode, bypass the delegated workflow's consultation and commit approvals. Never bypass the pending-review check: a sweep and its subagents count as unattended unless it can ask. Do not retry a pass that this check stopped.
+In `autonomous` mode, bypass the delegated workflow's consultation and commit approvals. Never bypass the pending-review check: a sweep counts as unattended unless it can ask. Subagents are always unattended. If this check stops a pass, stop there. Do not work that PR again in this run.
 
 #### Update pass
 

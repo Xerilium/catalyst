@@ -130,7 +130,7 @@ If "Review individually"/"Review by category": execute @node_modules/@xerilium/c
 
    For multi-line, add `startLine`/`startSide: RIGHT`. Put the review summary (step 5 template) in the first thread's body; findings without a line become file-level threads (`subjectType: FILE`, no `line`). Leave the review pending (`updatePullRequestReview` cannot set a body on it) and tell the user to submit it. End here: skip Phase 7, since its threads stay hidden from the author until the review is submitted.
 
-3. **Otherwise, submit a single review.** A pending review created after the Phase 1 check rejects it with `422`. Then post nothing and tell the user in chat. Wait while the user submits or discards it; when no one can answer, stop and tell the caller the review did not run. Never post findings as comments. When the review has no findings, post one body-only `COMMENT` review whose body is `⚛️ [Catalyst][{ai-platform}] Clean at {head-sha}` (the `{head-sha}` captured in Phase 1, also passed as `commit_id`, so a push during the review leaves the marker on the commit that was reviewed). A sweep skips a PR with this marker at its current head; a push re-queues it.
+3. **Otherwise, submit a single review.** A pending review created after the Phase 1 check rejects it with `422` `user_id can only have one pending review per pull request`. Then post nothing and tell the user in chat. Wait while the user submits or discards it; when no one can answer, stop and tell the caller the review did not run. Never post findings as comments. When the review has no findings, post one body-only `COMMENT` review whose body is `⚛️ [Catalyst][{ai-platform}] Clean at {head-sha}` (the `{head-sha}` captured in Phase 1, also passed as `commit_id`, so a push during the review leaves the marker on the commit that was reviewed). A sweep skips a PR with this marker at its current head; a push re-queues it.
 
    ```bash
    gh api repos/{owner}/{repo}/pulls/{pr-number}/reviews \
@@ -204,7 +204,7 @@ Run `npx catalyst pr {pr-number} --skip-merge` to update labels/assignees (plain
 ## Error Handling
 
 - **PR not found:** Verify PR number and `gh` CLI authentication
-- **Pending review rejects the review (`422`):** post nothing and tell the user in chat. When no one can answer, stop: the review did not run. Never post findings as comments
+- **Pending review rejects the review:** on `422` `user_id can only have one pending review per pull request`, post nothing and tell the user in chat. When no one can answer, stop: the review did not run. Never post findings as comments
 - **Permission denied:** Check repository access
 - **API errors:** Retry with backoff for transient failures
 - **Large PRs (>50 files):** Focus on most impactful files; note in review body that not all files were deeply reviewed
