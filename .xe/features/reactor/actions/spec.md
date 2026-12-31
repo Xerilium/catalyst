@@ -157,6 +157,10 @@ Project Maintainer needs to hand a step to an agent with one click so that each 
 
 Project Maintainer needs to leave a note on a PR so that AI acts on it as an instruction.
 
+- **FR:loop.menu** (P1): The PR action menu, the row menu, and the top bar menu MUST list Review, Loop (`Uses more tokens`), and Loop then Autopilot (`Runs a loop. Adds Autopilot only if it ends clean.`) below Sweep and above Live test, only on a PR the owner authored and only when the host lists the action as valid. They MUST NOT be a button of the pane toolbar or the Focus action row; Focus lists them in More.
+- ~~**FR:loop.split**~~: [deprecated: FR:loop.menu] A button that offered Review on a PR of the owner as a split button. Review, Loop, and Loop then Autopilot are in the menus only.
+- **FR:loop.cost** (P1): The first Loop or Loop then Autopilot of a session MUST ask the owner, in the shared confirmation popover (`FR:reactor/board-page/ui.confirm`), to Start or Cancel after a one-line cost note, with a Don't ask again box that sets `queue.loop.confirm` to `false`
+
 - **FR:comment.@http** (P1): Interface: `PUT` and `DELETE` on `/api/comments/{owner}/{repo}/{number}`
 - **FR:comment.input** (P1): Comment (@req FR:reactor/queue/$pr-comment) — one per PR
 - **FR:comment.coexist** (P2): Host MUST keep a comment and a saved action on one PR together
@@ -206,11 +210,11 @@ Project Maintainer needs to say what a PR waits on, and which PRs wait on it, so
   - `status` (string) — `queued`, `claimed`, `done`, `failed`, or `cancelled`
   - `at` (string) — Record time, ISO 8601
 
-
-## External Dependencies
-
-None
 ## Architecture Constraints
 
 - Host MUST do GitHub writes only through one writer module, so no route calls a GitHub endpoint itself
   > - @req FR:reactor/queue-feed/private.write
+
+## External Dependencies
+
+None

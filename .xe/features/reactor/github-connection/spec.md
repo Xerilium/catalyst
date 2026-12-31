@@ -97,8 +97,8 @@ Project Maintainer needs every open PR in scope read to the end so that no PR is
   - **FR:poll.view.first** (P2): Reader MUST read the repos of the PRs in view before the other repos
   - **FR:read.window.files** (P3): Reader MUST read at most 1000 files of one PR
   - **FR:read.progress.prs** (P2): The read step MUST count the PRs read so far of the PRs to read, and not the groups of repos
-  - **FR:read.gone.notice** (P2): Host MUST tell the owner once, in History, that a repo named in full can no longer be seen, with the cause GitHub gives, MUST stop reading it, and MUST keep it in a quiet list
-  - **FR:read.gone.readd** (P2): Host MUST put a listed repo back in the repos it reads on request
+  - **FR:read.gone.notice** (P2): Host MUST tell the owner once, in History, that a repo named in full can no longer be seen, with the cause GitHub gives, MUST keep it in the repos it reads and in a quiet list marked No longer visible, and MUST ask about it again only after the sign-in changes or the owner asks
+  - **FR:read.gone.readd** (P2): Host MUST ask about a listed repo again on request, and take it off the list when GitHub shows it
   - **FR:read.gone.remove** (P2): Host MUST remove a listed repo from the repos it reads only when the owner asks
   - **FR:read.gone.keep** (P2): Host MUST ask about a listed repo again after the sign-in changed
   - **FR:read.moved** (P2): Host MUST map the saved name of a repo that GitHub moved to its new name, and tell the owner once

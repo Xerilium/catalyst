@@ -304,7 +304,6 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
         if (DISPATCH.has(k) || k === 'autopilot' || (k as string) === 'run-now' || (k as string) === 'loop-autopilot') {
           // The first Loop of a session shows a one-line cost note; the setting turns it off. @req FR:reactor/actions/loop.cost.host
           if (loopKind && !accepted(body, 'loop-cost') && !loopNoted && settings()['queue.loop.confirm'] !== 'false') throw new ActionError(409, 'Loop runs several rounds and uses more tokens. Start?', { confirm: 'loop-cost' });
-          if (loopKind) loopNoted = true;
           // An AI run can change the comments of a draft review and break where they attach, so the owner confirms first. Autopilot is the owner's "done" act: it never asks, and its sweep waits. @req FR:reactor/actions/draft.confirm
           if (k !== 'autopilot' && !accepted(body, 'draft-review') && (await dep.draftReview(key))) throw new ActionError(409, `You have a draft review on ${at}. An AI run can change its comments and break where they attach. Confirm to run it anyway.`, { confirm: 'draft-review' });
           const w = await signedIn();
