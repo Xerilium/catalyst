@@ -267,8 +267,11 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   }
   // The owner's draft is always Needs Autopilot > Draft, label or not. @req FR:reactor/queue/groups.autopilot.draft.mine
   if (pr.draft) return 'autopilot-draft';
-  // A repo without the Autopilot label has no sweep to wait for: the owner decides and merges. @req FR:reactor/queue/groups.autopilot.off
-  if (!isAutopilot(pr, p) && !autopilotIn(pr.repo, ctx)) return 'decision';
+  // A repo without the Autopilot label: broken goes to the AI, unreviewed waits for a review, and only a PR ready to merge asks the owner. @req FR:reactor/queue/groups.autopilot.off
+  if (!isAutopilot(pr, p) && !autopilotIn(pr.repo, ctx)) {
+    if (startedThread(pr, user) || openThreadsOf(pr, user).length || ciOf(pr.checks) === 'failing' || pr.mergeable === 'CONFLICTING') return 'pending';
+    return approvedOf(pr) ? 'decision' : 'waiting-review';
+  }
   if (!isAutopilot(pr, p)) {
     if (pr.draft) return 'autopilot-draft';
     // The sweep resolves these once the PR has the Autopilot label. @req FR:reactor/queue/groups.autopilot.attention

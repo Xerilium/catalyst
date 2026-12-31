@@ -43,14 +43,21 @@ export function validActionsOf(r: QueueRow): ActionKind[] {
 
 const PHRASE: Partial<Record<GroupId, string>> = {
   'draft-review': 'Finish and publish the review', publish: 'Publish the review', approval: 'Approve or request changes', review: 'Review it, then approve or request changes', unreviewed: 'Review it, then approve or request changes',
-  decision: 'Answer the question', 'live-active': 'Test it live', live: 'Test it live', 'autopilot-approved': 'Add Autopilot to merge it', 'autopilot-attention': 'Handle what blocks it', autopilot: 'Add Autopilot', 'autopilot-draft': 'Take it out of draft and add Autopilot',
+  'live-active': 'Test it live', live: 'Test it live', 'autopilot-approved': 'Add Autopilot to merge it', 'autopilot-attention': 'Handle what blocks it', autopilot: 'Add Autopilot', 'autopilot-draft': 'Take it out of draft and add Autopilot',
 };
 /** One plain phrase of what to do with the PR; never empty. */
 // A bare verdict word is never the phrase. @req FR:reactor/decisions/quality.card
-export const doNextOf = (r: QueueRow): string => fixAsk(r) || [r.detail?.verdict?.split(/[.\n]/)[0]?.trim()].find((x) => x && !isBare(x)) || PHRASE[r.group as GroupId] || waitsOnOf(r);
+export const doNextOf = (r: QueueRow): string => questionOf(r) || fixAsk(r) || [r.detail?.verdict?.split(/[.\n]/)[0]?.trim()].find((x) => x && !isBare(x)) || PHRASE[r.group as GroupId] || waitsOnOf(r);
+/** The question of a row, in its own words: a card never says to answer a question it does not show. @req FR:reactor/queue/rows.doNext.question */
+const questionOf = (r: QueueRow): string | undefined => {
+  const d = r.detail;
+  const asked = d?.question?.questions?.[0]?.question ?? d?.decision?.questions?.[0]?.question;
+  return asked?.trim() || (r.group === 'decision' && d?.ask?.trim().endsWith('?') ? d.ask.trim() : undefined);
+};
 /** What a row with no question waits on. @req FR:reactor/queue/rows.doNext.wait */
 const waitsOnOf = (r: QueueRow): string => {
   const d = r.detail;
+  if (r.group === 'decision' && d?.mine && d.approved && !d.blockers) return 'Merge it on GitHub';
   const failed = (d?.blockers?.checks ?? []).filter((c) => c.state === 'fail').map((c) => c.name);
   if (failed.length) return `Reactor handles the failed check: ${failed.join(', ')}`;
   if (d?.blockers?.conflict) return 'Reactor fixes the conflict with the base branch';

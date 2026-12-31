@@ -24,8 +24,10 @@ export { CHECK_FRESH_MS, COOLDOWN_MS };
  * @req FR:reactor/sweep-driver/auto.map
  */
 export const AUTO_ACTION: Partial<Record<GroupId, 'review' | 'sweep'>> = { unreviewed: 'review', 'autopilot-approved': 'sweep', 'autopilot-attention': 'sweep', autopilot: 'sweep', 'autopilot-draft': 'sweep' };
+/** The owner PR that the board queues because it is broken and its repo has no Autopilot. @req FR:reactor/queue/groups.autopilot.off */
+const brokenWithoutAutopilot = (r: QueueList['rows'][number]): boolean => r.group === 'pending' && !!r.detail?.mine && !!r.detail.blockers && r.detail.why === "Autopilot isn't available in this repo.";
 /** The action of a row: its group names it, and an author reply in Pending changes gets a review. @req FR:reactor/sweep-driver/auto.replied */
-const kindOf = (r: QueueList['rows'][number]): 'review' | 'sweep' | undefined => (isAutopilotRow(r) ? 'sweep' : r.group ? AUTO_ACTION[r.group] ?? (r.group === 'changes' && r.detail?.authorReplied ? 'review' : undefined) : undefined);
+const kindOf = (r: QueueList['rows'][number]): 'review' | 'sweep' | undefined => (isAutopilotRow(r) || brokenWithoutAutopilot(r) ? 'sweep' : r.group ? AUTO_ACTION[r.group] ?? (r.group === 'changes' && r.detail?.authorReplied ? 'review' : undefined) : undefined);
 /** The groups whose PR gets a mark at first sight, so a sweep waits for a change. @req FR:reactor/sweep-driver/auto.changed.first */
 const ON_CHANGE: ReadonlySet<GroupId> = new Set<GroupId>(['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft']);
 

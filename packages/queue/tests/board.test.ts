@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { flagsOf, importanceOf, inScope, liveTestOf } from '../src/board';
 import { buildQueue } from '../src/queue';
+import { doNextOf } from '../src/valid';
 import { GROUP_ORDER, GROUP_TREE, NEEDS_ME_GROUPS, PARENT_ORDER, isNeedsMe, parentOf, type RowDetail } from '../src/schema';
 import type { SavedActions } from '../src/schema';
 import { HEAD, ctx, pr } from './helpers';
@@ -421,10 +422,10 @@ describe('board scope and groups from the board', () => {
   // @req FR:reactor/queue/groups.autopilot.off
   // @req FR:reactor/queue/groups.autopilot.repo
   // @req FR:reactor/queue/groups.autopilot.draft
-  it('puts the owner PR in a repo without the Autopilot label in Needs decision, and a draft in Needs Autopilot, with the reason', () => {
+  it('places the owner PR in a repo without the Autopilot label by what it needs, and a draft in Needs Autopilot, with the reason', () => {
     for (const draft of [false, true]) {
       const r = buildQueue([fp({ labels: [], draft })], ctx(FOCUS), none).rows[0]!;
-      expect(r.group).toBe(draft ? 'autopilot-draft' : 'decision');
+      expect(r.group).toBe(draft ? 'autopilot-draft' : 'waiting-review');
       expect(r.detail?.why).toBe("Autopilot isn't available in this repo.");
     }
   });
@@ -600,5 +601,29 @@ describe('decision text', () => {
     expect(row.detail?.problem).toBe(problem);
     expect(row.detail?.context).toBe(problem);
     expect(row.detail?.problem).not.toMatch(/…/);
+  });
+});
+
+describe('a repo without Autopilot: the owner PR goes where the work is', () => {
+  const off = { noAutopilot: new Set(['acme/off']) };
+  const row = (o = {}) => buildQueue([pr({ repo: 'Acme/Off', url: 'https://github.com/Acme/Off/pull/77', number: 77, labels: [], reviews: [], ...o })], ctx(off), none).rows[0]!;
+  const approved = [{ author: 'boss', state: 'APPROVED' as const, body: '' }];
+  // @req FR:reactor/queue/groups.autopilot.off
+  it('queues a broken one for the AI, waits for a review on a clean one, and asks to merge an approved one', () => {
+    expect(row({ mergeable: 'CONFLICTING', reviews: approved }).group).toBe('pending');
+    expect(row({ checks: [{ name: 'ci', state: 'fail' }] }).group).toBe('pending');
+    expect(row().group).toBe('waiting-review');
+    expect(row({ reviews: approved }).group).toBe('decision');
+    expect(row({ reviews: approved }).detail?.doNext).toBe('Merge it on GitHub');
+  });
+});
+describe('a headline is the question itself or the next step', () => {
+  const of = (detail: Record<string, unknown>, group = 'decision') => doNextOf({ repo: 'o/r', number: 1, title: 't', url: 'u', action: 'decide', group, detail: { subject: 't', ...detail } } as never);
+  // @req FR:reactor/queue/rows.doNext.question
+  it('never says to answer a question it does not show', () => {
+    for (const d of [{}, { why: 'x' }, { blockers: { conflict: true } }, { proposal: 'No agent: Merge conflict' }]) expect(of(d)).not.toMatch(/answer the question/i);
+    expect(of({ question: { questions: [{ question: 'Ship v2 or wait?' }] } })).toBe('Ship v2 or wait?');
+    expect(of({ decision: { questions: [{ question: 'Keep the old name?' }] } })).toBe('Keep the old name?');
+    expect(of({ ask: 'Should the API stay public?' })).toBe('Should the API stay public?');
   });
 });

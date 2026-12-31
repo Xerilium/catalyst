@@ -20,7 +20,7 @@ export function chatAskDecision(key: string, chatId: string, askId: string, ques
     key, kind: 'ai-question', ask: cutWord(first, LIMITS.question), tag: 'Answer', set,
     problem: `The agent of the chat asks: ${questions.map((q) => q.question).join(' ')}`,
     proposal: 'Answer the question here or in the chat. The agent goes on with the answer.',
-    actions: ['Answer the question', 'Open the PR'],
+    actions: ['Reply', 'Open the PR'],
   };
 }
 

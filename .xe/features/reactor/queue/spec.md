@@ -135,7 +135,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
 - **FR:groups.autopilot** (P1): Needs Autopilot: Queue MUST place the owner's PR in one of four leaves, tried in this order, when all of these hold:
   - It lacks the Autopilot label
   - It is not paused and not in live test
-  - **FR:groups.autopilot.off** (P1): Queue MUST place the owner's non-draft PR in Needs decision, not in Needs Autopilot, when its repo does not support Autopilot (`FR:groups.autopilot.repo`) and the PR lacks the label; the row carries the reason `Autopilot isn't available in this repo.`
+  - **FR:groups.autopilot.off** (P1): When the repo of the owner's non-draft PR does not support Autopilot (`FR:groups.autopilot.repo`) and the PR lacks the label, Queue MUST place a PR with a conflict, failing check, or open thread in Queued for AI, a clean unapproved PR in Waiting on review, and only an approved clean PR in Needs decision; the row carries the reason `Autopilot isn't available in this repo.`
   - **FR:groups.autopilot.draft** (P1): Draft: the PR is a draft
     - **FR:groups.autopilot.draft.mine** (P1): Queue MUST place every draft PR of the owner here, with or without the Autopilot label and whether or not its repo supports Autopilot, unless a snooze, a queued action, a pause, a decision, or a forced group above places it
   - **FR:groups.autopilot.attention** (P1): Needs attention: the PR has an open thread the owner started, a failing check, or a merge conflict
@@ -251,6 +251,7 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
   - **FR:valid.loop** (P1): `validActions` MUST list `loop` on a PR the owner authored, and `loop-autopilot` there only while Autopilot is not on; neither on the PR of someone else
   - **FR:valid.actions.run-now** (P2): Queue MUST offer `run-now` on a PR that waits in the queue for the AI, in the review or update sub-group, and on no other
   - **FR:rows.doNext** (P1): Row detail MUST carry `doNext`, one plain phrase of what to do next that is never empty and never says there is no recommendation, such as "Review it, then approve or request changes"
+    - **FR:rows.doNext.question** (P0): For a row with a question, `doNext` MUST be that question in its own words; no row may tell the owner to answer a question it does not show
     - **FR:rows.doNext.wait** (P1): A row with no question and no phrase of its group MUST say what it waits on, such as a failed check, never `Open it and decide`
     - **FR:rows.doNext.fix** (P1): For a row with a fix button and no question, `doNext` MUST be the ask of the row
   - **FR:rows.estimate** (P1): The minutes of a card in Focus MUST be whole minutes, at least one, with one more minute for two open threads and for each 25 files, and the time left MUST be the sum of those minutes

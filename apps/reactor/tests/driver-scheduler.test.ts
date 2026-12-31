@@ -701,3 +701,13 @@ describe('a check that can never succeed', () => {
     expect(r.s.pending().map((w) => `${w.key} ${w.kind}`)).toEqual(['o/r#1 sweep', 'o/r#2 update-status']);
   });
 });
+
+describe('the owner PR of a repo without Autopilot', () => {
+  const mine = (n: number, detail: Record<string, unknown>): QueueRow => ({ ...row(n, 'pending'), detail: { subject: 't', mine: true, why: "Autopilot isn't available in this repo.", ...detail } as never });
+  // @req FR:reactor/sweep-driver/auto.map
+  it('sweeps the broken one that the board queues, and leaves any other pending row alone', async () => {
+    const r = rig({ rows: [mine(1, { blockers: { conflict: true } }), mine(2, {}), row(3, 'pending')] });
+    expect(await r.s.tick()).toEqual(['o/r#1']);
+    expect(r.kinds()).toEqual(['sweep:o/r#1']);
+  });
+});
