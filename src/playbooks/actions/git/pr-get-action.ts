@@ -625,8 +625,6 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     labels: view.labels.map((l) => l.name),
     assignees: view.assignees.map((a) => a.login),
     pendingReview: allReviews.some((r) => r.state === 'PENDING'),
-    // @req FR:playbook-actions-git/github-pr-get.assigned-to-others
-    assignedToOthers: view.assignees.length > 0 && !view.assignees.some((a) => isAuthor(a.login) || (!!viewer && a.login.toLowerCase() === viewer.toLowerCase())),
     reviews,
     checks: [...checks.values()],
     threads,
