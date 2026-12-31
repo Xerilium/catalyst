@@ -243,3 +243,21 @@ it('lets a run read a release', async () => {
   const { checkCommand } = await import('../src/host/driver/guard');
   for (const c of ['gh release view v1', 'gh release list']) expect(checkCommand(c, () => undefined), c).toBeUndefined();
 });
+
+describe('a chat on a PR of another only reads and reports', () => {
+  const d = (tool: string, input: Record<string, unknown>) => decide(tool, input, { cwd: '/w/pr', untrusted: true });
+  // @req FR:reactor/chat/guard.untrusted.tools
+  it.each([
+    'rm -rf src', 'node script.js', './run.sh', 'echo x > a.ts', 'git commit -m x', 'git push origin h', 'GIT_EXTERNAL_DIFF=./x git diff', 'git diff --output=a.ts', 'gh pr checkout 6', 'gh api -X PUT repos/o/r/contents/a.ts -f message=x', 'gh api graphql -f query=\'mutation{createCommitOnBranch(input:{}){clientMutationId}}\'',
+  ])('refuses %s', (command) => { expect(d('Bash', { command })).toBeTruthy(); });
+  // @req FR:reactor/chat/guard.untrusted.tools
+  it.each([
+    'gh pr view 5 --json title', 'gh pr diff 5 | head -50', 'git log --oneline -5 && git status', 'gh api repos/o/r/pulls/5/comments --paginate', 'gh api -X POST repos/o/r/pulls/5/comments -f body="🤖 [AI] a note"', 'gh pr comment 5 --body "🤖 [AI] ok"', "gh pr comment 5 --body \"$(cat <<'EOF'\n🤖 [AI] two\nlines\nEOF\n)\"", 'catalyst pr report 5 --set r.json',
+  ])('runs %s', (command) => { expect(d('Bash', { command })).toBeUndefined(); });
+  // @req FR:reactor/chat/guard.untrusted.tools
+  it('refuses a file change and a started session, and keeps reads', () => {
+    expect(d('Write', { file_path: '/w/pr/a.ts' })).toBeTruthy();
+    expect(d('mcp__reactor__spawn_session', { repo: 'o/r', prompt: 'x' })).toBeTruthy();
+    expect(d('Read', { file_path: '/w/pr/a.ts' })).toBeUndefined();
+  });
+});

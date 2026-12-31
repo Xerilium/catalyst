@@ -304,6 +304,8 @@ export const RESOLVE_TOOLS: readonly string[] = ['Bash(git rebase:*)', 'Bash(git
 /** A report that asks the owner to allow a step or says a tool is blocked. @req FR:reactor/sweep-driver/run.refused.complaint */
 export const PERMISSION_COMPLAINT = /(?:\b(?:allow|grant|permit|enable)\b[^.\n]{0,40}\b(?:gh|git|npx|bash|command|tool|permission)|(?:is|are|was|were)\s+(?:blocked|denied)\b[^.\n]{0,30}\bhere\b|(?:blocked|denied|refused)\s+by\s+(?:the\s+)?permission|\bpermission\s+(?:was\s+)?denied)/i;
 export const WORKTREE_TOOLS: readonly string[] = ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
+/** All a run on a PR of another gets: read it, and report on it. The guard narrows `gh api` writes. @req FR:reactor/sweep-driver/switch.untrusted.tools */
+export const UNTRUSTED_TOOLS: readonly string[] = ['Read', 'Glob', 'Grep', 'Skill', 'Task', 'TodoWrite', ...['gh pr view', 'gh pr diff', 'gh pr checks', 'gh pr list', 'gh pr comment', 'gh pr review', 'gh issue view', 'gh api', 'git status', 'git log', 'git diff', 'git show', 'ls', 'cat', 'head', 'tail', 'wc', 'catalyst pr report'].map((c) => `Bash(${c}:*)`)];
 
 /** A `catalyst` whose `gh` output overflows its buffer. */
 const ENOBUFS = /ENOBUFS|ERR_CHILD_PROCESS_STDIO_MAXBUFFER/;
@@ -415,7 +417,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
    * Starts the work through the first backend that launches, and waits for its end. A real run and the AI test both take this one path.
    * @req FR:reactor/sweep-driver/verify.same
    */
-  const go = async (w: Work, prompt: string, ctx: RunContext, folder: () => Promise<Worktree>, maxTurns?: number, only?: { allow: string[]; deny: string[] }): Promise<TestOutcome & { warning?: string }> => {
+  const go = async (w: Work, prompt: string, ctx: RunContext, folder: () => Promise<Worktree>, maxTurns?: number, only?: { allow: string[]; deny: string[] }): Promise<TestOutcome & { warning?: string; refusals?: import('./runner').Refusal[] }> => {
     let wt: Worktree | undefined;
     let handle: RunHandle | undefined;
     // The driver talks to whichever handle runs now: a resume that failed starts a second one. @req FR:reactor/sweep-driver/live.send
@@ -432,13 +434,14 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
     let checked = false;
     let prepped = false;
     let warning: string | undefined;
+    let refusals: import('./runner').Refusal[] | undefined;
     const said = (backend: string, s: Pick<LaunchSpec, 'resume' | 'maxTurns'>, h?: RunHandle) => launchLine(backend, s, prompt, h?.ranWith, h?.ranArgs);
     try {
       const base = only ?? lists();
       const own = w !== VERIFY_WORK && w !== DOCTOR_WORK;
       // Every run of a PR may use any command in its own folder; the deny list and the guard hook, the one shell policy, refuse the hard cases. @req FR:reactor/sweep-driver/run.allow.default
       const tools = !own || only ? [] : [...WORKTREE_TOOLS, ...(w.resolve ? RESOLVE_TOOLS : [])];
-      const allow = [...new Set([...base.allow, ...tools, ...(!own || only ? [] : runtime?.().allow ?? [])])].filter((a) => !base.deny.includes(a));
+      const wide = [...new Set([...base.allow, ...tools, ...(!own || only ? [] : runtime?.().allow ?? [])])].filter((a) => !base.deny.includes(a));
       const deny = base.deny;
       let last = 'No backend could start the run.';
       for (const r of runners) {
@@ -463,6 +466,8 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
           const ownPr = who === 'owned';
           // @req FR:reactor/sweep-driver/switch.untrusted @req FR:reactor/sweep-driver/switch.untrusted.install
           const untrusted = own && !ownPr;
+          // Only a PR of the owner gets the wide list. @req FR:reactor/sweep-driver/switch.untrusted.tools
+          const allow = untrusted ? UNTRUSTED_TOOLS.filter((t) => !deny.includes(t)) : wide;
           // A folder with no Catalyst of ours starts no session. @req FR:reactor/sweep-driver/status.deps.version
           if (wt?.dir && exec && w.repoClass === 'catalyst' && !w.fixCatalyst && !untrusted) {
             ctx.phase?.('install');
@@ -515,12 +520,13 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
           res = await h2.done;
           ctx.signal.removeEventListener('abort', stop2);
         }
+        refusals = res.refused;
         const warned = warning ? { warning } : {};
         if (res.detached) return { status: 'cancelled', backend: r.name, detached: true };
         if (res.cancelled || ctx.signal.aborted) return { status: 'cancelled', backend: r.name, ...warned };
         const exit = res.exitCode !== undefined ? { exitCode: res.exitCode } : {};
         if (!res.ok) return { status: 'failed', backend: r.name, ...exit, ...warned, ...(res.error ? { error: res.error } : {}), ...(res.retryable !== undefined ? { retryable: res.retryable } : {}), ...(res.refused?.length ? { refused: res.refused } : {}) };
-        return { status: 'done', backend: r.name, ...exit, ...warned, ...(res.text ? { text: res.text } : {}), ...(res.report ? { report: res.report } : {}), ...(res.sessionId ? { sessionId: res.sessionId } : {}) };
+        return { status: 'done', backend: r.name, ...exit, ...warned, ...(refusals?.length ? { refusals } : {}), ...(res.text ? { text: res.text } : {}), ...(res.report ? { report: res.report } : {}), ...(res.sessionId ? { sessionId: res.sessionId } : {}) };
       }
       return { status: 'failed', error: last, retryable: false };
     } finally {
@@ -539,7 +545,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       if (w.kind === 'update-status') return status(w, ctx);
       if (w.resolve) w = { ...w, resolvePush: canPush(w) };
       let folder = '';
-      const { status: st0, error: err0, retryable: retry0, exitCode, report, sessionId, warning, noCatalyst, output, detached, noRetry: noRetry0, conflicts: conf0, refused: refused0 } = await go(w, buildPrompt(w), ctx, async () => { const t = await worktrees.prepare(w, folderId(w)); folder = t.dir; return t; });
+      const { status: st0, error: err0, retryable: retry0, exitCode, report, sessionId, warning, noCatalyst, output, detached, noRetry: noRetry0, conflicts: conf0, refused: refused0, refusals } = await go(w, buildPrompt(w), ctx, async () => { const t = await worktrees.prepare(w, folderId(w)); folder = t.dir; return t; });
       let st = st0, error = err0, retryable = retry0, noRetry = noRetry0, conflicts = conf0, kept = false;
       // A resolve run is done only when a fresh rebase of the branch is clean and the result is pushed, or kept in the folder when no push is allowed. @req FR:reactor/sweep-driver/prep.resolve.verify
       if (w.resolve && st === 'done' && exec && folder) {
@@ -554,7 +560,8 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       const waits = typed?.type === 'waiting' ? typed.steps : undefined;
       const blocker = waits ? undefined : typed;
       if (blocker) { st = 'failed'; retryable = false; noRetry = true; error = `The run could not finish${blocker.steps.length ? `: ${blocker.steps[0]!.replace(/\.$/, '')}.` : '.'}`; }
-      if (st === 'done' && report && PERMISSION_COMPLAINT.test(report)) { st = 'failed'; retryable = false; noRetry = true; error = 'A step needs permission Reactor does not give. Open the log.'; refusedC = [{ tool: 'Bash', target: (PERMISSION_COMPLAINT.exec(report)?.[0] ?? '').slice(0, 160) }]; }
+      // The words of a report alone fail nothing: a step must have been refused. @req FR:reactor/sweep-driver/run.refused.complaint
+      if (st === 'done' && report && refusals?.length && PERMISSION_COMPLAINT.test(report)) { st = 'failed'; retryable = false; noRetry = true; error = 'A step needs permission Reactor does not give. Open the log.'; refusedC = refusals; }
       const merged = st === 'done' && !waits ? await finish(w, began) : undefined;
       const noMergeWhy = merged?.missing;
       return { status: st, ...(noMergeWhy ? { noMerge: noMergeWhy } : {}), ...(merged?.waits ? { mergeWaits: merged.waits } : {}), ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(refusedC ? { refused: refusedC } : {}), ...(blocker ? { blocker } : {}), ...(waits ? { waits } : {}), ...(conflicts ? { conflicts } : {}), ...(noRetry ? { noRetry } : {}), ...(output ? { output } : {}), ...(detached ? { detached: true } : {}), ...(kept ? { kept: true } : {}) };

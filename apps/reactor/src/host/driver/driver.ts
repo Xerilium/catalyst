@@ -654,6 +654,15 @@ export function createDriver(d: DriverDeps): Driver {
   /** The reason of a failed run that gave none: the last reason of its request, else this sentence. @req FR:reactor/sweep-driver/run.reason */
   const noReason = () => 'The run stopped with no reason given. Open the log.';
   const lastReason = (id: string): string | undefined => [...(d.dispatcher.trail?.(id) ?? [])].reverse().find((t) => t.reason)?.reason;
+  /** The claim of a resolve run or a rerun took its entry; a claim that ran nothing puts it back. @req FR:reactor/sweep-driver/prep.resolve.rerun.keep */
+  const putBack = (w: Work) => {
+    const k = w.key.toLowerCase();
+    if (w.resolve && w.id.startsWith('resolve:')) {
+      const orig = resolveOrigin.get(k);
+      resolveRuns.set(k, Math.max(0, (resolveRuns.get(k) ?? 1) - 1));
+      resolves.set(k, { key: w.key, files: w.resolve, repoClass: w.repoClass, at: w.at, ...(orig ? { orig } : {}), ...(w.answer ? { answer: w.answer } : {}) });
+    } else if (w.id.startsWith('rerun:')) reruns.set(k, w);
+  };
   const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number, noRetry?: boolean, more: { setup?: SetupNeed; offerLocal?: boolean; blocker?: import('./blocker').Blocker; wipHeld?: boolean; refused?: boolean; waits?: string[] } = {}) => {
     if (!clip(error) && (status === 'failed' || status === 'timeout')) error = lastReason(w.id) ?? noReason();
     // A PR that has someone else's WIP label holds the work: no try, back to pending, and a wait that doubles. @req FR:reactor/sweep-driver/wip.held
@@ -661,6 +670,7 @@ export function createDriver(d: DriverDeps): Driver {
       const label = d.wip?.label() ?? 'WIP';
       const n = (cancelledAt.get(w.id)?.n ?? 0) + 1;
       if (!parkable(w)) cancelledAt.set(w.id, { until: clock.now() + Math.min(CANCEL_WAIT_MS * 2 ** (n - 1), 30 * 60_000), n, logged: false });
+      putBack(w);
       d.registry.finish(e.runId, 'cancelled', { error: `${prLabel(w.key, d.values()['queue.names'])} has the ${label} label, so no run started. It tries again later.` });
       if (e.why !== 'shutdown' && !isAuto(w.id) && !w.id.startsWith('comment:') && !w.id.startsWith('status:')) d.dispatcher.release(w.id);
       log('driver.wip', { key: w.key, request: w.id, run: e.runId, what: 'held by the WIP label' });
@@ -670,6 +680,7 @@ export function createDriver(d: DriverDeps): Driver {
     }
     // A place that needs setup holds the work: no try, no breaker, back to pending; the next look raises the prompt. @req FR:reactor/sweep-driver/cloud.hold.start @req FR:reactor/sweep-driver/cloud.hold.breaker
     if (more.setup && status === 'failed') {
+      putBack(w);
       d.registry.finish(e.runId, 'cancelled', { error: clip(promptText(repoLabel(more.setup.repo, d.values()['queue.names']), more.setup.missing))! });
       if (e.why !== 'shutdown' && !isAuto(w.id) && !w.id.startsWith('comment:') && !w.id.startsWith('status:')) d.dispatcher.release(w.id);
       log('driver.setup', { key: w.key, request: w.id, run: e.runId, missing: more.setup.missing });
@@ -682,6 +693,7 @@ export function createDriver(d: DriverDeps): Driver {
       const first = !sys;
       sysFromRead = undefined;
       sys = { reason: fatal, ...(fatalCode(error) ? { code: fatalCode(error)! } : {}), ...(clip(error) ? { error: clip(error)! } : {}), at: sys?.at ?? new Date(clock.now()).toISOString(), until: clock.now() + RECHECK_MS };
+      putBack(w);
       d.registry.finish(e.runId, 'failed', { ...(clip(error) ? { error: clip(error)! } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
       if (!w.id.startsWith('status:') && !isAuto(w.id) && !w.id.startsWith('comment:')) d.dispatcher.release(w.id);
       log(first ? 'driver.hold' : 'driver.failure', { key: w.key, request: w.id, run: e.runId, reason: fatal, ...(clip(error) ? { error: clip(error) } : {}) });
@@ -712,6 +724,9 @@ export function createDriver(d: DriverDeps): Driver {
       return;
     }
     repeatSeen(w, e.runId, status, error, e.why);
+    // The start of the last good sweep outlives its run record. @req FR:reactor/sweep-driver/merge.read.keep
+    const began = w.kind === 'sweep' && status === 'done' && !/^rerun:read:/.test(w.id) ? Date.parse(d.registry.get(e.runId)?.startedAt ?? '') : NaN;
+    if (began > Number(installFixes.get(`swept:${w.key.toLowerCase()}`) ?? 0)) { installFixes.set(`swept:${w.key.toLowerCase()}`, String(began)); save(); }
     // One sweep for each comment time, however it ends; a hold or a quit ran nothing, so it does not count. @req FR:reactor/sweep-driver/merge.read.sweep.once
     const read = /^rerun:read:.*:(\d+)$/.exec(w.id)?.[1];
     if (read && e.why !== 'shutdown' && (status !== 'cancelled' || e.why === 'cancel')) { readRan(w.key.toLowerCase(), read, status === 'failed' || status === 'timeout'); save(); }
@@ -1073,7 +1088,7 @@ export function createDriver(d: DriverDeps): Driver {
     if (failed && before !== read) installFixes.set(`readfail:${k}`, `${read}:${clock.now()}`);
     else { installFixes.set(`read:${k}`, read); installFixes.delete(`readfail:${k}`); }
     // The run record is pruned, so the comment a sweep read well is kept here. @req FR:reactor/sweep-driver/merge.read.keep
-    if (!failed) installFixes.set(`swept:${k}`, read);
+    if (!failed && Number(read) > Number(installFixes.get(`swept:${k}`) ?? 0)) installFixes.set(`swept:${k}`, read);
   };
   const readDue = (k: string, unread: string) => {
     if (installFixes.get(`read:${k}`) === unread) return false;
@@ -1225,7 +1240,8 @@ export function createDriver(d: DriverDeps): Driver {
         if (!kept && tried >= MAX_RESOLVES) resolveFailed(w, out.conflicts, `The conflicts came back after ${tried} resolve sessions.`);
         else if (!kept) resolveOrAskBot(w, out.conflicts);
       }
-      if (w.resolve) {
+      const ranNothing = status === 'failed' && (!!out.setup || !!fatalReason(error));
+      if (w.resolve && !ranNothing) {
         const label = prLabel(w.key, d.values()['queue.names']);
         if ((status as string) === 'done') {
           const orig = resolveOrigin.get(w.key.toLowerCase());
@@ -1253,7 +1269,7 @@ export function createDriver(d: DriverDeps): Driver {
         } else if ((status as string) !== 'done' && w.decision) d.decisions?.reopen(w.key);
       }
       // A run that replaces the package settles its decision. @req FR:reactor/sweep-driver/decision.replace
-      if (w.decision) { if (status === 'done') d.decisions?.clear(w.key); else d.decisions?.reopen(w.key); }
+      if (w.decision && !ranNothing) { if (status === 'done') d.decisions?.clear(w.key); else d.decisions?.reopen(w.key); }
       // The run went on despite the problem. @req FR:reactor/sweep-driver/severity @req FR:reactor/sweep-driver/context.resume.lost
       if (out.warning) addNote({ key: w.key, kind: 'context', level: 'warning', text: out.warning });
       // The action ran: the count of resolve runs starts again. @req FR:reactor/sweep-driver/prep.resolve.limit
@@ -1302,8 +1318,8 @@ export function createDriver(d: DriverDeps): Driver {
     e.done = h.done.finally(() => free?.()).then(async (res) => {
       if (e.why === 'shutdown') { stopTimer(); return; }
       // A refused step, or a report that asks the owner to allow one, is a fault of Reactor: no retry, and the doctor looks at it. @req FR:reactor/sweep-driver/run.survive.refused
-      const complaint = res.ok && res.report ? PERMISSION_COMPLAINT.exec(res.report)?.[0] : undefined;
-      const refused = res.refused?.length ? res.refused : complaint ? [{ tool: 'Bash', target: complaint.slice(0, 160) }] : undefined;
+      const complaint = res.ok && res.report && res.refused?.length ? PERMISSION_COMPLAINT.exec(res.report)?.[0] : undefined;
+      const refused = res.refused?.length && (!res.ok || complaint) ? res.refused : undefined;
       const error = e.why === 'timeout' ? (w.kind === 'loop' ? `Timed out after ${Math.round(wall / 60_000)} min` : `The run went past its time limit of ${Math.round(wall / 60_000)} min, so Reactor stopped it.`) : complaint ? 'A step needs permission. Reactor is finding the cause.' : res.error;
       stopTimer();
       const status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : res.cancelled ? 'cancelled' : res.ok && !refused ? 'done' : 'failed';
@@ -1888,6 +1904,8 @@ export function createDriver(d: DriverDeps): Driver {
       // A run with no output file cannot be adopted: stop it before its request goes back to queued. @req FR:reactor/sweep-driver/run.stop.orphan
       const left = d.registry.active().filter((r) => !kept.has(r.id) && !r.outFile).map((r) => r.pid).filter((p): p is number => p !== undefined);
       if (left.length && d.reap) { try { d.reap(left); } catch (x) { log('driver.failure', { error: x instanceof Error ? x.message : String(x) }); } log('driver.orphans', { pids: left.length }); }
+      // A cloud run left at a quit is no failure: its request is queued again and tracks the same session. @req FR:reactor/sweep-driver/cloud.start.quit
+      for (const r of d.registry.active()) if (r.backend === 'cloud' && !kept.has(r.id)) d.registry.finish(r.id, 'cancelled', { error: 'Reactor restarted. It tracks the cloud session again.' });
       const stale = d.registry.reconcile(kept);
       // The label Reactor added for a run that is gone goes now. @req FR:reactor/sweep-driver/wip.survive
       for (const r of d.registry.list()) if (r.wip && !isActive(r)) void wipOff(r.id).catch(() => undefined);
@@ -2318,7 +2336,7 @@ export function createDriver(d: DriverDeps): Driver {
       d.decisions!.clear(key);
       api.clearWait(key);
       // The same action runs again where it ran: a saved comment from its place, any other as a request.
-      if (dec.work.kind === 'comment') halted.delete(`comment:${key.toLowerCase()}`);
+      if (dec.work.kind === 'comment') { for (const c of d.comments.list()) if (c.key.toLowerCase() === key.toLowerCase()) halted.delete(`comment:${c.key}:${c.at}`); }
       else d.dispatcher.dispatch?.({ key, kind: dec.work.kind as 'sweep', repoClass: dec.work.repoClass, ...(dec.work.command ? { command: dec.work.command } : {}), origin: 'owner' });
       emit();
       api.poke();

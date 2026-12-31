@@ -140,7 +140,7 @@ export interface SdkOptions {
   model?: string;
   effort?: string;
   /** Auto runs every step the rules allow, as a PR run does; Plan makes no change. Neither asks. */
-  permissionMode: 'bypassPermissions' | 'plan';
+  permissionMode: 'bypassPermissions' | 'plan' | 'default';
   /** The most steps and dollars of one turn; Tori sets both. @req FR:reactor/chat/tori.sessions */
   maxTurns?: number;
   maxBudgetUsd?: number;

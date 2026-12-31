@@ -4972,3 +4972,72 @@ describe('work that is stuck', () => {
     expect(r.fx.started.filter((x) => x.work.fixCatalyst)).toHaveLength(1);
   });
 });
+
+describe('a claim that ran nothing', () => {
+  const conflict = { status: 'failed' as const, error: 'Reactor could not rebase o/r 1 onto dev: conflicts in a.ts.', retryable: false, noRetry: true, conflicts: ['a.ts'] };
+  // @req FR:reactor/sweep-driver/prep.resolve.rerun.keep
+  it.each([
+    ['a setup hold', { status: 'failed', error: 'Set up first.', setup: { repo: 'o/r', missing: ['Check cloud'] } }],
+    ['a systemic cause', { status: 'failed', error: 'The AI reported an error: Not logged in' }],
+  ] as const)('keeps the resolve session and the rerun after %s', async (_n, held) => {
+    const r = rig();
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    const next = async () => { r.clock.fire(RECHECK_MS + 61_000); await r.driver.tick(); await flush(); };
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish(conflict);
+    await flush();
+    await next();
+    r.fx.started[1]!.finish(held as never);
+    await flush();
+    await next();
+    expect(r.fx.started[2]!.work).toMatchObject({ id: 'resolve:o/r#1', resolve: ['a.ts'] });
+    r.fx.started[2]!.finish({ status: 'done' });
+    await flush();
+    await next();
+    expect(r.fx.started[3]!.work.id).toMatch(/^rerun:q/);
+    const rerun = r.fx.started[3]!.work.id;
+    r.fx.started[3]!.finish(held as never);
+    await flush();
+    await next();
+    expect(r.fx.started[4]!.work.id).toBe(rerun);
+  });
+});
+
+describe('Retry of a blocked comment', () => {
+  // @req FR:reactor/sweep-driver/decision.retry
+  it('starts the saved comment again', async () => {
+    const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
+    const r = rig({ decisions, comments: [{ key: 'o/r#1', text: 'fix it', at: '2026-12-17T10:00:00Z' } as never] });
+    r.driver.start();
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'Blocked.', noRetry: true, blocker: { type: 'needs-local', steps: ['Sign in'] } });
+    await flush();
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(1);
+    expect(r.driver.retryBlocked('o/r#1')).toBe(true);
+    await flush();
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(2);
+    expect(r.fx.started[1]!.work.kind).toBe('comment');
+  });
+});
+
+describe('the comment a sweep read', () => {
+  // @req FR:reactor/sweep-driver/merge.read.keep
+  it('stays known after the run record is gone', async () => {
+    const r = rig();
+    r.driver.start();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'done' });
+    await flush();
+    await r.driver.stop();
+    const saved = JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8')) as { installFixes?: Record<string, string> };
+    expect(Number(saved.installFixes?.['swept:o/r#1'])).toBe(Date.parse(r.registry.list()[0]!.startedAt));
+  });
+});

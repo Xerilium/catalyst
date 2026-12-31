@@ -136,6 +136,19 @@ export function checkCommand(input: string, script: (name: string) => string | u
     if (/\b(?:npm|pnpm|yarn|bun)(?:\s+(?:-\S+(?:\s+[^-\s;&|]\S*)?|npm|recursive))*\s+publish(?![\w:-])/.test(code)) return 'A run MUST NOT publish a package.';
     // A package manager loads files of the folder, such as a pnpmfile or a yarnPath. @req FR:reactor/sweep-driver/switch.untrusted.pm
     if (untrusted && /(?:^|[;&|(\n`{]|\$\(|\b(?:ba|z)?sh\s+-[a-z]*c\s+["']?|\b(?:then|do|else)\s)\s*(?:(?:env|exec|nohup|time|command|xargs|sudo|nice)(?:\s+-\S+)*\s+|[A-Za-z_]\w*=\S*\s+)*(?:\S*\/)?(?:npm|npx|pnpm|pnpx|yarn|bun|bunx|corepack)(?=\s|$|[;&|)"'`])/.test(code)) return 'A run MUST NOT use a package manager on a PR the owner did not write, because it runs the code of that PR.';
+    // A PR of another gets comments, reviews, replies, and reactions, and no other write. @req FR:reactor/sweep-driver/switch.untrusted.tools
+    if (untrusted) for (const m of flat.matchAll(/\bgh\s+api\b([^;&|\n]*(?:\n(?!\s*(?:gh|git|cd)\b)[^;&|\n]*)*)/g)) {
+      const args = m[1]!;
+      const no = 'A run on a PR the owner did not write MUST only comment, review, reply, or react with gh api.';
+      if (/\bgraphql\b/.test(args)) {
+        if (!/\bmutation\b/.test(args)) continue;
+        const names = [...args.matchAll(/(\w+)\s*\(\s*input\s*:/g)].map((x) => x[1]!);
+        if (!names.length || names.some((n) => !/^(?:addPullRequestReview\w*|submitPullRequestReview|updatePullRequestReview\w*|addComment|updateIssueComment|addReaction|resolveReviewThread|unresolveReviewThread|minimizeComment)$/.test(n))) return no;
+        continue;
+      }
+      const method = /(?:-X|--method)[\s=]*([A-Za-z]+)/.exec(args)?.[1]?.toUpperCase() ?? (/(?:^|\s)(?:-[fF]|--(?:raw-)?field|--input)/.test(args) ? 'POST' : 'GET');
+      if (method !== 'GET' && (method === 'DELETE' || !/\/(?:comments|replies|reviews|reactions)(?:\/[\w-]+)*(?:\s|$|\?)/.test(args))) return no;
+    }
     // @req FR:reactor/sweep-driver/switch.untrusted.catalyst
     if (untrusted && /(?:^|[\s\/;&|(])catalyst(?:\.js)?\s+(?:-\S+\s+)*(?:run|pr-loop|pr(?!\s+report\b))\b/.test(code)) return 'A run on a PR the owner did not write MUST NOT run catalyst, because it reads the playbooks of that PR.';
   }
@@ -225,6 +238,170 @@ export function resolveReal(p: string, fs: { realpathSync(p: string): string; ex
   return tail.length ? real.replace(/\/+$/, '') + '/' + tail.join('/') : real;
 }
 
+/**
+ * Why a command that writes a file is refused, or undefined: a target outside the run folder and the temp folders, a target that cannot be read, or the Reactor data folder.
+ * A text check, not a sandbox: a program that writes by itself is not seen.
+ * Self-contained, because the hook file carries its source.
+ * @req FR:reactor/sweep-driver/switch.never.hook.writes
+ */
+export function checkWrites(source: string, cwd: string, o: { home: string; data: string; temp: string[]; /** Resolves links. */ real(p: string): string; /** Undefined for a path of the run folder, its memory, or its scratchpad. */ inside(file: string, root: string): string | undefined }, depth = 0): string | undefined {
+  const OUT = 'A run MUST NOT change a file outside its working folder and the temp folders.';
+  const DATA = 'A run MUST NOT change the data folder or the hooks of Reactor.';
+  const UNREAD = 'A run MUST name the file it writes in the command, so Reactor can check it.';
+  // A `$` in single quotes is text, and `\u0002` stands for the output of a substitution.
+  type Cmd = { words: string[]; to: string[]; stdin?: string };
+  const lex = (text: string): Cmd[] => {
+    const out: Cmd[] = [];
+    let cmd: Cmd = { words: [], to: [] };
+    let word: string | undefined;
+    let next: 'word' | 'to' | 'skip' = 'word';
+    let docs: { end: string; tabs: boolean; cmd: Cmd }[] = [];
+    let i = 0;
+    const add = (v: string) => { word = (word ?? '') + v; };
+    const endWord = () => { if (word !== undefined) { if (next === 'to') cmd.to.push(word); else if (next === 'word') cmd.words.push(word); next = 'word'; } word = undefined; };
+    const endCmd = () => { endWord(); if (cmd.words.length || cmd.to.length) out.push(cmd); cmd = { words: [], to: [] }; next = 'word'; };
+    const substitution = (from: number, to: number) => {
+      const inner = text.slice(from, to);
+      for (const c of lex(inner)) out.push(c);
+      add(/^\s*mktemp\b/.test(inner) ? '\u0003' : '\u0002');
+    };
+    const paren = () => {
+      let level = 1;
+      let j = i + 2;
+      for (; j < text.length && level; j++) level += text[j] === '(' ? 1 : text[j] === ')' ? -1 : 0;
+      substitution(i + 2, j - 1);
+      i = j;
+    };
+    const tick = () => { const end = text.indexOf('`', i + 1); substitution(i + 1, end < 0 ? text.length : end); i = end < 0 ? text.length : end + 1; };
+    while (i < text.length) {
+      const c = text[i]!;
+      if (c === '\n') {
+        endWord();
+        let at = i + 1;
+        for (const d of docs) {
+          const body: string[] = [];
+          while (at < text.length) {
+            const stop = text.indexOf('\n', at);
+            const line = text.slice(at, stop < 0 ? text.length : stop);
+            at = stop < 0 ? text.length : stop + 1;
+            if ((d.tabs ? line.replace(/^\t+/, '') : line) === d.end) break;
+            body.push(line);
+          }
+          d.cmd.stdin = body.join('\n');
+        }
+        docs = [];
+        endCmd();
+        i = at;
+      } else if (c === ' ' || c === '\t') { endWord(); i++; }
+      else if (c === '&' && text[i + 1] === '>') { endWord(); i += text[i + 2] === '>' ? 3 : 2; next = 'to'; }
+      else if (c === ';' || c === '&' || c === '|' || c === '(' || c === ')') { endCmd(); i++; }
+      else if (c === '#' && word === undefined) { while (i < text.length && text[i] !== '\n') i++; }
+      else if (c === '>') {
+        if (word !== undefined && /^\d$/.test(word)) word = undefined;
+        endWord();
+        i += text[i + 1] === '>' || text[i + 1] === '|' ? 2 : 1;
+        const dup = /^&(?:\d+|-)/.exec(text.slice(i));
+        if (dup) i += dup[0].length; else { if (text[i] === '&') i++; next = 'to'; }
+      } else if (c === '<') {
+        endWord();
+        const m = /^<<(-?)\s*\\?(['"]?)(\w+)\2/.exec(text.slice(i));
+        if (text[i + 1] === '<' && text[i + 2] !== '<' && m) { docs.push({ end: m[3]!, tabs: m[1] === '-', cmd }); i += m[0].length; }
+        else if (text[i + 1] === '(') { paren(); word = undefined; }
+        else { i += text.startsWith('<<<', i) ? 3 : 1; next = 'skip'; }
+      } else if (c === "'") {
+        const end = text.indexOf("'", i + 1);
+        add(text.slice(i + 1, end < 0 ? text.length : end).replace(/\$/g, '\u0001'));
+        i = end < 0 ? text.length : end + 1;
+      } else if (c === '"') {
+        i++;
+        add('');
+        while (i < text.length && text[i] !== '"') {
+          if (text[i] === '\\' && /["\\$`\n]/.test(text[i + 1] ?? '')) { add(text[i + 1] === '$' ? '\u0001' : text[i + 1] === '\n' ? '' : text[i + 1]!); i += 2; }
+          else if (text[i] === '$' && text[i + 1] === '(') paren();
+          else if (text[i] === '`') tick();
+          else { add(text[i]!); i++; }
+        }
+        i++;
+      } else if (c === '\\') { if (text[i + 1] !== '\n') add(text[i + 1] === '$' ? '\u0001' : text[i + 1] ?? ''); i += 2; }
+      else if (c === '$' && text[i + 1] === '(') paren();
+      else if (c === '`') tick();
+      else { add(c); i++; }
+    }
+    endCmd();
+    return out;
+  };
+
+  const norm = (p: string) => {
+    const q = p.replace(/\\/g, '/');
+    const parts: string[] = [];
+    for (const s of q.split('/')) { if (s === '..') parts.pop(); else if (s && s !== '.') parts.push(s); }
+    return (/^[a-zA-Z]:/.test(q) ? '' : '/') + parts.join('/');
+  };
+  const under = (f: string, root: string) => f === root || f.startsWith(root + '/');
+  const data = o.real(norm(o.data));
+  const root = o.real(norm(cwd));
+  const temp = [...o.temp.filter(Boolean).map((t) => o.real(norm(t))), ...o.temp.filter(Boolean).map(norm)];
+  const tmp = o.temp.filter(Boolean)[0] ?? '/tmp';
+  const vars = new Map<string, string>([['HOME', o.home], ['TMPDIR', tmp]]);
+  let dir: string | undefined = cwd;
+
+  const expand = (w: string): string => w
+    .replace(/^~(?=\/|$)/, o.home)
+    .replace(/\u0003/g, () => tmp + '/mktemp')
+    .replace(/\$(?:\{(\w+)\}|(\w+))/g, (all, a: string | undefined, b: string | undefined) => { const n = (a ?? b)!; return n === 'PWD' && dir ? dir : vars.get(n) ?? all; });
+
+  /** Why one target is refused. A removal or a move acts on a link itself, so only its folder is resolved. */
+  const judge = (raw: string, itself = false): string | undefined => {
+    let t = expand(raw);
+    const unknown = t.search(/[$\u0002]/);
+    // A variable after a folder, such as `out/$name`, stays in that folder.
+    if (unknown >= 0) { const at = t.lastIndexOf('/', unknown); if (at < 0 || t.slice(unknown).includes('..')) return UNREAD; t = t.slice(0, at) || '/'; itself = false; }
+    t = t.replace(/\u0001/g, '$');
+    if (/^\/dev\//.test(t)) return undefined;
+    if (!/^(?:\/|[a-zA-Z]:)/.test(t)) { if (dir === undefined) return UNREAD; t = dir + '/' + t; }
+    const full = norm(t);
+    const cut = full.lastIndexOf('/');
+    const f = itself && cut > 0 ? o.real(full.slice(0, cut)) + full.slice(cut) : o.real(full);
+    if (under(f, data + '/hooks')) return DATA;
+    const mine = o.inside(f, root) === undefined;
+    if ((under(f, data) || under(data, f)) && !(mine && under(root, data) && under(f, root))) return DATA;
+    return mine || temp.some((x) => under(f, x)) ? undefined : OUT;
+  };
+
+  for (const cmd of lex(source)) {
+    let words = cmd.words;
+    while (words.length) {
+      const set = /^([A-Za-z_]\w*)=([\s\S]*)$/.exec(words[0]!);
+      if (set) { const v = expand(set[2]!); if (/[$\u0002]/.test(v)) vars.delete(set[1]!); else vars.set(set[1]!, v); }
+      else if (!/^(?:env|command|nohup|time|exec|sudo|nice|xargs|then|do|else|export|local|!|\{|\})$/.test(words[0]!)) break;
+      words = words.slice(1);
+    }
+    for (const t of cmd.to) { const why = judge(t); if (why) return why; }
+    const name = (words[0] ?? '').replace(/^.*\//, '');
+    const args = words.slice(1);
+    const stop = args.indexOf('--');
+    const plain = args.filter((a, k) => (stop >= 0 && k > stop) || (k !== stop && !a.startsWith('-')));
+    if (name === 'cd' || name === 'pushd') { const to = expand(plain[0] ?? o.home); dir = /[$\u0002]/.test(to) || args[0] === '-' ? undefined : /^(?:\/|[a-zA-Z]:)/.test(to) ? norm(to) : dir === undefined ? undefined : norm(dir + '/' + to); continue; }
+    if (/^(?:ba|z|da|k)?sh$/.test(name) && depth < 3) {
+      const at = args.findIndex((a) => /^-[a-z]*c[a-z]*$/.test(a));
+      const text = at >= 0 ? args[at + 1] : cmd.stdin;
+      const why = text ? checkWrites(text.replace(/\u0001/g, '$'), dir ?? cwd, o, depth + 1) : undefined;
+      if (why) return why;
+    }
+    let targets: string[] = [];
+    let itself = false;
+    if (name === 'tee') targets = plain;
+    else if (name === 'rm' || name === 'rmdir' || name === 'unlink' || name === 'mv') { targets = plain; itself = true; }
+    else if (name === 'cp' || name === 'ln' || name === 'install') {
+      const t = args.findIndex((a) => a === '-t' || a.startsWith('--target-directory'));
+      if (t >= 0) targets = [args[t]!.includes('=') ? args[t]!.slice(args[t]!.indexOf('=') + 1) : args[t + 1] ?? '.'];
+      else targets = plain.length > 1 ? plain.slice(-1) : name === 'ln' ? ['.'] : [];
+    } else if (name === 'git') targets = args.filter((a) => a.startsWith('--output=')).map((a) => a.slice(9));
+    for (const t of targets) { const why = judge(t, itself); if (why) return why; }
+  }
+  return undefined;
+}
+
 export function hookSource(): string {
   return `// Written by Reactor at each start (guard ${guardStamp()}). Do not edit: the next start writes it again.
 'use strict';
@@ -234,6 +411,7 @@ const checkCommand = ${checkCommand.toString()};
 const checkPublish = ${checkPublish.toString()};
 const checkPath = ${checkPath.toString()};
 const resolveReal = ${resolveReal.toString()};
+const checkWrites = ${checkWrites.toString()};
 // Each refusal is one line of the app log, so a refusal that looks wrong can be traced. A write failure never changes the answer.
 function logRefusal(tool, command, rule, cwd) {
   try {
@@ -262,8 +440,11 @@ process.stdin.on('end', () => {
   let scripts = {};
   try { scripts = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8')).scripts || {}; } catch { /* no package */ }
   const branch = process.env.REACTOR_DEFAULT_BRANCH;
+  const home = require('os').homedir();
+  const writes = () => checkWrites(input.tool_input.command, cwd, { home, data: process.env.REACTOR_DIR || path.join(home, '.xe', 'reactor'), temp: [process.env.TMPDIR || require('os').tmpdir(), '/tmp', '/private/tmp', '/var/folders', '/private/var/folders'], real: (p) => resolveReal(p, fs), inside: (f, root) => checkPath(f, root) });
   const why = checkCommand(input.tool_input.command, (n) => (typeof scripts[n] === 'string' ? scripts[n] : undefined), 0, /^[\\w./-]+$/.test(branch || '') ? [branch] : undefined, undefined, process.env.REACTOR_UNTRUSTED_PR === '1')
-    || checkPublish(input.tool_input.command, { owner: process.env.REACTOR_OWNER, ownPr: process.env.REACTOR_OWN_PR === '1', script: (n) => (typeof scripts[n] === 'string' ? scripts[n] : undefined), read: (f) => { try { return fs.readFileSync(path.resolve(cwd, f), 'utf8'); } catch { return undefined; } } });
+    || checkPublish(input.tool_input.command, { owner: process.env.REACTOR_OWNER, ownPr: process.env.REACTOR_OWN_PR === '1', script: (n) => (typeof scripts[n] === 'string' ? scripts[n] : undefined), read: (f) => { try { return fs.readFileSync(path.resolve(cwd, f), 'utf8'); } catch { return undefined; } } })
+    || writes();
   if (why) { logRefusal('Bash', input.tool_input.command, why, cwd); process.stderr.write('Reactor blocked this step: ' + why + ' Go another way, or leave this step out and say so. Do not retry it.\\n'); process.exit(2); }
   process.exit(0);
 });
@@ -283,7 +464,7 @@ export function installHook(file: string, write: (f: string, text: string) => vo
 }
 
 /** A short stamp of the rules in the hook file. */
-export const guardStamp = (): string => createHash('sha1').update(checkCommand.toString() + checkPublish.toString() + checkPath.toString() + resolveReal.toString()).digest('hex').slice(0, 8);
+export const guardStamp = (): string => createHash('sha1').update(checkCommand.toString() + checkPublish.toString() + checkPath.toString() + resolveReal.toString() + checkWrites.toString()).digest('hex').slice(0, 8);
 
 /**
  * The `--settings` JSON that runs the hook file with Node before each Bash call. Claude Code blocks only on exit 2, so any other failure turns into it.

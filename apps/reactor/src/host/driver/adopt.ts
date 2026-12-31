@@ -34,6 +34,8 @@ export interface AdoptDeps {
   kill?: (pid: number) => void;
   /** Starts `claude --resume` for a message to a run with no pipe. */
   resume?: (id: string, text: string, cwd: string | undefined) => boolean;
+  /** Ends what the process left in its group. @req FR:reactor/sweep-driver/run.result.group */
+  reap?: (pid: number) => void;
 }
 
 /** Sends a message to a session by resuming it, with no pipe. The prompt goes in on stdin, so it shows in no process list. */
@@ -52,7 +54,7 @@ export const resumeWith = (command = 'claude') => (id: string, text: string, cwd
  * Takes over a run an earlier host started: undefined unless the pid runs the same process and the output file is known.
  * The handle ends when the process is gone, with the result in the file.
  */
-export function adoptRun(run: Run, { startOf = (p) => processStart(p), read = readFrom, every = (fn, ms) => { const t = setInterval(fn, ms); t.unref?.(); return () => clearInterval(t); }, kill = (pid) => { killTree({ pid }); }, resume = resumeWith() }: AdoptDeps = {}): RunHandle | undefined {
+export function adoptRun(run: Run, { startOf = (p) => processStart(p), read = readFrom, every = (fn, ms) => { const t = setInterval(fn, ms); t.unref?.(); return () => clearInterval(t); }, kill = (pid) => { killTree({ pid }); }, resume = resumeWith(), reap = () => undefined }: AdoptDeps = {}): RunHandle | undefined {
   if (run.pid === undefined || !run.outFile) return undefined;
   const { pid, outFile } = run;
   const parser = streamParser();
@@ -76,7 +78,7 @@ export function adoptRun(run: Run, { startOf = (p) => processStart(p), read = re
     if (refusedStop) settle({ ok: false, error: refusedError(s)!, retryable: false, refused: s.refused });
     else if (cancelled) settle({ ok: false, cancelled: true });
     // No exit code is known for a process another host started: a result that is not an error means it ended well.
-    else if (s.isError === false) settle({ ok: true, ...(s.session ? { sessionId: s.session } : {}), ...(s.answer.trim() ? { report: s.answer.trim() } : {}) });
+    else if (s.isError === false) settle({ ok: true, ...(s.refused.length ? { refused: s.refused } : {}), ...(s.session ? { sessionId: s.session } : {}), ...(s.answer.trim() ? { report: s.answer.trim() } : {}) });
     else settle({ ok: false, error: s.isError ? (s.why.trim() ? `The AI reported an error: ${s.why.trim()}` : agentError(s.listed || s.err)) : 'The run ended while Reactor was closed, with no result.', retryable: s.isError !== true });
   };
   let stop: () => void = () => undefined;
@@ -86,6 +88,7 @@ export function adoptRun(run: Run, { startOf = (p) => processStart(p), read = re
       if (sameProcess(startOf, pid, run.procStart)) return;
       stop();
       poll();
+      if (startOf(pid) === undefined) reap(pid);
       finish();
     }, 1000);
   } else finish();
@@ -93,7 +96,8 @@ export function adoptRun(run: Run, { startOf = (p) => processStart(p), read = re
     pid,
     done,
     cancel() { cancelled = true; kill(pid); },
-    release() { stop(); },
+    // The wait ends, so a stop of the driver returns. @req FR:reactor/sweep-driver/run.stop.quit
+    release() { stop(); settle({ ok: false, cancelled: true, detached: true }); },
     // The pipe is gone: a message resumes the session. @req FR:reactor/sweep-driver/run.survive.send
     send: (text) => !cancelled && !!parser.s.session && resume(parser.s.session, text, run.cwd),
     open: () => !cancelled && !!parser.s.session,

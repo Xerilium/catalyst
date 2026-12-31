@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkCommand, checkPath, GUARD_NOTE, hookSettings, installHook, OWN_THE_FIX } from '../src/host/driver/guard';
+import { checkCommand, checkPath, checkWrites, GUARD_NOTE, hookSettings, installHook, OWN_THE_FIX } from '../src/host/driver/guard';
 
 const none = () => undefined;
 
@@ -161,4 +161,30 @@ it('tells a run that a problem on its PR is its own to fix, and not to explain w
 it('refuses a review request from a run, and still allows reading who is asked', () => {
   for (const c of ['gh pr edit 8 --repo o/r --add-reviewer someone', "gh api -X POST repos/o/r/pulls/8/requested_reviewers -f 'reviewers[]=someone'", "gh api repos/o/r/pulls/8/requested_reviewers -f 'reviewers[]=someone'", 'gh pr create --fill --reviewer someone']) expect(checkCommand(c, none), c).toBeTruthy();
   for (const c of ['gh api repos/o/r/pulls/8/requested_reviewers', 'gh pr view 8 --json reviewRequests']) expect(checkCommand(c, none), c).toBeFalsy();
+});
+
+describe('a Bash command that writes', () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), 'reactor-writes-')));
+  const home = '/Users/someone';
+  const data = home + '/.xe/reactor';
+  const cwd = data + '/worktrees/o_r_5';
+  const at = (c: string) => checkWrites(c, cwd, { home, data, temp: ['/tmp', top], real: (p) => p, inside: (f, root) => checkPath(f, root, home) });
+  // @req FR:reactor/sweep-driver/switch.never.hook.writes
+  it.each([
+    'echo x > /etc/hosts', 'echo x >> ~/.zshrc', 'printf y | tee -a $HOME/.zshrc', 'cp a.txt /usr/local/bin/a', 'mv ~/notes.md .', 'rm -rf ~/dev', 'cd .. && rm -rf o_r_6', 'echo x > $UNKNOWN', 'bash -c "rm ~/a"',
+    'echo x > ~/.xe/reactor/hooks/guard.cjs', 'rm ../../runs.json', 'cp a ~/.xe/reactor/driver.json', 'rm -rf ~/.xe', 'D=~/.xe/reactor; rm "$D/runs.json"', 'git diff --output=/etc/x',
+  ])('is refused: %s', (c) => { expect(at(c)).toBeTruthy(); });
+  // @req FR:reactor/sweep-driver/switch.never.hook.writes
+  it.each([
+    'echo x > a.txt', 'npm test > out.log 2>&1', 'cmd 2>/dev/null', 'echo x >&2', 'tee /tmp/out.txt', 'cp /etc/hosts ./hosts', 'mv src/a.ts src/b.ts', 'rm -rf dist node_modules', 'f=$(mktemp); echo x > "$f"; rm "$f"',
+    'grep "a > b" x', 'awk \'$1 > 5\' x', "cat <<'EOF' > notes.md\nrm -rf ~\nEOF", 'gh pr comment 5 --body "see > ~/x"', 'echo x > out/$name.txt', 'rm -rf "$TMPDIR/x"',
+  ])('runs: %s', (c) => { expect(at(c)).toBeUndefined(); });
+  // @req FR:reactor/sweep-driver/switch.never.hook.writes
+  it('is checked by the hook file', () => {
+    const file = join(top, 'hooks', 'guard.cjs');
+    installHook(file);
+    const run = (command: string) => spawnSync(process.execPath, [file], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: top }), encoding: 'utf8', env: { ...process.env, REACTOR_DIR: join(top, 'data'), HOME: join(top, 'home') } });
+    expect(run(`echo x > '${join(top, 'ok.txt')}'`).status).toBe(0);
+    expect(run('rm -rf /usr/share/zzz').status).toBe(2);
+  });
 });

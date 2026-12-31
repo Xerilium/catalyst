@@ -90,6 +90,13 @@ export function processCommand(pid: number, platform: NodeJS.Platform = process.
   } catch { return undefined; }
 }
 
+/** Ends the processes a run left in its group, when its own process is gone. Windows keeps no group. @req FR:reactor/sweep-driver/run.result.group */
+export function reapGroup(pid: number, { platform = process.platform, kill = (p, s) => process.kill(p, s), graceMs = 5000 }: { platform?: NodeJS.Platform; kill?: Kill; graceMs?: number } = {}): void {
+  if (platform === 'win32' || pid <= 1) return;
+  try { kill(-pid, 'SIGTERM'); } catch { return; }
+  setTimeout(() => { try { kill(-pid, 'SIGKILL'); } catch { /* gone */ } }, graceMs).unref?.();
+}
+
 /** How a run gets its input: `stream` takes more messages while it works; `text` takes the prompt once. @req FR:reactor/sweep-driver/live.input */
 export type InputMode = 'stream' | 'text';
 
@@ -130,6 +137,8 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
       if (spec.untrusted) args.push('--setting-sources', 'user', '--strict-mcp-config');
       if (spec.settings) args.push('--settings', spec.settings);
       if (spec.bypass) args.push('--permission-mode', 'bypassPermissions');
+      // A mode in the owner's settings never widens a run on a PR of another. @req FR:reactor/sweep-driver/switch.untrusted.tools
+      else if (spec.untrusted) args.push('--permission-mode', 'default');
       if (spec.maxTurns) args.push('--max-turns', String(spec.maxTurns));
       if (spec.resume) args.push('--resume', spec.resume);
       let child: ChildProcess;
@@ -227,11 +236,13 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
         poll();
         stopPoll();
         drop?.();
+        // Only a process this runner really started has a group to end; a scripted one has a made-up pid.
+        if (child.pid !== undefined && spawn === (spawnTool as Spawn)) reapGroup(child.pid, { platform, ...(graceMs !== undefined ? { graceMs } : {}) });
         const exit = typeof code === 'number' ? { exitCode: code } : {};
         const sid = st.session ? { sessionId: st.session } : {};
         if (refusedStop) settle({ ok: false, error: refusedError(st)!, retryable: false, refused: st.refused, ...exit, ...sid });
         else if (cancelled && !resultStop) settle({ ok: false, cancelled: true });
-        else if ((code === 0 || resultStop) && st.isError !== true) settle({ ok: true, ...exit, ...sid, ...(spec.maxTurns && st.answer ? { text: st.answer.slice(0, 200) } : {}), ...(!spec.maxTurns && st.answer.trim() ? { report: st.answer.trim() } : {}) });
+        else if ((code === 0 || resultStop) && st.isError !== true) settle({ ok: true, ...exit, ...sid, ...(st.refused.length ? { refused: st.refused } : {}), ...(spec.maxTurns && st.answer ? { text: st.answer.slice(0, 200) } : {}), ...(!spec.maxTurns && st.answer.trim() ? { report: st.answer.trim() } : {}) });
         // A resume of a lost session ends with no session and no result, or with `No conversation found`. @req FR:reactor/sweep-driver/context.resume.fallback @req FR:reactor/sweep-driver/context.resume.lost
         else if (spec.resume && ((!st.session && st.isError === undefined) || LOST_SESSION.test(`${st.why}\n${st.listed}\n${st.err}`))) settle({ ok: false, resumeFailed: true, error: 'The session could not resume.', retryable: true, ...exit });
         // The agent's own words say why a run failed, such as a missing sign-in. @req FR:reactor/sweep-driver/run.retry.reason

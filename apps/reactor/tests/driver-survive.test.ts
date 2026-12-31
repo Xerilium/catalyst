@@ -249,12 +249,12 @@ describe('a restart of the driver', () => {
     await a.driver.tick();
     await flush();
     await a.driver.stop();
-    let finish!: (r: { ok: boolean; report?: string }) => void;
+    let finish!: (r: { ok: boolean; report?: string; refused?: { tool: string; command?: string }[] }) => void;
     const handle: RunHandle = { pid: 77, done: new Promise((ok) => { finish = ok; }), cancel: () => undefined, open: () => false };
     const b = mk(dir, { executor: { name: 'ui', canRun: () => true, run: async () => ({ status: 'done' }) }, adopt: () => handle });
     b.driver.start();
     await flush();
-    finish({ ok: true, report: 'I could not run git. Please allow the git command so I can finish.' });
+    finish({ ok: true, report: 'I could not run git. Please allow the git command so I can finish.', refused: [{ tool: 'Bash', command: 'git status' }] });
     await flush();
     expect(b.registry.list()[0]).toMatchObject({ status: 'gaveup' });
     expect(b.dispatcher.list().map((r) => r.status)).toEqual(['failed']);
@@ -303,5 +303,18 @@ describe('a restart of the driver', () => {
     expect(b.dispatcher.list().map((r) => r.status)).toEqual(['queued']);
     // With an output file, the pid is not stopped: it may belong to another process now.
     expect(b.reaped).toEqual([]);
+  });
+});
+
+describe('an adopted run at a quit', () => {
+  /** @req FR:reactor/sweep-driver/run.stop.quit */
+  it('ends its wait when it is let go, so the stop of the driver returns', async () => {
+    const t = table({ 77: 1_000_000 });
+    const h = adoptRun(run(), { startOf: t.startOf, read: file().read, every: ticker().every })!;
+    let got: unknown;
+    void h.done.then((r) => { got = r; });
+    h.release!();
+    await flush();
+    expect(got).toMatchObject({ detached: true });
   });
 });

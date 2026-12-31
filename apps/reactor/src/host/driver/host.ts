@@ -75,7 +75,7 @@ import { setToriSource } from '../tori/rows';
 import { CATALYST_REPO } from '../chat/issue';
 import { agentChoice, briefModel } from '@xerilium/catalyst-queue/settings';
 import { adoptRun, prepareRuns, processStart, sameProcess } from './adopt';
-import { cliRunner, killTree, reapOrphans, sdkRunner } from './runner';
+import { cliRunner, killTree, reapGroup, reapOrphans, sdkRunner } from './runner';
 import { createLock, lockFile } from './lock';
 import { createDesktop } from './desktop';
 import { createDriverRoutes, type DriverRoutes } from './routes';
@@ -219,7 +219,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       agent: (w) => ({ instructions: instructionsFor(w.key.split('#')[0]!), appendSystem: [...(terseOn(values()) ? [TERSE_PROMPT] : []), GUARD_NOTE, BLOCKER_NOTE, WORKERS_NOTE, toneNote(true)].join('\n\n'), ...(w.lean ? { model: briefModel(values()), effort: 'low' } : { ...agentChoice(values(), agentKindOf(w)), ...(doctor.runtime().effort ? { effort: doctor.runtime().effort } : {}), ...(w.resolve && (w.level ?? 1) >= 3 ? { effort: 'max' } : {}) }) }),
       names: () => values()['queue.names'],
       // A status update runs `npx catalyst pr` with no agent. @req FR:reactor/sweep-driver/status.run
-      exec: (cmd, args, o) => execTool(cmd, args, { cwd: o.cwd, env: o.env, maxBuffer: 8 * 1024 * 1024, timeout: TOOL_RUN_MS }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` })),
+      // A stop, a cancel, or a quit ends the command and what it started. @req FR:reactor/sweep-driver/run.cancel.tool
+      exec: (cmd, args, o) => execTool(cmd, args, { cwd: o.cwd, env: o.env, signal: o.signal, maxBuffer: 8 * 1024 * 1024, timeout: TOOL_RUN_MS }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` })),
       // The only merge path. @req FR:reactor/sweep-driver/merge
       merge: () => ({
         facts: ghFacts(gh),
@@ -616,7 +617,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     // Reactor owns the WIP label of a PR while an AI run works on it, with the owner's own token. @req FR:reactor/sweep-driver/wip
     ...(mock ? {} : { rerunJobs: async (k: string, run: string) => { await actions.rerunFailed!(k, run); } }),
     ...(mock ? {} : { wip: { label: () => wipLabelOf(env, appDir), ensure: (k: string) => actions.ensureLabel(k, wipLabelOf(env, appDir)), create: (repo: string) => actions.createWipLabel!(repo, wipLabelOf(env, appDir)), has: (k: string) => actions.hasLabel?.(k, wipLabelOf(env, appDir)) ?? Promise.resolve(false), drop: async (k: string) => { await actions.dropLabel(k, wipLabelOf(env, appDir), { reread: false }); } } }),
-    ...(mock ? {} : { reap: (pids: number[]) => reapOrphans(pids), adopt: (r: Run) => adoptRun(r), killServer: (pid: number) => { killTree({ pid, alive: () => { try { process.kill(pid, 0); return true; } catch { return false; } } }); }, kill: (r: Run) => { if (r.pid !== undefined && (r.procStart === undefined || sameProcess((p) => processStart(p), r.pid, r.procStart))) killTree({ pid: r.pid, graceMs: 0 }); } }),
+    ...(mock ? {} : { reap: (pids: number[]) => reapOrphans(pids), adopt: (r: Run) => adoptRun(r, { reap: (pid) => reapGroup(pid) }), killServer: (pid: number) => { killTree({ pid, alive: () => { try { process.kill(pid, 0); return true; } catch { return false; } } }); }, kill: (r: Run) => { if (r.pid !== undefined && (r.procStart === undefined || sameProcess((p) => processStart(p), r.pid, r.procStart))) killTree({ pid: r.pid, graceMs: 0 }); } }),
     check: () => last,
     verifier: placed,
     clean: () => cleaner.sweep(),

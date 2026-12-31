@@ -2,7 +2,10 @@
  * The rules of a chat: a step is allowed or refused at once, and no step ever waits on the owner.
  * The merge, ready, label, push, and force rules are the ones of a sweep run, so one check serves both.
  */
-import { checkCommand, checkPath } from '../driver/guard';
+import { checkCommand, checkPath, checkWrites, resolveReal } from '../driver/guard';
+import { reactorDir } from '../userdir';
+import * as fs from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { checkPublish } from '../driver/publish';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -149,6 +152,18 @@ export function denial(why: string): string {
  * Each subcommand of a shell command is checked against the deny rules of the sweep runs, then the writes of the command are checked against the working folder.
  * @req NFR:reactor/chat/no-prompt
  */
+/** The commands of a chat on a PR of another. */
+const REPORT = /^(?:cd|gh\s+(?:pr\s+(?:view|diff|checks|list|comment|review)|issue\s+view|api)|git\s+(?:-C\s+\S+\s+)?(?:status|log|diff|show)|ls|cat|head|tail|wc|grep|jq|echo|true|catalyst\s+pr\s+report)(?=\s|$)/;
+
+/** True when each part of a command only reads or reports. @req FR:reactor/chat/guard.untrusted.tools */
+function onlyReports(command: string): boolean {
+  // A quoted heredoc that feeds `cat`, such as the body of a comment, is text.
+  const text = command.replace(/(\bcat\s+<<-?\s*'(\w+)')[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, '$1');
+  return subcommands(text).every((s) => REPORT.test(s) && !/\s--(?:output|ext-diff)\b/.test(s) && !/>(?!&\d)(?!\s*\/dev\/null)/.test(unquoted(s)));
+}
+
+const ONLY_REPORTS = 'A chat on a PR the owner did not write only reads and reports.';
+
 /** The tools that end or remove a session; messaging, starting, and handing off stay open. @req FR:reactor/chat/tori.persona.sessions */
 const SESSION_END = /(?:^|__)(?:stop_session|delete_session|archive_session|clear_session)$/;
 /** A tool that changes the settings of a session, such as its permission mode, its model, or its title: no chat does it to any session. @req FR:reactor/chat/tori.sessions */
@@ -181,7 +196,19 @@ export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: 
   if (SESSION_SET.test(tool)) return 'A chat MUST NOT change the settings of a session, such as its permission mode.';
   if (SESSION_END.test(tool)) return 'A chat MUST NOT stop or remove a session it did not start.';
   if (o.plan && (WRITE_TOOLS.has(tool) || (tool === 'Bash' && typeof input.command === 'string' && changesPr(tool, input)))) return 'Plan mode is on, so a chat makes no change.';
+  // @req FR:reactor/chat/guard.untrusted.tools
+  if (o.untrusted && tool !== 'Bash' && tool !== 'AskUserQuestion' && tool !== 'mcp__reactor__read_web_page' && !READ_TOOLS.has(tool)) return ONLY_REPORTS;
   if (tool === 'Bash' && typeof input.command === 'string') {
+    if (o.untrusted) {
+      const whole = checkCommand(input.command, scripts, 0, undefined, undefined, true);
+      if (whole) return whole.replace(/^A run/, 'A chat');
+      return onlyReports(input.command) ? secretCommand(input.command) : ONLY_REPORTS;
+    }
+    // The data of Reactor stays as it is, whatever command writes. @req FR:reactor/sweep-driver/switch.never.hook.writes
+    if (o.cwd) {
+      const kept = checkWrites(input.command, o.cwd, { home: homedir(), data: reactorDir(), temp: [tmpdir(), '/tmp', '/private/tmp'], real: (p) => resolveReal(p, fs), inside: (f, root) => checkPath(f, root) });
+      if (kept && /data folder/.test(kept)) return kept.replace(/^A run/, 'A chat');
+    }
     // Catalyst enforces its own gates, so every `catalyst` command runs; the raw git and gh steps stay under the owner rules.
     // The whole command, because the split below hides a pipe and a catalyst command hides its line. @req FR:reactor/sweep-driver/switch.never.owner-only @req FR:reactor/chat/guard.untrusted
     const whole = checkCommand(input.command, scripts, 0, undefined, undefined, o.untrusted);

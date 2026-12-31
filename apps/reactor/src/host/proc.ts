@@ -49,11 +49,56 @@ export function spawnTool(cmd: string, args: string[], opts: SpawnOptions = {}):
   return spawn(r.file, r.args, { ...opts, shell: false, ...(r.verbatim ? { windowsVerbatimArguments: true } : {}) });
 }
 
+type Ran = { code: number; out: string; err: string };
+
+/**
+ * A command the caller can stop: it leads its own process group, so an abort or a time limit ends each process it started.
+ * @req FR:reactor/sweep-driver/run.cancel.tool
+ */
+function execGroup(r: Resolved, { signal, timeout, maxBuffer = 1024 * 1024, cwd, env }: ExecFileOptions): Promise<Ran> {
+  return new Promise((ok) => {
+    if (signal!.aborted) { ok({ code: 1, out: '', err: 'The command was stopped.' }); return; }
+    const win = process.platform === 'win32';
+    const child = spawn(r.file, r.args, { ...(cwd ? { cwd } : {}), ...(env ? { env } : {}), detached: !win, windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'], ...(r.verbatim ? { windowsVerbatimArguments: true } : {}) });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    let size = 0;
+    let why = '';
+    let force: NodeJS.Timeout | undefined;
+    const send = (s: NodeJS.Signals) => {
+      if (child.pid === undefined) return;
+      if (win) { spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', () => undefined); return; }
+      try { process.kill(-child.pid, s); } catch { /* gone already */ }
+    };
+    const end = (reason: string) => {
+      if (why) return;
+      why = reason;
+      send('SIGTERM');
+      force = setTimeout(() => { send('SIGKILL'); child.stdout?.destroy(); child.stderr?.destroy(); }, 5000);
+    };
+    const keep = (to: Buffer[]) => (d: Buffer) => { size += d.length; if (size > maxBuffer) end('ERR_CHILD_PROCESS_STDIO_MAXBUFFER'); else to.push(d); };
+    child.stdout?.on('data', keep(out));
+    child.stderr?.on('data', keep(err));
+    const abort = () => end('The command was stopped.');
+    signal!.addEventListener('abort', abort, { once: true });
+    const clock = timeout ? setTimeout(() => end('The command went past its time limit.'), timeout) : undefined;
+    const done = (code: number, last: string) => {
+      clearTimeout(clock);
+      clearTimeout(force);
+      signal!.removeEventListener('abort', abort);
+      ok({ code, out: Buffer.concat(out).toString(), err: [Buffer.concat(err).toString(), last].filter(Boolean).join('\n') });
+    };
+    child.on('error', (e) => done(1, e.message));
+    child.on('close', (code) => done(why ? 1 : code ?? 1, why));
+  });
+}
+
 /** `execFile` through the launcher: it answers the exit code and the output, and never throws. @req FR:reactor/app/host.launch */
 export function execTool(cmd: string, args: string[], opts: ExecFileOptions = {}): Promise<{ code: number; out: string; err: string }> {
   return new Promise((ok) => {
     let r: Resolved;
     try { r = resolveCommand(cmd, args, { env: opts.env ?? process.env }); } catch (e) { ok({ code: 1, out: '', err: e instanceof Error ? e.message : String(e) }); return; }
+    if (opts.signal) { void execGroup(r, opts).then(ok); return; }
     execFile(r.file, r.args, { windowsHide: true, ...opts, shell: false, ...(r.verbatim ? { windowsVerbatimArguments: true } : {}) }, (e, out, err) => ok({ code: e ? (typeof (e as { code?: unknown }).code === 'number' ? (e as { code: number }).code || 1 : 1) : 0, out: String(out ?? ''), err: String(err ?? '') }));
   });
 }

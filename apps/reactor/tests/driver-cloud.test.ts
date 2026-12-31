@@ -644,3 +644,16 @@ describe('cloud routes', () => {
     expect(await call(routes, 'GET', '/api/other')).toMatchObject({ handled: false });
   });
 });
+
+describe('a quit while a cloud run waits', () => {
+  // @req FR:reactor/sweep-driver/cloud.start.quit
+  it('keeps the session and leaves the run active, so the next start opens no second session', async () => {
+    const r = cloudRig();
+    const ac = new AbortController();
+    const ctx = r.ctx(ac.signal);
+    const spawned = ctx.spawned;
+    ctx.spawned = (i) => { spawned(i); ac.abort('shutdown'); };
+    expect(await r.ex.run(work(), ctx)).toMatchObject({ status: 'cancelled', detached: true });
+    expect(r.ex.state().sessions).toHaveLength(1);
+  });
+});

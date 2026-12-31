@@ -11,6 +11,9 @@ import { WEB_READ_TIMEOUT_MS } from '../src/host/limits';
 
 
 export function createPageReader(): WebReadDeps['load'] {
+  // The session is shared and lives on, so it gets one listener, which stops only a download of a read view.
+  const guarded = new WeakSet<object>();
+  const readers = new WeakSet<object>();
   return async (url, allowed, signal) => {
     const view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: PANE_PARTITION } });
     const wc = view.webContents;
@@ -24,7 +27,8 @@ export function createPageReader(): WebReadDeps['load'] {
     wc.on('will-frame-navigate', (d) => guard(d, d.url));
     wc.setWindowOpenHandler(() => ({ action: 'deny' }));
     lockPermissions(wc.session);
-    wc.session.on('will-download', (e) => e.preventDefault());
+    readers.add(wc);
+    if (!guarded.has(wc.session)) { guarded.add(wc.session); wc.session.on('will-download', (e, _item, from) => { if (!from || readers.has(from)) e.preventDefault(); }); }
     const timer = setTimeout(() => wc.stop(), WEB_READ_TIMEOUT_MS);
     const abort = () => wc.stop();
     signal?.addEventListener('abort', abort);

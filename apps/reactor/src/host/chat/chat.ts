@@ -518,7 +518,7 @@ export function createChat(d: ChatDeps): ChatApi {
       ...(c.untrusted ? { untrusted: true } : {}),
       cwd: c.cwd!, ...(c.sessionId ? { resume: c.sessionId } : {}), ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}),
       // @req FR:reactor/chat/parity.settings
-      permissionMode: c.plan ? 'plan' : 'bypassPermissions', canUseTool: canUse(c), preToolUse: (tool, input) => guard(c, tool, input),
+      permissionMode: c.plan ? 'plan' : c.untrusted ? 'default' : 'bypassPermissions', canUseTool: canUse(c), preToolUse: (tool, input) => guard(c, tool, input),
       abort: t.abort, env: runEnv(d.env?.() ?? process.env), appendSystemPrompt: system(c, fresh), spawn: (repo, prompt) => spawnFrom(c, repo, prompt),
       ...(d.web ? { readPage: (url: string) => d.web!.read(url, { agent: c.kind === 'reactor' ? 'Tori' : 'Chat agent', ...(c.key ? { pr: c.key } : {}) }, t.abort.signal) } : {}),
       ...(c.kind === 'reactor' ? { title: TORI_TITLE, maxTurns: TORI_MAX_TURNS, maxBudgetUsd: TORI_BUDGET_USD } : {}),

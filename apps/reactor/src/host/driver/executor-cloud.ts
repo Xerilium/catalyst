@@ -609,6 +609,8 @@ export function createCloudExecutor({
           return out;
         }
         if (t.aborted) {
+          // A quit keeps the session, and the next start tracks it again. @req FR:reactor/sweep-driver/cloud.start.quit
+          if (ctx.signal.reason === 'shutdown') return { status: 'cancelled', detached: true };
           store.drop(w.id);
           // A stop ends the tracking only; the session stops at its link. @req FR:reactor/sweep-driver/cloud.stop
           return { status: 'cancelled', error: `Reactor stopped tracking this session. To stop it, open ${s.url}.` };

@@ -1,8 +1,8 @@
 import { EventEmitter } from 'node:events';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, win32 } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createDispatcher } from '../src/host/dispatch';
 import { agentChoice } from '@xerilium/catalyst-queue/settings';
 import { bundledCatalyst, createDeps, declaresCatalyst } from '../src/host/driver/deps';
@@ -1172,7 +1172,7 @@ describe('the tools of a run in its own folder', () => {
   });
   // @req FR:reactor/sweep-driver/run.refused.complaint
   it('treats a report that complains of a blocked permission as a fault of Reactor, never a question of the owner', async () => {
-    const c = fakeRunner('cli', { result: { ok: true, report: 'I cannot resolve the 6 review threads because gh api is blocked here; allow gh api or resolve them yourself.' } });
+    const c = fakeRunner('cli', { result: { ok: true, report: 'I cannot resolve the 6 review threads because gh api is blocked here; allow gh api or resolve them yourself.', refused: [{ tool: 'Bash', command: 'gh api graphql' }] } });
     const out = await exec([c.r]).run(work({ kind: 'sweep' }), ctx().c);
     expect(out).toMatchObject({ status: 'failed', noRetry: true, refused: [expect.objectContaining({ tool: 'Bash' })] });
     expect(out.error).toContain('does not give');
@@ -1296,5 +1296,52 @@ describe('the disk in decimal units', () => {
     expect(v.usedMB).toBe(1_826_023);
     expect((v.totalMB / 1_000_000).toFixed(1)).toBe('2.0');
     expect((v.usedMB / 1_000_000).toFixed(1)).toBe('1.8');
+  });
+});
+
+describe('a run on a PR the owner did not write', () => {
+  const world = (author: string) => {
+    const c = fakeRunner('cli', { result: { ok: true } });
+    const run = async (cmd: string, args: string[]) => {
+      if (cmd === 'gh' && args[0] === 'api') return { code: 0, out: 'me\n' };
+      if (cmd === 'gh' && args[0] === 'repo') return { code: 0, out: 'dev\n' };
+      if (cmd === 'gh') return { code: 0, out: JSON.stringify({ headRefName: 'h', baseRefName: 'dev', isCrossRepository: false, author: { login: author } }) };
+      return { code: 0, out: '' };
+    };
+    const ex = exec([c.r], { exec: run, runtime: () => ({ allow: ['Edit', 'Bash'], bypass: true }), lists: () => ({ allow: ['Bash', 'Bash(git:*)', 'Edit', 'Write'], deny: ['Bash(gh pr merge:*)'] }), deps: createDeps({ exists: () => true, version: () => '1.0.0', stamp: () => 's' }) });
+    return { c, ex };
+  };
+  // @req FR:reactor/sweep-driver/switch.untrusted.tools @req FR:reactor/sweep-driver/run.bypass.owner
+  it.each(['review', 'sweep', 'assist'] as const)('gives a %s run no bare Bash, Edit, or Write, and no bypass', async (kind) => {
+    const x = world('someone');
+    await x.ex.run(work({ kind, repoClass: 'other' }), ctx().c);
+    const spec = x.c.specs[0]!;
+    for (const t of ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash(git:*)']) expect(spec.allow).not.toContain(t);
+    expect(spec.allow).toEqual(expect.arrayContaining(['Read', 'Bash(gh pr view:*)', 'Bash(gh pr diff:*)', 'Bash(gh pr comment:*)', 'Bash(gh api:*)']));
+    expect(spec.bypass).toBeUndefined();
+    expect(spec.untrusted).toBe(true);
+  });
+});
+
+describe('a report that speaks of permissions', () => {
+  // @req FR:reactor/sweep-driver/run.refused.complaint
+  it('does not fail a run that was refused no step', async () => {
+    const c = fakeRunner('cli', { result: { ok: true, report: 'Fixed the handler. It now returns 403 when permission is denied.' } });
+    expect((await exec([c.r]).run(work({ kind: 'sweep' }), ctx().c)).status).toBe('done');
+  });
+});
+
+describe('the process group of a run', () => {
+  // @req FR:reactor/sweep-driver/run.result.group
+  it.skipIf(process.platform === 'win32')('ends with the run, so a process it left behind does not live on', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-group-'));
+    const pidFile = join(dir, 'pid');
+    const tool = join(dir, 'agent.sh');
+    writeFileSync(tool, `#!/bin/sh\nsleep 30 >/dev/null 2>&1 &\necho $! > '${pidFile}'\ncat >/dev/null\necho '{"type":"result","is_error":false,"result":"ok"}'\n`);
+    chmodSync(tool, 0o755);
+    const h = await cliRunner({ command: tool }).launch({ prompt: 'x', cwd: dir, allow: [], deny: [], env: { PATH: process.env.PATH }, work: work() });
+    expect((await h.done).ok).toBe(true);
+    const left = Number(readFileSync(pidFile, 'utf8'));
+    await vi.waitFor(() => expect(() => process.kill(left, 0)).toThrow());
   });
 });

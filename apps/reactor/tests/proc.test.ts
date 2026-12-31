@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import { fixPath, knownDirs, mergePath } from '../src/host/path';
-import { findWindows, resolveCommand } from '../src/host/proc';
+import { execTool, findWindows, resolveCommand } from '../src/host/proc';
 
 const win = (files: string[]) => ({ platform: 'win32' as const, env: { PATH: 'C:\\npm;C:\\Program Files\\GitHub CLI', PATHEXT: '.COM;.EXE;.BAT;.CMD', ComSpec: 'C:\\Windows\\system32\\cmd.exe' }, isFile: (p: string) => files.includes(p) });
 
@@ -57,5 +60,23 @@ describe('PATH of the app', () => {
     const w: NodeJS.ProcessEnv = { PATH: 'C:\\x' };
     expect(await fixPath({ env: w, platform: 'win32', read: async () => 'nope' })).toBe('kept');
     expect(w.PATH).toBe('C:\\x');
+  });
+});
+
+describe('a command of a run', () => {
+  // @req FR:reactor/sweep-driver/run.cancel.tool
+  it.skipIf(process.platform === 'win32')('ends with its whole process tree when the signal aborts', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'reactor-tree-')), 'pid');
+    const ac = new AbortController();
+    const done = execTool('sh', ['-c', `sleep 30 & echo $! > '${file}'; wait`], { signal: ac.signal });
+    await vi.waitFor(() => expect(readFileSync(file, 'utf8').trim()).not.toBe(''));
+    const child = Number(readFileSync(file, 'utf8'));
+    ac.abort();
+    expect((await done).code).not.toBe(0);
+    await vi.waitFor(() => expect(() => process.kill(child, 0)).toThrow());
+  });
+  // @req FR:reactor/sweep-driver/run.cancel.tool
+  it('keeps the exit code and the output of a command that ends by itself', async () => {
+    expect(await execTool('node', ['-e', 'process.stdout.write("a"); process.stderr.write("b"); process.exit(3)'], { signal: new AbortController().signal })).toEqual({ code: 3, out: 'a', err: 'b' });
   });
 });
