@@ -8,13 +8,13 @@
 - **Rejected**: A flat ranked list. It had no groups, no live test lane, no Autopilot lanes, and no way to show the owner's saved actions.
 - **Evidence**: Owner's PR board requirements; [PR 353](https://github.com/Xerilium/catalyst/pull/353) review.
 
-## Group order is attention order; minutes only break ties
+## One priority score orders each group, the ranked list, and the sweep
 
-- **Decision**: Rows sort by group, then by the group's own key, such as fewest changed lines. Owner minutes break equal keys.
-- **Date**: 2026-12-06
-- **Why**: The board's group order is the owner's attention order. Changed lines already order most groups, and minutes grow with lines.
-- **Rejected**: One flat order by minutes. It mixed a quick approval with a live test.
-- **Evidence**: Owner's PR board requirements.
+- **Decision**: Group order stays. Inside a group, one score orders rows: milestone, importance, own readiness, other readiness, time, age. A blocker takes the best score of what it blocks.
+- **Date**: 2026-12-30
+- **Why**: The owner ships by release. A small PR of a later release must not go before the work of the next one.
+- **Rejected**: A weighted sum, where small parts can outweigh the milestone. An AI judgment of readiness, which is not repeatable. A sort key for each group, which gave the sweep a different order than the board.
+- **Evidence**: Owner approval of the score.
 
 ## Own Autopilot PRs show in two groups
 

@@ -35,3 +35,14 @@ export function reasonOf(action: Action, blocker: string, ctx: { ci: string; unr
     default: return cap(words(plainWords(blocker) || 'Your decision is due.', 9));
   }
 }
+
+/**
+ * Why a PR ranks where it does, such as `v16 · unblocks 4`.
+ * @req FR:reactor/queue/list.rank.row
+ */
+export function rankWords(r: { milestone?: string; importance?: 'blocker' | 'priority' | 'stretch'; unblocks: number; fix: number; held: number; minutes?: number }): string {
+  const parts = [...(r.milestone ? [r.milestone] : []), ...(r.importance ? [r.importance] : []), ...(r.unblocks ? [`unblocks ${r.unblocks}`] : [])];
+  // One part alone says too little, so the next thing that sets the place goes with it.
+  if (parts.length < 2) parts.push(r.fix ? `${r.fix} to fix` : r.held ? 'waits on others' : r.minutes ? `${r.minutes} min` : 'ready');
+  return parts.join(' · ');
+}

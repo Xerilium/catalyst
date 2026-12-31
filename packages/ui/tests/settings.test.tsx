@@ -599,52 +599,6 @@ describe('first run and sources', () => {
 });
 
 describe('appearance', () => {
-  /**
-   * @req FR:reactor/board-page/settings.layout
-   * @req FR:reactor/board-page/settings.layout.keep
-   */
-  it('offers Groups as Layered or Flat under a Board section, in the same segmented control as Theme, with the hint in an info tip, and reports the pick', async () => {
-    const user = userEvent.setup();
-    const onLayout = vi.fn();
-    const r = rig();
-    render(<SettingsView host={r.h} onDone={done} layout="layered" onLayout={onLayout} />);
-    await screen.findByRole('heading', { level: 2, name: 'Settings' });
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toContain('Board');
-    const group = await screen.findByRole('group', { name: 'Groups' });
-    const theme = screen.getByRole('group', { name: 'Theme' });
-    expect(group.className).toBe(theme.className);
-    expect(group.parentElement!.className).toBe(theme.parentElement!.className);
-    expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['Layered', 'Flat']);
-    expect(within(group).getByRole('button', { name: 'Layered' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('tooltip')).toBeNull();
-    await user.click(within(screen.getByText('Groups').closest('.rx-srow') as HTMLElement).getByRole('button', { name: /information/i }));
-    expect(await screen.findByText('Layered: Sub-groups sit under their parent. Flat: Every group is on one level.')).toBeInTheDocument();
-    await user.keyboard('{Escape}');
-    expect(screen.queryByText('Board groups')).toBeNull();
-    await user.click(within(group).getByRole('button', { name: 'Flat' }));
-    expect(onLayout).toHaveBeenCalledWith('flat');
-  });
-  /**
-   * @req FR:reactor/board-page/settings.layout.guide
-   * @req FR:reactor/board-page/guide
-   * @req FR:reactor/board-page/guide.keys
-   */
-  it('links the Groups balloon to the groups guide, which lists every group and closes on Esc', async () => {
-    const user = userEvent.setup();
-    render(<SettingsView host={rig().h} onDone={done} layout="layered" onLayout={() => undefined} />);
-    await screen.findByRole('group', { name: 'Groups' });
-    const info = within(screen.getByText('Groups').closest('.rx-srow') as HTMLElement).getByRole('button', { name: /information/i });
-    await user.hover(info);
-    const balloon = await screen.findByRole('dialog', { name: 'Information' });
-    expect(balloon).toHaveTextContent('Layered: Sub-groups sit under their parent.');
-    await user.click(within(balloon).getByRole('button', { name: 'What are the groups?' }));
-    const guide = await screen.findByRole('dialog', { name: 'PR groups' });
-    expect(within(guide).getAllByText('Approved').length).toBeGreaterThan(0);
-    expect(within(guide).getByText("You approved another person's PR; you wait for its author to merge it.")).toBeInTheDocument();
-    await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'PR groups' })).toBeNull());
-    expect(done).not.toHaveBeenCalled();
-  });
   /** @req FR:reactor/board-page/settings.appearance */
   it('picks System, Light, or Dark in a segmented control, keeps the icon of the selected one, keeps it in the window storage, and tells the shell', async () => {
     const user = userEvent.setup();

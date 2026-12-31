@@ -16,7 +16,7 @@ import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regula
 import type { LoadStatus, QueueHost } from './host';
 import type { ActivityEvent, ToriContext } from './chat';
 import { toriPr } from './toriContext';
-import { LATEST, NONE, DECISION_SUBS, countOf, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, idOfRow, outsideMatches, hiddenByNumber, repoName, prName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
+import { LATEST, NONE, DECISION_SUBS, countOf, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, rankedRows, groupOfRow, idOfRow, outsideMatches, hiddenByNumber, repoName, prName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
 import { Banners } from './banner';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
 import { NoMatch } from './filters';
@@ -57,7 +57,7 @@ import { PanelBoundary } from './panelBoundary';
 // @req FR:reactor/board-page/look.values.none
 // @req FR:reactor/board-page/look.values.known
 import './page.css';
-import { GroupsGuideProvider, guideCounts, useGuideCounts } from './guide';
+import { GroupsGuideProvider, guideCounts, useGuide, useGuideCounts } from './guide';
 import { progressAction, prFailKey, prNoticeKey, prSentence, progressText, type Progress } from './actionNotice';
 import { NotifyProvider, NotifyTray, useNotify, useNotifyApi } from './notify';
 import { useHostNotices, type PageStep } from './prompt';
@@ -317,6 +317,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [banners, setBanners] = useState<Banner[]>([]);
   // Each mark goes to the Notifications tray. @req FR:reactor/board-page/act.mark
   const notify = useNotify();
+  const guide = useGuide();
   const [menuKey, setMenuKey] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [column, setColumn] = useState<HTMLElement | null>(null);
@@ -588,7 +589,11 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   };
   const railOn = (rail.shown || rail.over) && (!list || list.rows.length > 0);
   const rowsNow = marked;
-  const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search, needs: needsMe, pinned: !!ps.pinnedOnly };
+  // The List choice. The ranked list holds only the PRs that need the owner, so its counts read as the Needs me view does. @req FR:reactor/board-page/open.list.ranked.counts
+  const listView = ps.layout ?? 'layered';
+  const ranked = listView === 'ranked';
+  const layout = listView === 'flat' ? 'flat' as const : 'layered' as const;
+  const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search, needs: needsMe || (ranked && !ps.pinnedOnly), pinned: !!ps.pinnedOnly };
   const shown = listRows(boardRows, sel);
   /**
    * A view of many PRs draws its first rows at once and the rest in chunks, so a switch of view answers at once.
@@ -608,6 +613,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // @req FR:reactor/board-page/open.groups.filtered.keep
   // @req FR:reactor/board-page/open.groups.filtered.back
   const groups = groupRows(shown, needsMe);
+  const rankedList = ranked ? rankedRows(shown, !!sel.pinned) : [];
   /** The rows Focus walks: the board selection with the Needs me lens off, then the group or PRs the owner picked. @req FR:reactor/focus/queue.scope */
   // @req FR:reactor/focus/queue.scope.lens
   const focusRows = (f: NonNullable<typeof focus> | undefined) => {
@@ -724,10 +730,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const k = psRef.current.focus;
     if (k?.on && resumeFocus(k, k.scope, now())) setFocus(k.scope ?? {});
   }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
-  const layout = ps.layout ?? 'layered';
   // What a search finds that the view does not show: a row in a closed group is not on screen. @req FR:reactor/board-page/filter.search.outside
   const onScreen = new Set<string>();
-  if (search.trim()) {
+  if (search.trim() && ranked) for (const r of rankedList) onScreen.add(idOfRow(r));
+  else if (search.trim()) {
     const states = ps.open ?? {};
     for (const g of groups) {
       if (!rowsShown(states, g.id, layout)) continue;
@@ -737,7 +743,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   }
   const outside = outsideMatches(boardRows, sel, onScreen);
   const hiddenHits = hiddenByNumber(list?.hiddenPrs ?? [], sel).filter((h) => !boardRows.some((r) => keyOf(r).toLowerCase() === `${h.repo}#${h.number}`.toLowerCase()));
-  const nextRow = groups[0]?.rows[0];
+  const nextRow = ranked ? rankedList[0] : groups[0]?.rows[0];
   // The chat is a tab of the pane, and its links open through the page's own opener. @req FR:reactor/chat/tab.pane
   const openLink = useRef<Open>(() => undefined);
   /** The agent chat of the PR in the pane is a tab; Tori has a panel of her own. @req FR:reactor/chat/tab.pane @req FR:reactor/chat/tori.panel */
@@ -786,7 +792,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
  * The rows in view: those of open groups, in order.
  * @req FR:reactor/board-page/keys.rows.closed
  */
-  const view = groups.flatMap((g) => (rowsShown(ps.open ?? {}, g.id, layout) ? g.rows.map((r) => ({ row: r, group: g.id, key: rowKey(r) })) : []));
+  const view = ranked ? rankedList.map((r) => ({ row: r, group: groupOfRow(r), key: rowKey(r) })) : groups.flatMap((g) => (rowsShown(ps.open ?? {}, g.id, layout) ? g.rows.map((r) => ({ row: r, group: g.id, key: rowKey(r) })) : []));
   const savedFor = (key: string, _row: QueueRow): SavedFor => ({ action: saved.actions[key], comment: saved.comments[key], error: saved.errors[key] ?? rowErr[key] });
   const tabKey = view.some((v) => v.key === focusKey) ? focusKey : view[0]?.key ?? null;
   // The guide shows the counts the board shows. @req FR:reactor/board-page/guide.count
@@ -1042,7 +1048,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // Puts a PR in focus in the list: its group opens, and the row takes focus after the render. @req FR:reactor/sweep-driver/gauge.popover.servers.open
   const focusPr = (key: string) => {
     const g = groups.find((x) => x.rows.some((r) => rowKey(r) === key));
-    if (g && !rowsShown(ps.open ?? {}, g.id, layout)) { const par = parentOf(g.id); patch({ open: { ...ps.open, [g.id]: true, ...(par ? { [par]: true } : {}) } }); }
+    if (!ranked && g && !rowsShown(ps.open ?? {}, g.id, layout)) { const par = parentOf(g.id); patch({ open: { ...ps.open, [g.id]: true, ...(par ? { [par]: true } : {}) } }); }
     owe.current = { key };
     setFocusKey(key);
   };
@@ -1225,7 +1231,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {host.setup && <PanelBoundary><SetupDialog host={host} onSettings={openSettings} /></PanelBoundary>}
       {!settingsOpen && host.setupCloud && <CloudSetupDialog host={host} onDone={() => driver?.refresh()} />}
     </div>,
-    setColumn, top, settingsOpen ? <PanelBoundary><SettingsView host={host} driver={driver} section={settingsSection} search={settingsSearch} onDone={closeSettings} onOpenPr={(url, o) => { closeSettings(); open(url, o); }} layout={layout} onLayout={(l) => patch({ layout: l })} /></PanelBoundary> : monitoringOpen && driver ? <MonitoringView driver={driver} rows={list?.rows} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side, railOn && rail.shown ? rail.width : 0, stripOf,
+    setColumn, top, settingsOpen ? <PanelBoundary><SettingsView host={host} driver={driver} section={settingsSection} search={settingsSearch} onDone={closeSettings} onOpenPr={(url, o) => { closeSettings(); open(url, o); }} /></PanelBoundary> : monitoringOpen && driver ? <MonitoringView driver={driver} rows={list?.rows} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side, railOn && rail.shown ? rail.width : 0, stripOf,
   )}</ReportContext.Provider></FollowupsContext.Provider></InterviewContext.Provider></DecisionsProvider></AgentChat.Provider>;
   // The expanded rail holds Notifications, Sweep, Feedback, and Settings; any other nav state moves them to the top bar. @req FR:reactor/board-page/nav.tools.top
   const toolsInRail = railOn && rail.shown;
@@ -1237,6 +1243,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       searchLabel={settingsOpen ? S.settingsSearchLabel : S.searchLabel} searchPlaceholder={settingsOpen ? S.settingsSearch : S.search}
       menu={openMenu} back={settingsOpen ? closeSettings : monitoringOpen ? closeMonitoring : undefined} heading={monitoringOpen && !settingsOpen ? S.monTitle : undefined} noSearch={monitoringOpen && !settingsOpen} filters={list && list.rows.length > 0 && !railOn && rail.fits ? () => rail.toggle({}) : undefined}
       rail={list && list.rows.length > 0 ? railState : undefined}
+      list={list && list.rows.length > 0 && !settingsOpen && !monitoringOpen ? { value: listView, onPick: (v) => patch({ layout: v }), ...(guide ? { onGuide: () => guide() } : {}) } : undefined}
       focus={list && list.rows.length > 0 ? { count: focusCount, on: !!focus, onLeave: chrome?.exit ?? (() => leaveFocus()), items: [], onView: askFocus } : undefined}
       due={!focus && ship?.dueOn ? dueChip(ship.dueOn, now()) : undefined}
       focusBar={focus && chrome ? { ...(chrome.ship?.due ? { due: chrome.ship.due } : {}), sub: chrome.ship ? t('focusCleared', { n: chrome.ship.n, m: chrome.ship.m }) : chrome.m === 1 ? t('focusPos1', { n: chrome.n }) : t('focusPos', { n: chrome.n, m: chrome.m }), time: chrome.minutes > 0 && !chrome.ship ? timeLeft(chrome.minutes) : '', keys: chrome.keys, exit: chrome.exit, commands: <FocusCommands chrome={chrome} /> } : undefined}
@@ -1265,12 +1272,12 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
   let rowBudget = rowLimit;
-  const rowsOf = (gid: GroupId, all: QueueRow[]) => <>{(() => { const own = all.filter((r) => !isFollowupRow(r)); const take = own.slice(0, Math.max(0, rowBudget)); rowBudget -= take.length; return take; })().map((r) => {
+  const rowsOf = (gid: GroupId | undefined, all: QueueRow[]) => <>{(() => { const own = all.filter((r) => !isFollowupRow(r)); const take = own.slice(0, Math.max(0, rowBudget)); rowBudget -= take.length; return take; })().map((r) => {
           const key = rowKey(r);
           const v = ps.viewed?.[key];
           const upd = r.detail?.updatedAt;
           return (
-            <BoardRow key={key} row={acked.has(key) && r.detail?.ack ? { ...r, detail: { ...r.detail, ack: undefined } } : r} group={gid} onAck={host.dismissAck ? () => { setAcked((s) => new Set(s).add(key)); void host.dismissAck!(r.repo, r.number).catch(() => setAcked((s) => { const n = new Set(s); n.delete(key); return n; })); } : undefined} now={now()} open={open} active={pane.active === key} tabbable={key === tabKey} expanded={!!ps.details?.[key]}
+            <BoardRow key={key} row={acked.has(key) && r.detail?.ack ? { ...r, detail: { ...r.detail, ack: undefined } } : r} group={gid ?? groupOfRow(r)} {...(ranked && r.detail?.rankWhy ? { why: r.detail.rankWhy } : {})} onAck={host.dismissAck ? () => { setAcked((s) => new Set(s).add(key)); void host.dismissAck!(r.repo, r.number).catch(() => setAcked((s) => { const n = new Set(s); n.delete(key); return n; })); } : undefined} now={now()} open={open} active={pane.active === key} tabbable={key === tabKey} expanded={!!ps.details?.[key]}
               viewed={v ? (upd && Date.parse(upd) > Date.parse(v) ? 'updated' : 'viewed') : undefined}
               onToggle={() => navPatch({ details: { ...ps.details, [key]: !ps.details?.[key] } })}
               saved={savedFor(key, r)}
@@ -1339,8 +1346,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} />{!first && <OwnNote status={status} onSettings={openSettings} />}</> : (
         <>
           <div className="rx-groups" data-release={oneRelease ? true : undefined}>
-            {groups.length === 0 && <NoMatch {...(outside.length || hiddenHits.length ? { note: S.noneInView } : {})} sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
-            {layout === 'flat' ? groups.map((g) => group(g, flatTitle(g.id))) : layers(groups).map((l) => (l.parent
+            {/* @req FR:reactor/board-page/open.list.ranked.empty */}
+            {ranked && rankedList.length === 0 && groups.length > 0 && !filtered && !search.trim() ? <p className="rx-readline" role="status">{S.rankedNone}</p> : null}
+            {(ranked ? rankedList.length === 0 && (groups.length === 0 || filtered || !!search.trim()) : groups.length === 0) && <NoMatch {...(outside.length || hiddenHits.length ? { note: S.noneInView } : {})} sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
+            {ranked ? <ul className="rx-rows" data-testid="ranked-list">{rowsOf(undefined, rankedList)}</ul> : layout === 'flat' ? groups.map((g) => group(g, flatTitle(g.id))) : layers(groups).map((l) => (l.parent
               ? (
                 <GroupSection key={l.id} id={l.id} parent needs={l.needs} count={l.count} onFocus={l.needs ? () => startFocus({ parent: l.id }) : undefined} focusN={focusN(l.groups.flatMap((k) => k.rows), { parent: l.id })} isOpen={isOpen(ps.open ?? {}, l.id, layout)} onToggle={() => navPatch({ open: { ...ps.open, [l.id]: !isOpen(ps.open ?? {}, l.id, layout) } })}>
                   {l.groups.map((g) => group(g, undefined, true))}

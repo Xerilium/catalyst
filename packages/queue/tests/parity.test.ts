@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Config } from '../src/genesis';
-import { groupKey } from '../src/board';
 import { policyFromConfig } from '../src/policy';
 import { buildQueue } from '../src/queue';
 import { parseReports, parseTags } from '../src/reports';
-import { ACTION_ICON, ACTION_KINDS, ACTION_TEXT, GROUP_ORDER, ROW_TYPES, TYPE_EMOJI, TYPE_NAME, isNeedsMe, type RowDetail, type SavedActions } from '../src/schema';
+import { ACTION_ICON, ACTION_KINDS, ACTION_TEXT, GROUP_ORDER, ROW_TYPES, TYPE_EMOJI, TYPE_NAME, isNeedsMe, type SavedActions } from '../src/schema';
 import { HEAD, ctx, pr } from './helpers';
 
 const none: SavedActions = { actions: [], comments: [] };
@@ -38,10 +37,6 @@ describe('Waiting on others', () => {
     expect(GROUP_ORDER.indexOf('waiting-wip')).toBe(GROUP_ORDER.indexOf('recommend-wait') + 1);
     expect(GROUP_ORDER.indexOf('waiting-draft')).toBe(GROUP_ORDER.indexOf('waiting-wip') + 1);
     expect(GROUP_ORDER.indexOf('fit')).toBe(GROUP_ORDER.indexOf('waiting-draft') + 1);
-  });
-  // @req FR:reactor/queue/groups.others.sort
-  it('sorts the group by fewest changed lines', () => {
-    expect(groupKey('waiting', pr(), { lines: 4 } as RowDetail, { snoozed: false })).toEqual([4]);
   });
 });
 
@@ -184,13 +179,9 @@ describe('policy', () => {
     const c = ctx({ policy: { collections: [{ name: 'A', match: ['zed'] }] } });
     expect(row(pr(), c).collection).toBe('acme');
   });
-  // @req FR:reactor/queue/policy.order
   // @req FR:reactor/queue/policy.first-repos
-  it('sorts ties by the order of the first repos', () => {
+  it('reads the first repos', () => {
     const c = ctx({ policy: { firstRepos: ['b', 'a'] } });
-    const k = (repo: string) => groupKey('decision', pr({ repo: `o/${repo}` }), {} as RowDetail, { snoozed: false }, c)[0] as number;
-    expect(k('b')).toBeLessThan(k('a'));
-    expect(k('zzz')).toBeLessThan(k('b'));
     expect(buildQueue([pr()], c, none).firstRepos).toEqual(['b', 'a']);
     Config.load([{ 'queue.first-repos': 'x, y' }]);
     expect(policyFromConfig().firstRepos).toEqual(['x', 'y']);

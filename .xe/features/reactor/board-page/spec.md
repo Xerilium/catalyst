@@ -44,7 +44,15 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.groups.decision.subs** (P1): Page MUST split Needs decision by kind into Questions, Approvals, Suggested tasks, and Escalations, each with a row home, and hide an empty kind
   - **FR:open.groups.flat** (P1): Page MUST show each sub-group as its own group, titled `Parent: Child` with the parent's emoji, when the owner sets the layout to Flat, and MUST reuse the saved open state of each sub-group
     - A group with no sub-groups keeps its title
-  - **FR:open.groups.layout** (P1): Page MUST offer the layout in Settings (`FR:settings.layout`), keep it across visits, and default it to Layered
+  - ~~**FR:open.groups.layout**~~: [deprecated: FR:open.list] Page MUST offer the layout in Settings (`FR:settings.layout`), keep it across visits, and default it to Layered
+  - **FR:open.list** (P1): Page MUST offer a `List` choice of `Layered`, `Flat`, and `Ranked` in the command bar of the PR list, with `Layered` as the default
+    - **FR:open.list.keep** (P1): Page MUST save the `List` choice with the page state
+    - **FR:open.list.guide** (P2): The `List` menu MUST hold a `What are the groups?` item that opens the groups guide (`FR:guide`)
+    - **FR:open.list.ranked** (P1): `Ranked` MUST show one list with no groups of the PRs that need the owner, in score order (@req FR:reactor/queue/list.rank)
+    - **FR:open.list.ranked.why** (P1): Each row of the ranked list MUST say in a few words why it ranks there
+    - **FR:open.list.ranked.counts** (P1): Every count and search match MUST agree with the ranked list
+    - **FR:open.list.ranked.pinned** (P2): With `Pinned` selected, `Ranked` MUST show the pinned PRs in one list in score order
+    - **FR:open.list.ranked.empty** (P2): Page MUST say `Nothing needs you now.` when the ranked list is empty and no filter or search hides a PR
   - **FR:open.groups.title.style** (P3): Page MUST show the count in muted small text beside the group title
   - **FR:open.groups.info** (P2): Every group header, parent and sub-group, MUST have an info icon after its title whose balloon shows on hover and on keyboard focus, with the one-line description of that group (`FR:guide.source`) and a `Learn more` link that opens the groups guide (`FR:guide`) at that group
   - **FR:open.groups.pad** (P3): Page MUST put 16px of space above the first group
@@ -538,7 +546,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
     - **FR:settings.account.menu** (P1): The `⋯` menu MUST hold Switch account, Sign out, and a Token source item that opens a submenu, each with an icon
     - **FR:settings.account.source** (P2): The Token source submenu MUST list Automatic and each source, mark the current pick with a check, disable a source that holds no token, and say in one line the order in which sources are tried
     - **FR:settings.account.signout** (P2): Sign out MUST clear the sign-in the pane holds, and MUST say when the token comes from `GITHUB_TOKEN` or the GitHub CLI so the owner can end it there
-  - **FR:settings.order** (P2): Page MUST order the Settings sections Account, Appearance, Collections, Board, Sweep, Logs, and About; `Catalyst repos` and `Other repos` are folded blocks of the Sweep card, not sections
+  - **FR:settings.order** (P2): Page MUST order the Settings sections Account, Appearance, Collections, Sweep, Logs, and About; `Catalyst repos` and `Other repos` are folded blocks of the Sweep card, not sections
   - **FR:settings.nest** (P2): Every nested block in Settings (the repos of a collection, the Sweep blocks, the commands, the Catalyst groups, and a warning inside one of them) MUST start at the left edge of the text that follows the chevron of its parent row, by one shared indent
     - **FR:settings.nest.group** (P2): A repo row under a collection header in the Catalyst repos block MUST start at the left edge of the collection name text, not of its icon, by the same shared indent
   - **FR:settings.log** (P3): Page MUST show one `Diagnostics` row under `Logs` with an Open log button and a Reveal button, and MUST NOT list log entries
@@ -596,9 +604,9 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
     - Page MUST save the added repo in `queue.owners`
   - **FR:settings.repos.remove** (P2): Page MUST offer Remove only for a repo the owner added by hand
     - **FR:settings.repos.remove.owner** (P2): Page MUST offer Exclude, not Remove, for a repo that an owner entry brings in
-- **FR:settings.layout** (P2): Page MUST offer a `Groups` setting of `Layered` and `Flat` under its own `Board` section, as the same segmented control and row spacing as Theme, with an info icon beside the label whose tooltip holds the description (reachable by keyboard), defaulting to Layered; the choice applies to the board at once and persists
-  - **FR:settings.layout.guide** (P2): The balloon of the `Groups` info icon MUST also hold a `What are the groups?` link that opens the groups guide (`FR:guide`)
-  - **FR:settings.layout.keep** (P2): Page MUST save the choice with the page state, so it holds across restarts and in a browser
+- ~~**FR:settings.layout**~~: [deprecated: FR:open.list] Page MUST offer a `Groups` setting of `Layered` and `Flat` under its own `Board` section, as the same segmented control and row spacing as Theme, with an info icon beside the label whose tooltip holds the description (reachable by keyboard), defaulting to Layered; the choice applies to the board at once and persists
+  - ~~**FR:settings.layout.guide**~~: [deprecated: FR:open.list.guide] The balloon of the `Groups` info icon MUST also hold a `What are the groups?` link that opens the groups guide (`FR:guide`)
+  - ~~**FR:settings.layout.keep**~~: [deprecated: FR:open.list.keep] Page MUST save the choice with the page state, so it holds across restarts and in a browser
 - **FR:settings.menus** (P2): Every menu in Settings MUST give each of its items an icon when any item has one
 - **FR:settings.autopilot.enable.confirm** (P2): `Enable Autopilot…` MUST open a confirm dialog that shows the name, color, and description of the label it creates, and MUST create nothing until the owner confirms
 - **FR:settings.autopilot.enable.done** (P2): After the label is created, Page MUST treat the repo as one that supports Autopilot; when it fails, Page MUST show the reason

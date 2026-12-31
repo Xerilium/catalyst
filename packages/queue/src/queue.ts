@@ -4,12 +4,13 @@
 import { GROUP_ORDER, LABEL_ACTION_KINDS, type GroupId, type LabelActionKind, type HiddenWhy, type QueueList, type QueueRow, type QueueFacts, type SavedActions } from './schema';
 import { openBlockers } from './blocked';
 import { prRef } from './prRef';
-import { actionOfGroup, boardGroupOf, flagsOf, detailOf, groupKey, latestMilestones, rawAskOf, reviewedOf, savedFor, scopeDrop, staleOf, openThreadsOf } from './board';
+import { actionOfGroup, boardGroupOf, flagsOf, detailOf, latestMilestones, rawAskOf, reviewedOf, savedFor, scopeDrop, staleOf, openThreadsOf } from './board';
 import { withValid, labelsOf } from './valid';
-import { approvedByMe, autopilotIn, ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
+import { approvedByMe, autopilotIn, ciOf, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
 import { reasonOf } from './strings';
 import { cardOf, isBare } from './card';
-import { repoExcluded } from './exclude';
+import { prExcluded, repoExcluded } from './exclude';
+import { rankPrs } from './score';
 
 /** The words of a blocker that is no thread: a merge conflict, or the failing checks. */
 const otherBlock = (d: { blockers?: { conflict?: boolean; checks?: { name: string; state: string }[] } }): string | undefined => {
@@ -35,8 +36,7 @@ export function reviewedAtHead(pr: QueueFacts, ctx: RuleCtx): boolean {
 /**
  * Facts and the owner's saved actions to the board. Pure.
  * @req FR:reactor/queue/list.group
- * @req FR:reactor/queue/list.order
- * @req FR:reactor/queue/list.order.tie
+ * @req FR:reactor/queue/list.rank
  * @req FR:reactor/queue/list.reason
  * @req FR:reactor/queue/list.reason.once
  * @req FR:reactor/queue/list.action.set
@@ -48,6 +48,7 @@ export function reviewedAtHead(pr: QueueFacts, ctx: RuleCtx): boolean {
  * @req FR:reactor/queue/hidden.unread
  * @req FR:reactor/queue/policy.projects.order
  * @req FR:reactor/queue/policy.first-repos
+ * @req FR:reactor/queue/policy.releases
  * @req FR:reactor/queue/mine.excluded
  * @req FR:reactor/queue/rows.autopilot
  */
@@ -65,13 +66,15 @@ export function labelActionsOf(pr: QueueFacts, ctx: RuleCtx): LabelActionKind[] 
 
 export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedActions = { actions: [], comments: [] }): QueueList {
   const seen = new Set<string>();
-  type Built = { row: QueueRow; key: (number | string)[]; score: number; createdAt: string };
+  type Built = { row: QueueRow };
   const built: Built[] = [];
   const hiddenPrs: { url: string; why: HiddenWhy }[] = [];
   const latest = latestMilestones(facts);
   const factsOf = new Map(facts.map((f) => [f.url, f.labels]));
   const colorsOf = new Map(facts.map((f) => [f.url, f.labelColors]));
   let stalled = 0, unread = 0;
+  const scored = [...new Map(facts.map((f) => [f.url.toLowerCase(), f])).values()];
+  const blockersByUrl = new Map(facts.map((f) => [f.url, openBlockers(f, scored)]));
   for (const pr of facts) {
     const url = pr.url.toLowerCase();
     if (seen.has(url)) continue;
@@ -96,7 +99,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     const action = d.autopilot ? 'sweep' as const : actionOfGroup(group);
     const lines = specLinesOf(pr);
     // @req FR:reactor/queue/rows.blocked-by.row
-    const waitsOn = openBlockers(pr, facts).map((f) => ({ repo: f.repo, number: f.number, title: f.title, url: f.url }));
+    const waitsOn = blockersByUrl.get(pr.url)!.map((f) => ({ repo: f.repo, number: f.number, title: f.title, url: f.url }));
     // The owner's own review of another person's PR with no approval: the reason says so, with the state and the last note. @req FR:reactor/queue/rows.reviewed
     const reviewed = !mine && (group === 'changes' || group === 'waiting') && !approvedByMe(pr, ctx.user) ? reviewedOf(pr, ctx.user) : undefined;
     const base = reviewed ? `You reviewed it: ${reviewed.threads ? `${reviewed.threads} open thread${reviewed.threads === 1 ? '' : 's'}` : reviewed.state}, no approval.` : reasonOf(action, rawAskOf(pr, ctx, group) ?? d.blocker ?? d.why ?? st.blocker, { ci: ciOf(pr.checks), unresolved: openThreadsOf(pr, ctx.user).length, reviewComments: pr.pendingReview?.comments.length ?? 0, reviewed: reviewedAtHead(pr, ctx), ...(otherBlock(d) ? { other: otherBlock(d)! } : {}) });
@@ -120,7 +123,6 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     const m = pr.milestone?.name;
     const isLatest = m ? latest.get(pr.repo) === m : !latest.has(pr.repo);
     built.push({
-      key: groupKey(group, pr, d, s, ctx), score: scoreOf(action, lines, ctx.policy), createdAt: pr.createdAt,
       row: {
         url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, action, group, collection: collectionOf(pr.repo, ctx.policy), autopilotAvailable: autopilotIn(pr.repo, ctx), labelActions: labelActionsOf(pr, ctx), ...staleOf(pr, ctx.user),
         // @req FR:reactor/queue/rows.blocked-by.reason
@@ -130,24 +132,21 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     });
   }
   const known = ctx.policy.known.filter((r) => !repoExcluded(r, ctx.policy.excludeRepos)).map((repo) => ({ repo, collection: collectionOf(repo, ctx.policy) }));
+  const places = rankPrs({
+    facts: scored.filter((f) => !prExcluded(f, ctx.policy)), policy: ctx.policy, user: ctx.user, waitsOn: blockersByUrl,
+    minutes: new Map(built.map((x) => [x.row.url, x.row.minutes])),
+  });
+  for (const { row } of built) { const at = places.get(row.url); if (at && row.detail) row.detail = { ...row.detail, rank: at.rank, rankWhy: at.why }; }
   const rank = (g?: string) => (GROUP_ORDER as readonly string[]).indexOf(g ?? '');
-  const tie = (x: Built) => ({ score: x.score, repo: x.row.repo, collection: x.row.collection, createdAt: x.createdAt, url: x.row.url });
-  built.sort((a, b) => rank(a.row.group) - rank(b.row.group) || cmpKey(a.key, b.key) || compareRank(tie(a), tie(b), ctx.policy));
+  // A pinned PR the policy excludes has no score: it goes last.
+  const place = (r: QueueRow) => r.detail?.rank ?? Number.MAX_SAFE_INTEGER;
+  built.sort((a, b) => rank(a.row.group) - rank(b.row.group) || place(a.row) - place(b.row));
   return {
     v: 1, at: ctx.now.toISOString(), user: ctx.user, rows: ((all) => all.map((x) => withValid(x, all, labelsOf(factsOf.get(x.url) ?? [], colorsOf.get(x.url)))))(built.map((x) => x.row)), ...(built.length ? { collections: collectionsOf(built.map((x) => x.row), ctx) } : {}), ...(ctx.policy.firstRepos.length ? { firstRepos: ctx.policy.firstRepos } : {}),
     ...(Object.keys(ctx.policy.names).length ? { names: ctx.policy.names } : {}), ...(known.length ? { repos: known } : {}),
     stalled, hidden: hiddenPrs.length, ...(hiddenPrs.length ? { hiddenPrs } : {}), ...(unread ? { unread } : {}),
   };
 }
-
-const cmpKey = (a: (number | string)[], b: (number | string)[]): number => {
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i]!, y = b[i]!;
-    const d = typeof x === 'string' || typeof y === 'string' ? String(x).localeCompare(String(y)) : x === y ? 0 : x < y ? -1 : 1;
-    if (d) return d < 0 ? -1 : 1;
-  }
-  return 0;
-};
 
 /** Collection names: policy order first, then the rest as they appear. */
 const collectionsOf = (rows: QueueRow[], ctx: RuleCtx): string[] => {

@@ -28,10 +28,23 @@ Project Maintainer needs one ordered list of every PR in scope, grouped by what 
 - **FR:list.action** (P1): Queue MUST give each row exactly one action
   - **FR:list.action.set** (P1): Queue MUST pick the action from `autopilot`, `publish`, `approve`, `signoff`, `decide`, and `validate`
   - **FR:list.action.only** (P1): Queue MUST show the action as the only status word of a row
-- **FR:list.order** (P1): Queue MUST order rows by group, in the order of `FR:groups.first`, then by each group's own sort key
+- ~~**FR:list.order**~~: [deprecated: FR:list.rank] Queue MUST order rows by group, in the order of `FR:groups.first`, then by each group's own sort key
   > - @req FR:policy.minutes
-  - **FR:list.order.tie** (P2): Queue MUST break equal keys by owner minutes, then collection order, then first repos, then oldest PR
-  - **FR:list.order.unknown** (P2): Queue MUST sort a PR with unknown spec lines after PRs with the same key
+  - ~~**FR:list.order.tie**~~: [deprecated: FR:list.rank.age] Queue MUST break equal keys by owner minutes, then collection order, then first repos, then oldest PR
+  - ~~**FR:list.order.unknown**~~: [deprecated: FR:list.rank.time] Queue MUST sort a PR with unknown spec lines after PRs with the same key
+- **FR:list.rank** (P1): Queue MUST order rows by group, in the order of `FR:groups.first`, then by priority score inside each group, the higher score first
+  - **FR:list.rank.parts** (P1): Queue MUST compare the parts of a score one after another, in the order milestone, importance, own readiness, other readiness, time, and age, and MUST use a part only when all earlier parts are equal
+  - **FR:list.rank.milestone** (P1): Queue MUST rank the milestones of `FR:policy.releases` in their listed order, then other milestones by earliest due date and then by version name, then no milestone
+  - **FR:list.rank.importance** (P1): Queue MUST rank a release blocker, then a release priority, then a release stretch, then no importance label
+  - **FR:list.rank.readiness** (P1): Queue MUST score own readiness and other readiness each as 99 minus the percent of its gates that are unmet, from 0 to 99
+  - **FR:list.rank.gates** (P1): Queue MUST put each gate on one side: own holds merge conflict, failing check, draft, unresolved thread, and requested change; other holds running check, required approval, and unmet dependency
+  - **FR:list.rank.facts** (P1): Queue MUST decide each gate from GitHub facts alone, never from an AI answer
+  - **FR:list.rank.time** (P1): Queue MUST rank fewer owner minutes for the next action higher
+  - **FR:list.rank.age** (P2): Queue MUST rank the older PR higher
+  - **FR:list.rank.inherit** (P1): Queue MUST give a PR that others wait on, directly or through other PRs and across repos, the highest score of itself and of each PR it blocks
+  - **FR:list.rank.inherit.above** (P1): Queue MUST order each blocker before every PR it blocks
+  - **FR:list.rank.inherit.cycle** (P1): Queue MUST finish the order, with no error, when PRs wait on each other in a cycle
+  - **FR:list.rank.row** (P1): Row MUST carry `detail.rank`, its place in score order with 1 first, and `detail.rankWhy`, a few words that say why it ranks there
 - **FR:list.reason** (P1): Queue MUST give each row a reason of fewer than 10 words
   - **FR:list.reason.once** (P1): Queue MUST render each reason once for every reader
   - **FR:list.reason.words** (P2): Queue MUST omit the words hold, escalate, and blocked from a reason
@@ -83,7 +96,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.pending.except** (P1): Queue MUST leave a PR with Snooze out of this group
     - Queue MUST also leave out a PR with Live test once a server runs
   - **FR:groups.pending.live** (P1): Queue MUST place a PR with Live test and no running server here, never in Needs live test
-  - **FR:groups.pending.sort** (P2): Queue MUST sort this group by action age, oldest first
+  - ~~**FR:groups.pending.sort**~~: [deprecated: FR:list.rank] Queue MUST sort this group by action age, oldest first
 - **FR:groups.review** (P1): Needs review: Queue MUST place another person's PR in one of three leaves when all of these hold:
   - It is not a draft and not paused
   - The owner has no approval on it and started no unresolved thread on it, whether or not an earlier thread of the owner is resolved
@@ -102,7 +115,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.review.blocker** (P1): Row MUST carry the blocker in under 20 words
   - **FR:groups.review.eta** (P2): Row MUST carry the review ETA as `Mmm d hh:mm` only while no verdict exists
     - Queue MUST drop the ETA once a verdict exists
-  - **FR:groups.review.sort** (P2): Queue MUST sort each of the three leaves by changed lines, fewest first
+  - ~~**FR:groups.review.sort**~~: [deprecated: FR:list.rank] Queue MUST sort each of the three leaves by changed lines, fewest first
 - **FR:groups.decision** (P1): Needs decision: Queue MUST place a PR here when the report escalates it
   - ~~**FR:groups.decision.ack**~~: [deprecated: FR:reactor/decisions/card.shape] Queue MUST also place a PR here when the owner asked to answer before a thread resolves
   - **FR:groups.decision.fields** (P1): Row MUST carry context, problem, and proposal, each under 20 words
@@ -113,7 +126,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - ~~**FR:groups.live.checklist**~~: [deprecated: FR:groups.live.label] Queue MUST also place the owner's non-draft PR here when its description has a live validation heading with a checklist, with no label; the app never writes the label
   - **FR:groups.live.server** (P2): Row MUST carry the link of a running server when the report names one
   - **FR:groups.live.steps** (P2): Row MUST carry the test steps whole, never cut, each as markdown: a brief step, then sub-bullets for its context
-  - **FR:groups.live.sort** (P2): Queue MUST sort this group by running server first, then fewest changed lines
+  - ~~**FR:groups.live.sort**~~: [deprecated: FR:list.rank] Queue MUST sort this group by running server first, then fewest changed lines
   - **FR:groups.live.active** (P1): Queue MUST split Needs live test into Active server (`live-active`), for a PR whose report says its server is `starting` or `running`, and Pending (`live`), for every other PR; the row carries the report's `serverState` and `serverNote`
   - **FR:groups.live.plan** (P2): Row MUST carry `noTestPlan` when the PR body has no test plan, and the steps of the plan when it has one
 - **FR:groups.autopilot.repo** (P1): Queue MUST treat a repo as one that supports Autopilot when the repo has the Autopilot label (policy `queue.label.autopilot`) defined
@@ -129,7 +142,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
     - The sweep resolves these once the PR has the Autopilot label
   - **FR:groups.autopilot-approved** (P1): Approved by others: others approved the PR, and it waits for the owner to add Autopilot as the owner's sign-off
   - **FR:groups.autopilot.review** (P1): Pending review: the PR is none of the above
-  - **FR:groups.autopilot.sort** (P2): Queue MUST sort the four leaves by changed `.xe/` lines, fewest first, then by changed lines
+  - ~~**FR:groups.autopilot.sort**~~: [deprecated: FR:list.rank] Queue MUST sort the four leaves by changed `.xe/` lines, fewest first, then by changed lines
 - **FR:groups.sweep** (P1): Queue MUST NOT have an Autopilot group or an idle leaf: an open Autopilot PR of the owner (not draft, paused, WIP, or in live test) has exactly one state, and `need.ts` MUST return one of four, never idle:
   1. Work or due: Queued for AI (`pending`), queued or running, with the reason on the row; the one-hour cooldown shows as `next sweep in N min`
   2. A named gate outside Reactor: a running check, a required reviewer, the author, a merge queue, or a registry park; it shows in Waiting on others > Needs review (`waiting-review`), with the gate on the row, and never in Queued for AI
@@ -168,12 +181,12 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.others.draft** (P1): Draft: another person's draft PR that concerns the owner
   - **FR:groups.others.mine** (P1): Queue MUST NOT place the owner's own PR in any leaf of this group but Needs review (`FR:groups.others.review`), in any repo, with or without the Autopilot label
   - **FR:groups.others.never** (P2): Queue MUST NOT place a PR here in an Autopilot group
-  - **FR:groups.others.sort** (P2): Queue MUST sort each of the three leaves by changed lines, fewest first
+  - ~~**FR:groups.others.sort**~~: [deprecated: FR:list.rank] Queue MUST sort each of the three leaves by changed lines, fewest first
 - **FR:groups.fit** (P2): Does not fit: Queue MUST place a PR here only when the report forces this group
   - **FR:groups.fit.rare** (P2): Queue MUST place a PR here only when the report forces this group
   - **FR:groups.fit.reason** (P2): Row MUST carry in its details the reason it fits nowhere
     - Source: the report `why`, else the rule that placed it
-- **FR:groups.sort.repo** (P2): Queue MUST sort Needs decision, Paused, and Does not fit by first repos, a repo that no first repo names first, then repo and PR number
+- ~~**FR:groups.sort.repo**~~: [deprecated: FR:list.rank] Queue MUST sort Needs decision, Paused, and Does not fit by first repos, a repo that no first repo names first, then repo and PR number
 - **FR:groups.approved** (P1): Queue MUST treat the owner's own PR as approved when another person approved it or GitHub reports it approved
 - **FR:groups.author** (P2): Row MUST carry the author of every PR the owner did not write
 - **FR:groups.holder** (P2): Queue MUST take the holder of an Autopilot PR from the repo's own PR reconcile result, for the row only; the holder places no PR
@@ -343,8 +356,9 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - **FR:policy.projects.specific** (P2): Policy MUST prefer a collection that names the repo itself over an earlier collection that names only its owner
   - **FR:policy.projects.wildcard** (P2): Policy MUST let a collection entry use `*` for any run of characters, matched without case against `owner/repo` for an entry with a slash and against the owner for an entry without one
   - **FR:policy.projects.legacy** (P2): Policy MUST read an old `queue.projects` as `queue.collections` when `queue.collections` is not set
-- **FR:policy.order** (P3): Policy MUST sort ties by the repos in `queue.first-repos`, in that order
+- ~~**FR:policy.order**~~: [deprecated: FR:list.rank] Policy MUST sort ties by the repos in `queue.first-repos`, in that order
   - **FR:policy.first-repos** (P3): Policy MUST take the first repos from `queue.first-repos`
+- **FR:policy.releases** (P1): Policy MUST take the release list from `queue.releases`, as `repo=milestone` or `milestone` entries, highest first
 - **FR:policy.owners** (P2): Policy MUST read every repo that is not archived, for each owner in `queue.owners`
   - **FR:policy.owners.new** (P3): Policy MUST include a repo created after the last read
   - **FR:policy.owners.wildcard** (P2): Policy MUST resolve a `queue.owners` entry with `*` against the known repos and owners, and read nothing for an entry that matches nothing known

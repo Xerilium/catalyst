@@ -1,5 +1,5 @@
 /**
- * Pure PR rules: group, state, next action, score, and order. No I/O. Policy comes in through the context.
+ * Pure PR rules: group, state, next action, and score minutes. No I/O. Policy comes in through the context.
  */
 import { flagOfLabel } from './schema';
 import type { Action, CiState, FlagKind, PrCheck, PrComment, QueueFacts, PrReport, PrState, PrThread } from './schema';
@@ -221,15 +221,6 @@ export function groupOf(pr: QueueFacts, ctx: RuleCtx): PrGroup | null {
 }
 
 /**
- * Position of a repo in `queue.first-repos`; repos not listed come after.
- * @req FR:reactor/queue/policy.order
- */
-export function firstIndex(p: PrPolicy, repo: string): number {
-  const i = p.firstRepos.findIndex((f) => same(f, repo.split('/')[1] ?? ''));
-  return i < 0 ? p.firstRepos.length : i;
-}
-
-/**
  * The collection of a repo: the first policy collection that names the repo, else the first that names its owner, else the owner.
  * @req FR:reactor/queue/policy.projects.default
  * @req FR:reactor/queue/policy.projects.specific
@@ -281,10 +272,9 @@ export function nextActionOf(pr: QueueFacts, ctx: RuleCtx, group: PrGroup): Acti
 }
 
 /**
- * Owner minutes: the action table plus changed spec lines; unknown lines sort last in the same minute. @req FR:reactor/queue/list.order
+ * Owner minutes: the action table plus changed spec lines; unknown lines count as most of a minute.
  * @req FR:reactor/queue/policy.minutes
  * @req FR:reactor/queue/policy.minutes.lines
- * @req FR:reactor/queue/list.order.unknown
  */
 export function scoreOf(action: Action | null, specLines: number | null | undefined, p: PrPolicy): number {
   if (!action) return Infinity;
@@ -292,23 +282,3 @@ export function scoreOf(action: Action | null, specLines: number | null | undefi
   return p.minutes[action] + (typeof specLines === 'number' ? specLines / per : (per - 0.5) / per);
 }
 export const minutesOf = (action: Action | null, specLines: number | null | undefined, p: PrPolicy): number => Math.floor(scoreOf(action, specLines, p));
-
-export interface Rankable { score: number; unknown?: boolean; repo: string; collection: string; createdAt: string; url: string }
-/**
- * Lowest whole minutes first, then collection order, first repos, oldest.
- * @req FR:reactor/queue/list.order
- * @req FR:reactor/queue/list.order.tie
- */
-export function compareRank(a: Rankable, b: Rankable, p: PrPolicy): number {
-  // Owner minutes are whole minutes; at equal minutes unknown spec lines sort last, then the tiebreaks apply.
-  const m = Math.floor(a.score) - Math.floor(b.score);
-  if (m) return m < 0 ? -1 : 1;
-  if (!!a.unknown !== !!b.unknown) return a.unknown ? 1 : -1;
-  const at = (x: string) => { const i = p.collections.findIndex((pj) => pj.name === x); return i < 0 ? p.collections.length : i; };
-  const d = at(a.collection) - at(b.collection);
-  if (d) return d;
-  const first = (r: string) => firstIndex(p, r);
-  const f = first(a.repo) - first(b.repo);
-  if (f) return f;
-  return (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0) || a.score - b.score || a.url.localeCompare(b.url);
-}

@@ -34,6 +34,8 @@ export interface PrPolicy {
   known: string[];
   /** Repos (`name` only) that sort first within their collection. */
   firstRepos: string[];
+  /** `repo=milestone` or `milestone` entries, highest first. @req FR:reactor/queue/policy.releases */
+  releases: string[];
   /** Agent report records file; empty means none. */
   reportsFile: string;
   /** Ask tags file by `owner/repo#n`; empty means none. @req FR:reactor/queue/rows.tag.file */
@@ -62,6 +64,7 @@ export const DEFAULT_POLICY: PrPolicy = {
   known: [],
   collections: [],
   firstRepos: [],
+  releases: [],
   reportsFile: '',
   tagsFile: '',
 };
@@ -144,6 +147,7 @@ export function knownRepos(emoji: string, owners: string[]): string[] {
  * @req FR:reactor/queue/policy.owners.wildcard
  * @req FR:reactor/queue/policy.exclude-repos
  * @req FR:reactor/queue/policy.first-repos
+ * @req FR:reactor/queue/policy.releases
  * @req FR:reactor/queue/policy.names
  * @req FR:reactor/queue/policy.repos
  * @req FR:reactor/queue/policy.focus.ignore
@@ -173,6 +177,7 @@ export function policyFromConfig(): PrPolicy {
     known: knownRepos(Config.get('queue.emoji'), owners),
     collections: Config.get('queue.collections') || Config.get('queue.projects') ? parseCollections(Config.get('queue.collections') || Config.get('queue.projects')) : d.collections,
     firstRepos: csv('queue.first-repos', d.firstRepos),
+    releases: csv('queue.releases', d.releases),
     reportsFile: str('queue.reports-file', d.reportsFile),
     tagsFile: str('queue.tags-file', d.tagsFile),
   };

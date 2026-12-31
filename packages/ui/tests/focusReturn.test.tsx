@@ -22,6 +22,8 @@ async function exercise(user: ReturnType<typeof userEvent.setup>) {
       await waitFor(() => expect(document.querySelector('[role=menu], [role=listbox], [role=dialog], [role=alertdialog], .fui-PopoverSurface')?.contains(document.activeElement) ?? false).toBe(true)).catch(() => bad.push(`${name}: the focus is outside the popup`));
       await user.keyboard('{Escape}');
       await waitFor(() => expect(document.querySelector('[role=menu], [role=listbox], .fui-PopoverSurface')).toBeNull()).catch(() => bad.push(`${name}: Escape does not close it`));
+      // A popup that returns the focus on the next frame does so before the next control takes it.
+      await new Promise((r) => requestAnimationFrame(r));
       if (document.activeElement !== t && !t.contains(document.activeElement)) bad.push(`${name}: the focus does not return to it (${(document.activeElement as HTMLElement | null)?.tagName})`);
     }
   return { bad, tried };

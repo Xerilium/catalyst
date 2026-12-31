@@ -29,7 +29,6 @@ import { detectPlatform } from './platform';
 import { S, prs, t } from './strings';
 import { readTheme, saveTheme, type Theme } from './theme';
 import './settings.css';
-import { GroupsGuideProvider, useGuide } from './guide';
 import './about.css';
 import { errorText } from './errorText';
 import { Fail } from './notify';
@@ -60,17 +59,15 @@ type SettingsHost = QueueHost & { setTheme?: (mode: Theme) => void };
  * @req FR:reactor/board-page/settings.live.undo
  * @req FR:reactor/board-page/settings.repos.search
  * @req FR:reactor/board-page/settings.repos.show
- * @req FR:reactor/board-page/settings.layout
- * @req FR:reactor/board-page/settings.layout.keep
  * @req FR:reactor/board-page/settings.order
  */
-/** Settings, with the groups guide its Groups balloon opens. @req FR:reactor/board-page/settings.layout.guide */
+/** Settings. */
 const NO_FOLDS: string[] = [];
 export function SettingsView(props: Parameters<typeof Settings>[0]) {
-  return <OpenPr.Provider value={props.onOpenPr}><FoldRequest.Provider value={props.section === 'sweep' ? ['details'] : NO_FOLDS}><GroupsGuideProvider><Settings {...props} /></GroupsGuideProvider></FoldRequest.Provider></OpenPr.Provider>;
+  return <OpenPr.Provider value={props.onOpenPr}><FoldRequest.Provider value={props.section === 'sweep' ? ['details'] : NO_FOLDS}><Settings {...props} /></FoldRequest.Provider></OpenPr.Provider>;
 }
 
-function Settings({ host, driver, onDone, section, search = '', layout = 'layered', onLayout }: { host: SettingsHost; /** The sweep driver, so the Auto-sweep card says why it does not run. */ driver?: Driver; onDone: () => void; /** A section to scroll to once the page has read its values. @req FR:reactor/sweep-driver/gauge.popover.auto */ section?: 'sweep'; /** Opens a pull request inside Reactor, as a board row does. @req FR:reactor/board-page/settings.pr.open */ onOpenPr?: (url: string, o?: OpenOptions) => void; search?: string; layout?: 'layered' | 'flat'; onLayout?: (l: 'layered' | 'flat') => void }) {
+function Settings({ host, driver, onDone, section, search = '' }: { host: SettingsHost; /** The sweep driver, so the Auto-sweep card says why it does not run. */ driver?: Driver; onDone: () => void; /** A section to scroll to once the page has read its values. @req FR:reactor/sweep-driver/gauge.popover.auto */ section?: 'sweep'; /** Opens a pull request inside Reactor, as a board row does. @req FR:reactor/board-page/settings.pr.open */ onOpenPr?: (url: string, o?: OpenOptions) => void; search?: string }) {
   const [view, setView] = useState<PolicyView | null>(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState<Toast | null>(null);
@@ -190,14 +187,6 @@ function Settings({ host, driver, onDone, section, search = '', layout = 'layere
             </div>
             <div className="rx-newp"><Button appearance="subtle" icon={<Add16Regular />} onClick={() => { const name = newCollectionName(view.values); setRename(name); if (!opened.includes(name)) toggleOpen(name); void save(addCollection(view.values, name), t('sToastNewCollection', { name })); }}>{S.sNewCollection}</Button></div>
             {host.reposGone && <GoneRepos host={host} />}
-            {onLayout && (
-              <>
-                <Label>{S.sBoard}</Label>
-                <div className="rx-card">
-                  <div className="rx-srow"><span className="rx-grow"><GuideLabel /></span><LayoutPicker layout={layout} onPick={onLayout} /></div>
-                </div>
-              </>
-            )}
             {/* Catalyst repos and Other repos are folds of the Sweep card, not sections. @req FR:reactor/board-page/settings.order */}
             <Label>{S.sSweep}</Label>
             {/* The setup of cloud runs, which a Run in pick of a collection or a repo opens. @req FR:reactor/sweep-driver/cloud.setup */}
@@ -260,14 +249,6 @@ function Label({ children, aside }: { children: string; aside?: React.ReactNode 
 /** The Theme choice: System, Light, or Dark. */
 function ThemePicker({ theme, onPick }: { theme: Theme; onPick: (m: Theme) => void }) {
   return <PrimaryToggle label={S.sTheme} value={theme} onPick={onPick} items={[['system', S.sThemeSystem, <Desktop16Regular />], ['light', S.sThemeLight, <WeatherSunny16Regular />], ['dark', S.sThemeDark, <WeatherMoon16Regular />]] as const} />;
-}
-
-/**
- * The Board groups choice: Layered or Flat, as the same segmented control as Theme.
- * @req FR:reactor/board-page/settings.layout
- */
-function LayoutPicker({ layout, onPick }: { layout: 'layered' | 'flat'; onPick: (l: 'layered' | 'flat') => void }) {
-  return <PrimaryToggle label={S.sLayout} value={layout} onPick={onPick} items={[['layered', S.sLayoutLayered], ['flat', S.sLayoutFlat]] as const} />;
 }
 
 /**
@@ -581,12 +562,3 @@ function AddField({ host, have, onAdd, onClose, compact, duplicate = S.sAdded, l
   );
 }
 
-/**
- * The Groups label: its balloon says what Layered and Flat do, and links to the groups guide.
- * @req FR:reactor/board-page/settings.layout
- * @req FR:reactor/board-page/settings.layout.guide
- */
-function GuideLabel() {
-  const guide = useGuide();
-  return <InfoLabel info={S.sLayoutHint} {...(guide ? { more: { label: S.gGuideOpen, onClick: () => guide() } } : {})}>{S.sLayout}</InfoLabel>;
-}

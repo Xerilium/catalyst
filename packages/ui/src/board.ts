@@ -38,13 +38,28 @@ const LEGACY: Record<string, GroupId> = { 'autopilot-review': 'pending' };
 /** The leaf group of a row; an id the page does not know sits in Does not fit. */
 export const groupOfRow = (r: Pick<QueueRow, 'group'>): GroupId => (GROUP_ORDER.includes(r.group as GroupId) ? (r.group as GroupId) : LEGACY[r.group ?? ''] ?? 'fit');
 
+/** The rows in score order; a row with no score, as a follow-up, keeps its place after them. */
+export const byRank = (rows: QueueRow[]): QueueRow[] => [...rows].sort((a, b) => (a.detail?.rank ?? Number.MAX_SAFE_INTEGER) - (b.detail?.rank ?? Number.MAX_SAFE_INTEGER));
+
+/**
+ * The ranked list: the PRs that need the owner, or the pinned ones in the Pinned view, in score order.
+ * @req FR:reactor/board-page/open.list.ranked
+ * @req FR:reactor/board-page/open.list.ranked.pinned
+ */
+export const rankedRows = (shown: QueueRow[], pinned: boolean): QueueRow[] => byRank(pinned ? shown : shown.filter((r) => isNeedsMe(groupOfRow(r))));
+
 /**
  * One section per non-empty leaf group, in group order.
  * @req FR:reactor/board-page/open.groups
+ * @req FR:reactor/queue/list.rank
  */
 // @req FR:reactor/board-page/open.groups.filtered
 export function groupRows(rows: QueueRow[], needsMe = false): { id: GroupId; rows: QueueRow[] }[] {
-  return GROUP_ORDER.filter((id) => !needsMe || NEEDS_ME_GROUPS.includes(id)).map((id) => ({ id, rows: rows.filter((r) => groupOfRow(r) === id) })).filter((g) => g.rows.length > 0);
+  return GROUP_ORDER.filter((id) => !needsMe || NEEDS_ME_GROUPS.includes(id)).map((id) => {
+    const own = rows.filter((r) => groupOfRow(r) === id);
+    // A row a mark moved here takes its place by score. The host orders Queued for AI by its own processing order.
+    return { id, rows: id === 'pending' ? own : byRank(own) };
+  }).filter((g) => g.rows.length > 0);
 }
 
 /**

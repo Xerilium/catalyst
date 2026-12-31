@@ -12,12 +12,10 @@ import { repoLabel } from '@xerilium/catalyst-queue/settings';
 import { type AiActions, type Notice, type Prompt, type Run, type RunKind } from './types';
 export { STARVE_MS, STATUS_LIMIT_MS, TICK_MS, SAMPLE_MS, SNAPSHOT_MS, HEARTBEAT_MS, MERGE_MS, SAVE_WAIT_MS, INVENTORY_MS, BACKOFF_MS, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, BOT_POLL_MS, RESOLVE_REST_MS } from '../limits';
 
-/** A status update starts no agent, so it goes first; the rest go oldest first. @req FR:reactor/sweep-driver/run.order.tier */
+/** A status update starts no agent, so it goes first; the rest go oldest first. @req FR:reactor/sweep-driver/run.order.lanes */
 /** The most actions with no AI that run at once. @req FR:reactor/sweep-driver/quick.cap */
 /** Updates of Auto-sweep that start for each review when both lanes have work. @req FR:reactor/sweep-driver/run.order.balance */
 export const UPDATE_REVIEW_RATIO = 2;
-/** The last tier of updates: no board row, or another update. @req FR:reactor/sweep-driver/run.order.tier */
-export const UPDATE_TIERS = 5;
 export const runKind = (w: Work): RunKind => (w.kind === 'comment' ? 'assist' : w.kind);
 /** A local date and time with the time zone, for an entry of History. @req FR:reactor/sweep-driver/context.history.when */
 export const whenOf = (iso: string): string => new Date(iso).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });

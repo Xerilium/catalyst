@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flagsOf, groupKey, importanceOf, inScope, liveTestOf } from '../src/board';
+import { flagsOf, importanceOf, inScope, liveTestOf } from '../src/board';
 import { buildQueue } from '../src/queue';
 import { GROUP_ORDER, GROUP_TREE, NEEDS_ME_GROUPS, PARENT_ORDER, isNeedsMe, parentOf, type RowDetail } from '../src/schema';
 import type { SavedActions } from '../src/schema';
@@ -287,12 +287,6 @@ describe('saved actions', () => {
     const p = pr();
     expect(groupOf(p, ctx({ reports: rep(p, { server: 'http://localhost:1', state: 'x' }) }), { actions: [{ key: key(p), kind: 'live', at: '2026-11-12T10:00:00Z' }], comments: [] })).toBe('live');
   });
-  // @req FR:reactor/queue/groups.pending.sort
-  it('sorts Pending AI action by action age, oldest first', () => {
-    const a = pr(), b = pr();
-    const rows = buildQueue([a, b], ctx(), { actions: [{ key: key(a), kind: 'done', at: '2026-11-12T11:00:00Z' }, { key: key(b), kind: 'done', at: '2026-11-12T09:00:00Z' }], comments: [] }).rows;
-    expect(rows.map((r) => r.number)).toEqual([b.number, a.number]);
-  });
   // @req FR:reactor/queue/groups.snoozed
   // @req FR:reactor/queue/groups.snoozed.until
   // @req FR:reactor/actions/snooze.group
@@ -338,60 +332,7 @@ describe('live test detail', () => {
   });
 });
 
-describe('group keys', () => {
-  const d = (o: Partial<RowDetail>) => o as RowDetail;
-  const s0 = { snoozed: false };
-  const p = pr();
-  // @req FR:reactor/queue/groups.review.sort
-  // @req FR:reactor/queue/groups.review.sort
-  it('sorts approval and review by fewest changed lines', () => {
-    for (const g of ['approval', 'review'] as const) expect(groupKey(g, p, d({ lines: 3 }), s0)[0]! < groupKey(g, p, d({ lines: 9 }), s0)[0]!).toBe(true);
-  });
-  // @req FR:reactor/queue/groups.live.sort
-  it('sorts live by running server, then fewest lines', () => {
-    expect(groupKey('live', p, d({ server: 'http://x', lines: 99 }), s0)).toEqual([0, 99]);
-    expect(groupKey('live', p, d({ lines: 1 }), s0)).toEqual([1, 1]);
-  });
-  // @req FR:reactor/queue/groups.autopilot.sort
-  it('sorts the Autopilot groups by fewest .xe/ lines', () => {
-    for (const g of ['autopilot', 'autopilot-approved'] as const) expect(groupKey(g, p, d({ xeLines: 2 }), s0)[0]! < groupKey(g, p, d({ xeLines: 8 }), s0)[0]!).toBe(true);
-  });
-  // @req FR:reactor/queue/groups.sweep
-  it('sorts both sweep groups by oldest update', () => {
-    const old = pr({ updatedAt: '2026-11-01T00:00:00Z' }), fresh = pr({ updatedAt: '2026-11-10T00:00:00Z' });
-    for (const g of ['my-wip', 'waiting-wip'] as const) expect(groupKey(g, old, d({}), s0)[0]! < groupKey(g, fresh, d({}), s0)[0]!).toBe(true);
-  });
-  // @req FR:reactor/queue/groups.autopilot.sort
-  it('breaks equal .xe/ lines by changed lines', () => {
-    expect(groupKey('autopilot', p, d({ xeLines: 2, lines: 5 }), s0)).toEqual([2, 5]);
-  });
-  // @req FR:reactor/queue/groups.sort.repo
-  it('sorts decision, paused, and fit by first repos, an unlisted repo first, then repo and number', () => {
-    const c = ctx({ policy: { firstRepos: ['app', 'zed'], collections: [{ name: 'A', match: ['zed'] }, { name: 'B', match: ['acme'] }] } });
-    const z = pr({ repo: 'zed/zed', number: 9, url: 'https://github.com/zed/zed/pull/9' }), app = pr({ repo: 'acme/app', number: 2 }), app3 = pr({ repo: 'acme/app', number: 3 }), nope = pr({ repo: 'acme/nope', number: 7, url: 'https://github.com/acme/nope/pull/7' });
-    for (const g of ['decision', 'paused', 'fit'] as const) {
-      const k = (p: ReturnType<typeof pr>) => groupKey(g, p, d({}), s0, c);
-      expect(k(nope)[0]).toBeLessThan(Number(k(app)[0]));
-      expect(k(app)[0]).toBeLessThan(Number(k(z)[0]));
-      expect(k(app).slice(1)).toEqual(['acme/app', 2]);
-      expect(k(app3)[2]).toBe(3);
-    }
-  });
-  // @req FR:reactor/queue/groups.sort.repo
-  it('sorts pending changes by fewest lines', () => {
-    expect(groupKey('changes', p, d({ lines: 4 }), s0)).toEqual([4]);
-  });
-});
-
 describe('order and rows', () => {
-  // @req FR:reactor/queue/list.order
-  it('orders rows by group, then the group key', () => {
-    const small = other({ requested: ['owner'], files: [{ path: 'a.ts', additions: 2, deletions: 0 }] });
-    const big = other({ requested: ['owner'], files: [{ path: 'a.ts', additions: 90, deletions: 0 }] });
-    const ap = pr();
-    const rows = buildQueue([ap, big, small], ctx(), none).rows;
-    expect(rows.map((r) => r.url)).toEqual([small.url, big.url, ap.url]);
-  });
   /**
    * @req FR:reactor/queue/rows.type
    * @req FR:reactor/queue/rows.feature

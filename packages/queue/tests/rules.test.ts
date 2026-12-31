@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approvedByMe, ciOf, excluded, compareRank, groupOf, minutesOf, nextActionOf, collectionOf, scoreOf, specLinesOf, stateOf } from '../src/rules';
+import { approvedByMe, ciOf, excluded, groupOf, minutesOf, nextActionOf, collectionOf, scoreOf, specLinesOf, stateOf } from '../src/rules';
 import { HEAD, NOW, ctx, policy, pr } from './helpers';
 
 const AP = 'Status: 🤖 Autopilot';
@@ -132,26 +132,9 @@ describe('order', () => {
     expect(minutesOf('validate', 0, p)).toBe(10);
     expect(scoreOf(null, 0, p)).toBe(Infinity);
   });
-  // @req FR:reactor/queue/list.order.unknown
-  it('unknown spec lines add under one minute and sort last in the same minute', () => {
+  it('unknown spec lines add under one minute', () => {
     expect(minutesOf('approve', null, p)).toBe(3);
     expect(scoreOf('approve', null, p)).toBeGreaterThan(scoreOf('approve', 19, p));
-  });
-  // @req FR:reactor/queue/list.order
-  // @req FR:reactor/queue/list.order.tie
-  it('ties break by collection order, first repos, then oldest', () => {
-    const q = policy({ collections: [{ name: 'B', match: ['b'] }, { name: 'A', match: ['a'] }], firstRepos: ['core'] });
-    const row = (collection: string, repo: string, createdAt: string, url = repo + createdAt) => ({ score: 3, repo, collection, createdAt, url });
-    const sorted = [row('A', 'a/x', '2026-01-01'), row('B', 'b/x', '2026-02-01'), row('B', 'b/core', '2026-03-01'), row('B', 'b/x', '2026-01-01')].sort((x, y) => compareRank(x, y, q));
-    expect(sorted.map((r) => r.repo + r.createdAt)).toEqual(['b/core2026-03-01', 'b/x2026-01-01', 'b/x2026-02-01', 'a/x2026-01-01']);
-  });
-  // @req FR:reactor/queue/list.order
-  // @req FR:reactor/queue/list.order.unknown
-  it('ranks by whole minutes, so equal minutes use the tiebreaks and unknown lines sort last', () => {
-    const q = policy({ collections: [{ name: 'B', match: ['b'] }, { name: 'A', match: ['a'] }] });
-    const row = (collection: string, score: number, unknown = false) => ({ score, unknown, repo: collection.toLowerCase() + '/x', collection, createdAt: '2026-01-01', url: collection + score });
-    const sorted = [row('A', 3.2), row('B', 3.9, true), row('B', 3.6), row('A', 2.9)].sort((x, y) => compareRank(x, y, q));
-    expect(sorted.map((r) => r.url)).toEqual(['A2.9', 'B3.6', 'A3.2', 'B3.9']);
   });
   it('collectionOf maps by owner or repo, else the owner', () => {
     const q = policy({ collections: [{ name: 'Alpha', match: ['acme', 'other/special'] }] });

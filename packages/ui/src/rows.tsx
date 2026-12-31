@@ -485,6 +485,8 @@ export function ActionMenu({ held = false, runNow = false, chat, kind, labels, f
 }
 
 export interface RowProps {
+  /** Why the row ranks here, in the ranked list. @req FR:reactor/board-page/open.list.ranked.why */
+  why?: string;
   /** Dismisses the ack line of the PR; without it the line has no button. @req FR:reactor/board-page/row.ack.dismiss */
   onAck?: () => void;
   row: QueueRow; group: GroupId; now: number; open: Open;
@@ -535,7 +537,7 @@ export interface RowProps {
  * @req FR:reactor/board-page/look.chevron.place
  * @req FR:reactor/board-page/look.rows.select
  */
-function BoardRowView({ row, group, now, open, active, tabbable, viewed, expanded, onToggle, select, comment, saved, onAck }: RowProps) {
+function BoardRowView({ why, row, group, now, open, active, tabbable, viewed, expanded, onToggle, select, comment, saved, onAck }: RowProps) {
   const d = row.detail;
   const fuCount = useContext(FollowupsContext)?.forPr(`${row.repo}#${row.number}`).length ?? 0;
   const more = hasDetails(d, group, saved, row.stale) || !!parkedOf(useContext(ParkedContext), row) || fuCount > 0;
@@ -560,7 +562,7 @@ function BoardRowView({ row, group, now, open, active, tabbable, viewed, expande
         <span data-cell="feature" className="rx-ell rx-feat" title={feature}>{feature}</span>
         <span data-cell="main" className="rx-rtitle">
           <span data-cell="subject" className="rx-ell" title={subject}>{subject}</span>
-          <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} held={!!select?.held} /></span>
+          <span data-cell="extras" className="rx-ex">{/* @req FR:reactor/board-page/open.list.ranked.why */}{why && <span className="rx-rankwhy" title={why}>{why}</span>}<Extras row={row} group={group} now={now} open={open} saved={saved} held={!!select?.held} /></span>
         </span>
         <span data-cell="chips" className="rx-rpin"><Pinned row={row} group={group} /></span>
         <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} bot={!!d?.bot} own={d?.mine ?? !d?.author} {...(extraOf(row).validActions ? { valid: extraOf(row).validActions } : {})} applied={appliedOf(row)} canRequest={group === 'review'} pinned={!!d?.pinned} draft={!!d?.draft} runNow={d?.queued?.sub === 'review' || d?.queued?.sub === 'update'} />}</span>
@@ -603,7 +605,7 @@ const sameData = (a: object | undefined, b: object | undefined): boolean => {
 };
 /** The object with each function calling the latest one of the same name, so a row that does not draw again never calls a stale one. */
 const live = <T extends object>(obj: T | undefined, get: () => T | undefined): T | undefined => obj && (Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, typeof v === 'function' ? (...a: unknown[]) => (get() as Record<string, (...x: unknown[]) => unknown> | undefined)?.[k]?.(...a) : v])) as T);
-const MemoRow = memo(BoardRowView, (a, b) => a.row === b.row && a.group === b.group && Math.floor(a.now / 60_000) === Math.floor(b.now / 60_000) && a.active === b.active && a.tabbable === b.tabbable && a.viewed === b.viewed && a.expanded === b.expanded && !!a.onAck === !!b.onAck && sameData(a.saved, b.saved) && sameData(a.select, b.select) && sameData(a.comment, b.comment));
+const MemoRow = memo(BoardRowView, (a, b) => a.why === b.why && a.row === b.row && a.group === b.group && Math.floor(a.now / 60_000) === Math.floor(b.now / 60_000) && a.active === b.active && a.tabbable === b.tabbable && a.viewed === b.viewed && a.expanded === b.expanded && !!a.onAck === !!b.onAck && sameData(a.saved, b.saved) && sameData(a.select, b.select) && sameData(a.comment, b.comment));
 
 /**
  * One row, drawn again only when its own data changes. The page draws every row on each change of its state; a board of 400 PRs makes that a long task.

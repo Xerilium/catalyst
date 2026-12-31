@@ -6,7 +6,6 @@ import { configNote, isOn, localTimeoutMs, loopTimeoutMs, maxRetries, serverPatt
 export { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange };
 import { NETWORK_ERROR, RECHECK_MS, classify } from './causes';
 import { readJsonFile } from '../atomic';
-import { isAutopilotRow } from '@xerilium/catalyst-queue/need';
 import { createSaver } from './saver';
 import { timedOp } from '../blockwatch';
 import { REACTOR_PREFIX } from './context';
@@ -27,7 +26,7 @@ import { parseSteps } from './steps';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK, stalePinTask, brokenInstallTask, restateTask } from './safety';
 import { filesText } from './prep';
-import { approvedClean, type DispatchRequest } from '@xerilium/catalyst-queue/schema';
+import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { chatAnswers } from '../chat/ask-decision';
 import { loopEnd } from './loop';
 import { answerComment, answerProblem, askCard, questionSetOf, questionText } from '@xerilium/catalyst-queue/question';
@@ -50,7 +49,7 @@ import { onlyWaits, waitsFor } from './blocker';
 import { activityOf as rowActivity } from './handled';
 import { commandFor } from '@xerilium/catalyst-queue/write';
 import { OWNER_ORIGINS, type EndedBy } from '../dispatch';
-import { UPDATE_REVIEW_RATIO, UPDATE_TIERS, STARVE_MS, STATUS_LIMIT_MS, runKind, TICK_MS, whenOf, isAiRun, KEEP_CLEANED, SAMPLE_MS, SNAPSHOT_MS, SNAPSHOT_ITEMS, HEARTBEAT_MS, KEEP_NOTES, MERGE_MS, CLOUD_BACKEND, SAVE_WAIT_MS, TOP_ON_ASK, INVENTORY_MS, fatalCode, fatalReason, MAX_OFFERS, promptText, BACKOFF_MS, MAX_RESOLVES, breakerNotice, PERSISTENT, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, RESOLVE_REST_MS, INSTALL_FIXABLE, outcomeOf, aiActionsOf, promptChoices, promptId, STOP_REASON, sentence, clip, type Trip, type Cause, type Entry } from './driver-support';
+import { UPDATE_REVIEW_RATIO, STARVE_MS, STATUS_LIMIT_MS, runKind, TICK_MS, whenOf, isAiRun, KEEP_CLEANED, SAMPLE_MS, SNAPSHOT_MS, SNAPSHOT_ITEMS, HEARTBEAT_MS, KEEP_NOTES, MERGE_MS, CLOUD_BACKEND, SAVE_WAIT_MS, TOP_ON_ASK, INVENTORY_MS, fatalCode, fatalReason, MAX_OFFERS, promptText, BACKOFF_MS, MAX_RESOLVES, breakerNotice, PERSISTENT, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, RESOLVE_REST_MS, INSTALL_FIXABLE, outcomeOf, aiActionsOf, promptChoices, promptId, STOP_REASON, sentence, clip, type Trip, type Cause, type Entry } from './driver-support';
 import { LOOK_RETRY_MS, MERGE_RETRY_MAX_MS, MERGE_RETRY_MS, READ_RETRY_MS, RERUN_RETRY_MS, RERUN_WAIT_MS } from '../limits';
 import { plainIfRaw } from '../plain';
 export { RECHECK_MS };
@@ -64,7 +63,7 @@ export { UPDATE_REVIEW_RATIO, STARVE_MS, STATUS_LIMIT_MS, whenOf, HEARTBEAT_MS, 
  * @req FR:reactor/sweep-driver/switch.state.keep
  * @req FR:reactor/sweep-driver/switch.audit
  * @req FR:reactor/sweep-driver/run.input
- * @req FR:reactor/sweep-driver/run.order.tier
+ * @req FR:reactor/sweep-driver/run.order.lanes
  * @req FR:reactor/sweep-driver/run.claim
  * @req FR:reactor/sweep-driver/run.claim.once
  * @req FR:reactor/sweep-driver/run.claim.reconcile
@@ -466,7 +465,7 @@ export function createDriver(d: DriverDeps): Driver {
   };
   /** One run for each PR whose question waits for the card shape, and for each queued work. @req FR:reactor/decisions/card.restate @req FR:reactor/decisions/card.retired.work */
   const queuedWork = (): Work[] => (d.decisions?.pendingWork() ?? []).map((x) => ({ id: `${x.restate ? 'ask' : 'work'}:${x.key}`, key: x.key, kind: 'assist' as const, repoClass: x.work?.repoClass ?? 'other', queued: x.restate ? 'ask' as const : 'work' as const, task: x.restate ? restateTask(x.restate.text) : x.task!, fixCatalyst: true, at: x.at }));
-  /** The pending work: status updates first, then the rest oldest first, of any kind. @req FR:reactor/sweep-driver/run.order.tier */
+  /** The pending work: status updates first, then the rest oldest first, of any kind. @req FR:reactor/sweep-driver/run.order.lanes */
   const pending = (): Work[] => timedOp('driver.pending', () => pendingNow());
   const pendingNow = (): Work[] => {
     const requests = d.dispatcher.list();
@@ -564,28 +563,33 @@ export function createDriver(d: DriverDeps): Driver {
   /** Updates of Auto-sweep started since the last review: with `UPDATE_REVIEW_RATIO` of them, a review is next. @req FR:reactor/sweep-driver/run.order.balance */
   let updatesSinceReview = 0;
   /**
-   * The processing order: status checks, then resolve runs and their reruns, then what the owner asked for, then the worklist of Auto-sweep in two lanes, updates and reviews, each oldest first (updates by tier), mixed by the ratio of updates to reviews.
-   * @req FR:reactor/sweep-driver/run.order.tier
+   * The processing order: status checks, then resolve runs and their reruns, then what the owner asked for, then the worklist of Auto-sweep in two lanes, updates and reviews, each in score order, mixed by the ratio of updates to reviews.
+   * @req FR:reactor/sweep-driver/run.order.lanes
+   * @req FR:reactor/sweep-driver/run.order.score
    * @req FR:reactor/sweep-driver/run.order.balance
    */
   const inOrder = (free: Work[]): Work[] => {
     const rows = new Map((d.board?.()?.rows ?? []).map((r) => [`${r.repo}#${r.number}`.toLowerCase(), r]));
-    const tier = (w: Work): number => {
-      const r = rows.get(w.key.toLowerCase());
-      if (!r) return UPDATE_TIERS;
-      const autopilot = isAutopilotRow(r);
-      return autopilot && approvedClean(r) ? 2 : !autopilot && r.detail?.approved ? 3 : autopilot ? 4 : 5;
+    const rankOf = (key: string): number => rows.get(key)?.detail?.rank ?? Number.MAX_SAFE_INTEGER;
+    // The score of the board knows the dependencies the PRs state; the Host also knows GitHub's list and what the AI named. A PR takes the best place of all that wait on it, and goes above them as it unblocks more. A cycle shares one place.
+    // @req FR:reactor/sweep-driver/run.order.score.unblock @req FR:reactor/sweep-driver/depends.boost
+    const places = new Map<string, [number, number, number]>();
+    const placeOfKey = (key: string): [number, number, number] => {
+      const k = key.toLowerCase();
+      let p = places.get(k);
+      if (!p) {
+        const seen = new Set([k]);
+        for (const next of seen) for (const child of d.dependents?.unblocks(next) ?? []) seen.add(child.toLowerCase());
+        p = [Math.min(...[...seen].map(rankOf)), 1 - seen.size, rankOf(k)];
+        places.set(k, p);
+      }
+      return p;
     };
-    // What the owner cares about first: work that waited too long, pinned PRs, then release blockers and priorities; age breaks a tie. @req FR:reactor/sweep-driver/run.order.urgency
+    const byScore = (a: Work, b: Work): number => { const x = placeOfKey(a.key), y = placeOfKey(b.key); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || byAge(a, b); };
+    // Work that waited too long, then the pinned PRs; the score orders the rest. @req FR:reactor/sweep-driver/run.order.score
     const pins = new Set((d.pinned?.() ?? []).map((k) => k.toLowerCase()));
-    const urgency = (w: Work): number => {
-      if (clock.now() - Date.parse(w.at) > STARVE_MS) return 0;
-      if (pins.has(w.key.toLowerCase())) return 1;
-      const fl = rows.get(w.key.toLowerCase())?.detail?.flags ?? [];
-      // A PR that others wait on goes with the blockers. @req FR:reactor/sweep-driver/depends.boost
-      return fl.includes('blocker') || fl.includes('priority') || d.dependents?.unblocks(w.key).length ? 2 : 3;
-    };
-    const byUrgency = (a: Work, b: Work): number => urgency(a) - urgency(b) || byAge(a, b);
+    const urgency = (w: Work): number => (clock.now() - Date.parse(w.at) > STARVE_MS ? 0 : pins.has(w.key.toLowerCase()) ? 1 : 2);
+    const byUrgency = (a: Work, b: Work): number => urgency(a) - urgency(b) || byScore(a, b);
     const checks = free.filter((w) => w.kind === 'update-status').sort(byUrgency);
     const resolves = free.filter((w) => w.kind !== 'update-status' && isResolve(w)).sort(byAge);
     const rest = free.filter((w) => w.kind !== 'update-status' && !isResolve(w));
@@ -593,7 +597,7 @@ export function createDriver(d: DriverDeps): Driver {
     // A PR with a run now takes no slot: it goes last, so the cycle counts only work that can start.
     const auto = rest.filter((w) => isAuto(w.id) && !busy(w.key));
     const reviews = auto.filter((w) => w.kind === 'review').sort(byUrgency);
-    const updates = auto.filter((w) => w.kind !== 'review').sort((a, b) => urgency(a) - urgency(b) || tier(a) - tier(b) || byAge(a, b));
+    const updates = auto.filter((w) => w.kind !== 'review').sort(byUrgency);
     const idle = rest.filter((w) => isAuto(w.id) && busy(w.key)).sort(byAge);
     // Both lanes get slots: a review is next after UPDATE_REVIEW_RATIO updates, and a lane with no work gives every slot to the other.
     const mixed: Work[] = [];

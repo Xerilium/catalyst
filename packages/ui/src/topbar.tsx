@@ -2,12 +2,15 @@
  * The top bar: one band across the window, with the rail toggle, the title and Refresh, the search box, and the pane toggle.
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Play16Regular, Chat16Regular, Keyboard24Regular, Play24Regular, ArrowClockwise24Regular, ArrowSync24Regular, ChevronDown16Regular, ArrowLeft24Regular, Button, Dismiss16Regular, Dismiss24Regular, Filter24Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Navigation24Regular, PanelLeft24Regular, PanelRight24Regular, PersonFeedback24Regular, Search16Regular, Settings24Regular } from './genesis';
+import { Play16Regular, Chat16Regular, Keyboard24Regular, TextBulletListLtr24Regular, TextBulletListLtr16Regular, Play24Regular, ArrowClockwise24Regular, ArrowSync24Regular, ChevronDown16Regular, ArrowLeft24Regular, Button, Dismiss16Regular, Dismiss24Regular, Filter24Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Navigation24Regular, PanelLeft24Regular, PanelRight24Regular, PersonFeedback24Regular, Search16Regular, Settings24Regular } from './genesis';
+import type { ListView } from '@xerilium/catalyst-queue/schema';
 import { S, t } from './strings';
 import { useLightDismiss } from './pop';
 
 /** The queue is old enough to say so. @req FR:reactor/board-page/look.header.list.age */
 export const STALE_MS = 10 * 60_000;
+
+const LIST_VIEWS: Record<ListView, string> = { layered: S.sLayoutLayered, flat: S.sLayoutFlat, ranked: S.sLayoutRanked };
 
 /**
  * The search box: the focus ring wraps the whole box, never the inner field.
@@ -60,6 +63,8 @@ interface Props {
   /** Shows the nav when it is hidden; the command bar holds the Filters command. @req FR:reactor/board-page/look.header.filters */
   filters?: () => void;
   tray?: ReactNode;
+  /** The List choice of the PR list. @req FR:reactor/board-page/open.list */
+  list?: { value: ListView; onPick: (v: ListView) => void; onGuide?: () => void };
   refresh?: { onClick: () => void; /** Refresh all: reads every PR again and starts nothing. @req FR:reactor/board-page/look.header.refresh.every */ onAll?: () => void; /** Start sweep. @req FR:reactor/sweep-driver/sweep.now */ onSweep?: () => void; busy: boolean; tip: string; stale?: string; /** The updated time, always, such as `Updated 3 min ago`. */ age?: string; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
   pane?: { on: boolean; toggle: () => void };
   /** The Focus split button, next to Refresh list. @req FR:reactor/focus/enter.button */
@@ -158,7 +163,7 @@ export function TopBar(p: Props) {
           {p.pane && !p.back && !p.pane.on && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight24Regular />} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
         </div>
       </div>
-      <div className="rx-hs rx-cmdbar" hidden={p.noSearch && !(p.refresh && !p.back) && !(p.focus && !p.back) && !(p.filters && !p.back) ? true : undefined} role="toolbar" aria-label={S.commandBar}>
+      <div className="rx-hs rx-cmdbar" hidden={p.noSearch && !(p.refresh && !p.back) && !(p.focus && !p.back) && !(p.filters && !p.back) && !(p.list && !p.back) ? true : undefined} role="toolbar" aria-label={S.commandBar}>
         {p.focus?.on && !p.back && <Button appearance="subtle" className="rx-cb rx-cbleave" data-testid="focus-leave" icon={<Dismiss16Regular />} aria-label={S.focusLeave} onClick={p.focus.onLeave}>{S.focusLeave}</Button>}
         {p.focus && !p.focus.on && !p.back && (
           <span className="rx-split2 rx-fsplit" role="group" aria-label={S.focusSplit} data-testid="focus-split">
@@ -174,6 +179,16 @@ export function TopBar(p: Props) {
               </Menu>
             )}
           </span>
+        )}
+        {/* @req FR:reactor/board-page/open.list @req FR:reactor/board-page/open.list.guide */}
+        {p.list && !p.back && !p.focusBar && (
+          <Menu checkedValues={{ list: [p.list.value] }} onCheckedValueChange={(_e, d) => p.list!.onPick(d.checkedItems[0] as ListView)}>
+            <MenuTrigger disableButtonEnhancement><Button appearance="subtle" className="rx-cb rx-cbf" icon={<TextBulletListLtr24Regular />} title={S.sLayoutHint}>{t('listButton', { view: LIST_VIEWS[p.list.value] })}<ChevronDown16Regular aria-hidden /></Button></MenuTrigger>
+            <MenuPopover className="rx-menu"><MenuList>
+              {(Object.keys(LIST_VIEWS) as ListView[]).map((v) => <MenuItemRadio key={v} name="list" value={v}>{LIST_VIEWS[v]}</MenuItemRadio>)}
+              {p.list.onGuide && <><MenuDivider /><MenuItem icon={<TextBulletListLtr16Regular />} onClick={p.list.onGuide}>{S.gGuideOpen}</MenuItem></>}
+            </MenuList></MenuPopover>
+          </Menu>
         )}
         {!p.back && p.focusBar && <span className="rx-hrf rx-fcmds">{p.focusBar.commands}</span>}
         {p.filters && !p.back && <Button appearance="subtle" className="rx-cb rx-cbf" icon={<Filter24Regular />} iconPosition="before" aria-label={S.filters} title={S.filters} onClick={p.filters}>{S.filters}<ChevronDown16Regular aria-hidden /></Button>}

@@ -55,7 +55,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { ciTime?: (repo: string) => number | undefined; rerunJobs?: (key: string, run: string) => Promise<void>; confirmTori?: (t: unknown) => Promise<{ ok: boolean; message: string }>; answerChat?: (chatId: string, askId: string, r: { answers: Record<string, string> } | { declined: true }) => Promise<{ ok: boolean }>; dir?: string; killServer?: (pid: number) => void; postComment?: (key: string, text: string) => Promise<void>; board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase']; prInfo?: Parameters<typeof createDriver>[0]['prInfo']; loop?: Parameters<typeof createDriver>[0]['loop'] } = {}) {
+function rig(opts: { ciTime?: (repo: string) => number | undefined; rerunJobs?: (key: string, run: string) => Promise<void>; confirmTori?: (t: unknown) => Promise<{ ok: boolean; message: string }>; answerChat?: (chatId: string, askId: string, r: { answers: Record<string, string> } | { declined: true }) => Promise<{ ok: boolean }>; dir?: string; killServer?: (pid: number) => void; postComment?: (key: string, text: string) => Promise<void>; board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase']; prInfo?: Parameters<typeof createDriver>[0]['prInfo']; loop?: Parameters<typeof createDriver>[0]['loop']; dependents?: Parameters<typeof createDriver>[0]['dependents'] } = {}) {
   const dir = opts.dir ?? mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -70,7 +70,7 @@ function rig(opts: { ciTime?: (repo: string) => number | undefined; rerunJobs?: 
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ ...(opts.ciTime ? { ciTime: opts.ciTime } : {}), executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.rerunJobs ? { rerunJobs: opts.rerunJobs } : {}), ...(opts.killServer ? { killServer: opts.killServer } : {}), ...(opts.postComment ? { postComment: opts.postComment } : {}), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.botRebase ? { botRebase: opts.botRebase } : {}), ...(opts.prInfo ? { prInfo: opts.prInfo } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.answerChat ? { answerChat: opts.answerChat } : {}), ...(opts.confirmTori ? { confirmTori: opts.confirmTori as never } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}), ...(opts.loop ? { loop: opts.loop } : {}) });
+  const driver = createDriver({ ...(opts.ciTime ? { ciTime: opts.ciTime } : {}), executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.rerunJobs ? { rerunJobs: opts.rerunJobs } : {}), ...(opts.killServer ? { killServer: opts.killServer } : {}), ...(opts.postComment ? { postComment: opts.postComment } : {}), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.botRebase ? { botRebase: opts.botRebase } : {}), ...(opts.prInfo ? { prInfo: opts.prInfo } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.answerChat ? { answerChat: opts.answerChat } : {}), ...(opts.confirmTori ? { confirmTori: opts.confirmTori as never } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}), ...(opts.loop ? { loop: opts.loop } : {}), ...(opts.dependents ? { dependents: opts.dependents } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
@@ -522,7 +522,7 @@ describe('run loop', () => {
     expect(r.dispatcher.list().find((x) => x.id === q.id)!.status).toBe('failed');
     expect(r.registry.list()[0]!.status).toBe('gaveup');
   });
-  // @req FR:reactor/sweep-driver/run.order.tier
+  // @req FR:reactor/sweep-driver/run.order.lanes
   it('takes the queued work oldest first, of any kind', async () => {
     const r = rig({ values: { 'queue.agent.maxSessions': '16' }, comments: [{ key: 'o/r#9', text: 'fix it', at: '2026-12-17T09:00:00.000Z' }] });
     queue(r, 'o/r#1', 'assist');
@@ -1712,11 +1712,12 @@ describe('the processing order', () => {
     return { r, order };
   };
   const wk = (n: number, kind: 'review' | 'sweep', minute = n): Work => ({ id: `auto:o/r#${n}`, key: `o/r#${n}`, kind, repoClass: 'other', at: at(minute) });
-  // @req FR:reactor/sweep-driver/run.order.tier
+  // @req FR:reactor/sweep-driver/run.order.lanes
+  // @req FR:reactor/sweep-driver/run.order.score
   // @req FR:reactor/sweep-driver/queue.tag
-  it('starts what the owner asked for first, then updates on Autopilot-approved PRs, other approved PRs, Autopilot PRs not approved, and the rest, oldest first inside a tier', () => {
+  it('starts what the owner asked for first, then updates in score order, a PR with no score last', () => {
     const items = [wk(1, 'sweep', 1), wk(2, 'sweep', 2), wk(3, 'sweep', 3), wk(4, 'sweep', 4), wk(5, 'sweep', 5)];
-    const rows = [prow(1, 'unreviewed'), prow(2, 'sweep'), prow(3, 'approval', { approved: true }), prow(4, 'sweep', { approved: true }), prow(5, 'unreviewed')];
+    const rows = [prow(1, 'unreviewed', { rank: 4 }), prow(2, 'sweep', { rank: 3 }), prow(3, 'approval', { approved: true, rank: 2 }), prow(4, 'sweep', { approved: true, rank: 1 })];
     const { r, order } = setup(items, rows);
     queue(r, 'o/r#9', 'sweep');
     expect(order()).toEqual(['o/r#9', 'o/r#4', 'o/r#3', 'o/r#2', 'o/r#1', 'o/r#5']);
@@ -1725,17 +1726,31 @@ describe('the processing order', () => {
     expect(q.find((i) => i.key === 'o/r#4')).toMatchObject({ rank: 2, sub: 'update', merge: true, origin: 'auto', autopilot: true, approved: true });
     expect(q.find((i) => i.key === 'o/r#9')).toMatchObject({ rank: 1, sub: 'update', origin: 'asked' });
   });
-  // @req FR:reactor/sweep-driver/run.order.urgency
-  it('runs release blockers and pinned PRs before the other 77 of an 80-PR worklist, and keeps the tier and age order inside each class', () => {
-    const items = Array.from({ length: 80 }, (_, i) => wk(i + 1, 'sweep', i % 60));
-    // The three the owner cares about are the newest in the worklist.
-    const rows = Array.from({ length: 80 }, (_, i) => prow(i + 1, 'sweep', i + 1 === 36 ? { flags: ['blocker'] } : i + 1 === 32 ? { flags: ['priority'] } : {}));
+  // @req FR:reactor/sweep-driver/run.order.score
+  it('runs pinned PRs, then the best score, before the rest of an 80-PR worklist, and reviews by score too', () => {
+    const items = [...Array.from({ length: 80 }, (_, i) => wk(i + 1, 'sweep', i % 60)), wk(201, 'review', 1), wk(202, 'review', 2)];
+    // The score runs against the age: the newest has the best score.
+    const rows = [...Array.from({ length: 80 }, (_, i) => prow(i + 1, 'sweep', { rank: 80 - i })), prow(201, 'unreviewed', { rank: 90 }), prow(202, 'unreviewed', { rank: 89 })];
     const auto = { pending: () => [...items], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => 'in the worklist' };
-    const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], pinned: () => ['o/r#57'], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: rows as never, stalled: 0, hidden: 0 }) });
+    const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], pinned: () => ['o/r#7'], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: rows as never, stalled: 0, hidden: 0 }) });
     const order = r.driver.view().queue!.items.filter((i) => i.rank).sort((a, b) => a.rank! - b.rank!).map((i) => i.key);
-    expect(order).toHaveLength(80);
-    expect(order.slice(0, 3)).toEqual(['o/r#57', 'o/r#32', 'o/r#36']);
-    // Pinned first; the blocker and the priority follow by age (#36 is older than #32 only by minute).
+    expect(order).toHaveLength(82);
+    expect(order.slice(0, 6)).toEqual(['o/r#7', 'o/r#80', 'o/r#202', 'o/r#79', 'o/r#78', 'o/r#201']);
+  });
+  // @req FR:reactor/sweep-driver/run.order.score.unblock
+  // @req FR:reactor/sweep-driver/depends.boost
+  it('places a PR that others wait on just above the best PR it blocks, through others, and survives a cycle', () => {
+    const items = [wk(1, 'sweep', 1), wk(2, 'sweep', 2), wk(3, 'sweep', 3), wk(4, 'sweep', 4)];
+    const rows = [prow(1, 'sweep', { rank: 1 }), prow(2, 'sweep', { rank: 2 }), prow(3, 'sweep', { rank: 3 }), prow(4, 'sweep', { rank: 4 })];
+    const auto = { pending: () => [...items], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => 'in the worklist' };
+    // #1 waits on #3, which waits on #4; #4 also waits on #1, a cycle.
+    const on: Record<string, string[]> = { 'o/r#3': ['o/r#1'], 'o/r#4': ['o/r#3'], 'o/r#1': ['o/r#4'] };
+    const start = () => rig({ auto, executors: [fakeExecutor('none', () => false).ex], dependents: { tick: async () => undefined, unblocks: (k: string) => on[k.toLowerCase()] ?? [] }, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: rows as never, stalled: 0, hidden: 0 }) });
+    const order = () => start().driver.view().queue!.items.filter((i) => i.rank).sort((a, b) => a.rank! - b.rank!).map((i) => i.key);
+    expect(order()).toEqual(['o/r#1', 'o/r#3', 'o/r#4', 'o/r#2']);
+    delete on['o/r#1'];
+    // With no cycle, the blocker of the chain goes first.
+    expect(order()).toEqual(['o/r#4', 'o/r#3', 'o/r#1', 'o/r#2']);
   });
   // @req FR:reactor/sweep-driver/queue.reason
   it('gives each queue item the time it entered and the reason of its place: request, pinned, blocker, priority, or waited', () => {

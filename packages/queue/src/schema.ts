@@ -163,6 +163,8 @@ export interface FocusSaved {
 }
 /** The outcome of one finished card: the action sent, the answer, the snooze time, and whether the send failed. */
 export interface FocusOutcome { label: string; answer?: string; until?: string; failed?: boolean; title?: string }
+/** @req FR:reactor/board-page/open.list */
+export type ListView = 'layered' | 'flat' | 'ranked';
 /** The page state the owner keeps. @req FR:reactor/board-page/keep.save */
 export interface PageState { /** The groups the owner opened or closed, by group id; a group not here takes its default. @req FR:reactor/board-page/keep.owner.only */ open?: Record<string, boolean>;
   /** 2 once the open states an older build wrote as defaults were dropped. @req FR:reactor/board-page/keep.owner.migrate */
@@ -173,8 +175,8 @@ export interface PageState { /** The groups the owner opened or closed, by group
   act?: boolean;
   /** The Pinned view: only the pinned PRs. @req FR:reactor/board-page/filter.pinned.keep */
   pinnedOnly?: boolean;
-  /** How the board draws groups; Layered when unset. @req FR:reactor/board-page/open.groups.layout */
-  layout?: 'layered' | 'flat';
+  /** The List choice: groups under their parents, groups on one level, or one ranked list; Layered when unset. @req FR:reactor/board-page/open.list.keep */
+  layout?: ListView;
   /** Comment drafts by `owner/repo#n`. @req FR:reactor/board-page/keep.save */
   drafts?: Record<string, string>;
   /** Update time (ISO 8601) of each PR when the page loaded it, by `owner/repo#n`. @req FR:reactor/board-page/read.viewed.keep */
@@ -302,6 +304,9 @@ export interface RowBlockers {
 export interface RowDetail {
   /** Title after its type and scope. */
   subject: string;
+  /** The place of the PR in score order, 1 first, and why it ranks there. @req FR:reactor/queue/list.rank.row */
+  rank?: number;
+  rankWhy?: string;
   type?: RowType;
   /** The owner's own draft PR. @req FR:reactor/queue/rows.draft */
   draft?: boolean;

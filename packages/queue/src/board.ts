@@ -5,7 +5,7 @@ import { FLAG_KINDS, GROUP_ORDER, LEGACY_GROUP_ID, flagOfLabel, isNeedsMe, type 
 import { cardOf, isBare, isQuestion } from './card';
 import { cleanText } from './clean';
 import { parseComment, severityLine, type Severity } from './marker';
-import { specLinesOf, approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, handedTo, owned, same, stateOf, withOther, type RuleCtx, approveAgain, botPr, takenOver } from './rules';
+import { specLinesOf, approvedByMe, autopilotIn, awaitsLive, ciOf, isAutopilot, handedTo, owned, same, stateOf, withOther, type RuleCtx, approveAgain, botPr, takenOver } from './rules';
 import { words } from './strings';
 import { placeOf } from './need';
 import { prExcluded } from './exclude';
@@ -529,37 +529,6 @@ export function latestMilestones(facts: QueueFacts[]): Map<string, string> {
     if (!cur || due < cur.due) best.set(f.repo, { name: f.milestone.name, due });
   }
   return new Map([...best].map(([k, v]) => [k, v.name]));
-}
-
-/**
- * The sort key inside a group: lower first.
- * @req FR:reactor/queue/groups.pending.sort
- * @req FR:reactor/queue/groups.review.sort
- * @req FR:reactor/queue/groups.live.sort
- * @req FR:reactor/queue/groups.autopilot.sort
- * @req FR:reactor/queue/groups.sweep
- * @req FR:reactor/queue/groups.sort.repo
- * @req FR:reactor/queue/groups.others.sort
- * @req FR:reactor/queue/policy.first-repos
- */
-export function groupKey(group: GroupId, pr: QueueFacts, d: RowDetail, s: SavedFor, ctx?: RuleCtx): (number | string)[] {
-  const big = Number.POSITIVE_INFINITY;
-  const t = (x?: string) => Date.parse(x ?? '') || 0;
-  switch (group) {
-    case 'pending': return [t(s.action?.at ?? s.comment?.at ?? (d.autopilot ? pr.updatedAt : undefined))];
-    case 'draft-review': case 'publish': case 'recommend-wait': case 'approval': case 'review': case 'unreviewed': case 'changes': case 'waiting': case 'waiting-draft': return [d.lines ?? big];
-    case 'live-active': case 'live': return [d.server ? 0 : 1, d.lines ?? big];
-    case 'autopilot': case 'autopilot-approved': case 'autopilot-attention': case 'autopilot-draft': return [d.xeLines ?? big, d.lines ?? big];
-    case 'pinned': case 'my-wip': case 'waiting-wip': return [t(pr.updatedAt)];
-    case 'snoozed': return [t(s.action?.until), pr.repo.toLowerCase(), pr.number];
-    case 'decision': case 'paused': case 'fit': {
-      const p = ctx?.policy;
-      // A repo that no first repo names comes first. @req FR:reactor/queue/groups.sort.repo
-      const first = p ? (firstIndex(p, pr.repo) === p.firstRepos.length ? -1 : firstIndex(p, pr.repo)) : 0;
-      return [first, pr.repo.toLowerCase(), pr.number];
-    }
-    default: return [t(pr.createdAt)];
-  }
 }
 
 const TEST_FILE = /(^|\/)(tests?|__tests__|e2e)\/|\.(test|spec)\.[cm]?[jt]sx?$|Tests?\.(cs|ps1)$/;

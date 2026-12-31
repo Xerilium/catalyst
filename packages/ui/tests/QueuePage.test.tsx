@@ -222,27 +222,14 @@ describe('board', () => {
     expect(shape('my-wip')).toEqual(shape('decision'));
     expect(shape('my-wip').emoji).toBe(true);
   });
-  // @req FR:reactor/board-page/open.groups.layout
+  // @req FR:reactor/board-page/open.groups.flat
+  // @req FR:reactor/board-page/open.list
   it('shows each sub-group as its own Parent: Child group in the Flat layout, and defaults to Layered', async () => {
     const rows = list([mk(1, 'autopilot-draft'), mk(2, 'my-wip'), mk(3, 'fit')]);
     await show(host(rows, { state: async () => ({ layout: 'flat', open: { 'autopilot-draft': true, 'my-wip': true } }) }));
     expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent)).toEqual(['🚧 My WIP1', '🏷️ Needs Autopilot: Draft1', '❓ Does not fit a group1']);
     expect(document.querySelectorAll('section[data-parent], section[data-sub]')).toHaveLength(0);
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
-  });
-  // @req FR:reactor/board-page/settings.layout.keep
-  // @req FR:reactor/board-page/open.groups.layout
-  it('saves the Board groups choice from Settings with the page state and applies it to the board', async () => {
-    const user = userEvent.setup();
-    const saves: PageState[] = [];
-    window.location.hash = '#/settings';
-    try {
-      const hh = host(list([mk(1, 'autopilot-draft')]), { policy: async () => ({ file: '/x', values: {}, repos: [] }), state: vi.fn(async (next?: PageState) => { if (next) { saves.push(structuredClone(next)); return next; } return {}; }) });
-      await show(hh);
-      await user.click(await screen.findByRole('button', { name: 'Flat' }));
-      expect(saves.at(-1)?.layout).toBe('flat');
-      window.location.hash = '';
-    } finally { window.location.hash = ''; }
   });
   // @req FR:reactor/board-page/open.footer.unread
   it('shows the could-not-read count only when set', async () => {
