@@ -494,7 +494,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       emoji: ctx.policy.emoji?.[pr.repo.toLowerCase()] ?? ctx.policy.emoji?.[pr.repo.slice(0, pr.repo.indexOf('/')).toLowerCase()], agent: session?.url, agentTitle: session?.title,
       milestone: pr.milestone,
       verdict: r?.verdict, why: cut(r?.why ?? (group === 'fit' ? fitWhy(r) : owned(pr, ctx) && !autopilotIn(pr.repo, ctx) && !isAutopilot(pr, ctx.policy) ? NO_AUTOPILOT : undefined), 19), blocker,
-      stalled: st.stalled ? `${st.blocker.replace(/^No agent:\s*/, '')}. No agent works on it.` : undefined,
+      stalled: st.stalled ? `${st.blocker.replace(/^No AI on it:\s*/, '')}. No AI is working on it.` : undefined,
       items: r?.items?.map((i) => words(i, 9)),
       ...(r?.cta ? { cta: r.cta } : {}),
       ...(r?.question ? { question: r.question } : {}), context: full(r?.context), problem: full(r?.problem), proposal: proposal ?? (longAsk ? cut(rawAsk, 19) : undefined),

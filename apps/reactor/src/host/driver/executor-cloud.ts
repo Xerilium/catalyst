@@ -575,7 +575,7 @@ export function createCloudExecutor({
     missing: missingOf,
     // A run starts in the cloud only once the repo is set up; the driver holds the work and asks the owner. @req FR:reactor/sweep-driver/cloud.hold
     setup: (w) => (store.session(w.id) ? undefined : need(w.key.split('#')[0] ?? '')),
-    admit: () => (active >= cloudMax(values()) ? `${active} cloud runs are active, the limit is ${cloudMax(values())}.` : undefined),
+    admit: () => (active >= cloudMax(values()) ? `${active} cloud ${active === 1 ? 'run is' : 'runs are'} active, and the limit is ${cloudMax(values())}. This run waits.` : undefined),
     // The driver timer is a backstop after the wait of the tracking.
     timeoutMs: () => (cloudTimeoutMin(values()) + 5) * 60_000,
     async run(w: Work, ctx: RunContext): Promise<Outcome> {

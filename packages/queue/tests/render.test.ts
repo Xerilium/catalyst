@@ -23,7 +23,7 @@ describe('renderMd', () => {
     const l = { ...buildQueue([d(), d()], ctx()), stalled: 1 };
     const md = renderMd(l);
     expect(md).toContain('Nothing waits on you.');
-    expect(md).toContain('1 PR stalled with no agent.');
+    expect(md).toContain('1 PR stalled with no AI session.');
     expect(md).toContain('2 PRs not shown.');
   });
   // @req FR:reactor/queue/list.md.footer.unread

@@ -11,7 +11,7 @@ describe('the chat error, in what happened, why, and what next', () => {
     expect(plainError(Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT' }))).toEqual({ text: 'Claude Code is not installed. Install it, then try again.', next: 'Try again' });
   });
   it('does not call a missing folder a missing install', () => {
-    expect(plainError(new Error('binary exists but failed to launch. The spawn failed (ENOENT) because its working directory does not exist: /x'))).toEqual({ text: 'The folder of this agent is missing. Try again.', next: 'Try again' });
+    expect(plainError(new Error('binary exists but failed to launch. The spawn failed (ENOENT) because its working directory does not exist: /x'))).toEqual({ text: 'The working folder of this chat is missing. Try again.', next: 'Try again' });
   });
   it('names a usage limit alone', () => {
     expect(plainError(new Error('Claude AI usage limit reached'))).toEqual({ text: 'Your Claude usage limit is reached. Try again after it resets.', next: 'Try again' });

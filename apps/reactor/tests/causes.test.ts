@@ -6,7 +6,7 @@ describe('the registry of systemic causes', () => {
   it('names each cause once, with a sentence, and finds it in an error', () => {
     expect(new Set(CAUSES.map((c) => c.code)).size).toBe(CAUSES.length);
     const cases: [string, string][] = [
-      ['Not logged in · Please run /login', 'signin'], ['Claude Code is not installed.', 'not-installed'], ['No backend could start the run.', 'cannot-start'],
+      ['Not logged in · Please run /login', 'signin'], ['Claude Code is not installed.', 'not-installed'], ['Reactor could not start the run. Check Claude Code in Settings, then try again.', 'cannot-start'],
       ['ENOSPC: no space left on device', 'disk'], ['gh: API rate limit exceeded for user', 'github-limit'], ['getaddrinfo ENOTFOUND api.github.com', 'network'],
       ['You hit your usage limit. It resets at 3pm.', 'usage'], ['API Error: 529 overloaded_error', 'overloaded'],
     ];

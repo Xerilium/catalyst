@@ -8,7 +8,7 @@ import type { AskQuestion } from './types';
 
 /** The decision that holds the open question of a chat. A question with no options takes free text. */
 export function chatAskDecision(key: string, chatId: string, askId: string, questions: AskQuestion[]): Omit<Decision, 'at' | 'answered'> {
-  const first = questions[0]?.question ?? 'The agent asks a question.';
+  const first = questions[0]?.question ?? 'The AI asks a question.';
   const set: QuestionSet = {
     version: 1, id: `chat-${askId}`, summary: cutWord(first, LIMITS.question), state: 'open', source: 'chat', chat: { chatId, askId, texts: questions.map((q) => q.question) }, action: 'chat', asked: new Date().toISOString(),
     questions: questions.map((q, i) => ({
@@ -18,8 +18,8 @@ export function chatAskDecision(key: string, chatId: string, askId: string, ques
   };
   return {
     key, kind: 'ai-question', ask: cutWord(first, LIMITS.question), tag: 'Answer', set,
-    problem: `The agent of the chat asks: ${questions.map((q) => q.question).join(' ')}`,
-    proposal: 'Answer the question here or in the chat. The agent goes on with the answer.',
+    problem: `The AI in the chat asks: ${questions.map((q) => q.question).join(' ')}`,
+    proposal: 'Answer the question here or in the chat. The AI continues with your answer.',
     actions: ['Reply', 'Open the PR'],
   };
 }

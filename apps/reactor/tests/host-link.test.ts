@@ -85,7 +85,7 @@ describe('the isolated host link', () => {
     const h = fakeHost(true);
     const p = isolatedLink({ spawn: () => h.child, secret: 'S', log: () => undefined, metrics: () => ({ metrics: [], kinds: {} }), restart: () => undefined, readyMs: 500, every: () => () => undefined }).catch((e: Error) => e.message);
     await vi.advanceTimersByTimeAsync(600);
-    expect(await p).toBe('The host did not start in time.');
+    expect(await p).toBe('Reactor did not start in time. Quit and open it again.');
     vi.useRealTimers();
   });
 

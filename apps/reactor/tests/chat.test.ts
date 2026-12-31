@@ -1311,7 +1311,7 @@ describe('the action tools of Tori', () => {
     const pr = await open(r);
     const m = lastView(r, pr.chatId).messages.find((x) => x.text === 'Please rebase.');
     expect(m).toMatchObject({ role: 'owner', from: 'reactor' });
-    expect(recorded.map((x) => x.what)).toContain('Tori: Messaged the agent of FH API #7');
+    expect(recorded.map((x) => x.what)).toContain('Tori: Messaged the AI on FH API #7');
   });
   it('allows each tool in a turn with a PR attached, and still refuses a merge, a label, and a push', () => {
     const at = { repo: 'acme/app', number: 7, sessionId: '', summary: '' };

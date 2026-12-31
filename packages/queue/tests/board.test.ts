@@ -24,17 +24,17 @@ describe('groups', () => {
   // @req FR:reactor/queue/groups.sweep
   it('queues an Autopilot PR with no WIP label and no session as Queued for AI', () => expect(groupOf(pr({ labels: [AP] }))).toBe('pending'));
   // @req FR:reactor/queue/groups.wip.mine
-  it('puts the owner PR with the WIP label or an open session in My WIP, Autopilot label or not, and an archived session in no group of its own', () => {
+  it('puts the owner PR with the WIP label or an open session in Your work in progress, Autopilot label or not, and an archived session in no group of its own', () => {
     expect(groupOf(pr({ labels: [AP, 'Status: 🚧 WIP'] }))).toBe('my-wip');
     expect(groupOf(pr({ labels: ['Status: 🚧 WIP'] }))).toBe('my-wip');
     expect(groupOf(pr({ labels: ['Status: 🚧 WIP'], draft: true }))).toBe('my-wip');
     const p = pr({ labels: [AP] });
-    // An open agent session alone never makes My WIP. @req FR:reactor/queue/groups.wip.mine
+    // An open agent session alone never makes Your work in progress. @req FR:reactor/queue/groups.wip.mine
     expect(groupOf(p, ctx({ reports: rep(p, { state: 'x', sessions: [{ url: 'https://claude.ai/s/1' }] }) }))).toBe('pending');
     expect(groupOf(p, ctx({ reports: rep(p, { state: 'x', sessions: [{ url: 'https://claude.ai/s/1', archived: true }] }) }))).toBe('pending');
   });
   // @req FR:reactor/queue/groups.wip.others
-  it('puts the PR of another person with the WIP label in Waiting on others > WIP, between Pending changes and Draft', () => {
+  it('puts the PR of another person with the WIP label in Waiting on others > WIP, between Waiting for the author and Draft', () => {
     expect(groupOf(other({ labels: ['Status: 🚧 WIP'], requested: ['owner'] }))).toBe('waiting-wip');
     expect(groupOf(other({ labels: ['Status: 🚧 WIP'], draft: true, requested: ['owner'] }))).toBe('waiting-wip');
     expect(GROUP_TREE['grp-waiting']).toEqual(['waiting', 'waiting-review', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft']);
@@ -69,7 +69,7 @@ describe('groups', () => {
     expect(groupOf(p, ctx({ reports: rep(p, { verdict: 'changes', state: 'x' }) }))).toBe('review');
   });
   // @req FR:reactor/queue/groups.review.pending
-  it("holds another person's unreviewed PR in Pending AI review", () => expect(groupOf(other({ requested: ['owner'] }))).toBe('unreviewed'));
+  it("holds another person's unreviewed PR in Waiting for AI review", () => expect(groupOf(other({ requested: ['owner'] }))).toBe('unreviewed'));
   // @req FR:reactor/queue/groups.review.approve
   it('puts a PR with an approve verdict in AI recommends approval', () => {
     const p = other({ requested: ['owner'] });
@@ -141,7 +141,7 @@ describe('groups', () => {
     expect(r.group).not.toBe('decision');
   });
   // @req FR:reactor/queue/groups.changes
-  it('puts a PR with a thread the owner started in Pending changes', () => {
+  it('puts a PR with a thread the owner started in Waiting for the author', () => {
     const t = [{ resolved: false, lastAuthor: 'dev', lastBody: 'fixed?', comments: [{ author: 'owner', body: 'please fix' }, { author: 'dev', body: 'fixed?' }] }];
     expect(groupOf(other({ requested: ['owner'], threads: t }))).toBe('changes');
   });
@@ -621,7 +621,7 @@ describe('a headline is the question itself or the next step', () => {
   const of = (detail: Record<string, unknown>, group = 'decision') => doNextOf({ repo: 'o/r', number: 1, title: 't', url: 'u', action: 'decide', group, detail: { subject: 't', ...detail } } as never);
   // @req FR:reactor/queue/rows.doNext.question
   it('never says to answer a question it does not show', () => {
-    for (const d of [{}, { why: 'x' }, { blockers: { conflict: true } }, { proposal: 'No agent: Merge conflict' }]) expect(of(d)).not.toMatch(/answer the question/i);
+    for (const d of [{}, { why: 'x' }, { blockers: { conflict: true } }, { proposal: 'No AI on it: Merge conflict' }]) expect(of(d)).not.toMatch(/answer the question/i);
     expect(of({ question: { questions: [{ question: 'Ship v2 or wait?' }] } })).toBe('Ship v2 or wait?');
     expect(of({ decision: { questions: [{ question: 'Keep the old name?' }] } })).toBe('Keep the old name?');
     expect(of({ ask: 'Should the API stay public?' })).toBe('Should the API stay public?');

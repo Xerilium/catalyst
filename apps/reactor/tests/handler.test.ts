@@ -38,7 +38,7 @@ describe('status route', () => {
 });
 
 describe('autopilot route', () => {
-  const LABEL = { name: 'Status: 🤖 Autopilot', color: '000000', description: 'AI drives this PR to merge, escalating only decisions' };
+  const LABEL = { name: 'Status: 🤖 Autopilot', color: '000000', description: 'AI drives this PR to merge, asking you only for decisions' };
   // @req FR:reactor/app/host.autopilot
   // @req FR:reactor/app/host.autopilot.@http
   it('answers the repos without the label and creates it on a POST, through the page host', async () => {

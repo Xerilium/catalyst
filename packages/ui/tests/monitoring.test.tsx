@@ -634,7 +634,7 @@ describe('the PR of a run and a session', () => {
     await user.click(within(await screen.findByRole('list', { name: 'History' }, SLOW)).getByText('Sweep on app#1'));
     const fly = await screen.findByRole('dialog', { name: 'Sweep on app#1' }, SLOW);
     const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
-    expect(facts).toMatchObject({ Repo: 'app', PR: 'app 1', Title: 'Title 1', Backend: 'sdk' });
+    expect(facts).toMatchObject({ Repo: 'app', PR: 'app 1', Title: 'Title 1', 'Ran on': 'sdk' });
     expect(facts.Task).toBe('/catalyst:pr-sweep 1');
   });
 

@@ -43,7 +43,7 @@ export function validActionsOf(r: QueueRow): ActionKind[] {
 
 const PHRASE: Partial<Record<GroupId, string>> = {
   'draft-review': 'Finish and publish the review', publish: 'Publish the review', approval: 'Approve or request changes', review: 'Review it, then approve or request changes', unreviewed: 'Review it, then approve or request changes',
-  'live-active': 'Test it live', live: 'Test it live', 'autopilot-approved': 'Add Autopilot to merge it', 'autopilot-attention': 'Handle what blocks it', autopilot: 'Add Autopilot', 'autopilot-draft': 'Take it out of draft and add Autopilot',
+  'live-active': 'Test it live', live: 'Test it live', 'autopilot-approved': 'Turn on Autopilot to merge it', 'autopilot-attention': 'Handle what blocks it', autopilot: 'Turn on Autopilot', 'autopilot-draft': 'Take it out of draft and turn on Autopilot',
 };
 /** One plain phrase of what to do with the PR; never empty. */
 // A bare verdict word is never the phrase. @req FR:reactor/decisions/quality.card

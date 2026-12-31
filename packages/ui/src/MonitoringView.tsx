@@ -574,7 +574,7 @@ function QueuedSection({ items, rows, runs, now, waiting = 0, queue, totals, onC
               return (
                 <tr key={`${q.key}|${q.kind}`} className="rx-qrow" onClick={(e) => { (e.currentTarget as HTMLElement).querySelector('button')?.focus(); setOpen(q); }}>
                   <th scope="row"><span className="rx-m">{prRef(q.key.replace(/#.*$/, ''), queuedNumber(q.key))}</span></th>
-                  <td className="rx-cmd"><button type="button" className="rx-qopen rx-cut" title={row?.title} aria-label={t('queuedOpen', { kind: kind.toLowerCase(), key: q.key })} aria-haspopup="dialog">{row ? row.title : S.queuedCardGone}</button></td>
+                  <td className="rx-cmd"><button type="button" className="rx-qopen rx-cut" title={row?.title} aria-label={t('queuedOpen', { kind: kind.charAt(0).toLowerCase() + kind.slice(1), key: q.key })} aria-haspopup="dialog">{row ? row.title : S.queuedCardGone}</button></td>
                   <td>{kind}</td>
                   <td>{age(now, q.at)}</td>
                   {queue && <td className="rx-why">{whyOf(q) ?? S.queuedWhyFree}</td>}

@@ -5,11 +5,11 @@ export function noteFix(ev: { text: string; key: string }): NoteFix | undefined 
   const text = ev.text;
   const [repo = '', n = ''] = ev.key.split('#');
   if (/ has no .* label to warn other agents off a PR\./.test(text)) return { label: 'Add label', post: `/api/driver/wip-label/${repo}` };
-  const kept = /kept the worktree .*it has (uncommitted changes|commits that are not pushed)/.exec(text);
+  const kept = /kept (?:the worktree|the working folder) .*it has (uncommitted changes|commits that are not pushed)/.exec(text);
   if (kept) {
     return kept[1] === 'uncommitted changes'
-      ? { label: 'Commit and push', prompt: 'Reactor kept an old worktree of this PR with uncommitted changes. Find it, commit and push what belongs to this PR, and report the rest. Delete nothing.' }
-      : { label: 'Push commits', prompt: 'Reactor kept an old worktree of this PR with commits that are not pushed. Find it, push the commits that belong to this PR, and report the rest. Delete nothing.' };
+      ? { label: 'Commit and push', prompt: 'Reactor kept an old working folder of this PR with uncommitted changes. Find it, commit and push what belongs to this PR, and report the rest. Delete nothing.' }
+      : { label: 'Push commits', prompt: 'Reactor kept an old working folder of this PR with commits that are not pushed. Find it, push the commits that belong to this PR, and report the rest. Delete nothing.' };
   }
   const why = /^Not merged yet: (.*)$/s.exec(text)?.[1];
   const fix = why ? mergeFix(why, n) : undefined;

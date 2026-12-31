@@ -30,7 +30,7 @@ describe('still needed', () => {
   /** @req FR:reactor/sweep-driver/monitor.queued.needed */
   it('says to check a request when the PR changed after it was queued', () => {
     expect(stillNeeded(q(), mk(3, 'unreviewed', { updatedAt: at(5) }), [], NOW)).toEqual({ verdict: 'maybe', text: 'app 3 changed 5 min ago, after you queued this. Check that it is still needed.' });
-    expect(stillNeeded(q(), mk(3, 'unreviewed', { updatedAt: at(40) }), [], NOW)).toEqual({ verdict: 'needed', text: 'app 3 is still in 👀 Needs review: Pending AI review. This review is still needed.' });
+    expect(stillNeeded(q(), mk(3, 'unreviewed', { updatedAt: at(40) }), [], NOW)).toEqual({ verdict: 'needed', text: 'app 3 is still in 👀 Needs review: Waiting for AI review. This review is still needed.' });
   });
 });
 

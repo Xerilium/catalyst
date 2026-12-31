@@ -324,7 +324,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const tidy = () => {
     if (!tidyOn || tidying || !trees.sweep) return;
     tidying = true;
-    void trees.sweep().then((n) => { if (n.worktrees || n.branches || n.kept) write('driver.orphans', n); if (n.worktrees) driver.record({ key: 'Reactor', kind: 'action', action: 'clean-worktrees', what: `Cleaned ${n.worktrees} worktree${n.worktrees === 1 ? '' : 's'}`, outcome: 'done' }); }, (e: unknown) => write('driver.failure', { error: e instanceof Error ? e.message : String(e) })).finally(() => { tidying = false; });
+    void trees.sweep().then((n) => { if (n.worktrees || n.branches || n.kept) write('driver.orphans', n); if (n.worktrees) driver.record({ key: 'Reactor', kind: 'action', action: 'clean-worktrees', what: `Removed ${n.worktrees} old working folder${n.worktrees === 1 ? '' : 's'}`, outcome: 'done' }); }, (e: unknown) => write('driver.failure', { error: e instanceof Error ? e.message : String(e) })).finally(() => { tidying = false; });
   };
   // A WIP label nobody works on goes, with no AI, after each board read; the read made no extra call. @req FR:reactor/sweep-driver/stale.wip
   const staleWip = createStaleWip({
@@ -695,7 +695,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const tldr = createTldr({ facts: () => store.facts?.() ?? [], ...(mock ? {} : { complete: claudeComplete(process.env) }), model: () => briefModel(values()), file: mock ? reactorPath('mock', 'tldr.json') : reactorPath('tldr.json') });
   const agents = createAgents({
     ...(mock ? {} : { file: reactorPath('agents.json') }), tools: sessionTools ?? (mock ? mockSessionTools() : createDesktopBridge({ env: process.env, exec: execTool, values, log: (e, f) => log.write(e, f) })),
-    raise: (n) => driver.raise({ id: n.id, text: n.text, kind: 'warning', explain: 'Approve it in Claude Desktop, and the agent reads it.', ...(n.action ? { action: n.action } : {}) }), clear: (id) => driver.clearNotice(id),
+    raise: (n) => driver.raise({ id: n.id, text: n.text, kind: 'warning', explain: 'Approve it in Claude Desktop, and the AI reads it.', ...(n.action ? { action: n.action } : {}) }), clear: (id) => driver.clearNotice(id),
     // The deep link of a session opens it in Claude Desktop; only a link of that app is opened. @req FR:reactor/releases/engage.desktop
     open: mock ? async () => true : async (link) => { const [cmd, args] = process.platform === 'darwin' ? ['open', [link]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', link]] : ['xdg-open', [link]]; return (await execTool(cmd!, args as string[], { timeout: TOOL_SHORT_MS })).code === 0; },
     repoOf: (cwd) => repoOfClone(cwd),

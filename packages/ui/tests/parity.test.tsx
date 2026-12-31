@@ -156,7 +156,7 @@ describe('rows', () => {
     }));
     const live = screen.getByRole('region', { name: /Needs live test/ });
     expect(within(live).getByRole('button', { name: /Active server\s*3/ })).toHaveAttribute('aria-expanded', 'true');
-    expect(within(live).getByRole('button', { name: /Pending\s*1/ })).toBeInTheDocument();
+    expect(within(live).getByRole('button', { name: /Waiting for a server\s*1/ })).toBeInTheDocument();
     const ex = (n: number) => within(rowOf(n)).getByText((_, el) => el?.getAttribute('data-cell') === 'extras');
     expect(ex(3).textContent).toBe('Starting');
     expect(within(rowOf(3)).getAllByRole('progressbar').length).toBeGreaterThan(0);
@@ -234,7 +234,7 @@ describe('rows', () => {
       saved: { actions: [{ key: 'acme/app#1', kind: 'approve', at: hoursAgo(2) }], comments: [{ key: 'acme/other#2', text: 'Check JPY', at: hoursAgo(26) }] },
     }));
     await waitFor(() => expect(rowOf(1)).toHaveTextContent('👍 2h'));
-    expect(within(rowOf(1)).getByText('👍 2h')).toHaveAttribute('title', 'Approve: Submit my approval');
+    expect(within(rowOf(1)).getByText('👍 2h')).toHaveAttribute('title', 'Approve: Submit your approval');
     expect(within(rowOf(2)).getByText('💬 1d')).toHaveAttribute('title', 'Check JPY');
   });
   // @req FR:reactor/board-page/open.rows.cap
@@ -288,7 +288,7 @@ describe('details', () => {
     const r = await show(rig({ rows: [mk(1, 'approval', {})], saved: { actions: [{ key: 'acme/app#1', kind: 'approve', at: hoursAgo(2) }], comments: [] } }));
     await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Toggle details' })).toBeInTheDocument());
     const li = await open(r, 1);
-    expect(li.querySelector('.rx-kv')).toHaveTextContent('ActionApprove: Submit my approval · set 2h ago');
+    expect(li.querySelector('.rx-kv')).toHaveTextContent('ActionApprove: Submit your approval · set 2h ago');
   });
   /**
    * @req FR:reactor/board-page/details.format
@@ -940,7 +940,7 @@ describe('marks move the row', () => {
     await pick(user, 1, /^Review/);
     await waitFor(() => expect(within(screen.getByRole('region', { name: /Queued for AI/ })).getByRole('link', { name: '1' })).toBeInTheDocument());
     await pick(user, 2, /^Message$/);
-    await user.type(screen.getByPlaceholderText('Write a message for the agent on this PR'), 'hi');
+    await user.type(screen.getByPlaceholderText('Write a message for the AI on this PR'), 'hi');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(within(screen.getByRole('region', { name: /Queued for AI/ })).getByRole('link', { name: '2' })).toBeInTheDocument();
   });

@@ -23,7 +23,7 @@ export function renderMd(list: QueueList): string {
     });
   } else out.push('Nothing waits on you.');
   out.push('');
-  if (list.stalled) out.push(`${list.stalled} PR${list.stalled === 1 ? '' : 's'} stalled with no agent.`);
+  if (list.stalled) out.push(`${list.stalled} PR${list.stalled === 1 ? '' : 's'} stalled with no AI session.`);
   if (list.hidden) out.push(`${list.hidden} PR${list.hidden === 1 ? '' : 's'} not shown.`);
   if (list.unread) out.push(`${list.unread} PR${list.unread === 1 ? '' : 's'} could not be read.`);
   return `${out.join('\n')}\n`;

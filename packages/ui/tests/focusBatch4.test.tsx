@@ -61,9 +61,9 @@ describe('the card ref and title', () => {
     expect(above).toBe(below);
   });
   // @req FR:reactor/focus/review.autopilot
-  it('says Add Autopilot to this PR, with Autopilot as the only primary', async () => {
+  it('says Turn on Autopilot for this PR, with Autopilot as the only primary', async () => {
     await go([mk(1, 'approval', { mine: true }, { action: 'autopilot' })]);
-    expect(screen.getByTestId('focus-ask')).toHaveTextContent('Add Autopilot to this PR');
+    expect(screen.getByTestId('focus-ask')).toHaveTextContent('Turn on Autopilot for this PR');
     expect(screen.getByTestId('focus-primary')).toHaveTextContent(/^Turn on Autopilot/);
   });
 });

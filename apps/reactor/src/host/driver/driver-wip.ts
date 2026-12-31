@@ -57,7 +57,7 @@ export function createWip({ d, log, addNote, noLabel, reviewed, now = Date.now }
       missing.set(repoOf(w.key), now());
       noLabel?.(repo);
       log('driver.wip', { key: w.key, what: 'no label' });
-      addNote({ key: w.key, kind: 'action', action: 'wip', outcome: 'done', level: 'info', repo, text: `${prLabel(repo, d.values()['queue.names'])} has no “${d.wip.label()}” label to warn other agents off a PR. Reactor works without it.` });
+      addNote({ key: w.key, kind: 'action', action: 'wip', outcome: 'done', level: 'info', repo, text: `${prLabel(repo, d.values()['queue.names'])} has no “${d.wip.label()}” label to tell other AI sessions to leave a PR alone. Reactor works without it.` });
     }
     return false;
   };

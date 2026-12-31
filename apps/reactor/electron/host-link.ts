@@ -114,7 +114,7 @@ export async function isolatedLink(o: IsolatedOptions): Promise<HostLink> {
     child = c;
     rpc = r;
     let ready = false;
-    const timer = setTimeout(() => { if (!ready) { fail(new Error('The host did not start in time.')); c.kill(); } }, o.readyMs ?? READY_MS);
+    const timer = setTimeout(() => { if (!ready) { fail(new Error('Reactor did not start in time. Quit and open it again.')); c.kill(); } }, o.readyMs ?? READY_MS);
     (timer as { unref?: () => void }).unref?.();
     r.on('ready', (d) => {
       const v = d as { origin: string; entry: string; port: number };
@@ -130,9 +130,9 @@ export async function isolatedLink(o: IsolatedOptions): Promise<HostLink> {
     r.handle('readPage', async (a) => { const v = a as { url: string; hosts: string[] }; if (!o.readPage) throw new Error('Reading a page is not on in this build.'); return o.readPage(v.url, v.hosts); });
     c.onExit((code) => {
       if (c !== child) return;
-      r.close('The host stopped.');
+      r.close('Reactor stopped. Open it again.');
       clearTimeout(timer);
-      if (!ready) { fail(new Error('The host stopped before it started.')); return; }
+      if (!ready) { fail(new Error('Reactor stopped before it started. Open it again.')); return; }
       if (closing) return;
       state = { active: 0, sweeping: false };
       o.log('host.exit', { code });

@@ -86,7 +86,7 @@ describe('Tori context', () => {
     ['a review asked of the owner', row({ group: 'review', action: 'review' }), dv(), ['What should I look at first?', 'What are the risks?']],
     ['a PR that waits on others', row({ action: 'wait' }, { waitingReview: 'sam' }), dv(), ['Who is it waiting on?']],
     ['any other PR', row(), dv(), ["What's next for this?", 'Summarize this']],
-    ['a run that ended in the last hour', row(), dv(queue([], [ran('done', '2026-01-01T11:30:00Z')])), ["What's next for this?", 'Summarize this', 'What did the agent just do?']],
+    ['a run that ended in the last hour', row(), dv(queue([], [ran('done', '2026-01-01T11:30:00Z')])), ["What's next for this?", 'Summarize this', 'What did the AI just do?']],
   ])('picks the prompts for %s', (_n, r, v, want) => {
     expect(toriPr(r, v, { repo: 'acme/app', number: 7 }, NOW).prompts).toEqual(want);
   });

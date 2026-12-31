@@ -35,7 +35,7 @@ Project Maintainer needs to install Reactor like any desktop app so that they ne
   - **FR:install.update.feed** (P2): Shell MUST NOT run its own update check until Reactor has a release feed apart from the Catalyst CLI releases
     - The shell logs why it skipped the check
     - Reactor releases MUST use the tag prefix `reactor-v`, so they never take a CLI tag
-  - **FR:install.update.check** (P2): Host MUST read the latest release of the Catalyst repository on GitHub and tell the page when it is newer than the running version, so Settings can say so; the shell's own updater offers the download and the restart
+  - **FR:install.update.check** (P2): Host MUST read the latest release of the Catalyst repository on GitHub and tell the page when it is newer than the running version, so Settings can say so; the shell's own updater offers the download and the restart. It MUST read nothing and say nothing while there is no release feed (`FR:install.update.feed`)
 - **FR:install.fuses** (P1): Installed app MUST set the Electron fuses that turn off running as plain Node, `NODE_OPTIONS`, and the inspect flags, check its app archive, load only from it, and encrypt its cookies
 - **FR:install.standalone** (P1): Installed app MUST run with no checkout, package manager, or Node install on the computer
 

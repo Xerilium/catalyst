@@ -462,10 +462,10 @@ export function createChat(d: ChatDeps): ChatApi {
       case 'message_agent': {
         const [repo = '', n = ''] = pr.split('#');
         const body = text(args.text);
-        if (need() || !body) { r = need() ?? no('Send the text of the message.'); what = `Tori: Messaged the agent of ${label}`; break; }
+        if (need() || !body) { r = need() ?? no('Send the text of the message.'); what = `Tori: Messaged the AI on ${label}`; break; }
         const opened = await api.open(repo, Number(n));
         r = opened.ok ? await api.send(opened.view.chatId, { text: body, from: 'reactor' }).then((x) => (x.ok ? { ok: true, message: 'Sent. It shows in that chat as from Tori.' } : { ok: false, message: x.message })) : { ok: false, message: opened.message };
-        what = `Tori: Messaged the agent of ${label}`;
+        what = `Tori: Messaged the AI on ${label}`;
         break;
       }
       case 'propose_action': {
@@ -746,7 +746,7 @@ export function createChat(d: ChatDeps): ChatApi {
         const list = await loadHistory(c);
         if (list.length) c.messages = list;
         // @req FR:reactor/chat/parity.history.missing
-        if (c.lost) { c.notice = 'The saved transcript is gone, so this chat starts a new session from the PR context.'; delete c.sessionId; c.seed = await d.context?.(key).catch(() => undefined); }
+        if (c.lost) { c.notice = 'The saved transcript is gone, so this chat starts a new session from the saved notes on this PR.'; delete c.sessionId; c.seed = await d.context?.(key).catch(() => undefined); }
       } else c.messages = await loadHistory(c);
       c.off = d.driver.subscribe(() => onDriver(c));
       c.busyBy = d.driver.busyBy(key);
@@ -758,7 +758,7 @@ export function createChat(d: ChatDeps): ChatApi {
     /** @req FR:reactor/chat/kinds.reactor */
     /** @req FR:reactor/releases/engage.open */
     async openAgent(id) {
-      if (!d.agents) return { ok: false, status: 404, message: 'This host does not list agents.' };
+      if (!d.agents) return { ok: false, status: 404, message: 'Reactor cannot list agents here.' };
       const have = [...chats.values()].find((x) => x.agentId === id);
       if (have) { await refreshAgent(have); return { ok: true, view: viewOf(have) }; }
       const a = (await d.agents.list().catch(() => [])).find((x) => x.id === id);

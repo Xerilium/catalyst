@@ -57,7 +57,7 @@ describe('the walkthrough report', () => {
     expect(later).toHaveTextContent(/Back (Mon|Tue|Wed|Thu|Fri|Sat|Sun) 09:00|Back tomorrow/);
     expect(later).toHaveTextContent('Subject 2');
     expect(later).toHaveTextContent('First in Go again');
-    expect(screen.getByTestId('focus-sum-line')).toHaveTextContent(/1 moved forward · 2 for later · (sending 2 · )?(under a minute|\d+ min) in Focus/);
+    expect(screen.getByTestId('focus-sum-line')).toHaveTextContent(/1 moved forward · 2 for later · (2 not sent yet · )?(under a minute|\d+ min) in Focus/);
   });
   // @req FR:reactor/focus/progress.summary.plain
   it('shows no time saved, no count list, and no emoji', async () => {

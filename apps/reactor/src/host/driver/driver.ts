@@ -673,7 +673,7 @@ export function createDriver(d: DriverDeps): Driver {
       putBack(w);
       d.registry.finish(e.runId, 'cancelled', { error: `${prLabel(w.key, d.values()['queue.names'])} has the ${label} label, so no run started. It tries again later.` });
       if (e.why !== 'shutdown' && !isAuto(w.id) && !w.id.startsWith('comment:') && !w.id.startsWith('status:')) d.dispatcher.release(w.id);
-      log('driver.wip', { key: w.key, request: w.id, run: e.runId, what: 'held by the WIP label' });
+      log('driver.wip', { key: w.key, request: w.id, run: e.runId, what: 'waiting because of the WIP label' });
       // The same hold twice parks the work with its cause, until the label goes. @req FR:reactor/sweep-driver/park.repeat
       repeatSeen(w, e.runId, 'failed', `${prLabel(w.key, d.values()['queue.names'])} has the ${label} label, and Reactor did not add it. Remove the label and Reactor starts the work.`, undefined, true);
       return;
@@ -812,7 +812,7 @@ export function createDriver(d: DriverDeps): Driver {
       return;
     }
     // Short text; the cause and the fix go in the details. @req FR:reactor/board-page/notify.pr.short
-    runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'error', text: prNotice(prLabel(w.key, d.values()['queue.names']), 'Cloud run stopped.'), details: { explain: `The cloud run of ${prLabel(w.key, d.values()['queue.names'])} stopped${clip(error) ? `: ${clip(error)!.replace(/\.$/, '')}.` : ' with no result.'} Run it on this computer, or open the session to take over.`, ...(clip(error) ? { cause: clip(error)! } : {}), runLog: true }, fix: 'Run it on this computer, or open the session.', action: { label: 'Run on this computer', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
+    runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'error', text: prNotice(prLabel(w.key, d.values()['queue.names']), 'Cloud run stopped.'), details: { explain: `The cloud run of ${prLabel(w.key, d.values()['queue.names'])} stopped${clip(error) ? `: ${clip(error)!.replace(/\.$/, '')}.` : ' with no result.'} Run it on this computer, or open the session to continue it yourself.`, ...(clip(error) ? { cause: clip(error)! } : {}), runLog: true }, fix: 'Run it on this computer, or open the session.', action: { label: 'Run on this computer', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
     emit();
   };
 
@@ -925,19 +925,19 @@ export function createDriver(d: DriverDeps): Driver {
       if (end.clean) {
         try {
           await d.loop!.autopilot(w.key);
-          record({ key: w.key, kind: 'action', action: 'autopilot', what: 'Added Autopilot after a clean loop (chosen by you)', outcome: 'done' });
-          runNotices.set(`loop:${w.key}`, { id: `loop:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'info', text: prNotice(label, 'Added Autopilot after a clean loop.'), details: { explain: `The loop of ${label} ended clean, so Reactor added Autopilot, as you chose.` }, action: { label: 'Open details', open: 'details' } });
+          record({ key: w.key, kind: 'action', action: 'autopilot', what: 'Turned on Autopilot after a clean loop (chosen by you)', outcome: 'done' });
+          runNotices.set(`loop:${w.key}`, { id: `loop:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'info', text: prNotice(label, 'Turned on Autopilot after a clean loop.'), details: { explain: `The loop of ${label} ended clean, so Reactor turned on Autopilot, as you chose.` }, action: { label: 'Open details', open: 'details' } });
         } catch (x) {
           const cause = x instanceof Error ? x.message.split('\n')[0]! : String(x);
-          record({ key: w.key, kind: 'action', action: 'autopilot', what: "Couldn't add Autopilot after a clean loop", outcome: 'failed', cause });
-          runNotices.set(`loop:${w.key}`, { id: `loop:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: prNotice(label, 'The loop ended clean, but Autopilot was not added.'), details: { explain: `The loop of ${label} ended clean, but Reactor could not add Autopilot. Add it by hand.`, cause }, fix: 'Add Autopilot by hand.', action: { label: 'Open details', open: 'details' } });
+          record({ key: w.key, kind: 'action', action: 'autopilot', what: "Couldn't turn on Autopilot after a clean loop", outcome: 'failed', cause });
+          runNotices.set(`loop:${w.key}`, { id: `loop:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: prNotice(label, 'The loop ended clean, but Autopilot was not added.'), details: { explain: `The loop of ${label} ended clean, but Reactor could not turn on Autopilot. Turn it on yourself.`, cause }, fix: 'Turn on Autopilot yourself.', action: { label: 'Open details', open: 'details' } });
         }
       } else {
         d.loop?.clear?.(w.key);
         const q = end.question;
         const qs = q ? questionSetOf(w.key, report, w.id) : undefined;
         if (q && d.decisions) d.decisions.raise({ key: w.key, kind: 'ai-question', tag: 'Decide', ...(qs ? { set: qs.set } : {}), loop: { repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}), ...(req.then ? { then: req.then } : {}) }, ask: clip(q)!, problem: `The loop of ${label} stopped to ask you: ${q} Autopilot was not added.`, proposal: 'Answer on the PR, then run Loop again.' });
-        else runNotices.set(`loop:${w.key}`, { id: `loop:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: prNotice(label, 'Autopilot was not added because the loop did not end clean.'), details: { explain: `${end.why} Reactor did not add Autopilot.`, ...(end.items.length ? { cause: end.items.join('; ') } : {}) }, fix: 'Open the PR and decide.', action: { label: 'Open details', open: 'details' } });
+        else runNotices.set(`loop:${w.key}`, { id: `loop:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: prNotice(label, 'Autopilot was not added because the loop did not end clean.'), details: { explain: `${end.why} Reactor did not turn on Autopilot.`, ...(end.items.length ? { cause: end.items.join('; ') } : {}) }, fix: 'Open the PR and decide.', action: { label: 'Open details', open: 'details' } });
       }
       emit();
     } catch (x) { log('driver.loop', { key: w.key, error: x instanceof Error ? x.message : String(x) }); }
@@ -1171,7 +1171,7 @@ export function createDriver(d: DriverDeps): Driver {
     if (!d.wip?.create) return;
     const id = `wip-label:${repo.toLowerCase()}`;
     const name = repoLabel(repo, d.values()['queue.names']);
-    const text = `${name} has no ${d.wip.label()} label. Reactor works without it; the label keeps other agents off a PR.`;
+    const text = `${name} has no ${d.wip.label()} label. Reactor works without it; the label tells other AI sessions to leave a PR alone.`;
     // One click adds it. @req FR:reactor/sweep-driver/wip.nolabel.add
     runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'info', text, details: { explain: text }, action: { label: 'Add label', path: `/api/driver/wip-label/${repo}` } });
   } });
@@ -1690,12 +1690,12 @@ export function createDriver(d: DriverDeps): Driver {
     void d.dependents?.tick(record).catch(() => undefined);
     // A PR held for a draft review of the owner is told once, in the History. @req FR:reactor/sweep-driver/auto.draft
     const heldNow = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.draftReview && kindOfRow(r)).map((r) => `${r.repo}#${r.number}`));
-    for (const key of heldNow) if (!draftNoted.has(key)) { draftNoted.add(key); record({ key, kind: 'check', action: 'draft-review', what: 'Held: You have a draft review, so no AI action runs until you publish or delete it', outcome: 'done' }); }
+    for (const key of heldNow) if (!draftNoted.has(key)) { draftNoted.add(key); record({ key, kind: 'check', action: 'draft-review', what: 'Waiting: You have a draft review on this PR. Publish or delete it so AI can work.', outcome: 'done' }); }
     for (const key of draftNoted) if (!heldNow.has(key)) draftNoted.delete(key);
     // Work whose place needs setup waits for the owner's choice, and starts on a later look. @req FR:reactor/sweep-driver/cloud.hold
     const setupHeld = holdForSetup(pending());
     // A systemic cause holds every run until its next try. @req FR:reactor/sweep-driver/breaker.recheck
-    if (blocked() || failing().length || holding()) { waiting(() => (blocked() ? 'another host runs the driver' : failing().length ? 'a required check fails' : sys!.reason), () => d.dispatcher.list().filter((r) => r.status === 'queued').length + autoItems().length); return; }
+    if (blocked() || failing().length || holding()) { waiting(() => (blocked() ? 'another copy of Reactor is running Auto-sweep' : failing().length ? 'a required check fails' : sys!.reason), () => d.dispatcher.list().filter((r) => r.status === 'queued').length + autoItems().length); return; }
     // The host checks the AI connection by itself before the first run that needs it. @req FR:reactor/sweep-driver/verify.auto
     const v = d.verifier;
     if (v && pending().length) {
@@ -1893,7 +1893,7 @@ export function createDriver(d: DriverDeps): Driver {
     start() {
       stopped = false;
       // A rebase decision an earlier build raised is now a queued resolve session, with no action of the owner. @req FR:reactor/sweep-driver/decision.rebase
-      for (const x of d.decisions?.takeLegacy() ?? []) { resolves.set(x.key.toLowerCase(), { key: x.key, files: x.files ?? [], repoClass: 'other', at: new Date(clock.now()).toISOString() }); record({ key: x.key, kind: 'check', action: 'rebase', what: 'Queued an agent to resolve the merge conflicts', outcome: 'done' }); }
+      for (const x of d.decisions?.takeLegacy() ?? []) { resolves.set(x.key.toLowerCase(), { key: x.key, files: x.files ?? [], repoClass: 'other', at: new Date(clock.now()).toISOString() }); record({ key: x.key, kind: 'check', action: 'rebase', what: 'Queued AI to resolve the merge conflicts', outcome: 'done' }); }
       // A run an earlier host left keeps working: its process and start time match, so this host adopts it. @req FR:reactor/sweep-driver/run.survive
       const kept = new Set<string>();
       const keptRequests = new Set<string>();
@@ -2325,7 +2325,7 @@ export function createDriver(d: DriverDeps): Driver {
     },
     async cleanWorktrees() {
       const r = await d.cleanWorktrees?.(100) ?? { worktrees: 0 };
-      if (r.worktrees) record({ key: 'Reactor', kind: 'action', action: 'clean-worktrees', what: `Cleaned ${r.worktrees} worktree${r.worktrees === 1 ? '' : 's'}`, outcome: 'done' });
+      if (r.worktrees) record({ key: 'Reactor', kind: 'action', action: 'clean-worktrees', what: `Removed ${r.worktrees} old working folder${r.worktrees === 1 ? '' : 's'}`, outcome: 'done' });
       return { worktrees: r.worktrees, kept: r.kept ?? 0 };
     },
     /** @req FR:reactor/sweep-driver/decision.retry */
@@ -2424,7 +2424,7 @@ export function createDriver(d: DriverDeps): Driver {
       const id = ++sweepId;
       sweeping = true;
       const repos = new Set((d.board?.()?.rows ?? []).map((x) => x.repo)).size;
-      sweepPhase = { kind: 'read', text: repos ? `Reading ${repos} repos…` : 'Reading repos…' };
+      sweepPhase = { kind: 'read', text: repos ? `Reading ${repos} ${repos === 1 ? 'repo' : 'repos'}…` : 'Reading repos…' };
       emit();
       void (async () => {
         // A stop or pause bumps the id: the read keeps its cache, and nothing after it starts. @req FR:reactor/sweep-driver/sweep.cancel
@@ -2438,7 +2438,7 @@ export function createDriver(d: DriverDeps): Driver {
           if (!live()) return;
           const last = d.auto?.sweep?.().last;
           const work = pending().length + d.registry.active().filter(isAiRun).length;
-          sweepPhase = { kind: 'found', text: `Found ${last?.changed ?? 0} PRs, ${last?.queued ?? work} queued` }; emit();
+          sweepPhase = { kind: 'found', text: `Found ${last?.changed ?? 0} ${last?.changed === 1 ? 'PR' : 'PRs'}, ${last?.queued ?? work} queued` }; emit();
           if (work > 0) { sweepPhase = { kind: 'queue', total: work }; emit(); return; }
         } catch (x) { log('driver.failure', { error: x instanceof Error ? x.message : String(x) }); }
         if (live()) endSweep();

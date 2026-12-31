@@ -341,7 +341,7 @@ export function createWorktrees({
               return await kept(dir, runId);
             }
             const why = dirty ? 'it has uncommitted changes' : 'it has commits that are not pushed';
-            notify(w.key, `Reactor kept the worktree of ${w.key}: ${why}. This run works in a new one.`, why);
+            notify(w.key, `Reactor kept the working folder of ${w.key}: ${why}. This run uses a new one.`, why);
             inUse.delete(runId);
             runId = `${id}-${now().toString(36)}`;
             dir = join(root(), runId);
@@ -395,7 +395,7 @@ export function createWorktrees({
         const why = src ? await unsaved(dir, index[name]?.head) : undefined;
         if (why) {
           skipped++;
-          if (!warnedBefore.has(name)) { warnedBefore.add(name); notify(key ?? name, `Reactor kept the worktree of ${key ?? name}: ${why}.`, why); }
+          if (!warnedBefore.has(name)) { warnedBefore.add(name); notify(key ?? name, `Reactor kept the working folder of ${key ?? name}: ${why}.`, why); }
           return false;
         }
         if (src) await git('git', ['-C', src, 'worktree', 'remove', '--force', dir]).catch(() => undefined);

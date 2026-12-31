@@ -1074,7 +1074,7 @@ describe('the breaker', () => {
     expect(fatalReason('The page /login of the app renders a form')).toBeUndefined();
     expect(fatalReason('Not logged in')).toContain('not signed in');
     expect(fatalReason('Claude Code is not installed.')).toContain('not installed');
-    expect(fatalReason('No backend could start the run.')).toContain('Runs cannot start');
+    expect(fatalReason('Reactor could not start the run. Check Claude Code in Settings, then try again.')).toContain('Runs cannot start');
     expect(fatalReason('npm error code ENOTFOUND')).toContain('No network');
     expect(fatalReason('Reactor could not reach the package registry. Check your network.')).toContain('No network');
     expect(fatalReason('gh: API rate limit exceeded for user')).toContain('GitHub rate limit reached');
@@ -1960,7 +1960,7 @@ describe('memory of Reactor in the usage', () => {
   it('adds the memory of Reactor to the usage on request, samples it at start, and names the lists of the driver', async () => {
     const r = rig();
     let sampled = 0;
-    const reactor = { totalMB: 1, parts: [{ id: 'host' as const, label: 'App host', memMB: 1 }], host: { rssMB: 1, heapMB: 1, externalMB: 0, arrayBuffersMB: 0, caches: [] }, segments: [], trend: [1] };
+    const reactor = { totalMB: 1, parts: [{ id: 'host' as const, label: 'Background work', memMB: 1 }], host: { rssMB: 1, heapMB: 1, externalMB: 0, arrayBuffersMB: 0, caches: [] }, segments: [], trend: [1] };
     const d = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: { ...r.sampler, usage: async () => ({ ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } }) }, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json'), memory: { view: () => reactor, sample: () => { sampled++; } } });
     d.start();
     expect(sampled).toBe(1);
@@ -4001,8 +4001,8 @@ describe('a Loop chained to Autopilot', () => {
     await run(r, { status: 'done', report: 'Two rounds.\nREACTOR-LOOP: clean' });
     expect(calls).toEqual(['o/r#1']);
     expect(r.dispatcher.list()[0]).toMatchObject({ status: 'done', chained: true });
-    expect(r.driver.view().notes?.some((n) => /Added Autopilot after a clean loop \(chosen by you\)/.test(n.text))).toBe(true);
-    expect(r.driver.view().notices?.some((n) => /Added Autopilot after a clean loop/.test(n.text))).toBe(true);
+    expect(r.driver.view().notes?.some((n) => /Turned on Autopilot after a clean loop \(chosen by you\)/.test(n.text))).toBe(true);
+    expect(r.driver.view().notices?.some((n) => /Turned on Autopilot after a clean loop/.test(n.text))).toBe(true);
   });
   it('adds nothing when the request already chained once, as after a restart or a second click', async () => {
     const { r, calls } = setup();

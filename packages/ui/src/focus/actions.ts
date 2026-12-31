@@ -62,7 +62,7 @@ export function cardActions(r: QueueRow, hasQuestion: boolean): { primary: CardA
   // On a bot PR, Approve and merge leads and plain Approve is beside it. @req FR:reactor/board-page/act.bot
   const bot = !!r.detail?.bot;
   const primary: CardAction = bot && step !== 'publish' && first.id === 'approve' && applies('approve-merge') ? A('approve-merge', actionName('approve-merge')) : first;
-  const pool: CardAction[] = [A('approve', bot ? S.act_approveOnly : 'Approve'), A('request-changes', 'Request changes'), A('autopilot', TURN_ON), A('ready', 'Take out of draft'), A('assign-me', 'Assign to me'), A('hand-off', 'Assign or hand off'), A('done', 'Done')]
+  const pool: CardAction[] = [A('approve', bot ? S.act_approveOnly : 'Approve'), A('request-changes', 'Request changes'), A('autopilot', TURN_ON), A('ready', 'Take out of draft'), A('assign-me', 'Assign to me'), A('hand-off', 'Assign'), A('done', 'Done')]
     .filter((a) => a.id !== primary.id && applies(a.kind!) && (a.kind !== 'autopilot' || offersAutopilot(r)) && (a.kind !== 'ready' || draft) && (a.kind !== 'assign-me' || step === 'stalled'));
   // Loop and Loop then Autopilot sit in More for the PR of the owner, after the 3 alternatives, and never as the primary. @req FR:reactor/actions/loop.menu
   const loops = [A('review', actionName('review')), A('loop', actionName('loop')), A('loop-autopilot', actionName('loop-autopilot'))].filter((l) => mine && l.id !== primary.id && applies(l.kind!) && (l.kind !== 'loop-autopilot' || offersAutopilot(r)));

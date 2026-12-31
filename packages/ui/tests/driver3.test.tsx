@@ -716,8 +716,8 @@ describe('the queue of the host', () => {
 describe('board states are not queued work', () => {
   /** @req FR:reactor/sweep-driver/board.states.label */
   it('names the board groups as states and the status checks as their own group', () => {
-    expect(S.group_unreviewed).toBe('Pending AI review');
-    expect(S['group_my-wip']).toBe('🚧 My WIP');
+    expect(S.group_unreviewed).toBe('Waiting for AI review');
+    expect(S['group_my-wip']).toBe('🚧 Your work in progress');
     for (const k of ['group_unreviewed'] as const) expect(S[k]).not.toMatch(/in progress|queued/i);
     expect(S.capChecks).toBe('Checking PRs');
   });
@@ -813,7 +813,7 @@ describe('WIP group age', () => {
     const r = rig(rows, { open: { 'my-wip': true } }, {}, drive().host as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
-    const sec = await screen.findByRole('region', { name: /My WIP/ });
+    const sec = await screen.findByRole('region', { name: /Your work in progress/ });
     const chips = [...sec.querySelectorAll('.rx-wip')];
     expect(chips.map((c) => c.textContent)).toEqual(['WIP 3d', 'WIP 2h']);
     expect(chips.map((c) => c.getAttribute('data-stale'))).toEqual(['true', null]);
@@ -825,7 +825,7 @@ describe('WIP group age', () => {
     const r = rig([mk(1, 'my-wip', { wip: true, wipAt: iso(3600_000) } as never)], { open: { 'my-wip': true } }, {}, drive().host as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
-    const sec = await screen.findByRole('region', { name: /My WIP/ });
+    const sec = await screen.findByRole('region', { name: /Your work in progress/ });
     expect(sec.querySelector('.rx-gt')!.textContent).not.toContain('stale');
   });
 });

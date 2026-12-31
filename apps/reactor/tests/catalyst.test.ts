@@ -166,19 +166,26 @@ describe('Catalyst versions', () => {
   // @req FR:reactor/app/install.update.check
   it('names a newer release, and nothing for the same or an older one', async () => {
     const newer = fake({ '/repos/Xerilium/catalyst/releases/latest': { tag_name: 'v0.5.0', html_url: 'https://github.com/Xerilium/catalyst/releases/tag/v0.5.0' } });
-    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: newer.f }).get([])).reactor).toEqual({ latest: '0.5.0', url: 'https://github.com/Xerilium/catalyst/releases/tag/v0.5.0' });
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: newer.f, feed: true }).get([])).reactor).toEqual({ latest: '0.5.0', url: 'https://github.com/Xerilium/catalyst/releases/tag/v0.5.0' });
     const same = fake({ '/repos/Xerilium/catalyst/releases/latest': { tag_name: 'v0.4.2', html_url: 'https://x' } });
-    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2-dev', fetch: same.f }).get([])).reactor).toBeUndefined();
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2-dev', fetch: same.f, feed: true }).get([])).reactor).toBeUndefined();
+  });
+  // @req FR:reactor/app/install.update.check
+  // @req FR:reactor/app/install.update.feed
+  it('offers no Reactor update while there is no release feed, and reads no release', async () => {
+    const newer = fake({ '/repos/Xerilium/catalyst/releases/latest': { tag_name: 'v9.0.0', html_url: 'https://x' } });
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: newer.f }).get([])).reactor).toBeUndefined();
+    expect(newer.calls.filter((c) => c.url.includes('/releases/'))).toHaveLength(0);
   });
   // @req FR:reactor/app/host.catalyst.latest
   it('compares repos to the npm latest, which an upgrade can install, not to a GitHub release the registry does not have yet', async () => {
     // The release v0.4.2 is out on GitHub, but npm still has 0.4.1: an upgrade to 0.4.2 would fail.
     const both = fake({ '/repos/Xerilium/catalyst/releases/latest': { tag_name: 'v0.4.2', html_url: 'https://x' }, 'https://registry.npmjs.org/@xerilium%2fcatalyst/latest': { version: '0.4.1' } });
-    const v = await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2-dev', fetch: both.f }).get([]);
+    const v = await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2-dev', fetch: both.f, feed: true }).get([]);
     expect(v.current).toBe('0.4.1');
     expect(v.reactor).toBeUndefined();
     // The update offer of Reactor itself still reads the GitHub release.
-    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.1', fetch: both.f }).get([])).reactor).toEqual({ latest: '0.4.2', url: 'https://x' });
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.1', fetch: both.f, feed: true }).get([])).reactor).toEqual({ latest: '0.4.2', url: 'https://x' });
   });
   // @req FR:reactor/app/host.catalyst.latest
   it('flags nothing when the registry does not answer, and ignores a -dev Reactor', async () => {

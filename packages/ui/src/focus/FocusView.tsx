@@ -88,6 +88,8 @@ export interface FocusProps {
   onSave?: (s: FocusSaved) => void;
   /** Asks the AI of a PR to restate its question as a block. @req FR:reactor/decisions/legacy.confidence */
   onRestate?: (r: QueueRow) => void;
+  /** Sends the answer of a decision card to the AI of the PR. @req FR:reactor/focus/card.decision.answers */
+  onReply?: (r: QueueRow, answer: string) => Promise<void>;
   /** Runs the button of a fix that Reactor offers: its route, or its page link. @req FR:reactor/focus/review.fix */
   onFix?: (r: QueueRow) => Promise<unknown> | void;
 }
@@ -151,7 +153,7 @@ export interface FocusProps {
 /** The milestone name with the repo alias cut off its front; the ref to the left names the repo. @req FR:reactor/focus/layout.context.state */
 const unAliased = (name: string, repo: string): string => { const a = repoName(repo); return name.toLowerCase().startsWith(a.toLowerCase() + " ") ? name.slice(a.length + 1) : name; };
 
-export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onExit, onClearScope, onFix, onAgent, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate, tldr, holds: shared }: FocusProps) {
+export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onExit, onClearScope, onFix, onReply, onAgent, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate, tldr, holds: shared }: FocusProps) {
   // A view with no owner of the holds keeps its own, and sends them when it ends.
   const own = useHoldStore();
   const holds = shared ?? own;
@@ -619,7 +621,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   const mainIs = sumCase === 'clear' ? 'back' : sumCase === 'nothing' || !nextCard ? (sumKeys.skipped.length ? 'again' : 'back') : 'next';
   sumRef.current = finished ? { enter: mainIs === 'next' ? openNext : mainIs === 'again' ? goAgain : () => onExit() } : undefined;
   useEffect(() => { if (finished) head.current?.focus(); }, [finished]);
-  const PAST: Record<string, string> = { Approve: 'Approved', 'Request changes': 'Asked for changes', 'Take out of draft': 'Marked ready', Autopilot: 'Set to Autopilot', 'Mark live test done': 'Marked done', Done: 'Marked done', 'Assign or hand off': 'Handed off', Answered: 'Answered' };
+  const PAST: Record<string, string> = { Approve: 'Approved', 'Request changes': 'Asked for changes', 'Take out of draft': 'Marked ready', Autopilot: 'Set to Autopilot', 'Mark live test done': 'Marked done', Done: 'Marked done', Assign: 'Assigned', Answered: 'Answered' };
   const whyOf = (w: string) => ({ decide: 'Waiting on your answer', approve: 'Needs your review', review: 'Needs your review', autopilot: 'Ready for Autopilot', publish: 'Ready to publish', validate: 'Needs a live test' } as Record<string, string>)[w.trim().toLowerCase()] ?? plain(w);
   const prLine = (k: string, detail: string) => { const r = seen.current.get(k); return r ? { k, title: plain(cardTitle(r)), ref: prName(r.repo, r.number), detail } : undefined; };
   const li = (x: NonNullable<ReturnType<typeof prLine>>, icon: string, out?: ReactNode) => (
@@ -657,7 +659,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     sumKeys.moved.length ? `${sumKeys.moved.length} moved forward` : '',
     sumKeys.snoozed.length + sumKeys.skipped.length ? `${sumKeys.snoozed.length + sumKeys.skipped.length} for later` : '',
     waitCards.length ? `${waitCards.length} still waiting` : '',
-    held.length ? `sending ${held.length}` : '',
+    held.length ? `${held.length} not sent yet` : '',
     spentText(spent),
   ].filter(Boolean).join(' · ');
   const report = (
@@ -776,7 +778,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           <section className="rx-fo-q" aria-label={S.focusQuestion}>
             {dec
               // A new PR or question set starts a new card. @req FR:reactor/focus/card.decision.key
-              ? <DecisionCard key={`${key}:${dec.map((d) => d.question).join()}`} sendRef={cardSend} questions={dec} row={row} now={now} open={open} onAnswer={(a) => hold(row, 'done', 'Answered', a)} onOpenPr={() => open(row.url, { external: true })} extra={<><Button appearance="secondary" size="small" data-testid="focus-open-pr" onClick={() => open(row.url, { external: true })}>{S.focusOpenPr}</Button>{overflowMenu}</>} />
+              ? <DecisionCard key={`${key}:${dec.map((d) => d.question).join()}`} sendRef={cardSend} questions={dec} row={row} now={now} open={open} onAnswer={(a) => hold(row, 'done', 'Answered', a, onReply && (() => onReply(row, a)))} onOpenPr={() => open(row.url, { external: true })} extra={<><Button appearance="secondary" size="small" data-testid="focus-open-pr" onClick={() => open(row.url, { external: true })}>{S.focusOpenPr}</Button>{overflowMenu}</>} />
               : q
               ? <DecisionSet key={`${key}:${q.set.id}`} sendRef={cardSend} set={q.set} prKey={q.prKey} open={open} onHold={(a, post) => hold(row, 'done', 'Answered', a, post)} extra={overflowMenu} {...(onRestate ? { onRestate: () => onRestate(row) } : {})} />
               : (

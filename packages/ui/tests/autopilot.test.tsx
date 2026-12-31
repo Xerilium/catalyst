@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsView, type AutopilotView, type CatalystView, type PolicyView, type QueueHost } from '../src';
 
-const LABEL = { name: 'Status: 🤖 Autopilot', color: '000000', description: 'AI drives this PR to merge, escalating only decisions' };
+const LABEL = { name: 'Status: 🤖 Autopilot', color: '000000', description: 'AI drives this PR to merge, asking you only for decisions' };
 const OFF = "Autopilot isn't available in this repo.";
 const TIP = 'Upgrade adds the Autopilot label again.';
 
@@ -103,7 +103,7 @@ describe('Autopilot in Settings', () => {
     let dlg = await screen.findByRole('alertdialog', { name: 'Turn on Autopilot in acme/web?' });
     expect(dlg).toHaveTextContent('Status: 🤖 Autopilot');
     expect(dlg).toHaveTextContent('#000000');
-    expect(dlg).toHaveTextContent('AI drives this PR to merge, escalating only decisions');
+    expect(dlg).toHaveTextContent('AI drives this PR to merge, asking you only for decisions');
     expect(dlg).toHaveTextContent('No AI is used');
     await user.click(within(dlg).getByRole('button', { name: 'Cancel' }));
     expect(r.enableAutopilot).not.toHaveBeenCalled();

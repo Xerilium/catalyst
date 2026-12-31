@@ -96,7 +96,7 @@ describe('Tori with Auto-sweep off, and with fixing off', () => {
     await r.tori.tick();
     expect(r.asked).toHaveLength(0);
     expect(r.used).toEqual([]);
-    expect(r.tori.activity()[0]).toMatchObject({ what: expect.stringMatching(/parked/), result: 'not done' });
+    expect(r.tori.activity()[0]).toMatchObject({ what: expect.stringMatching(/set aside/), result: 'not done' });
   });
   it('asks no AI call when nothing is stuck', async () => {
     const r = rig({ items: [] });

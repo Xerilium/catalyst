@@ -92,6 +92,6 @@ describe('a message to the agent', () => {
   it('shows a muted line with where it stands', async () => {
     mount(view({ messages: [{ id: 'o1', role: 'owner' as const, text: 'Please rebase', at: T0, delivery: 'saved' as const }, { id: 'o2', role: 'owner' as const, text: 'Then merge', at: T0 + 1000, delivery: 'seen' as const }] }));
     expect(await screen.findByText('Saved, sends with the next run')).toBeInTheDocument();
-    expect(screen.getByText('Seen by the agent')).toBeInTheDocument();
+    expect(screen.getByText('Seen by the AI')).toBeInTheDocument();
   });
 });

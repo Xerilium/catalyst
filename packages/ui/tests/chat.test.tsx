@@ -288,7 +288,7 @@ describe('chat panel', () => {
   it('titles the header with the presence icon and the agent, with a tooltip on every icon, and no second presence', async () => {
     rig(base({ presence: 'working', state: 'turn', messages: [{ id: 'a', role: 'tool', text: 'Read FocusView.tsx', tool: { name: 'Read', target: 'src/FocusView.tsx' } }] }));
     const title = await screen.findByRole('heading', { level: 2 });
-    expect(title).toHaveTextContent('app 7 agent');
+    expect(title).toHaveTextContent('app 7 AI');
     const head = title.closest('.rx-chathead') as HTMLElement;
     expect(within(head).getByTestId('presence-icon')).toHaveAttribute('aria-label', 'AI: Working · Reading FocusView.tsx');
     expect(head.querySelector('[role=status]')).toBeNull();
@@ -303,7 +303,7 @@ describe('chat panel', () => {
     cleanup();
     render(<ChatPanel host={r.host} target={{ kind: 'pr', repo: 'acme/app', prNumber: 7 }} title="App 7" open={() => undefined} onClose={() => undefined} headerHost={host} />);
     await feedOf();
-    expect(within(host).getByRole('heading', { level: 2 })).toHaveTextContent('app 7 agent');
+    expect(within(host).getByRole('heading', { level: 2 })).toHaveTextContent('app 7 AI');
     expect(document.querySelectorAll('.rx-chathead')).toHaveLength(1);
     host.remove();
   });
@@ -395,7 +395,7 @@ describe('chat panel', () => {
     expect(within(feed).getByText('mine').closest('article')).toHaveAttribute('data-look', 'me');
     expect(within(feed).getByText('no marker').closest('article')).toHaveAttribute('data-look', 'me');
     expect(art('mine').queryByText('You')).toBeNull();
-    for (const [text, name] of [['sweep it', 'Reactor'], ['skill prompt', 'Catalyst'], ['from gemini', 'Sent by Gemini'], ['from some agent', 'Sent by an agent']] as const) {
+    for (const [text, name] of [['sweep it', 'Reactor'], ['skill prompt', 'Catalyst'], ['from gemini', 'Sent by Gemini'], ['from some agent', 'Sent by an AI']] as const) {
       expect(within(feed).getByText(text).closest('article')).toHaveAttribute('data-look', 'automation');
       expect(art(text).getByText(name)).toBeInTheDocument();
     }
@@ -1037,7 +1037,7 @@ describe('read parts', () => {
   // @req FR:reactor/chat/head.name
   it('names the agent of a PR by repo and number in the header', async () => {
     rig(base());
-    expect(await screen.findByRole('heading', { level: 2 })).toHaveTextContent('app 7 agent');
+    expect(await screen.findByRole('heading', { level: 2 })).toHaveTextContent('app 7 AI');
   });
 });
 
@@ -1204,7 +1204,7 @@ describe('the alias of a repo in the chat', () => {
     try {
       const user = userEvent.setup();
       rig(base({ spawned: [{ chatId: 'x1', repo: 'acme/app' }] }));
-      expect(await screen.findByRole('heading', { name: 'API 7 agent' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'API 7 AI' })).toBeInTheDocument();
       expect(await screen.findByText('Started a session in API')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Open chat: API' })).toBeInTheDocument();
       cleanup();
@@ -1240,7 +1240,7 @@ describe('a group of tool calls', () => {
   it('is one collapsed line of counts by kind with no command text, and opens as a card with one row per call', async () => {
     const user = userEvent.setup();
     rig(base({ messages: [{ id: 'a', role: 'owner', text: 'go' }, ...steps(3), { id: 'z', role: 'agent', text: 'Done.' }] }));
-    const line = await screen.findByRole('button', { name: /Ran 2 commands, messaged agent once/ });
+    const line = await screen.findByRole('button', { name: /Ran 2 commands, messaged AI once/ });
     expect(line.textContent).not.toMatch(/git fetch/);
     await user.click(line);
     const card = document.querySelector('.rx-stepcard')!;

@@ -19,7 +19,7 @@ const BREAKER_FAILS = 3;
 const KEEP = new Set(['PATH', 'HOME', 'CLAUDE_CONFIG_DIR', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'TERM', 'SystemRoot', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'ComSpec']);
 const PREFIX = /^(CLAUDE_CODE_|CLAUDE_AGENT_SDK_)/;
 // @req FR:reactor/releases/agents.bridge.setting
-const OFF = 'The Desktop bridge is off in Settings.';
+const OFF = 'The Claude Desktop link is off. Turn it on in Settings.';
 /** A headless run has no Desktop session tools: Claude Desktop gives them only to the session it started, in its own process. @req FR:reactor/releases/agents.bridge.unavailable */
 const UNREACHABLE = 'Claude Desktop session tools are not reachable from Reactor.';
 class Unavailable extends Error {}
@@ -42,12 +42,12 @@ const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object'
 /** The JSON the headless run answered, strictly: an error flag, a missing result, or text that is not JSON is a failure. */
 function parseAnswer(out: string): unknown {
   let outer: Record<string, unknown>;
-  try { outer = rec(JSON.parse(out)); } catch { throw new Error('The Desktop bridge answered text that is not JSON.'); }
+  try { outer = rec(JSON.parse(out)); } catch { throw new Error('Claude Desktop sent an answer Reactor cannot read.'); }
   const result = outer.result;
-  if (outer.is_error === true || typeof result !== 'string') throw new Error('The Desktop bridge answered with an error.');
+  if (outer.is_error === true || typeof result !== 'string') throw new Error('Claude Desktop answered with an error.');
   const text = result.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   if (/^NOT AVAILABLE/i.test(text)) throw new Unavailable(UNREACHABLE);
-  try { return JSON.parse(text); } catch { throw new Error('The Desktop bridge answered text that is not JSON.'); }
+  try { return JSON.parse(text); } catch { throw new Error('Claude Desktop sent an answer Reactor cannot read.'); }
 }
 
 const STATES = new Set(['needs_input', 'failed', 'working', 'unread', 'idle']);
@@ -97,7 +97,7 @@ export function createDesktopBridge(d: { env: NodeJS.ProcessEnv; exec: Exec; now
     if (off()) return { available: false, reason: OFF };
     if (!desktopAvailable(d.env)) return { available: false, reason: NOT_DESKTOP };
     if (unavailableAt !== undefined) return { available: false, reason: UNREACHABLE };
-    if (now() < openUntil) return { available: false, reason: `The Desktop bridge is paused: ${lastFail || 'its last calls failed'}. It tries again in ${Math.max(1, Math.ceil((openUntil - now()) / 60_000))} min.` };
+    if (now() < openUntil) return { available: false, reason: `The Claude Desktop link is paused: ${lastFail || 'its last calls failed'}. It tries again in ${Math.max(1, Math.ceil((openUntil - now()) / 60_000))} min.` };
     return { available: true };
   };
   /** One headless run: one tool, one answer. Counts toward the hourly cap and the breaker. */
@@ -105,7 +105,7 @@ export function createDesktopBridge(d: { env: NodeJS.ProcessEnv; exec: Exec; now
     const b = bridge();
     if (!b.available) throw new Error(b.reason);
     calls = calls.filter((t) => now() - t < 3_600_000);
-    if (calls.length >= MAX_CALLS_PER_HOUR) throw new Error(`The Desktop bridge hit its limit of ${MAX_CALLS_PER_HOUR} calls an hour.`);
+    if (calls.length >= MAX_CALLS_PER_HOUR) throw new Error(`Reactor reached its limit of ${MAX_CALLS_PER_HOUR} Claude Desktop calls an hour. Try again later.`);
     calls.push(now());
     const model = d.values()['queue.briefModel']?.trim() || 'haiku';
     const prompt = `Call the tool mcp__ccd_session_mgmt__${tool} with exactly these arguments: ${JSON.stringify(args)}. Return only its raw JSON result, nothing else. If the tool does not exist, answer exactly: NOT AVAILABLE.`;
@@ -123,7 +123,7 @@ export function createDesktopBridge(d: { env: NodeJS.ProcessEnv; exec: Exec; now
       // No tools in the headless run is a standing fact, not a failure: no breaker, and no probe again by itself.
       if (e instanceof Unavailable) { unavailableAt = now(); done('unavailable', why); throw e; }
       done('failed', why);
-      lastFail = /^(timed out|exited)/.test(why) ? `the last call ${why}` : why.replace(/\.$/, '').replace(/^The Desktop bridge /, 'the last call ');
+      lastFail = /^(timed out|exited)/.test(why) ? `the last call ${why}` : why.replace(/\.$/, '');
       if (++fails >= BREAKER_FAILS) { openUntil = now() + BREAKER_MS; fails = 0; }
       throw e;
     }

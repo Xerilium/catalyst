@@ -29,7 +29,7 @@ const CATALOG: Record<FlagKind | 'autopilot', [string, string, string]> = {
 const IMPORTANCE: readonly (FlagKind | 'autopilot')[] = ['blocker', 'priority', 'stretch'];
 
 /** The color and description of the Autopilot label. Keep in sync with FR:repo-labels/catalog.autopilot. */
-export const AUTOPILOT_LABEL = { color: '000000', description: 'AI drives this PR to merge, escalating only decisions' } as const;
+export const AUTOPILOT_LABEL = { color: '000000', description: 'AI drives this PR to merge, asking you only for decisions' } as const;
 
 /** The `labels` block of `.xe/config/catalyst.json`. */
 export interface LabelConfig { style?: string; names?: Record<string, string> }

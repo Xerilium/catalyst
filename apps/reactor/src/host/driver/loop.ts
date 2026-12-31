@@ -53,7 +53,7 @@ export function loopEnd(o: { minutes?: number; status: string; cancelledBy?: str
   if (o.status === 'timeout') return { clean: false, why: o.minutes ? `Timed out after ${o.minutes} min.` : 'The loop went past its time limit.', items: [] };
   if (o.status !== 'done') return { clean: false, why: `The loop failed${o.error ? `: ${o.error.replace(/\.$/, '')}` : ''}.`, items: [] };
   const said = parseLoop(o.report);
-  if (said === 'escalated') return { clean: false, why: 'The loop escalated.', items: [] };
+  if (said === 'escalated') return { clean: false, why: 'The loop stopped because it needs your decision.', items: [] };
   const items = openItems(o.row);
   if (said !== 'clean') return { clean: false, why: said === 'dirty' ? 'The loop ended with findings still open.' : 'The loop did not say it was clean.', items };
   if (items.length) return { clean: false, why: 'The loop said it was clean, but the PR still shows open items.', items };

@@ -105,7 +105,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
     const tagOf = (key: string, auto: boolean) => { const r = boardRows.get(key.toLowerCase()); const ap = !!r && isAutopilotRow(r); return { origin: auto ? 'auto' as const : 'asked' as const, ...(ap ? { autopilot: true, approved: approvedClean(r) } : {}) }; };
     // The PRs whose author replied to a thread of the owner. @req FR:reactor/sweep-driver/auto.replied
     const replied = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.authorReplied).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
-    const global = blocked() ? 'another host runs the driver' : failing().length ? 'a required check fails' : holding() ? sys!.reason : draining ? 'the app waits to quit' : undefined;
+    const global = blocked() ? 'another copy of Reactor is running Auto-sweep' : failing().length ? 'a required check fails' : holding() ? sys!.reason : draining ? 'the app waits to quit' : undefined;
     const checksWaiting = all.filter((w) => w.kind === 'update-status' && !running.has(w.id)).length;
     let checkPlace = 0;
     for (const w of all) {

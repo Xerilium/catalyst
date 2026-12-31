@@ -234,9 +234,9 @@ Project Maintainer needs to tell what they typed from what automation sent.
 - **FR:who.owner** (P1): Chat MUST name You only for a message the owner typed
 - **FR:who.automation** (P1): Chat MUST name Reactor or Catalyst, with its icon, for a prompt that Reactor or Catalyst sent, found from the message origin, its command and skill markers, or its run kind; a slash command that Reactor sent MUST be one Reactor message block on the left, with the Reactor icon and name above and the command in the block, such as `/catalyst:pr-sweep 57`, with its arguments (the repo alias and number when a PR chat has none), and the skill prompt it expanded to MUST fold under that line rather than show as a message; a command the owner typed in Claude Desktop is the owner's
   - **FR:who.automation.source** (P1): A line that no person typed MUST NOT show as a person: a task that Reactor wrote shows as Reactor, a helper report shows as one closed step, and a system line of the agent tool does not show
-- **FR:who.agents** (P2): Chat MUST name the AI that wrote a prompt, with its icon, for Claude, Gemini, Copilot, and Codex, and a generic robot icon for any other agent
 - **FR:who.command** (P1): The line of a Catalyst action that Reactor ran MUST show the exact command, such as `/catalyst:pr-sweep 2508 autonomous`, with the full name and the PR number, and never the alias of the repo
 
+- **FR:who.agents** (P2): Chat MUST name the AI that wrote a prompt, with its icon, for Claude, Gemini, Copilot, and Codex, and a generic robot icon for any other agent
 ### FR:tori: Talk to Tori, the agent of Reactor
 
 Project Maintainer needs one agent that knows Reactor and every PR, apart from the agent of each PR.

@@ -142,8 +142,8 @@ export function stateOf(pr: QueueFacts, ctx: RuleCtx): PrState {
     const drives = owned(pr, ctx) && !pr.draft && !hasLabel(pr, p.labels.paused) && now - (Date.parse(pr.updatedAt) || now) > HOUR;
     const link = failing ? `${pr.url}/checks` : pr.mergeable !== 'CONFLICTING' && waiting?.url ? waiting.url : pr.url;
     return ctx.agentPrs.has(pr.url.toLowerCase())
-      ? { owner: 'none', blocker: `Agent on it: ${signal}`, link, stalled: false, source: 'rule' }
-      : { owner: 'none', blocker: `No agent: ${signal}`, link, stalled: drives, source: 'rule' };
+      ? { owner: 'none', blocker: `AI on it: ${signal}`, link, stalled: false, source: 'rule' }
+      : { owner: 'none', blocker: `No AI on it: ${signal}`, link, stalled: drives, source: 'rule' };
   }
   if (pending.length) return { owner: 'ci', blocker: 'Checks running', link: `${pr.url}/checks`, stalled: false, source: 'rule' };
   return { owner: 'none', blocker: '', link: pr.url, stalled: false, source: 'rule' };

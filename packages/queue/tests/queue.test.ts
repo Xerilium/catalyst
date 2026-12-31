@@ -72,7 +72,7 @@ describe('gate', () => {
   it('flags a stalled row with the reason and counts hidden PRs', () => {
     const l = buildQueue([pr({ checks: [{ name: 'ci', state: 'fail' }] }), pr({ author: 'dev', draft: true })], ctx());
     expect(l).toMatchObject({ stalled: 1, hidden: 1 });
-    expect(l.rows[0]?.detail?.stalled).toBe('Failing check ci. No agent works on it.');
+    expect(l.rows[0]?.detail?.stalled).toBe('Failing check ci. No AI is working on it.');
   });
   // @req FR:reactor/queue/rows.stalled
   it('does not flag a stalled row of another person, a draft, a paused PR, a fresh push, or an agent PR', () => {
@@ -208,7 +208,7 @@ describe('an escalated review', () => {
 
 describe('the generic reason', () => {
   // @req FR:reactor/queue/rows.generic.reason
-  it('is never shown on a PR in Pending changes', () => {
+  it('is never shown on a PR in Waiting for the author', () => {
     const p = pr({ author: 'stranger', requested: ['owner'], threads: [{ resolved: false, lastAuthor: 'owner', lastBody: 'x', comments: [{ author: 'owner', body: 'x' }] }] });
     const row = buildQueue([p], ctx()).rows[0]!;
     expect(row.reason).not.toBe('Your decision is due.');

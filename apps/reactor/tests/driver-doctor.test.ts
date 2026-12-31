@@ -31,7 +31,7 @@ describe('the doctor: a known signature', () => {
     expect(asked).toBe(0);
     expect(r.doctor.runtime()).toEqual({ allow: ['Edit'], bypass: false });
     expect(JSON.parse(readFileSync(r.file, 'utf8'))).toMatchObject({ allow: ['Edit'], bypass: false });
-    expect(r.history).toEqual([[expect.stringMatching(/^Doctor: allowed `Edit` in the folder of a run after 1 refusal$/), 'o/r#640', true]]);
+    expect(r.history).toEqual([[expect.stringMatching(/^Failure check: allowed `Edit` in the folder of a run after 1 refusal$/), 'o/r#640', true]]);
     expect(r.logs.find(([e]) => e === 'driver.doctor')![1]).toMatchObject({ signature: 'refused:Edit:.claude', result: 'fixed', step: 1 });
   });
   // @req FR:reactor/sweep-driver/doctor.known
@@ -67,7 +67,7 @@ describe('the doctor: an unknown signature', () => {
     expect(prompts[0]).toMatch(/only read/);
     expect(prompts[0]).toContain('run-9');
     expect(r.doctor.runtime().allow).toEqual(['Bash']);
-    expect(r.history[0]![0]).toMatch(/^Doctor: allowed `Bash`/);
+    expect(r.history[0]![0]).toMatch(/^Failure check: allowed `Bash`/);
   });
   // @req FR:reactor/sweep-driver/doctor.fix.set
   it('rejects a verdict that asks for a change outside the fixed set, and asks the one question instead', async () => {

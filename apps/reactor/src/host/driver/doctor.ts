@@ -153,16 +153,16 @@ export function createDoctor(d: DoctorDeps): Doctor {
   /** A verdict fix is applied only when it is in the fixed set, and never changes the deny list. @req FR:reactor/sweep-driver/doctor.fix.set */
   const applyVerdict = (f: Failure, sig: string, v: Verdict): DiagnoseResult => {
     const k = v.fix.kind;
-    if (!(FIXES as readonly string[]).includes(k)) return { signature: sig, action: 'ask', cause: v.cause, question: 'The doctor asked for a change Reactor does not allow. What should it do?' };
+    if (!(FIXES as readonly string[]).includes(k)) return { signature: sig, action: 'ask', cause: v.cause, question: 'The failure check wants a change Reactor does not allow. What should happen?' };
     if (k === 'allow') {
-      if (!v.fix.tool || !ALLOWABLE.includes(v.fix.tool)) return { signature: sig, action: 'ask', cause: v.cause, question: 'The doctor asked for a tool that Reactor never allows. What should the AI session do instead?' };
+      if (!v.fix.tool || !ALLOWABLE.includes(v.fix.tool)) return { signature: sig, action: 'ask', cause: v.cause, question: 'The failure check wants a tool that Reactor never allows. What should the AI session do instead?' };
       if (!state.allow.includes(v.fix.tool)) state.allow.push(v.fix.tool);
       state.fixed[sig] = d.now();
       save();
       return { signature: sig, action: 'fixed', cause: v.cause, applied: { kind: 'allow', text: `allowed \`${v.fix.tool}\` in the folder of a run` } };
     }
     if (k === 'effort') {
-      if (!v.fix.value || !(EFFORTS_UP as readonly string[]).includes(v.fix.value)) return { signature: sig, action: 'ask', cause: v.cause, question: 'The doctor asked for an effort level Reactor does not know. Which level should it use?' };
+      if (!v.fix.value || !(EFFORTS_UP as readonly string[]).includes(v.fix.value)) return { signature: sig, action: 'ask', cause: v.cause, question: 'The failure check wants an effort level Reactor does not know. Which level should it use?' };
       state.effort = v.fix.value;
       state.fixed[sig] = d.now();
       save();
@@ -189,7 +189,7 @@ export function createDoctor(d: DoctorDeps): Doctor {
       const hit = known(f, sig);
       if (hit) {
         d.log('driver.doctor', { signature: sig, action: hit.applied?.text ?? 'ask', result: hit.action, key: f.key, step: 1 });
-        d.record(hit.applied ? `Doctor: ${hit.applied.text}` : `Doctor: ${hit.cause}`, f.key, hit.action === 'fixed');
+        d.record(hit.applied ? `Failure check: ${hit.applied.text}` : `Failure check: ${hit.cause}`, f.key, hit.action === 'fixed');
         return hit;
       }
       // Step 2: one session for each signature in an hour, one at a time. @req FR:reactor/sweep-driver/doctor.bound
@@ -205,10 +205,10 @@ export function createDoctor(d: DoctorDeps): Doctor {
       try {
         const report = await d.ask(doctorPrompt(f, d.file ? d.file.replace(/[\\/][^\\/]*$/, '') : ''), signal);
         const v = parseVerdict(report);
-        if (!v) { d.log('driver.doctor', { signature: sig, action: 'ask', result: 'no verdict', key: f.key, step: 2 }); const cause = f.error ?? 'The work failed.'; return { signature: sig, action: 'ask', cause, report: writeReport(f, sig, cause, [], 'Unknown. The doctor session found no cause.') }; }
+        if (!v) { d.log('driver.doctor', { signature: sig, action: 'ask', result: 'no verdict', key: f.key, step: 2 }); const cause = f.error ?? 'The work failed.'; return { signature: sig, action: 'ask', cause, report: writeReport(f, sig, cause, [], 'Unknown. The failure check found no cause.') }; }
         const out = applyVerdict(f, sig, v);
         d.log('driver.doctor', { signature: sig, action: out.applied?.text ?? 'ask', result: out.action, key: f.key, step: 2, evidence: v.evidence });
-        d.record(out.applied ? `Doctor: ${out.applied.text}` : `Doctor: ${out.cause}`, f.key, out.action === 'fixed');
+        d.record(out.applied ? `Failure check: ${out.applied.text}` : `Failure check: ${out.cause}`, f.key, out.action === 'fixed');
         const fix = out.applied?.text ?? v.question ?? `${v.fix.kind}${v.fix.tool ? ` ${v.fix.tool}` : ''}`;
         const full = { ...out, report: writeReport(f, sig, v.cause, v.evidence, fix) };
         return out.action === 'ask' && v.question ? { ...full, question: v.question } : full;

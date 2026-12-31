@@ -41,7 +41,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - **FR:open.groups.layered.count** (P2): Page MUST show the rolled-up count on a closed parent
     - **FR:open.groups.layered.filtered** (P2): Page MUST drop a parent with no row after the filters, and MUST count only the rows left in a sub-group and its parent
   - **FR:open.groups.sub.rule** (P1): Page MUST show the rows of any group all in sub-groups or all flat, MUST show sub-group headers only when two or more sub-groups are not empty, and MUST fail the build when a row sits loose beside sub-groups
-  - **FR:open.groups.decision.subs** (P1): Page MUST split Needs decision by kind into Questions, Approvals, Suggested tasks, and Escalations, each with a row home, and hide an empty kind
+  - **FR:open.groups.decision.subs** (P1): Page MUST split Needs decision by kind into Questions, Approvals, Suggested tasks, and AI needs help, each with a row home, and hide an empty kind
   - **FR:open.groups.flat** (P1): Page MUST show each sub-group as its own group, titled `Parent: Child` with the parent's emoji, when the owner sets the layout to Grouped, and MUST reuse the saved open state of each sub-group
     - A group with no sub-groups keeps its title
   - ~~**FR:open.groups.layout**~~: [deprecated: FR:open.list] Page MUST offer the layout in Settings (`FR:settings.layout`), keep it across visits, and default it to Layered
@@ -113,9 +113,9 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.rows.extras.comment** (P3): Row MUST show the comment tag as `💬` and its age, with the comment text on hover
   - **FR:open.rows.extras.server** (P2): Row MUST open the server link through the host, outside the pane
     - **FR:open.rows.extras.server.state** (P2): The server state of a row in Needs live test MUST read the host's `serverState` (`starting` or `running`; a row with a server address and no state is running; a row with neither has no server)
-  - **FR:open.groups.live.split** (P2): Needs live test MUST hold two groups, `Active server` (a PR whose dev server starts or runs, as the host's group `live-active` says) and `Pending` (every other PR), each titled with its count, and both MUST open by default
+  - **FR:open.groups.live.split** (P2): Needs live test MUST hold two groups, `Active server` (a PR whose dev server starts or runs, as the host's group `live-active` says) and `Waiting for a server` (every other PR), each titled with its count, and both MUST open by default
     - **FR:open.groups.live.active** (P2): A row in Active server MUST be larger than a normal row: under the PR title it MUST show the server address as a link, or `Starting` while the server starts, and the test instructions from the PR's test plan, or `No test plan in this PR` when the PR has none
-      - **FR:open.groups.live.open** (P1): A row with a running server MUST show the address nowhere, and MUST offer one prominent Open server button (a link in the Pending group) that opens the server in the pane, as the Server tab of its PR; the test steps MUST show once, in the details The active server row MUST also offer Open in browser (secondary, external-link icon), then the test count.
+      - **FR:open.groups.live.open** (P1): A row with a running server MUST show the address nowhere, and MUST offer one prominent Open server button (a link in the Waiting for a server group) that opens the server in the pane, as the Server tab of its PR; the test steps MUST show once, in the details The active server row MUST also offer Open in browser (secondary, external-link icon), then the test count.
       - **FR:details.wrap** (P1): Every value in the details, links included, MUST wrap inside its container and break a long word
       - **FR:details.markdown** (P1): Test steps, blockers, and every detail text MUST show as formatted markdown (lists with sub-bullets, code spans, bold, italics, links), never as raw markers.
       - **FR:details.markdown.safe** (P1): Markdown MUST build elements, never HTML; raw HTML shows as text, and only http and https links are links, which open by FR:link.external.
@@ -437,7 +437,7 @@ Project Maintainer needs every board action on the keyboard so that they clear t
 - ~~**FR:keys.search**~~: [deprecated: FR:filter.search.keys] `/` MUST focus the search field
 - ~~**FR:keys.scope**~~: [deprecated: FR:keys.mod] `s` MUST focus the scope rail
 - ~~**FR:keys.group**~~: [deprecated: FR:keys.mod] `g` then a digit from 1 to 6 MUST move the focus to the first row of that group, in Flat and in Layered
-  - Groups 1 to 6 are Recommend: Approve, Needs decision, Recommend: Request changes, Needs live test, Needs Autopilot Approved, and Needs Autopilot Pending review
+  - Groups 1 to 6 are Recommend: Approve, Needs decision, Recommend: Request changes, Needs live test, Needs Autopilot Approved, and Needs Autopilot Waiting for reviewers
   - ~~**FR:keys.group.open**~~: [deprecated: FR:keys.mod] Page MUST open a closed group it jumps to
 - **FR:keys.escape** (P2): `Esc` MUST clear the search first, then close an open menu
 - ~~**FR:keys.help**~~: [deprecated: FR:keys.sheet] `?` MUST open a cheat sheet that lists these keys
@@ -861,10 +861,10 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:state.queue.follow** (P1): The page MUST read the queue again when `view.queue.at` of the driver changes, so the Queued for AI group follows the driver and not the board read.
   - **FR:look.header.filters** (P2): While the nav is hidden, the command bar MUST hold a `Filters` command with a chevron before `Refresh`, which shows the nav.
   - **FR:open.groups.wip.age** (P1): Each WIP row MUST show the age of its WIP label as `WIP {age}` and flag it when the label is over 24 hours old
-  - **FR:open.groups.wip.format** (P1): `My WIP` MUST render as any other top-level group, through the same component, with the same header, count, chevron, rows, and border, and an emoji in its title (`🚧 My WIP`).
+  - **FR:open.groups.wip.format** (P1): `Your work in progress` MUST render as any other top-level group, through the same component, with the same header, count, chevron, rows, and border, and an emoji in its title (`🚧 My WIP`).
   - **FR:act.pin** (P1): The top command set MUST be Refresh, the main AI action, Comment, and Pin last, and Pin MUST move the row to or from `Pinned` at once
   - **FR:act.pin.filters** (P1): A pinned row MUST ignore the nav filters (collection, repo, milestone, and Needs me) in the Pinned view and MUST show a small chip when `detail.pinnedHidden` says the PR is hidden, snoozed, or in a repo not included.
-  - **FR:open.groups.waiting.review** (P2): `Needs review` (was `Waiting for review`; Waiting on others, between Approved and Pending changes) MUST hold an Autopilot PR that waits on a reviewer, with the reviewer from `detail.waitingReview` on the row; its title MUST differ from the parent `Needs review`.
+  - **FR:open.groups.waiting.review** (P2): `Needs review` (was `Waiting for review`; Waiting on others, between Approved and Waiting for the author) MUST hold an Autopilot PR that waits on a reviewer, with the reviewer from `detail.waitingReview` on the row; its title MUST differ from the parent `Needs review`.
   - **FR:open.groups.pending.counts** (P1): The count of Queued for AI MUST read the same totals as the nav count, with no recount of its own
   - **FR:open.groups.pending.counts.filtered** (P1): Page MUST count Queued for AI and its sub-groups from the rows in view while a repo, milestone, or search filter is on, so a count never exceeds the rows listed
   - **FR:open.groups.pinned** (P1): `📌 Pinned` MUST be the first top-level group, above Needs review, with the title, count, and guide text of other top-level groups, and MUST show only while the Pinned nav item is selected; the board shows no empty Pinned header.
@@ -884,7 +884,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:open.rows.turn** (P1): A row MUST show the tag `With {login}` when `detail.assignee` is set (that person is assigned or was handed the PR), and `Adopted (bot)` when `detail.adopted` is `bot`.
   - **FR:settings.adoptbots** (P2): Settings > Sweep > Options MUST offer the switch `Drive bot PRs (Dependabot, Renovate)` for `queue.adoptBots`, off when unset, with the info `Reactor treats bot PRs in your repos as yours so they do not wait forever.`
   - **FR:act.draft** (P1): A row with `detail.draftReview` MUST show the reason `You have a draft review`; when the host answers an AI action with `confirm: 'draft-review'`, Page MUST show a confirm dialog with the host message and, on confirm, send the same call with `confirm: true`, and on decline send nothing more and show no error.
-  - **FR:groups.names.unique** (P1): Every group and subgroup MUST have its own name: `My WIP`, `WIP` (Waiting on others), `Approved by others` (Needs Autopilot), `Approved` (Waiting on others), and the top-level `Queued for AI`.
+  - **FR:groups.names.unique** (P1): Every group and subgroup MUST have its own name: `Your work in progress`, `WIP` (Waiting on others), `Approved by others` (Needs Autopilot), `Approved` (Waiting on others), and the top-level `Queued for AI`.
   - **FR:look.header.nav.center** (P2): The nav toggle MUST sit at the same height, centered in the 48px header, whether the nav shows or is hidden.
   - **FR:look.header.toggle** (P2): The pane toggle MUST be at the end of the pane's top bar while the pane is open, and at the far end of the list header while it is closed; the nav's right line MUST NOT show in the header while the nav is collapsed; the search box MUST fill the command bar height with no corner radius.
   - **FR:look.header.line** (P2): One horizontal line MUST run across the top bar over the nav, the list, and the browser; the nav toggle MUST stay clickable in the native window; Settings and Monitoring MUST hide Refresh and the browser toggle and keep the nav.

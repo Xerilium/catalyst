@@ -506,7 +506,7 @@ describe("what's using it", () => {
     await waitFor(() => expect(within(q).getAllByRole('row')).toHaveLength(3));
     const rows = within(q).getAllByRole('row').slice(1);
     // Oldest first; a snooze is no AI request.
-    expect(rows.map((r) => r.textContent)).toEqual(['acme/app 5Not on the board nowMessage agent2 min ago', 'acme/app 1Title 1Review1 min ago']);
+    expect(rows.map((r) => r.textContent)).toEqual(['acme/app 5Not on the board nowMessage AI2 min ago', 'acme/app 1Title 1Review1 min ago']);
     expect(within(q).queryAllByRole('button', { name: /^Cancel/ })).toHaveLength(0);
   });
 
@@ -545,9 +545,9 @@ describe("what's using it", () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Review on app#1' })).toBeNull());
     expect(host.setAction).not.toHaveBeenCalled();
     // Enter on a row opens it too. A comment shows its full text, and the PR left the board.
-    within(q).getByRole('button', { name: 'Details of message agent on acme/app#5' }).focus();
+    within(q).getByRole('button', { name: 'Details of message AI on acme/app#5' }).focus();
     await user.keyboard('{Enter}');
-    const c = await screen.findByRole('dialog', { name: 'Message agent on app#5' });
+    const c = await screen.findByRole('dialog', { name: 'Message AI on app#5' });
     expect(c.textContent).toContain('fix the flaky test');
     expect(c.textContent).toContain('then rerun');
     expect(within(c).getByRole('region', { name: 'Still needed?' }).textContent).toContain('Check whether this');

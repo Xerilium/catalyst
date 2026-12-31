@@ -210,7 +210,7 @@ describe('release and action text', () => {
   // @req FR:reactor/actions/set.kinds.text
   it('describes and marks every kind', () => {
     for (const k of ACTION_KINDS) { expect(ACTION_TEXT[k]).toBeTruthy(); expect(ACTION_ICON[k]).toBeTruthy(); }
-    expect(ACTION_TEXT.done).toBe('Done: I did it, refresh the row');
+    expect(ACTION_TEXT.done).toBe('Done: You did it, refresh the row');
     expect(ACTION_KINDS).toEqual(expect.arrayContaining(['blocker', 'priority', 'stretch']));
   });
   // @req FR:reactor/actions/set.kinds

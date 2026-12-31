@@ -75,4 +75,23 @@ describe('the Focus card of a decision', () => {
     expect(within(card).getByRole('button', { name: 'Open the PR' })).toBeInTheDocument();
     void act;
   });
+  // @req FR:reactor/focus/card.decision.answers
+  // @req FR:reactor/focus/undo.hold.answer
+  it('sends the chosen answer to the host after the hold, and not before', async () => {
+    const setComment = vi.fn(async () => undefined);
+    const user = await go([decide(1)], { setComment });
+    await user.click(within(screen.getByTestId('focus-card')).getByRole('radio', { name: 'Rebase onto release' }));
+    expect(await screen.findByTestId('focus-held-undo')).toBeInTheDocument();
+    expect(setComment).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId('focus-send-now'));
+    expect(setComment).toHaveBeenCalledWith(expect.stringContaining('#1'), 'Which base should Autopilot rebase onto? Rebase onto release');
+  });
+  // @req FR:reactor/focus/undo.hold.answer
+  it('posts no answer when the owner undoes the hold', async () => {
+    const setComment = vi.fn(async () => undefined);
+    const user = await go([decide(1)], { setComment });
+    await user.click(within(screen.getByTestId('focus-card')).getByRole('radio', { name: 'Rebase onto main' }));
+    await user.click(await screen.findByTestId('focus-held-undo'));
+    expect(setComment).not.toHaveBeenCalled();
+  });
 });

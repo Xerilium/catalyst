@@ -525,10 +525,10 @@ describe('the Chat tab', () => {
       return p.wrap(<div>board</div>);
     }
     render(<P />);
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('title', 'app 1 agent · Available'));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('title', 'app 1 AI · Available'));
     const tab = screen.getByRole('tab', { name: 'Chat' });
     expect(tab.querySelector('[data-testid="chat-presence"]')).toHaveAttribute('data-state', 'available');
-    expect(screen.queryByRole('button', { name: /^app 1 agent, / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^app 1 AI, / })).toBeNull();
   });
   /** @req FR:reactor/chat/notify.reply */
   it('shows a note anchored to the Chat tab when the agent replied, opens the chat on click, and closes on Esc', async () => {
@@ -541,13 +541,13 @@ describe('the Chat tab', () => {
       return p.wrap(<div>board</div>);
     }
     render(<P />);
-    const note = await screen.findByRole('dialog', { name: 'app 1 agent replied' });
+    const note = await screen.findByRole('dialog', { name: 'app 1 AI replied' });
     expect(note).toHaveTextContent('All fixed.');
     // A card the pane header opens mounts in the pane layer that spans the window, not in the clipped layer beside the pane. @req FR:reactor/app/pane.layer.header
     expect(screen.getByTestId('layer-pane-root')).toContainElement(note);
     expect(screen.getByTestId('layer-root')).not.toContainElement(note);
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'app 1 agent replied' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'app 1 AI replied' })).toBeNull());
   });
   /** @req FR:reactor/chat/tab.pane */
   it('switches to Chat when something asks for it, and Close returns to the PR tab', async () => {

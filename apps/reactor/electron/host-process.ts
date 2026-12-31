@@ -52,7 +52,7 @@ if (parent) {
       rpc.on('drain', (on) => sweep.driver.drain(!!on));
       rpc.on('quit', (s) => sweep.driver.setQuit(s as never));
       rpc.on('catchUp', (reason) => void store.catchUp(reason as 'resume' | 'unlock' | 'focus'));
-      if (init.restarted) sweep.driver.record({ key: 'reactor', kind: 'action', action: 'host-restarted', what: 'Host restarted: Reactor started its host again. Running sessions kept working.', outcome: 'done' });
+      if (init.restarted) sweep.driver.record({ key: 'reactor', kind: 'action', action: 'host-restarted', what: 'Reactor restarted its background work. Running sessions kept working.', outcome: 'done' });
       rpc.emit('ready', { origin: host.origin, entry: host.entry, port: host.port });
     })().catch((e) => { process.stderr.write(`host failed: ${e instanceof Error ? e.message : String(e)}\n`); process.exit(1); });
   });

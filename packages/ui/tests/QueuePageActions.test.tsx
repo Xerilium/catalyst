@@ -40,7 +40,7 @@ describe('actions', () => {
     // Flat icons and a tooltip each, with no description line and no emoji.
     for (const o of items) { expect(o.querySelector('svg')).not.toBeNull(); expect(o.querySelector('.rx-md')).toBeNull(); expect(o.textContent).not.toMatch(/\p{Extended_Pictographic}/u); }
     expect(items.find((o) => o.textContent === 'Refresh')).toHaveAttribute('title', 'Reads this PR again after you acted outside Reactor');
-    expect(items.find((o) => o.textContent === 'Review')).toHaveAttribute('title', 'Ask an agent to review it');
+    expect(items.find((o) => o.textContent === 'Review')).toHaveAttribute('title', 'Ask AI to review it');
     await user.keyboard('{Escape}');
     const two = (await menu(user, 2)).map((o) => o.textContent ?? '');
     expect(two.some((x) => /^Autopilot/.test(x))).toBe(false);
@@ -315,7 +315,7 @@ describe('actions', () => {
     await choose(user, 1, /^Message$/);
     const box = within(rowOf(1)).getByRole('textbox');
     expect(box).toHaveAttribute('rows', '3');
-    expect(box).toHaveAttribute('placeholder', 'Write a message for the agent on this PR');
+    expect(box).toHaveAttribute('placeholder', 'Write a message for the AI on this PR');
     await user.type(box, 'Looks odd');
     await act(async () => hh.fire());
     expect(within(rowOf(1)).getByRole('textbox')).toHaveValue('Looks odd');

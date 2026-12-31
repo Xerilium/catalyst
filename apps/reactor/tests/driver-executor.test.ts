@@ -567,7 +567,7 @@ describe('worktrees', () => {
     const second = await x.w.prepare(work(), 'o_r_5');
     expect(second.dir).not.toBe(first.dir);
     expect(x.calls.some((c) => c[3] === 'reset')).toBe(false);
-    expect(x.notes).toEqual([['o/r#5', 'Reactor kept the worktree of o/r#5: it has uncommitted changes. This run works in a new one.']]);
+    expect(x.notes).toEqual([['o/r#5', 'Reactor kept the working folder of o/r#5: it has uncommitted changes. This run uses a new one.']]);
     await second.cleanup();
     x.dirty.clear();
     x.ahead.add(first.dir);
@@ -728,7 +728,7 @@ describe('worktrees', () => {
     expect(x.calls.slice(before).filter((c) => c[0] === 'gh' || c.includes('fetch'))).toEqual([]);
     expect(await x.w.sweep!()).toMatchObject({ worktrees: 0, kept: 1 });
     expect(x.dirs.has(t.dir)).toBe(true);
-    expect(x.notes).toEqual([['o/r#5', 'Reactor kept the worktree of o/r#5: it has uncommitted changes.']]);
+    expect(x.notes).toEqual([['o/r#5', 'Reactor kept the working folder of o/r#5: it has uncommitted changes.']]);
     x.dirty.clear();
     x.ahead.add(t.dir);
     expect(await x.w.sweep!()).toMatchObject({ worktrees: 0, kept: 1 });

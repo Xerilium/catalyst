@@ -159,20 +159,20 @@ describe('the AI platform row of the Sweep card', () => {
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.autoResolve': 'false' }));
   });
   /** @req FR:reactor/sweep-driver/settings.card.web */
-  it('offers Let agents read sites, off when unset, and shows the sites field only while it is on', async () => {
+  it('offers Let AI read sites, off when unset, and shows the sites field only while it is on', async () => {
     const user = userEvent.setup();
     const puts: Record<string, string>[] = [];
     const vals: Record<string, string> = { 'queue.owners': 'acme' };
     const r = rig({ preflight: vi.fn(async () => ({ ok: true, checks: [] })), policy: vi.fn(async (next?: Record<string, string>) => { if (next) { puts.push(next); Object.assign(vals, next); } return { file: '/x', values: { ...vals }, repos: [] }; }) });
     const card = await show(r.h, driver(r.h as never, VIEW));
     await options(user);
-    const sw = within(card).getByRole('switch', { name: 'Let agents read sites' });
+    const sw = within(card).getByRole('switch', { name: 'Let AI read sites' });
     expect(sw).not.toBeChecked();
-    expect(within(card).queryByRole('textbox', { name: 'Sites agents may read' })).toBeNull();
+    expect(within(card).queryByRole('textbox', { name: 'Sites AI may read' })).toBeNull();
     await user.click(sw);
     await waitFor(() => expect(puts).toContainEqual({ 'queue.agent.web': 'true' }));
-    await waitFor(() => expect(within(card).getByRole('switch', { name: 'Let agents read sites' })).toBeChecked());
-    const box = await within(card).findByRole('textbox', { name: 'Sites agents may read' });
+    await waitFor(() => expect(within(card).getByRole('switch', { name: 'Let AI read sites' })).toBeChecked());
+    const box = await within(card).findByRole('textbox', { name: 'Sites AI may read' });
     await user.type(box, 'github.com');
     await user.tab();
     await waitFor(() => expect(puts).toContainEqual({ 'queue.agent.webSites': 'github.com' }));
@@ -275,7 +275,7 @@ describe('the AI platform row of the Sweep card', () => {
     await options(user);
     const test = screen.getByRole('button', { name: 'Test connection' });
     expect(test).toHaveAttribute('aria-disabled', 'true');
-    expect(test).toHaveAttribute('title', 'This version of the Reactor host cannot run the test yet.');
+    expect(test).toHaveAttribute('title', 'This version of Reactor cannot run the test yet. Update Reactor.');
     await user.click(test);
     expect(verify).not.toHaveBeenCalled();
   });

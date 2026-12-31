@@ -34,7 +34,7 @@ export interface Cleaner {
 
 const DISPATCH: readonly string[] = ['review', 'sweep', 'assist', 'loop'];
 const DONE_WORD: Record<string, string> = { review: 'Cleaned up: Already reviewed', sweep: 'Cleaned up: Already swept', assist: 'Cleaned up: Assist already ran' };
-const BUSY = 'Cleaned up: An agent session already works on it';
+const BUSY = 'Cleaned up: An AI session is already working on it';
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const repoOf = (key: string) => key.slice(0, key.indexOf('#')).toLowerCase();
 const numOf = (key: string) => Number(key.slice(key.indexOf('#') + 1));
@@ -136,7 +136,7 @@ export function createCleaner(d: CleanerDeps): Cleaner {
       if (!leftBoard(list, { key, kind: 'context', at: new Date(0).toISOString(), source: 'request' })) continue;
       const s = await stateOf(key);
       if (s !== 'merged' && s !== 'closed') continue;
-      if (await d.contexts!.close(key).catch(() => false)) out.push({ at: new Date(now()).toISOString(), key, kind: 'context', reason: `Closed the PR context: PR ${s}` });
+      if (await d.contexts!.close(key).catch(() => false)) out.push({ at: new Date(now()).toISOString(), key, kind: 'context', reason: `Closed the saved AI notes: The PR is ${s}` });
     }
     return out;
   };

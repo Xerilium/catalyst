@@ -350,10 +350,10 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       const anum = typeof b.number === 'number' ? b.number : 0;
       const track = stepper(extras, arepo, anum);
       track('autopilot');
-      const r = await extras.autopilot.attach(arepo, anum).catch((e: unknown) => { track('failed', e instanceof Error ? e.message : undefined); extras.history?.record({ key: `${arepo}#${anum}`, kind: 'action', action: 'autopilot', what: "Couldn't add the Autopilot label", outcome: 'failed', cause: e instanceof Error ? e.message : undefined }); throw e; });
-      if (!r.added) { track('failed', r.note); extras.history?.record({ key: `${arepo}#${anum}`, kind: 'action', action: 'autopilot', what: "Couldn't add the Autopilot label", outcome: 'failed', cause: r.note }); throw new ActionError(409, r.note ?? 'Reactor could not add the Autopilot label.'); }
+      const r = await extras.autopilot.attach(arepo, anum).catch((e: unknown) => { track('failed', e instanceof Error ? e.message : undefined); extras.history?.record({ key: `${arepo}#${anum}`, kind: 'action', action: 'autopilot', what: "Couldn't turn on Autopilot", outcome: 'failed', cause: e instanceof Error ? e.message : undefined }); throw e; });
+      if (!r.added) { track('failed', r.note); extras.history?.record({ key: `${arepo}#${anum}`, kind: 'action', action: 'autopilot', what: "Couldn't turn on Autopilot", outcome: 'failed', cause: r.note }); throw new ActionError(409, r.note ?? 'Reactor could not turn on Autopilot.'); }
       track('done');
-      extras.history?.record({ key: `${arepo}#${anum}`, kind: 'action', action: 'autopilot', what: 'Added the Autopilot label', outcome: 'done' });
+      extras.history?.record({ key: `${arepo}#${anum}`, kind: 'action', action: 'autopilot', what: 'Turned on Autopilot', outcome: 'done' });
       json(res, 200, r);
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
@@ -374,7 +374,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       const pr = await landed(repo, await extras.install.upgrade({ repo, version: typeof b.version === 'string' ? b.version : '', ...modeOf(b.mode, b.branch), ...pmOf(b.pm) }));
       // The label goes on after the PR opens; a repo with no label says so, and the PR stays open. @req FR:reactor/app/host.upgrade.autopilot
       if (b.autopilot === true && extras.autopilot) track('autopilot', undefined, pr.number);
-      const ap = b.autopilot === true && extras.autopilot ? await extras.autopilot.attach(repo, pr.number).catch((e: unknown) => ({ added: false, label: '', note: e instanceof Error ? e.message : 'Reactor could not add the Autopilot label.' })) : undefined;
+      const ap = b.autopilot === true && extras.autopilot ? await extras.autopilot.attach(repo, pr.number).catch((e: unknown) => ({ added: false, label: '', note: e instanceof Error ? e.message : 'Reactor could not turn on Autopilot.' })) : undefined;
       track(ap && !ap.added ? 'failed' : 'done', ap && !ap.added ? ap.note : undefined, pr.number);
       extras.history?.record({ key: repo, kind: 'check', action: 'upgrade', what: 'Upgrade PR', outcome: 'done', ...prItems(pr), ...(ap && !ap.added && ap.note ? { items: [ap.note] } : {}) });
       json(res, 200, ap ? { ...pr, autopilot: ap } : pr);

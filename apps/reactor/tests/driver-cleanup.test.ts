@@ -103,8 +103,8 @@ describe('stale queue cleanup', () => {
       runs: [run('o/r#1', 'sweep', 'running')],
     });
     expect((await r.c.sweep()).map((x) => [x.key, x.kind, x.reason])).toEqual([
-      ['o/r#1', 'review', 'Cleaned up: An agent session already works on it'],
-      ['o/r#2', 'review', 'Cleaned up: An agent session already works on it'],
+      ['o/r#1', 'review', 'Cleaned up: An AI session is already working on it'],
+      ['o/r#2', 'review', 'Cleaned up: An AI session is already working on it'],
     ]);
     expect(r.a.s.comments).toHaveLength(1);
   });
@@ -169,6 +169,6 @@ describe('PR context cleanup', () => {
     const r = rig({ list: board([row(2)]), state: { 'o/r#1': 'merged' }, contexts: { keys: () => ['o/r#1', 'o/r#2'], close: async (k) => { closed.push(k); return true; } } });
     const out = await r.c.sweep();
     expect(closed).toEqual(['o/r#1']);
-    expect(out).toEqual([expect.objectContaining({ key: 'o/r#1', kind: 'context', reason: 'Closed the PR context: PR merged' })]);
+    expect(out).toEqual([expect.objectContaining({ key: 'o/r#1', kind: 'context', reason: 'Closed the saved AI notes: The PR is merged' })]);
   });
 });

@@ -25,7 +25,7 @@ describe('the Desktop bridge', () => {
   });
   // @req FR:reactor/releases/agents.bridge.setting
   it('is off when the owner turns agents.desktopBridge off', () => {
-    expect(rig({ values: { 'agents.desktopBridge': 'false' } }).tools.bridge()).toEqual({ available: false, reason: 'The Desktop bridge is off in Settings.' });
+    expect(rig({ values: { 'agents.desktopBridge': 'false' } }).tools.bridge()).toEqual({ available: false, reason: 'The Claude Desktop link is off. Turn it on in Settings.' });
   });
   // @req FR:reactor/releases/agents.bridge
   it('passes the Claude Code variables on, and never a GitHub, registry or Anthropic key', () => {
@@ -101,7 +101,7 @@ describe('the Desktop bridge', () => {
   it('says what failed when calls fail, pauses after three, and logs each outcome with no prompt or id', async () => {
     const r = rig({ answers: [{ code: 1, out: '' }, { code: 1, out: '' }, { code: 1, out: '' }] });
     for (let n = 0; n < 3; n++) await expect(r.tools.events('secret-id')).rejects.toThrow('exited with code 1');
-    expect(r.tools.bridge().reason).toBe('The Desktop bridge is paused: the last call exited with code 1. It tries again in 10 min.');
+    expect(r.tools.bridge().reason).toBe('The Claude Desktop link is paused: the last call exited with code 1. It tries again in 10 min.');
     expect(r.logs.map((l) => [l.event, l.fields.tool, l.fields.outcome, l.fields.reason])).toEqual(Array(3).fill(['bridge.call', 'list_events', 'failed', 'exited with code 1']));
     expect(JSON.stringify(r.logs)).not.toContain('secret-id');
     const ok = rig({ answers: [wrap([])] });

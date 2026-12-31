@@ -22,8 +22,10 @@ Publishing to GitHub Releases also needs `GH_TOKEN`.
 
 ## Updates
 
-An installed app checks GitHub Releases at start. It asks before it downloads, and again before it restarts. Set `REACTOR_NO_UPDATE=1` to turn the check off. macOS updates need a signed build.
+The update check is off: Reactor has no release feed of its own yet (`RELEASE_FEED` in `electron/update.ts`). An installed app does not check for or offer updates.
+
+When the feed is on, an installed app checks at start, asks before it downloads, and asks again before it restarts. `REACTOR_NO_UPDATE=1` turns the check off. macOS updates need a signed build.
 
 ## Open items
 
-- App icon: add `build/icon.icns`, `build/icon.ico`, and `build/icon.png`. The Electron icon ships until then.
+- Only `build/icon.ico` is missing. Windows uses `build/icon.png` until then.

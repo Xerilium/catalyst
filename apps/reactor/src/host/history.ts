@@ -30,8 +30,8 @@ export function createHistory(): History {
 /** What each action did, and what it says when it could not. @req FR:reactor/chat/activity.voice */
 const WHAT: Record<string, [string, string]> = {
   done: ['Marked done', 'mark it done'], review: ['Requested a review', 'request a review'], snooze: ['Snoozed', 'snooze it'], approve: ['Approved', 'approve it'],
-  ready: ['Took it out of draft', 'take it out of draft'], autopilot: ['Added the Autopilot label', 'add the Autopilot label'], 'assign-me': ['Assigned it to you', 'assign it to you'],
-  'hand-off': ['Handed it off', 'hand it off'], 'assign-back': ['Assigned it back to you', 'assign it back to you'], sweep: ['Requested a sweep', 'request a sweep'], live: ['Flagged for a live test', 'flag it for a live test'],
+  ready: ['Took it out of draft', 'take it out of draft'], autopilot: ['Turned on Autopilot', 'turn on Autopilot'], 'assign-me': ['Assigned it to you', 'assign it to you'],
+  'hand-off': ['Assigned it to someone else', 'assign it'], 'assign-back': ['Assigned it back to you', 'assign it back to you'], sweep: ['Requested a sweep', 'request a sweep'], live: ['Flagged for a live test', 'flag it for a live test'],
   pin: ['Pinned', 'pin it'], 'run-now': ['Started it now', 'start it'], 're-request-review': ['Asked for review again', 'ask for review again'], 'request-changes': ['Requested changes', 'request changes'],
   refresh: ['Refreshed', 'refresh it'], blocker: ['Flagged as a blocker', 'flag it as a blocker'], priority: ['Flagged as priority', 'flag it as priority'], stretch: ['Flagged as a stretch goal', 'flag it as a stretch goal'],
   assist: ['Asked for help on it', 'ask for help on it'], loop: ['Requested a PR loop', 'request a PR loop'], 'loop-autopilot': ['Requested a PR loop, then Autopilot', 'request a PR loop'],
@@ -68,7 +68,7 @@ export function withHistory(actions: Actions, h: History): Actions {
       const end = h.begin();
       try {
         const r = await actions.act(key, body);
-        h.record({ key, kind: 'action', action: kind, what: (r as { ready?: boolean }).ready ? 'Took it out of draft and added the Autopilot label' : said(kind, true), outcome: 'done' });
+        h.record({ key, kind: 'action', action: kind, what: (r as { ready?: boolean }).ready ? 'Took it out of draft and turned on Autopilot' : said(kind, true), outcome: 'done' });
         return r;
       } catch (e) {
         h.record({ key, kind: 'action', action: kind, what: said(kind, false), outcome: 'failed', cause: why(e) });
@@ -76,11 +76,11 @@ export function withHistory(actions: Actions, h: History): Actions {
       } finally { end(); }
     },
     // Nothing saved, nothing changed, so nothing to say. @req FR:reactor/chat/activity.feed
-    clearAction(key) { const had = actions.get().actions.some((x) => x.key === key); actions.clearAction(key); if (had) h.record({ key, kind: 'action', action: 'clear', what: 'Cleared the saved action', outcome: 'done' }); },
+    clearAction(key) { const had = actions.get().actions.find((x) => x.key === key); actions.clearAction(key); if (had) h.record({ key, kind: 'action', action: 'clear', what: had.kind === 'snooze' ? 'Ended the snooze' : `Cancelled the queued ${had.kind}`, outcome: 'done' }); },
     setComment(key, body) {
-      try { const r = actions.setComment(key, body); h.record({ key, kind: 'action', action: 'comment', what: 'Saved comment', outcome: 'done' }); return r; }
-      catch (e) { h.record({ key, kind: 'action', action: 'comment', what: 'Saved comment', outcome: 'failed', cause: why(e) }); throw e; }
+      try { const r = actions.setComment(key, body); h.record({ key, kind: 'action', action: 'comment', what: 'Saved your message for the AI', outcome: 'done' }); return r; }
+      catch (e) { h.record({ key, kind: 'action', action: 'comment', what: 'Saved your message for the AI', outcome: 'failed', cause: why(e) }); throw e; }
     },
-    clearComment(key) { actions.clearComment(key); h.record({ key, kind: 'action', action: 'comment', what: 'Cleared the saved comment', outcome: 'done' }); },
+    clearComment(key) { actions.clearComment(key); h.record({ key, kind: 'action', action: 'comment', what: 'Removed your message for the AI', outcome: 'done' }); },
   };
 }

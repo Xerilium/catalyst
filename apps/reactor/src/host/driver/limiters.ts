@@ -37,7 +37,7 @@ export function limiters(o: { starveMs: number; backoffMs: number; resolves: num
     { id: 'bot.rebase', what: 'Time a bot has to rebase its own PR', value: min(o.botWaitMs), why: 'Dependency bots rebase themselves; resolving first would fight the bot.' },
     { id: 'threads.pass', what: 'Threads resolved in one pass', value: `${RESOLVE_MAX}, every ${min(RESOLVE_EVERY_MS)}`, why: 'Each resolve is a GitHub write; a small pass keeps the rate low and the History readable.' },
     { id: 'depends.read', what: 'Dependency reads', value: `${NATIVE_PER_PASS} per pass, each PR every ${min(NATIVE_FRESH_MS)}`, why: 'Each read is one GitHub call; a dependency rarely changes within minutes.' },
-    { id: 'worktree.sweep', what: 'Worktrees removed in one pass', value: String(SWEEP_LIMIT), why: 'Removing hundreds at once loads the disk and slows runs; passes finish a backlog over a few reads.' },
+    { id: 'worktree.sweep', what: 'Working folders removed in one pass', value: String(SWEEP_LIMIT), why: 'Removing hundreds at once loads the disk and slows runs; passes finish a backlog over a few reads.' },
     { id: 'disk.scan', what: 'One size scan of a folder', value: `${Math.round(SCAN_TIMEOUT_MS / 1000)} s`, why: 'A scan of a huge tree took minutes and loaded the machine; the last good value is kept.' },
     { id: 'governor.hold', what: 'New sessions while the machine is busy', value: 'by CPU and memory marks', why: 'Sessions start only below the CPU and memory marks you set, so the Mac stays usable.', dynamic: true },
     { id: 'quick.slots', what: 'Actions with no AI at once', value: 'by speed of the machine', why: 'Status updates are light; the count follows how fast the last ones finished.', dynamic: true },

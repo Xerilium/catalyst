@@ -119,12 +119,12 @@ describe('httpHost post', () => {
   });
   // @req FR:reactor/board-page/notify.action
   it('refuses a path that is not a route of this host, and throws the host message on a refusal', async () => {
-    const f = vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ message: 'The driver is not paused.' }) }));
+    const f = vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ message: 'Auto-sweep is not paused, so there is nothing to resume.' }) }));
     vi.stubGlobal('fetch', f);
     await expect(httpHost().post!('https://example.com/api/x')).rejects.toThrow('not a route');
     await expect(httpHost().post!('/api/../x')).rejects.toThrow('not a route');
     expect(f).not.toHaveBeenCalled();
-    await expect(httpHost().post!('/api/driver/resume')).rejects.toThrow('The driver is not paused.');
+    await expect(httpHost().post!('/api/driver/resume')).rejects.toThrow('Auto-sweep is not paused, so there is nothing to resume.');
   });
 });
 

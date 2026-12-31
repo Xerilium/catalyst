@@ -60,7 +60,7 @@ export function createRpc(port: Port, { timers = { set: setTimeout, clear: clear
   return {
     call: (name, args, timeoutMs = CALL_MS) => new Promise((ok, fail) => {
       const id = next++;
-      const timer = timers.set(() => { waiting.delete(id); fail(new Error(`The host did not answer ${name} in time.`)); }, timeoutMs);
+      const timer = timers.set(() => { waiting.delete(id); fail(new Error(`Reactor did not answer ${name} in time. Try again.`)); }, timeoutMs);
       (timer as { unref?: () => void }).unref?.();
       waiting.set(id, { ok: ok as (v: unknown) => void, fail, timer });
       try { port.postMessage({ t: 'req', id, name, args }); } catch (e) { waiting.delete(id); timers.clear(timer); fail(e instanceof Error ? e : new Error(String(e))); }

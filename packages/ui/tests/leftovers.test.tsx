@@ -85,8 +85,8 @@ describe('groups', () => {
   // @req FR:reactor/board-page/open.groups.titles
   it('titles the groups in order, sub-groups under their parent', () => {
     expect(GROUP_ORDER.map(groupTitle)).toEqual([
-      '📌 Pinned', '⏳ Queued for AI', 'Draft review', 'Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Pending AI review', '🧭 Needs decision', '🟢 Active server', '🔬 Pending', '🚧 My WIP', 'Approved by others', 'Needs attention', 'Pending review', 'Draft',
-      'Paused by label', 'Snoozed', 'Approved', 'Needs review', 'Pending changes', 'Recommend: Wait for changes', 'WIP', 'Draft', '❓ Does not fit a group',
+      '📌 Pinned', '⏳ Queued for AI', 'Draft review', 'Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Waiting for AI review', '🧭 Needs decision', '🟢 Active server', '🔬 Waiting for a server', '🚧 Your work in progress', 'Approved by others', 'Needs attention', 'Waiting for reviewers', 'Draft',
+      'Paused by label', 'Snoozed', 'Approved', 'Needs review', 'Waiting for the author', 'Recommend: Wait for changes', 'WIP', 'Draft', '❓ Does not fit a group',
     ]);
     expect(PARENT_ORDER.map(groupTitle)).toEqual(['👀 Needs review', '🔬 Needs live test', '🏷️ Needs Autopilot', '⏸️ On hold', '⌛ Waiting on others']);
   });
@@ -94,7 +94,7 @@ describe('groups', () => {
   it('titles each sub-group Parent: Child in the Flat layout, and keeps a lone group title', () => {
     expect(flatTitle('autopilot-draft')).toBe('🏷️ Needs Autopilot: Draft');
     expect(flatTitle('waiting-draft')).toBe('⌛ Waiting on others: Draft');
-    expect(flatTitle('my-wip')).toBe('🚧 My WIP');
+    expect(flatTitle('my-wip')).toBe('🚧 Your work in progress');
     expect(flatTitle('paused')).toBe('⏸️ On hold: Paused by label');
     expect(flatTitle('snoozed')).toBe('⏸️ On hold: Snoozed');
   });
@@ -324,13 +324,13 @@ describe('the group names of the host tree', () => {
   /** @req FR:reactor/board-page/open.groups.titles */
   it('names the subgroups of Queued for AI, and the groups of drafts, recommendations, and WIP', () => {
     expect(QUEUED_SUBS.map((s) => S[`qsub_${s}` as 'qsub_review'])).toEqual(['Running now', 'Reviews', 'Updates', 'Refreshing PR status', 'WIP']);
-    expect(['draft-review', 'publish', 'approval', 'review', 'unreviewed', 'my-wip', 'recommend-wait', 'waiting-wip'].map((g) => groupTitle(g as never))).toEqual(['Draft review', 'Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Pending AI review', '🚧 My WIP', 'Recommend: Wait for changes', 'WIP']);
+    expect(['draft-review', 'publish', 'approval', 'review', 'unreviewed', 'my-wip', 'recommend-wait', 'waiting-wip'].map((g) => groupTitle(g as never))).toEqual(['Draft review', 'Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Waiting for AI review', '🚧 Your work in progress', 'Recommend: Wait for changes', 'WIP']);
   });
 });
 
-describe('the guide text of Pending AI review and Pending changes', () => {
+describe('the guide text of Waiting for AI review and Waiting for the author', () => {
   /** @req FR:reactor/board-page/guide.source */
-  it('says Pending AI review waits for a slot and Pending changes also holds a published review', async () => {
+  it('says Waiting for AI review waits for a slot and Waiting for the author also holds a published review', async () => {
     const { groupDesc } = await import('../src/strings');
     expect(groupDesc('unreviewed')).toBe('No AI review yet, or the review gave no reason.');
     expect(groupDesc('changes')).toMatch(/published a review/);

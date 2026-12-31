@@ -24,7 +24,7 @@ describe('the allowlist', () => {
     expect(refusal('http://github.com/', ['github.com'])).toMatch(/https/);
     expect(refusal('https://u:p@github.com/', ['github.com'])).toMatch(/user name/);
     expect(refusal('https://github.com:8443/', ['github.com'])).toMatch(/port/);
-    expect(refusal('https://evil.example/', ['github.com'])).toMatch(/evil\.example is not in Sites agents may read/);
+    expect(refusal('https://evil.example/', ['github.com'])).toMatch(/evil\.example is not in Sites AI may read/);
     expect(refusal('https://github.com.evil.example/', ['github.com'])).toMatch(/not in Sites/);
     expect(refusal('nonsense', ['github.com'])).toMatch(/not valid/);
   });

@@ -137,7 +137,7 @@ export function createToriActs(d: ToriHostDeps) {
         case 'ready': case 'live': case 'blocker': case 'priority': case 'stretch': case 'assign-me': case 'assign-back': case 're-request-review':
           return run(() => d.act(t.key, { kind: t.kind, source: 'tori', confirmed: true }), `Done: ${t.kind}.`);
         case 'hand-off': return run(() => d.act(t.key, { kind: 'hand-off', source: 'tori', confirmed: true, assignee: t.text }), 'Handed the PR off.');
-        case 'autopilot': return run(() => d.act(t.key, { kind: 'autopilot', source: 'tori', confirmed: true }), 'Added Autopilot.');
+        case 'autopilot': return run(() => d.act(t.key, { kind: 'autopilot', source: 'tori', confirmed: true }), 'Turned on Autopilot.');
         case 'loop': case 'loop-autopilot': return run(() => d.act(t.key, { kind: t.kind, source: 'tori', confirmed: true, confirm: true }), t.kind === 'loop' ? 'Started the loop.' : 'Started the loop. Autopilot goes on only if it ends clean.');
         case 'setting': return run(async () => d.setting(String(t.payload?.key ?? ''), String(t.payload?.value ?? '')), 'Changed the setting.');
         default: return { ok: false, message: `Blocked: Tori cannot run ${t.kind}.` };

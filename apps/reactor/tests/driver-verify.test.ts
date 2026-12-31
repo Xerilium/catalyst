@@ -68,7 +68,7 @@ describe('AI test', () => {
     expect(await rig([fakeRunner({ result: { ok: true, text: 'Sure! Here is a poem.' } }).r]).v.run()).toMatchObject({ ok: false, error: 'The AI gave an unexpected answer.' });
     expect(await rig([fakeRunner({ result: { ok: false, error: 'The AI reported an error: Not logged in · Please run /login' } }).r]).v.run()).toMatchObject({ ok: false, error: 'The AI reported an error: Not logged in · Please run /login' });
     expect(await rig([fakeRunner({ launch: 'fail' }).r]).v.run()).toMatchObject({ ok: false, error: expect.stringContaining('not installed') });
-    expect(await rig([]).v.run()).toMatchObject({ ok: false, error: 'No backend could start the run.' });
+    expect(await rig([]).v.run()).toMatchObject({ ok: false, error: 'Reactor could not start the run. Check Claude Code in Settings, then try again.' });
   });
   /** @req FR:reactor/sweep-driver/verify.same */
   it('stops a test that runs past its limit', async () => {

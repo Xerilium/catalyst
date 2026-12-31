@@ -47,7 +47,7 @@ export function PersonAvatar({ login, size = 20 }: { login: string; size?: numbe
 }
 
 /** The card name of a sender of a prompt: Reactor and Catalyst by name, any AI as Sent by. */
-export const cardName = (from: ChatSender): string => (from === 'reactor' || from === 'catalyst' ? senderName(from) : t('chatSentBy', { name: from === 'agent' ? 'an agent' : senderName(from) }));
+export const cardName = (from: ChatSender): string => (from === 'reactor' || from === 'catalyst' ? senderName(from) : t('chatSentBy', { name: from === 'agent' ? 'an AI' : senderName(from) }));
 
 /** The command of a prompt that automation sent, such as `/catalyst:fix-pr`, or undefined. */
 export function commandOf(text: string): string | undefined {
@@ -60,7 +60,7 @@ export function commandOf(text: string): string | undefined {
 const svg = (d: ReactNode) => <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">{d}</svg>;
 export type StepKind = 'read' | 'edit' | 'bash' | 'search' | 'web' | 'agent' | 'other';
 const KIND: Record<string, StepKind> = { Read: 'read', NotebookRead: 'read', Glob: 'search', Grep: 'search', LS: 'search', Edit: 'edit', MultiEdit: 'edit', Write: 'edit', NotebookEdit: 'edit', Bash: 'bash', WebFetch: 'web', WebSearch: 'web', SendMessage: 'agent' };
-const VERB: Record<StepKind, string> = { read: 'Read', edit: 'Edited', bash: 'Ran', search: 'Searched', web: 'Fetched', agent: 'Messaged agent', other: 'Used' };
+const VERB: Record<StepKind, string> = { read: 'Read', edit: 'Edited', bash: 'Ran', search: 'Searched', web: 'Fetched', agent: 'Messaged AI', other: 'Used' };
 /** A tool with no name is a command. */
 export const kindOf = (m: ChatMessage): StepKind => (m.tool && !m.tool.name ? 'bash' : KIND[m.tool?.name ?? ''] ?? 'other');
 /** The verb of a step; a tool named Read says Read, and an unknown tool says its own name. */
@@ -91,7 +91,7 @@ export function groupLabel(ms: ChatMessage[]): string {
       case 'edit': return `edited ${c} ${one ? 'file' : 'files'}`;
       case 'search': return `searched ${one ? 'once' : `${c} times`}`;
       case 'web': return `fetched ${c} ${one ? 'page' : 'pages'}`;
-      case 'agent': return `messaged agent ${one ? 'once' : `${c} times`}`;
+      case 'agent': return `messaged AI ${one ? 'once' : `${c} times`}`;
       default: return `used ${c} ${one ? 'tool' : 'tools'}`;
     }
   };

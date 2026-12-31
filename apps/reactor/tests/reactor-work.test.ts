@@ -32,7 +32,7 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
     expect(groupOf(out, 5).detail!.queued).toMatchObject({ sub: 'update', kind: 'review' });
     expect(groupOf(out, 9).group).toBe('pending');
     expect(groupOf(out, 8).detail!.queued).toMatchObject({ sub: 'update', why: 'waiting for the PR to change' });
-    // A WIP label with no Reactor run stays in My WIP, fresh or stale, and the row says why.
+    // A WIP label with no Reactor run stays in Your work in progress, fresh or stale, and the row says why.
     expect(groupOf(out, 6)).toMatchObject({ group: 'my-wip', detail: { wipNote: 'WIP label, no Reactor run' } });
     expect(groupOf(out, 11)).toMatchObject({ group: 'my-wip', detail: { wipNote: 'WIP label, no Reactor run' } });
     // An agent session that is not Reactor's is left as it is.

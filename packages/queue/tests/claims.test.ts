@@ -84,10 +84,10 @@ describe('the WIP label of the owner and the runs of Reactor', () => {
   it('puts the PR in Queued for AI while a run holds it, whatever the label says', () => {
     expect(rowOf({ busy: new Set([key]) }).group).toBe('pending');
   });
-  it('puts the PR in My WIP when no run holds it', () => {
+  it('puts the PR in Your work in progress when no run holds it', () => {
     expect(rowOf({}).group).toBe('my-wip');
   });
-  it('keeps a label the run left on out of My WIP for ten minutes after the run ends', () => {
+  it('keeps a label the run left on out of Your work in progress for ten minutes after the run ends', () => {
     const runs = new Map([[key, [{ startedAt: '2026-11-12T11:50:00Z', endedAt: '2026-11-12T11:56:00Z' }]]]);
     expect(rowOf({ runs }).group).not.toBe('my-wip');
   });

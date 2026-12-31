@@ -16,7 +16,7 @@ describe('memory of Reactor', () => {
       metric(5, 'Utility', 95, 'network.mojom.NetworkService'), metric(6, 'Utility', 20, 'storage.mojom.StorageService'),
     ], (pid) => (pid === 2 ? 'board' : pid === 3 ? 'pane' : undefined));
     expect(parts).toEqual([
-      { id: 'host', label: 'App host', memMB: 424 },
+      { id: 'host', label: 'Background work', memMB: 424 },
       { id: 'board', label: 'Board window', memMB: 411 },
       { id: 'pane', label: 'PR browser', memMB: 315 },
       { id: 'gpu', label: 'Graphics', memMB: 125 },
@@ -30,7 +30,7 @@ describe('memory of Reactor', () => {
     const m = createMemory({ usage: () => usage(300), caches: (sized) => { asked.push(sized); return [{ name: 'Board', entries: 40, ...(sized ? { approxMB: 2 } : {}) }]; } });
     m.sample();
     const v = m.view();
-    expect(v.parts).toEqual([{ id: 'host', label: 'App host', memMB: 300 }]);
+    expect(v.parts).toEqual([{ id: 'host', label: 'Background work', memMB: 300 }]);
     expect(v.totalMB).toBe(300);
     expect(v.host).toEqual({ rssMB: 300, heapMB: 50, externalMB: 3, arrayBuffersMB: 1, caches: [{ name: 'Board', entries: 40, approxMB: 2 }] });
     expect(asked).toEqual([false, true]);
@@ -112,7 +112,7 @@ describe('segments of the memory gauge', () => {
       usage: () => usage(300, 40), caches: (sized) => [{ name: 'GitHub answers', entries: 3, ...(sized ? { approxMB: 4 } : {}) }, { name: 'Notices', entries: 1 }],
     });
     const seg = m.view().segments;
-    expect(seg.find((s) => s.id === 'host')).toEqual({ id: 'host', group: 'process', label: 'App host', bytes: 100 * 1048576 });
+    expect(seg.find((s) => s.id === 'host')).toEqual({ id: 'host', group: 'process', label: 'Background work', bytes: 100 * 1048576 });
     expect(seg.find((s) => s.id === 'board')).toMatchObject({ group: 'process', bytes: 50 * 1048576 });
     expect(seg.find((s) => s.id === 'heap')).toEqual({ id: 'heap', group: 'host', label: 'Heap', bytes: 40 * 1048576 });
     expect(seg.find((s) => s.id === 'cache:GitHub answers')).toEqual({ id: 'cache:GitHub answers', group: 'cache', label: 'GitHub answers', bytes: 4 * 1048576 });

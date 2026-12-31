@@ -17,7 +17,7 @@ const page = (dark: boolean, title: string, line: string, extra = ''): string =>
 export const startingPage = (dark: boolean): string => page(dark, 'Starting Reactor', 'This takes a moment.');
 
 /** The page of a window whose host did not answer: one plain line and a way to try again. */
-export const failedPage = (dark: boolean, retryUrl: string): string => page(dark, 'Reactor could not start', 'The window could not reach its host. Quit and open Reactor again if this stays.', `<p><a href="${retryUrl}" style="color:inherit">Try again</a></p>`);
+export const failedPage = (dark: boolean, retryUrl: string): string => page(dark, 'Reactor could not start', 'The window lost its connection. If this stays, quit Reactor and open it again.', `<p><a href="${retryUrl}" style="color:inherit">Try again</a></p>`);
 
 export interface LoadTarget {
   loadURL(url: string): Promise<void>;

@@ -443,7 +443,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       const tools = !own || only ? [] : [...WORKTREE_TOOLS, ...(w.resolve ? RESOLVE_TOOLS : [])];
       const wide = [...new Set([...base.allow, ...tools, ...(!own || only ? [] : runtime?.().allow ?? [])])].filter((a) => !base.deny.includes(a));
       const deny = base.deny;
-      let last = 'No backend could start the run.';
+      let last = 'Reactor could not start the run. Check Claude Code in Settings, then try again.';
       for (const r of runners) {
         if (ctx.signal.aborted) return { status: 'cancelled' };
         if (!r.canLaunch(w)) continue;

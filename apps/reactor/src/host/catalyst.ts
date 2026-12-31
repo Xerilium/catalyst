@@ -1,6 +1,7 @@
 /**
  * Which Catalyst each repo runs, and whether Reactor has a newer release. Reads only: no token or file body leaves this module.
  */
+import { RELEASE_FEED } from '../../electron/update';
 import type { Fetch } from '@xerilium/catalyst-queue/github';
 import { tokenSource } from './token';
 import { cleanVersion, compareVersions, installedVersion, type VersionFiles } from '@xerilium/catalyst-queue/versions';
@@ -85,7 +86,7 @@ export const RELEASES = 'Xerilium/catalyst';
  * @req FR:reactor/app/install.update.check
  * @req FR:reactor/app/host.install.pm
  */
-export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, token: tokenFn = () => tokenSource(env).get(), held = () => false, autopilotLabel = () => 'Autopilot' }: { env: NodeJS.ProcessEnv; current: string; fetch?: Fetch; now?: () => number; /** The sign-in token; rejects when there is none. */ token?: () => Promise<string>; /** Whether the poll holds reads for a low quota. @req FR:reactor/app/host.catalyst.install.budget */ held?: () => boolean; /** The Autopilot label of the policy. */ autopilotLabel?: () => string }): CatalystApi {
+export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, token: tokenFn = () => tokenSource(env).get(), held = () => false, autopilotLabel = () => 'Autopilot', feed = RELEASE_FEED }: { env: NodeJS.ProcessEnv; current: string; fetch?: Fetch; now?: () => number; /** The sign-in token; rejects when there is none. */ token?: () => Promise<string>; /** Whether the poll holds reads for a low quota. @req FR:reactor/app/host.catalyst.install.budget */ held?: () => boolean; /** The Autopilot label of the policy. */ autopilotLabel?: () => string; /** Whether Reactor has a release feed of its own. @req FR:reactor/app/install.update.feed */ feed?: boolean }): CatalystApi {
   const f: Fetch = fetchFn ?? (githubMeter(env).wrap((url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init)) as never);
   const cache = new Map<string, { at: number; v: RepoCatalyst }>();
   /** The GraphQL quota from the last answer. */
@@ -263,7 +264,7 @@ export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, t
       const token = await signIn();
       const names = [...new Set(repos.filter((r) => /^[\w.-]+\/[\w.-]+$/.test(r)))].slice(0, MAX_REPOS);
       const out: CatalystView['repos'] = {};
-      const [reactor, pkg] = await Promise.all([release(token), npmLatest()]);
+      const [reactor, pkg] = await Promise.all([feed ? release(token) : undefined, npmLatest()]);
       // Reactor's own version is ignored when it is a -dev build: nothing is flagged toward a release it is still building.
       const own = /-dev\b/.test(current) ? undefined : current;
       const target = pkg ?? own;

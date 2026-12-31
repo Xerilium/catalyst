@@ -166,10 +166,6 @@ Project Maintainer needs to leave a note on a PR so that AI acts on it as an ins
 - **FR:comment.instruction** (P1): AI MUST treat the comment text as an instruction and clear it when done
   > - @req FR:cli-pr-actions/run.gate
 
-## Data Model
-
-- **FR:$dispatch-request** (P1): **`DispatchRequest`** — One step an agent is to do.
-  - `id` (string) — Unique
 ### FR:milestone: Set the milestone of a PR
 
 Project Maintainer needs to move a PR to a milestone so that release planning stays right without a visit to GitHub.
@@ -202,6 +198,10 @@ Project Maintainer needs to say what a PR waits on, and which PRs wait on it, so
   - `kind` (string) — `review`, `sweep`, or `assist`
   - `repoClass` (string) — `catalyst` or `other`
   - `command` (string, optional) — The command with `{pr}` and `{repo}` filled in
+## Data Model
+
+- **FR:$dispatch-request** (P1): **`DispatchRequest`** — One step an agent is to do.
+  - `id` (string) — Unique
   - `runIn` (string, optional) — `local` or `cloud`: where this one request runs, over the setting
   - `status` (string) — `queued`, `claimed`, `done`, `failed`, or `cancelled`
   - `at` (string) — Record time, ISO 8601

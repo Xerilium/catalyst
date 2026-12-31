@@ -37,7 +37,7 @@ export function DecisionCard({ sendRef, questions, row, now, open, onAnswer, onO
         actions={extra}
         testIds={{ send: 'focus-primary', question: 'focus-dq', ask: 'focus-ask', context: 'focus-context-text' }}
         onOpen={onOpenPr}
-        onSend={(a) => onAnswer(many ? questions.map((q, i) => `${q.question} ${a[i]}`).join('\n') : a[0]!)}
+        onSend={(a) => onAnswer(questions.map((q, i) => `${q.question} ${a[i]}`).join('\n'))}
       />
       {/* @req FR:reactor/focus/card.decision.details */}
       {row.detail && (

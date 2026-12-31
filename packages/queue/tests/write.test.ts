@@ -315,7 +315,7 @@ describe('create the Autopilot label', () => {
     const { f, calls } = fake({ 'POST /repos/o/r/labels': { status: 201, json: { name: L.name } } });
     expect(await new GitHubWriter('t', f, { audit }).createLabel('o/r', L)).toEqual({ created: true });
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['POST https://api.github.com/repos/o/r/labels']);
-    expect(JSON.parse(calls[0]!.body!)).toEqual({ name: 'Status: 🤖 Autopilot', color: '000000', description: 'AI drives this PR to merge, escalating only decisions' });
+    expect(JSON.parse(calls[0]!.body!)).toEqual({ name: 'Status: 🤖 Autopilot', color: '000000', description: 'AI drives this PR to merge, asking you only for decisions' });
     expect(audit).toHaveBeenCalledWith({ repo: 'o/r', number: 0, step: 'create label Status: 🤖 Autopilot' });
   });
   // @req FR:reactor/app/host.autopilot.enable.exists

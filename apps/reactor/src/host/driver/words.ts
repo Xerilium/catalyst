@@ -38,7 +38,7 @@ const RULES: [RegExp, (m: RegExpExecArray) => string][] = [
   [/^PR is in the merge queue/i, () => "It's in the merge queue."],
   [/^it is not your PR$/i, () => "It isn't your PR."],
   [/^the queue is paused$/i, () => 'The queue is paused.'],
-  [/^a run is working on the PR$/i, () => 'An agent is working on it.'],
+  [/^a run is working on the PR$/i, () => 'AI is working on it.'],
 ];
 
 /** Why a merge step did not merge, in plain words. A reason no rule knows stays as it is. */
@@ -62,4 +62,4 @@ export function sweepSaid({ changed, queued, errors }: { changed: number; queued
 export const OWNER_NOTE = '\n\n(From the owner, sent while you work. Do what it asks, then finish your task unless it says to stop.)';
 
 /** Why a message waits for a run that takes none. */
-export const heldNote = (action: string, images: boolean): string => (images ? "A running agent can't take images. Yours sends when it finishes." : `The ${action.toLowerCase()} can't take messages. Yours sends as soon as it's done.`);
+export const heldNote = (action: string, images: boolean): string => (images ? "The AI can't take images while it runs. Your message sends when it finishes." : `The ${action.toLowerCase()} can't take messages. Yours sends as soon as it's done.`);

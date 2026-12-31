@@ -25,7 +25,7 @@ describe('a GitHub assignee', () => {
     expect(r.detail?.assignedToMe).toBe(true);
   });
   // @req FR:reactor/queue/groups.handoff.review
-  it('puts a handed-off PR that waits on a review in Needs review, and in Pending changes once changes are asked', () => {
+  it('puts a handed-off PR that waits on a review in Needs review, and in Waiting for the author once changes are asked', () => {
     const asked = pr({ requested: ['dev'] });
     expect(row(asked, handed(asked)).group).toBe('waiting-review');
     const changes = pr({ requested: ['dev'], reviews: [{ author: 'dev', state: 'CHANGES_REQUESTED' }] });

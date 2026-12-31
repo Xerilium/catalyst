@@ -160,14 +160,14 @@ async function openHost(port: number | undefined): Promise<{ link: HostLink; log
     const link = await isolatedLink({
       secret, ...(port ? { port } : {}), log: (e, f) => log.write(e, f),
       spawn: () => {
-        const p = utilityProcess.fork(join(__dirname, 'host-process.cjs'), [], { serviceName: 'Reactor host', stdio: 'pipe' });
+        const p = utilityProcess.fork(join(__dirname, 'host-process.cjs'), [], { serviceName: 'Reactor background', stdio: 'pipe' });
         p.stderr?.on('data', (b: Buffer) => log.write('host.stderr', { text: String(b).slice(0, 2000) }));
         return { port: { postMessage: (m) => p.postMessage(m), onMessage: (fn) => { p.on('message', fn); } }, onExit: (fn) => { p.on('exit', fn); }, kill: () => { p.kill(); } };
       },
       metrics: () => { const metrics = app.getAppMetrics(); const kinds: Record<number, 'board' | 'pane'> = {}; for (const m of metrics) { const k = kindOf(m.pid); if (k) kinds[m.pid] = k; } return { metrics, kinds }; },
       readPage: async (url, hosts) => reader(url, (to) => !refusal(to, hosts)),
       restart: () => { app.relaunch(); app.quit(); },
-      restarted: () => log.write('host.restarted.notice', { text: 'Host restarted' }),
+      restarted: () => log.write('host.restarted.notice', { text: 'Reactor restarted its background work' }),
       gone: () => { void dialog.showMessageBox({ type: 'error', message: 'Part of Reactor stopped.', detail: 'Running sessions keep working. Quit Reactor, then open it again.' }); },
     });
     return { link, log };

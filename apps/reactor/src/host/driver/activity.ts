@@ -81,7 +81,7 @@ const NOISE = new Set(['pin', 'unpin', 'install', 'doctor', 'clean-worktrees', '
 /** Notes saved before that say nothing the thread does not show. */
 const SILENT = /^(Cleared the saved action|Saved the run report to the PR context)/;
 /** The words for what started a request. */
-export const ORIGIN_TEXT: Record<string, string> = { owner: 'You', 'run-now': 'You, Run now', autopilot: 'You, Autopilot', tori: 'Tori', 'auto-sweep': 'Auto-sweep', brief: 'Brief', 'follow-up': 'Sweep-driver follow-up' };
+export const ORIGIN_TEXT: Record<string, string> = { owner: 'You', 'run-now': 'You, Run now', autopilot: 'You, Autopilot', tori: 'Tori', 'auto-sweep': 'Auto-sweep', brief: 'Brief', 'follow-up': 'Auto-sweep follow-up' };
 const STATE_WORD: Record<string, string> = { requested: 'requested', queued: 'waiting', started: 'started', done: 'finished', failed: 'failed', cancelled: 'cancelled', held: 'held' };
 const REQUESTED = new Set(['sweep', 'review', 'assist', 'loop']);
 /** The name of a saved action that has no request. */
@@ -92,7 +92,7 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const ms = (iso: string) => Date.parse(iso) || 0;
 
 /** Says who ended it when the host recorded who but no cause. */
-export const BY_TEXT: Record<string, string> = { owner: 'You cancelled it.', quit: 'Stopped by quit.', limiter: 'Stopped by the limiter.', superseded: 'Replaced by a newer request.', system: 'Ended by Reactor.' };
+export const BY_TEXT: Record<string, string> = { owner: 'You cancelled it.', quit: 'Stopped by quit.', limiter: 'Stopped at a resource limit. Raise the limit in Settings.', superseded: 'Replaced by a newer request.', system: 'Ended by Reactor.' };
 
 const requestState = (status: string, trail: TrailEntry[]): { state: ActivityState; reason?: string; by?: string; updated?: string } => {
   const last = trail.at(-1);
@@ -165,11 +165,11 @@ export function activityOf(i: ActivityInput, since?: string, onDrop?: (n: Note) 
     if (VERB[a] || NAMED[a]) last.detail.asked = VERB[a] ?? NAMED[a]!;
   }
   for (const d of i.decisions) out.push({ id: `dec:${d.id ?? d.at}`, ts: d.at, updated: d.at, kind: 'decision', text: d.answered ? `Decision answered: ${d.ask}` : `Decision raised: ${d.ask}`, summary: '', detail: { trigger: d.answered ? 'Decision answer' : 'Reactor', queuedAt: d.at }, state: d.answered ? 'done' : 'requested', actor: 'reactor', key: i.key });
-  for (const c of i.comments) out.push({ id: `note:${c.at}`, ts: c.at, updated: c.at, kind: 'message', text: c.text, summary: '', detail: { trigger: 'You', asked: 'Message the agent', queuedAt: c.at }, state: c.delivery === 'seen' ? 'acked' : c.delivery === 'delivered' ? 'delivered' : 'saved', actor: 'owner', key: i.key });
+  for (const c of i.comments) out.push({ id: `note:${c.at}`, ts: c.at, updated: c.at, kind: 'message', text: c.text, summary: '', detail: { trigger: 'You', asked: 'Message the AI', queuedAt: c.at }, state: c.delivery === 'seen' ? 'acked' : c.delivery === 'delivered' ? 'delivered' : 'saved', actor: 'owner', key: i.key });
   // The row says what happened in one line, with the cause for a stop. @req FR:reactor/chat/activity.detail
   for (const e of out) {
     const run = i.runs.find((r) => r.id === e.detail.runId);
-    const verb = VERB[e.kind] ?? (e.kind === 'run' ? RUN_NAME[run?.kind ?? ''] ?? 'Agent run' : '');
+    const verb = VERB[e.kind] ?? (e.kind === 'run' ? RUN_NAME[run?.kind ?? ''] ?? 'AI run' : '');
     // A finished row says what came of it; a stopped one says why.
     const tail = e.reason ?? (e.state === 'done' ? e.detail.outcome : undefined);
     e.summary = e.id.startsWith('req:') || e.id.startsWith('run:') ? `${verb} ${STATE_WORD[e.state] ?? e.state}${tail ? `: ${tail.replace(/^./, (c) => c.toUpperCase())}` : ''}` : e.text;

@@ -69,13 +69,13 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
 - **FR:groups.tree** (P1): Queue MUST place every PR in one leaf group, and MUST define each leaf under one parent or alone, in this order, and this list is the only statement of the approved groups; no group, sub-group, or title outside it exists, and a change to it needs the owner's approval:
   - Pinned
   - Queued for AI: Running now, Reviews, Updates, Refreshing PR status, WIP
-  - Needs review: Draft review, Publish draft review, Recommend: Approve, Recommend: Request changes, Pending AI review
-  - Needs decision: Questions, Approvals, Suggested tasks, Escalations
-  - Needs live test: Active server, Pending
-  - My WIP
-  - Needs Autopilot: Approved by others, Needs attention, Pending review, Draft
+  - Needs review: Draft review, Publish draft review, Recommend: Approve, Recommend: Request changes, Waiting for AI review
+  - Needs decision: Questions, Approvals, Suggested tasks, AI needs help
+  - Needs live test: Active server, Waiting for a server
+  - Your work in progress
+  - Needs Autopilot: Approved by others, Needs attention, Waiting for reviewers, Draft
   - On hold: Paused by label (`paused`), Snoozed
-  - Waiting on others: Approved, Needs review, Pending changes, Recommend: Wait for changes, WIP, Draft
+  - Waiting on others: Approved, Needs review, Waiting for the author, Recommend: Wait for changes, WIP, Draft
   - Does not fit a group
   - **FR:groups.tree.id** (P2): Row MUST carry the leaf id in `group`, and MUST NOT carry a parent, since the tree fixes the parent of each leaf
     - Leaf ids: `pinned`, `pending`, `draft-review`, `publish`, `approval`, `review`, `unreviewed`, `decision`, `live-active`, `live`, `my-wip`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `autopilot-draft`, `paused`, `snoozed`, `waiting`, `waiting-review`, `changes`, `recommend-wait`, `waiting-wip`, `waiting-draft`, `fit`; the sub-groups of Queued for AI and Needs decision are `detail.queued.sub` and the kind of the decision, not leaf ids
@@ -85,7 +85,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - The sweep and the queue process a pinned PR by its real group
     - **FR:groups.pinned.always** (P1): Queue MUST give a pinned PR a row in Pinned even when a list rule would hide it, without a change to the Needs me count or the totals; the row carries `detail.pinnedHidden` as `excluded`, `hidden`, or `snoozed`
     - **FR:groups.pinned.gone** (P1): Host MUST unpin a PR, and write `Unpinned: PR merged or closed` to the History, only when a newer read of GitHub answers that the PR is merged or closed
-  - **FR:groups.tree.legacy** (P2): Queue MUST read the ids that an older host saved and that the tree no longer holds as their leaf (`waiting-other` as Pending changes, `waiting-gate` as Queued for AI, the `merge` sub-group as Updates), and MUST NOT write them; a PR that another person holds MUST land in the Waiting on others leaf its facts pick, else Pending changes, with the assignee on the row; an Autopilot PR that waits on a running check MUST land in Queued for AI > Refreshing PR status with the gate on the row; a PR ready to merge MUST land in Updates, marked as a merge
+  - **FR:groups.tree.legacy** (P2): Queue MUST read the ids that an older host saved and that the tree no longer holds as their leaf (`waiting-other` as Waiting for the author, `waiting-gate` as Queued for AI, the `merge` sub-group as Updates), and MUST NOT write them; a PR that another person holds MUST land in the Waiting on others leaf its facts pick, else Waiting for the author, with the assignee on the row; an Autopilot PR that waits on a running check MUST land in Queued for AI > Refreshing PR status with the gate on the row; a PR ready to merge MUST land in Updates, marked as a merge
   - **FR:groups.tree.needs** (P1): Queue MUST count these leaves as Needs me: Recommend: Approve, Recommend: Request changes, Needs decision, Needs live test, and the four Needs Autopilot leaves
 - **FR:groups.pending** (P1): Queued for AI: Queue MUST place a PR here only while the owner has a queued request or a comment on it
   - **FR:groups.pending.reactor** (P1): Host MUST put into this group each PR that Reactor does or will do work on, over the group the board gave it, so a PR shows once
@@ -103,8 +103,8 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - The owner has no approval on it and started no unresolved thread on it, whether or not an earlier thread of the owner is resolved
   - **FR:groups.review.approve** (P1): Recommend: Approve: the report verdict is `approve`; this is where an approval-ready PR lands, so there is no separate Needs approval group
   - **FR:groups.review.changes** (P1): Recommend: Request changes: the report has a verdict other than `approve`
-  - **FR:groups.review.pending** (P1): Pending AI review: Queue MUST place another person's PR here while no report verdict exists for the head commit, and Host MUST queue an AI review for it
-  - **FR:groups.review.published** (P1): Queue MUST place a PR whose review run ended with the verdict `publish`, with no draft review left, in Waiting on others > Pending changes, and a new head commit MUST give it no verdict again
+  - **FR:groups.review.pending** (P1): Waiting for AI review: Queue MUST place another person's PR here while no report verdict exists for the head commit, and Host MUST queue an AI review for it
+  - **FR:groups.review.published** (P1): Queue MUST place a PR whose review run ended with the verdict `publish`, with no draft review left, in Waiting on others > Waiting for the author, and a new head commit MUST give it no verdict again
   - **FR:groups.review.draft** (P1): Draft review: Queue MUST place another person's PR here, first in Needs review and counted as Needs me, while the owner holds a pending (draft) review on it (`detail.draftReview`)
   - **FR:groups.review.publish** (P1): Publish draft review: Queue MUST place a PR here, counted as Needs me, when Reactor saved a draft review (the verdict `publish`) and the owner has not submitted it
   - **FR:groups.review.unknown** (P1): A verdict outside the set (`unknown`) MUST put another person's PR in Recommend: Request changes when the review left blocking comments (an open thread of the owner or a request for changes of the owner), and in Needs decision with the ask `The AI review gave no clear verdict` otherwise
@@ -151,7 +151,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   4. Merge-ready: Queued for AI > Updates (`sub: update`, mark `merge`), with `approved` set (`FR:groups.pending.autopilot.split`), until the sweep merges it; a merge that fails or changes nothing goes to Needs decision
   - Queue MUST mark the row `detail.autopilot`; the id `sweep` remains only to read a list an older host saved, and no host writes it or shows it as a group
   - **FR:groups.wip.mine** (P1): My WIP: Queue MUST place the owner's PR with the WIP label in this top-level group (an open agent session alone never does). While a run of Reactor holds the PR, running or queued or claimed by the sweep, the label never counts as the owner's: the PR is in Queued for AI. A label that a run added and left on is the run's marker: for 10 minutes after the run ends the PR is not in My WIP, and the host removes the label; after that the label counts as the owner's. Agents run under the sign-in of the owner, so only the run record tells the two apart, with no subgroups, between Needs live test and Needs Autopilot, Autopilot label or not
-  - **FR:groups.wip.others** (P1): Waiting on others > WIP: Queue MUST place another person's PR with the WIP label here, between Pending changes and Draft, draft or not
+  - **FR:groups.wip.others** (P1): Waiting on others > WIP: Queue MUST place another person's PR with the WIP label here, between Waiting for the author and Draft, draft or not
   - **FR:groups.pending.autopilot** (P1): An Autopilot PR of the owner that waits for CI or a review and has no Reactor work MUST show in Waiting on others > Needs review, and one whose run is parked MUST go to Needs decision; one with a merge conflict, open threads, a failing check, or a `Needs:` label has work, so it shows in `update`
     - **FR:groups.pending.autopilot.split** (P1): Host MUST mark an Autopilot PR `approved` in `detail.queued` when the board read shows it approved with no failing check, conflict, open thread, or requested change, with no extra GitHub call
 - **FR:groups.paused** (P1): Paused by label, a leaf of the top-level parent `On hold` (id `grp-paused`) beside Snoozed, in that order; the parent MUST show the sum of its leaves and collapse like every other parent: Queue MUST place a PR with the label `Status: Paused` here
@@ -160,10 +160,10 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.snoozed.expire** (P1): Queue MUST place a PR whose snooze ended in its own group again
 - **FR:groups.others** (P1): Waiting on others: Queue MUST place a PR here in one of three leaves, when no group above takes it
   - **FR:groups.others.merge** (P1): Approved: another person's non-draft PR the owner approved
-- ~~**FR:groups.assignee**~~: [deprecated: FR:groups.handoff] The GitHub assignee of a PR is whose turn it is: Queue MUST place a PR with an assignee other than the owner in Waiting on others, whoever wrote it, in the leaf its other facts pick (Approved, Needs review, Pending changes, Recommend: Wait for changes, WIP, or Draft) and in Pending changes when none applies, with the assignee on the row, unless the PR is paused
-- **FR:groups.handoff** (P1): A GitHub assignee asks for attention and is no owner: Queue MUST NOT move, skip, or hold a PR for it. Only a hand-off of the owner (`FR:groups.assignee.mark`) MUST place a PR in Waiting on others, in the leaf its other facts pick (Approved, Needs review, Pending changes, Recommend: Wait for changes, WIP, or Draft) and in Pending changes when none applies, unless the PR is paused
-  - ~~**FR:groups.assignee.review**~~: [deprecated: FR:groups.handoff.review] A held PR with a review asked, no request for changes, and no open thread MUST show in Needs review, never in Pending changes
-  - **FR:groups.handoff.review** (P0): A handed-off PR with a review asked, no request for changes, and no open thread MUST show in Needs review, never in Pending changes
+- ~~**FR:groups.assignee**~~: [deprecated: FR:groups.handoff] The GitHub assignee of a PR is whose turn it is: Queue MUST place a PR with an assignee other than the owner in Waiting on others, whoever wrote it, in the leaf its other facts pick (Approved, Needs review, Waiting for the author, Recommend: Wait for changes, WIP, or Draft) and in Waiting for the author when none applies, with the assignee on the row, unless the PR is paused
+- **FR:groups.handoff** (P1): A GitHub assignee asks for attention and is no owner: Queue MUST NOT move, skip, or hold a PR for it. Only a hand-off of the owner (`FR:groups.assignee.mark`) MUST place a PR in Waiting on others, in the leaf its other facts pick (Approved, Needs review, Waiting for the author, Recommend: Wait for changes, WIP, or Draft) and in Waiting for the author when none applies, unless the PR is paused
+  - ~~**FR:groups.assignee.review**~~: [deprecated: FR:groups.handoff.review] A held PR with a review asked, no request for changes, and no open thread MUST show in Needs review, never in Waiting for the author
+  - **FR:groups.handoff.review** (P0): A handed-off PR with a review asked, no request for changes, and no open thread MUST show in Needs review, never in Waiting for the author
   - An assigned PR keeps the group its own rules give
   - A PR the owner snoozed or saved an action on keeps that group
   - The row shows an assignee as an assignee only: it gives no turn, wait, group, priority, or ownership
@@ -177,8 +177,8 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:rows.bot.approve-again** (P1): Row MUST ask the owner to approve again, and rank it as an approval, when a push came after their approval of a taken-over bot PR
   - **FR:rows.adopted.fork** (P1): Queue MUST NOT adopt a bot PR whose branch is in a fork by policy, since Reactor cannot push to it
   - **FR:rows.adopted.assign** (P2): Host MUST assign each adopted bot PR to the owner once, through the owner's own action, three at a time; a refusal of GitHub leaves the local mark in `adopted.json` under `~/.xe/reactor`
-  - **FR:groups.others.review** (P1): Needs review: Queue MUST show here, before Pending changes, a PR that waits on another person's review: the owner's Autopilot PR whose state is waiting on a reviewer (`detail.waitingReview` names them), when Reactor has no work on it that starts now; a PR here MUST NOT be a PR the owner can act on, and the sweep MUST treat it as an Autopilot PR
-  - **FR:groups.changes** (P1): Pending changes: Queue MUST place another person's non-draft PR here when it has an unresolved thread the owner started
+  - **FR:groups.others.review** (P1): Needs review: Queue MUST show here, before Waiting for the author, a PR that waits on another person's review: the owner's Autopilot PR whose state is waiting on a reviewer (`detail.waitingReview` names them), when Reactor has no work on it that starts now; a PR here MUST NOT be a PR the owner can act on, and the sweep MUST treat it as an Autopilot PR
+  - **FR:groups.changes** (P1): Waiting for the author: Queue MUST place another person's non-draft PR here when it has an unresolved thread the owner started
   - **FR:groups.others.draft** (P1): Draft: another person's draft PR that concerns the owner
   - **FR:groups.others.mine** (P1): Queue MUST NOT place the owner's own PR in any leaf of this group but Needs review (`FR:groups.others.review`), in any repo, with or without the Autopilot label
   - **FR:groups.others.never** (P2): Queue MUST NOT place a PR here in an Autopilot group
@@ -272,7 +272,7 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
 - **FR:rows.reviewed** (P1): Host MUST say `You reviewed it: N open threads, no approval.` as the reason of another person's PR that the owner reviewed and did not approve, and give the open thread count, the review state, the last note, and its link in `detail.reviewed`
 - **FR:rows.waiting.reason** (P1): Host MUST say `Waiting on {author}.` as the reason of another person's PR in a Waiting group when the generic reason would ask the owner to decide
 - **FR:rows.escalated.reason** (P2): Host MUST say what holds a PR that the AI review escalated (open threads, failing checks, a merge conflict) in its reason, and keep the plain line when none is known
-- **FR:rows.generic.reason** (P2): Host MUST NOT show `Your decision is due.` on a PR in Review, Pending changes, Wait, or On hold; each says its own cause
+- **FR:rows.generic.reason** (P2): Host MUST NOT show `Your decision is due.` on a PR in Review, Waiting for the author, Wait, or On hold; each says its own cause
 - **FR:rows.autopilot.blockers** (P1): Host MUST name a merge conflict or the failing checks as the reason of an Autopilot PR that no thread blocks, never `AI review clean`
 - **FR:rows.autopilot.reason** (P1): Host MUST NOT say `AI review clean` as the reason of an Autopilot PR that no AI review covers at its head
 - **FR:rows.blockers** (P1): Row MUST carry the blockers that the current PR data shows, never a label alone: each failing check with its name, state, and link; the count of unresolved review threads with the first author, a snippet, and a link; a merge conflict; the reviewers who asked for changes; and a missing required review

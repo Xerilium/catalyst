@@ -18,7 +18,7 @@ describe('Autopilot per repo', () => {
   // @req FR:reactor/app/host.autopilot
   it('answers the repos without the label, as named, with the label it would create', async () => {
     const { api, hasLabel } = rig({ 'o/on': true, 'o/off': false });
-    expect(await api.get(['o/on', 'O/Off', 'o/unknown'])).toEqual({ missing: ['O/Off'], label: { name: NAME, color: '000000', description: 'AI drives this PR to merge, escalating only decisions' } });
+    expect(await api.get(['o/on', 'O/Off', 'o/unknown'])).toEqual({ missing: ['O/Off'], label: { name: NAME, color: '000000', description: 'AI drives this PR to merge, asking you only for decisions' } });
     expect(hasLabel).toHaveBeenCalledTimes(1);
     expect(await api.available('o/off')).toBe(false);
     expect(await api.available('o/on')).toBe(true);
@@ -35,8 +35,8 @@ describe('Autopilot per repo', () => {
   it('creates the label with the policy name and the catalog color and description, then reads the repo as available', async () => {
     const { api, createLabel, enabled } = rig({ 'o/off': false });
     expect((await api.get(['o/off'])).missing).toEqual(['o/off']);
-    expect(await api.enable('o/off')).toEqual({ repo: 'o/off', label: { name: NAME, color: '000000', description: 'AI drives this PR to merge, escalating only decisions' }, created: true });
-    expect(createLabel).toHaveBeenCalledWith('o/off', { name: NAME, color: '000000', description: 'AI drives this PR to merge, escalating only decisions' });
+    expect(await api.enable('o/off')).toEqual({ repo: 'o/off', label: { name: NAME, color: '000000', description: 'AI drives this PR to merge, asking you only for decisions' }, created: true });
+    expect(createLabel).toHaveBeenCalledWith('o/off', { name: NAME, color: '000000', description: 'AI drives this PR to merge, asking you only for decisions' });
     expect(enabled).toEqual(['o/off']);
     expect((await api.get(['o/off'])).missing).toEqual([]);
   });

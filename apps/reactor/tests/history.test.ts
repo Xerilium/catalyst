@@ -54,7 +54,7 @@ describe('the History words of an action', () => {
     expect(seen).toHaveLength(ACTION_KINDS.length);
     expect(seen.filter((w) => !w || /^Action$/i.test(w))).toEqual([]);
   });
-  it('writes Cleared the saved action only when an action was saved', () => {
+  it('says which saved action it cleared, and only when one was saved', () => {
     const h = createHistory();
     const seen: string[] = [];
     h.bind((e) => { seen.push(e.what); }, undefined as never);
@@ -64,6 +64,6 @@ describe('the History words of an action', () => {
     expect(seen).toEqual([]);
     saved = true;
     a.clearAction('o/r#1');
-    expect(seen).toEqual(['Cleared the saved action']);
+    expect(seen).toEqual(['Cancelled the queued sweep']);
   });
 });

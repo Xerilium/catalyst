@@ -16,7 +16,7 @@ describe('a card to turn on Autopilot', () => {
   it('says that nobody approved it, and what Autopilot does', async () => {
     await go([mk(1, 'autopilot', { mine: true } as never, { action: 'autopilot', minutes: 2 } as never)]);
     expect(screen.getByTestId('focus-why')).toHaveTextContent('Not approved yet · 2 min');
-    expect(screen.getByTestId('focus-why')).not.toHaveTextContent('Pending review');
+    expect(screen.getByTestId('focus-why')).not.toHaveTextContent('Waiting for reviewers');
     expect(screen.getByTestId('focus-does')).toHaveTextContent('AI fixes comments, checks, and conflicts until this PR can merge.');
   });
 });

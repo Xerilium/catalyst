@@ -10,7 +10,7 @@ export { STEP_MS };
 export interface AppMetric { pid: number; type: string; serviceName?: string; memory: { workingSetSize: number } }
 
 /** The plain words of each part. @req FR:reactor/sweep-driver/monitor.usage.reactor */
-export const PART_LABEL: Record<ReactorPart['id'], string> = { host: 'App host', board: 'Board window', pane: 'PR browser', gpu: 'Graphics', network: 'Network', other: 'Helpers' };
+export const PART_LABEL: Record<ReactorPart['id'], string> = { host: 'Background work', board: 'Board window', pane: 'PR browser', gpu: 'Graphics', network: 'Network', other: 'Helpers' };
 const ORDER: ReactorPart['id'][] = ['host', 'board', 'pane', 'gpu', 'network', 'other'];
 const mb = (bytes: number) => Math.round((bytes / 1048576) * 10) / 10;
 

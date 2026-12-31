@@ -35,7 +35,7 @@ describe('board', () => {
     await show();
     const names = screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => [b.textContent, b.getAttribute('aria-expanded')]);
     expect(names).toEqual([
-      ['👀 Needs review3', 'true'], ['Recommend: Approve2', 'true'], ['Recommend: Request changes1', 'true'], ['🧭 Needs decision1', 'true'], ['🔬 Needs live test1', 'true'], ['🔬 Pending1', 'true'],
+      ['👀 Needs review3', 'true'], ['Recommend: Approve2', 'true'], ['Recommend: Request changes1', 'true'], ['🧭 Needs decision1', 'true'], ['🔬 Needs live test1', 'true'], ['🔬 Waiting for a server1', 'true'],
       ['🏷️ Needs Autopilot1', 'false'], ['⏸️ On hold1', 'false'], ['⌛ Waiting on others1', 'false'],
     ]);
     expect(screen.queryByRole('link', { name: '6' })).toBeNull();
@@ -47,9 +47,9 @@ describe('board', () => {
     // A sub-group opens by default once its parent opens. @req FR:reactor/board-page/keep.defaults.sub
     await user.click(screen.getByRole('button', { name: /Needs Autopilot\s?1/ }));
     expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Pending review/ }));
+    await user.click(screen.getByRole('button', { name: /Waiting for reviewers/ }));
     await waitFor(() => expect(screen.queryByRole('link', { name: '6' })).toBeNull(), { timeout: 5000 });
-    await user.click(screen.getByRole('button', { name: /Pending review/ }));
+    await user.click(screen.getByRole('button', { name: /Waiting for reviewers/ }));
     expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
     await act(async () => hh.fire());
     expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
@@ -98,7 +98,7 @@ describe('board', () => {
     expect(rowOf(5)).toHaveTextContent('v1');
     // A sub-group opens with its parent. A click on it would close it, and its rows go when the fade timer ends.
     await user.click(screen.getByRole('button', { name: /Needs Autopilot\s?1/ }));
-    expect(screen.getByRole('button', { name: /Pending review/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /Waiting for reviewers/ })).toHaveAttribute('aria-expanded', 'true');
     expect(rowOf(6)).toHaveTextContent('.xe 6');
     expect(rowOf(6)).not.toHaveTextContent('99 ln');
     await user.click(screen.getByRole('button', { name: /Waiting on others/ }));
@@ -133,14 +133,14 @@ describe('board', () => {
   it('shows no live, stalled, or not-shown line, even for a list that carries those counts', async () => {
     await show(host({ ...board, pendingLive: ['https://github.com/acme/app/pull/9'], stalled: 3, stalledPrs: ['https://github.com/acme/app/pull/4'], hidden: 4, hiddenPrs: [{ url: 'https://github.com/acme/app/pull/1', why: 'draft' }] }));
     expect(screen.queryByText(/Awaiting live validation/)).toBeNull();
-    expect(screen.queryByText(/stalled with no agent/)).toBeNull();
+    expect(screen.queryByText(/stalled with no AI session/)).toBeNull();
     expect(screen.queryByText(/not shown/)).toBeNull();
   });
   // @req FR:reactor/board-page/open.rows.stalled
   it('marks a stalled row with a flat chip that names the reason, and no other row', async () => {
-    await show(host(list([mk(1, 'approval', {}, { stalled: 'Failing check ci. No agent works on it.' }), mk(2, 'approval')])));
-    const chip = within(rowOf(1)).getByRole('img', { name: 'Stalled: Failing check ci. No agent works on it.' });
-    expect(chip).toHaveAttribute('title', 'Stalled: Failing check ci. No agent works on it.');
+    await show(host(list([mk(1, 'approval', {}, { stalled: 'Failing check ci. No AI is working on it.' }), mk(2, 'approval')])));
+    const chip = within(rowOf(1)).getByRole('img', { name: 'Stalled: Failing check ci. No AI is working on it.' });
+    expect(chip).toHaveAttribute('title', 'Stalled: Failing check ci. No AI is working on it.');
     expect(within(rowOf(2)).queryByRole('img', { name: /Stalled/ })).toBeNull();
   });
   // @req FR:reactor/board-page/open.rows.parked
@@ -216,7 +216,7 @@ describe('board', () => {
   });
   // @req FR:reactor/board-page/open.groups.flat
   // @req FR:reactor/board-page/open.groups.wip.format
-  it('formats My WIP like any other top-level group: the same parts, with an emoji in its title, through the same component', async () => {
+  it('formats Your work in progress like any other top-level group: the same parts, with an emoji in its title, through the same component', async () => {
     await show(host(list([mk(1, 'decision'), mk(2, 'my-wip')]), { state: async () => ({ open: { decision: true, 'my-wip': true } }) }));
     const shape = (id: string) => { const s = document.querySelector(`section[data-group-id="${id}"]`)!; const h = s.querySelector('.rx-gh')!; return { section: [...s.attributes].map((a) => a.name).filter((n) => n !== 'aria-label' && n !== 'data-group-id' && n !== 'data-needs').sort(), head: s.querySelector('.rx-gt')!.className, button: h.className, parts: [...h.querySelectorAll('*')].map((e) => e.className.toString()), info: !!s.querySelector('.rx-ginfo, [aria-label*="nfo"]'), body: s.querySelector('ul')!.className, emoji: /^\p{Extended_Pictographic}/u.test(h.textContent!) }; };
     expect(shape('my-wip')).toEqual(shape('decision'));
@@ -227,7 +227,7 @@ describe('board', () => {
   it('shows each sub-group as its own Parent: Child group in the Flat layout, and defaults to Layered', async () => {
     const rows = list([mk(1, 'autopilot-draft'), mk(2, 'my-wip'), mk(3, 'fit')]);
     await show(host(rows, { state: async () => ({ layout: 'flat', open: { 'autopilot-draft': true, 'my-wip': true } }) }));
-    expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent)).toEqual(['🚧 My WIP1', '🏷️ Needs Autopilot: Draft1', '❓ Does not fit a group1']);
+    expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent)).toEqual(['🚧 Your work in progress1', '🏷️ Needs Autopilot: Draft1', '❓ Does not fit a group1']);
     expect(document.querySelectorAll('section[data-parent], section[data-sub]')).toHaveLength(0);
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
   });

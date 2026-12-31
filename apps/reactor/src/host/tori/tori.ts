@@ -17,6 +17,10 @@ import { writeAtomic } from '../actions';
 import { anonymize } from '../chat/issue';
 import { createDetector, type DetectInput, type Finding, type Thresholds } from './detect';
 
+/** What each finding means, as a person would say it. @req FR:reactor/chat/activity.voice */
+const SAID: Record<Finding['kind'], string> = { 'auto-off': 'Auto-sweep is off', 'run-long': 'A run is taking too long', 'queue-stalled': 'Work is waiting, but nothing runs', parked: 'A PR was set aside', 'hold-long': 'Auto-sweep has been stopped for a long time', resting: 'A PR is waiting for the next check', help: 'A PR asked for help' };
+const said = (cause: string): string => (SAID as Record<string, string>)[cause] ?? cause.replace(/-/g, ' ');
+
 export const TOOL_NAMES = ['run-now', 'unpark', 'requeue', 'rebase', 're-request-review', 'nudge-session', 'stop-session', 'refresh', 'pause-sweep', 'resume-sweep', 'file-issue'] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 export type ToolArgs = Record<string, string>;
@@ -83,9 +87,9 @@ export function createTori(d: ToriDeps) {
     // A cause that comes back again and again becomes a fix: an anonymized issue, filed after the owner confirms. @req FR:reactor/tori/heal.issue
     const x = s.heal[cause]!;
     if (x.count >= RECUR && !s.drafts.some((q) => q.cause === cause)) {
-      const dr: Draft = { id: `heal-${cause}`, cause, repo: CATALYST_CAUSES.has(cause) ? 'catalyst' : 'reactor', title: anonymize(`Recurring ${cause} problem healed by Tori`), body: anonymize(`Cause class: ${cause}. Seen ${x.count} times. What failed: ${x.failed}. Remedy that worked: ${x.remedy.join(', ') || 'none yet'}. Suggested fix: Remove the cause so the remedy is not needed.`), count: x.count, status: 'draft', at: iso(d.now()) };
+      const dr: Draft = { id: `heal-${cause}`, cause, repo: CATALYST_CAUSES.has(cause) ? 'catalyst' : 'reactor', title: anonymize(`Tori keeps fixing this: ${said(cause)}`), body: anonymize(`Cause class: ${cause}. Seen ${x.count} times. What failed: ${x.failed}. Remedy that worked: ${x.remedy.join(', ') || 'none yet'}. Suggested fix: Remove the cause so the remedy is not needed.`), count: x.count, status: 'draft', at: iso(d.now()) };
       s.drafts.push(dr);
-      log({ kind: 'issue', what: `Drafted a fix for ${cause}`, why: `It came back ${x.count} times.`, evidence: [], result: d.values()['tori.issues.confirm'] === 'false' ? 'filing' : 'waits for your confirm' });
+      log({ kind: 'issue', what: `Drafted a fix: ${said(cause)}`, why: `It came back ${x.count} times.`, evidence: [], result: d.values()['tori.issues.confirm'] === 'false' ? 'filing' : 'waits for your confirm' });
       if (d.values()['tori.issues.confirm'] === 'false') void fileDraft(dr.id);
     }
   };
@@ -94,7 +98,7 @@ export function createTori(d: ToriDeps) {
     const dr = s.drafts.find((q) => q.id === id);
     if (!dr || dr.status === 'filed') return false;
     const r = await d.tools['file-issue']({ repo: dr.repo, title: dr.title, body: dr.body });
-    if (r.ok) { dr.status = 'filed'; log({ kind: 'issue', what: `Filed an issue for ${dr.cause}`, why: `It came back ${dr.count} times.`, evidence: [], result: r.message }); }
+    if (r.ok) { dr.status = 'filed'; log({ kind: 'issue', what: `Filed an issue: ${said(dr.cause)}`, why: `It came back ${dr.count} times.`, evidence: [], result: r.message }); }
     save();
     return r.ok;
   };
@@ -112,7 +116,7 @@ export function createTori(d: ToriDeps) {
     }
   };
 
-  const noticeText = (f: Finding) => `Tori could not fix a ${f.kind.replace('-', ' ')} problem. She needs you. Open her chat to see what she tried.`;
+  const noticeText = (f: Finding) => `${said(f.kind)}. Tori could not fix it. Open her chat to see what she tried.`;
 
   const api = {
     status() {
@@ -173,14 +177,14 @@ export function createTori(d: ToriDeps) {
       for (const [fp, t] of [...track]) {
         if (fps.has(fp)) continue;
         track.delete(fp);
-        log({ kind: 'closed', what: `The ${t.cause} problem is gone`, why: 'Its cause left the snapshot.', evidence: t.evidence, result: 'closed', fingerprint: fp, ...(t.key ? { key: t.key } : {}) });
+        log({ kind: 'closed', what: `Solved: ${said(t.cause)}`, why: 'Its cause left the snapshot.', evidence: t.evidence, result: 'closed', fingerprint: fp, ...(t.key ? { key: t.key } : {}) });
         if (t.calls.length) heal(t.cause, { outcome: 'healed' }, true);
       }
       for (const f of found) {
         if (track.has(f.fingerprint)) continue;
         track.set(f.fingerprint, { stage: 0, lastAt: 0, calls: [], tried: [], cause: f.kind, evidence: f.evidence, ...(f.key ? { key: f.key } : {}) });
         // @req FR:reactor/tori/activity.off
-        log({ kind: 'finding', what: `Found a ${f.kind.replace('-', ' ')} problem${f.key ? ` on ${f.key}` : ''}`, why: f.evidence[0] ?? '', evidence: f.evidence, result: fixing() ? 'open' : 'not done', fingerprint: f.fingerprint, ...(f.key ? { key: f.key } : {}) });
+        log({ kind: 'finding', what: `${said(f.kind)}${f.key ? `: ${f.key}` : ''}`, why: f.evidence[0] ?? '', evidence: f.evidence, result: fixing() ? 'open' : 'not done', fingerprint: f.fingerprint, ...(f.key ? { key: f.key } : {}) });
         heal(f.kind, { failed: anonymize(f.evidence.join(' ')) });
       }
       // @req FR:reactor/tori/ask.none
@@ -196,9 +200,9 @@ export function createTori(d: ToriDeps) {
         else if (t.stage === 2) asking.push(f);
         else if (t.stage === 3) {
           // @req FR:reactor/tori/tools.issue
-          const dr: Draft = { id: `ladder-${f.kind}`, cause: f.kind, repo: CATALYST_CAUSES.has(f.kind) ? 'catalyst' : 'reactor', title: anonymize(`A ${f.kind} problem that Tori could not fix`), body: anonymize(`Cause class: ${f.kind}. Evidence: ${f.evidence.join(' ')} Tried: ${t.tried.join(', ') || 'nothing'}.`), count: s.heal[f.kind]?.count ?? 1, status: 'draft', at: iso(now) };
+          const dr: Draft = { id: `ladder-${f.kind}`, cause: f.kind, repo: CATALYST_CAUSES.has(f.kind) ? 'catalyst' : 'reactor', title: anonymize(`Tori could not fix this: ${said(f.kind)}`), body: anonymize(`Cause class: ${f.kind}. Evidence: ${f.evidence.join(' ')} Tried: ${t.tried.join(', ') || 'nothing'}.`), count: s.heal[f.kind]?.count ?? 1, status: 'draft', at: iso(now) };
           if (!s.drafts.some((q) => q.id === dr.id)) s.drafts.push(dr);
-          if (d.values()['tori.issues.confirm'] === 'false') await fileDraft(dr.id); else log({ kind: 'issue', what: `Drafted an issue for the ${f.kind} problem`, why: 'Two actions did not fix it.', evidence: f.evidence, result: 'waits for your confirm', fingerprint: f.fingerprint });
+          if (d.values()['tori.issues.confirm'] === 'false') await fileDraft(dr.id); else log({ kind: 'issue', what: `Drafted an issue: ${said(f.kind)}`, why: 'Two actions did not fix it.', evidence: f.evidence, result: 'waits for your confirm', fingerprint: f.fingerprint });
           t.stage = 4; t.lastAt = now;
         } else if (t.stage === 4) {
           d.notify({ fingerprint: f.fingerprint, text: noticeText(f), ...(f.key ? { key: f.key } : {}), ...(t.tried.length ? { tried: t.tried.join(', ') } : {}) });
