@@ -95,7 +95,8 @@ export class GitHubPREditAction extends GitHubActionBase<GitHubPREditConfig, PRS
       }
       lists.addLabels = lists.addLabels.filter((l) => !has(labels, l));
       lists.removeLabels = lists.removeLabels.filter((l) => has(labels, l));
-      lists.addAssignees = lists.addAssignees.filter((a) => !has(assignees, a));
+      // GitHub assigns no bot, such as the author of a dependency update. @req FR:playbook-actions-git/github-pr-edit.assignees.bot
+      lists.addAssignees = lists.addAssignees.filter((a) => !has(assignees, a) && !/^app\/|\[bot\]$/i.test(a));
       lists.removeAssignees = lists.removeAssignees.filter((a) => has(assignees, a));
     }
 

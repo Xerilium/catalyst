@@ -115,6 +115,7 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
 - **FR:update.research** (P1): AI Agent MUST fetch all PR threads and identify threads not yet replied to by the AI
   - **FR:update.research.threads** (P1): Fetch threads via `npx catalyst-github pr threads`
   - **FR:update.research.findings** (P1): MUST treat an unanswered Catalyst review finding (a prefixed comment with a severity label and no later Catalyst response) as needing a response, so pr-review findings reach pr-update
+  - **FR:update.research.comments** (P1): MUST treat a top-level comment or review of a person with no later Catalyst response as needing a response, in the update pass of a sweep too
   - **FR:update.research.metadata** (P2): SHOULD track thread metadata including file/line, discussion topic, previous AI responses, and force-accept tags
   - **FR:update.research.context** (P2): MUST read project conventions (CLAUDE.md, coding guidelines, or equivalent) before analyzing feedback
     > - @req FR:product-context/product.template
@@ -154,6 +155,8 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.execute.hold** (P1): AI Agent MUST add 🧭 to its reply when the author asks to hold the PR or thread for review
     > - @req FR:playbook-actions-git/github-pr-get.awaiting-author.marker
     - **FR:update.execute.hold.open** (P1): AI Agent MUST leave a held thread unresolved
+    - **FR:update.execute.hold.paused** (P1): AI Agent MUST put `#paused` alone on a line of its reply when a top-level comment asks to hold the PR
+      > - @req FR:reconcile.hash-commands.paused
   - **FR:update.execute.templates** (P2): Responses use standard templates: Implemented (`✅`), Needs discussion (`🤔`), Force-accepted (`✅`), Question (`❓`)
 - **FR:update.validate** (P1): AI Agent MUST validate changes after implementation
   - **FR:update.validate.tests** (P1): MUST run relevant tests after implementing changes
@@ -272,8 +275,8 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
   > - @req FR:repo-labels/catalog.wip
   - **FR:sweep.wip.stale** (P1): Command MUST remove WIP from a PR with no commit for 24 hours and no session on its worktree
     - Sessions include local and remote ones
-  - **FR:sweep.wip.filter** (P1): Command MUST filter out any PR that has a WIP label it did not apply
-  - **FR:sweep.wip.start** (P1): Command MUST apply the WIP label when starting to sweep a PR
+  - **FR:sweep.wip.filter** (P1): Command MUST filter out any PR that has a WIP label it did not apply; a label the caller says it added for the run counts as applied by the run
+  - **FR:sweep.wip.start** (P1): Command MUST apply the WIP label when starting a pass that changes a PR, and never for a review
   - **FR:sweep.wip.finish** (P1): Command MUST remove the WIP label when a PR's pass ends, whether it succeeds or fails, before reconciling the PR
 - **FR:sweep.route** (P1): Command MUST route each PR by the user's role
   - **FR:sweep.route.one-pass** (P1): Command MUST give each PR exactly one pass
@@ -475,7 +478,8 @@ PR participants need each PR's labels and assignees to show its state and who ac
     > - @req FR:playbook-actions-git/github-pr-get.pending-code-owners
   - **FR:reconcile.assignment.live-test** (P1): Playbook MUST assign the author and every pending code owner to any other PR with the Needs Live Test label
     > - @req FR:repo-labels/catalog.needs-live-test
-  - **FR:reconcile.assignment.blocked** (P1): Playbook MUST leave a blocked PR's assignees unchanged, whatever else its state
+  - ~~**FR:reconcile.assignment.blocked**~~: [deprecated: FR:reconcile.assignment.unmergeable] Playbook left a blocked PR's assignees unchanged
+  - **FR:reconcile.assignment.unmergeable** (P1): Playbook MUST assign a blocked PR by the same rules as any other, since Blocked stops only the merge
     > - @req FR:repo-labels/catalog.blocked
   - **FR:reconcile.assignment.review** (P1): Playbook MUST assign every pending code owner to any other PR
     > - @req FR:playbook-actions-git/github-pr-get.pending-code-owners
@@ -624,6 +628,8 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
   - **FR:autopilot.gates.wip** (P1): Playbook MUST refuse a PR with the WIP label
     > - @req FR:repo-labels/catalog.wip
   - **FR:autopilot.gates.draft** (P1): Playbook MUST refuse a draft PR
+  - **FR:autopilot.gates.review-pending** (P1): Playbook MUST refuse a PR with a review from the merge identity that is not published
+  - **FR:autopilot.gates.no-assignee** (P1): Playbook MUST NOT refuse a PR for its assignees: an assignee asks for attention and holds no merge
   - **FR:autopilot.gates.merge-state** (P1): Playbook MUST refuse a PR unless GitHub reports its merge state as `CLEAN`, `HAS_HOOKS`, or `UNSTABLE`
   - **FR:autopilot.gates.checks** (P1): Playbook MUST refuse a PR with a check that failed or is still running
     > - @req FR:playbook-actions-git/github-pr-get.checks-passed
@@ -637,6 +643,7 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     > - @req FR:playbook-actions-git/github-pr-get.approved
     > - @req FR:playbook-actions-git/github-pr-get.review-required
   - **FR:autopilot.gates.code-owner** (P1): Playbook MUST refuse a PR when a changed file has a code owner but none of its owners approved
+    - **FR:autopilot.gates.code-owner.named** (P1): The refusal MUST name who must approve and the first file that waits, with the count of the other files
     > - @req FR:playbook-actions-git/github-pr-get.code-owner-approved
   - **FR:autopilot.gates.loop** (P2): Playbook MUST refuse a PR without a pr-loop pass comment when a clean pr-loop is required
     > - @req FR:playbook-actions-git/github-pr-get.loop-review
@@ -687,7 +694,8 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
   - **FR:autopilot.finalized.unverified** (P1): Playbook MUST keep Finalized as is when only the tests hold a PR by another user
 - **FR:autopilot.merge** (P1): Playbook MUST merge a PR that meets its merge gates, using the merge playbook
   > - @req FR:merge.@playbook
-  - **FR:autopilot.merge.identity** (P1): Playbook MUST merge only a PR its merge identity authored
+  - **FR:autopilot.merge.identity** (P1): Playbook MUST merge only a PR its merge identity authored, or a bot PR it took over (FR:autopilot.merge.identity.bot)
+    - **FR:autopilot.merge.identity.bot** (P0): Playbook MUST merge a PR that GitHub says a bot authored only when the signed-in user approved its current head and applied the Autopilot label last; never with the workflow token, and every other gate applies
     - The merge identity is the signed-in GitHub user, or, in a GitHub Actions run whose token has no user (`GITHUB_TOKEN`), the workflow acting for the PR author
     > - @req FR:playbook-actions-git/$pull-request
     - **FR:autopilot.merge.identity.workflow** (P1): Playbook MUST let a token with no user merge only a PR from the same repository

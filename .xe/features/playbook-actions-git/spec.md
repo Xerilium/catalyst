@@ -173,7 +173,8 @@ Playbook author needs a pull request's live state from its number alone so that 
 - **FR:github-pr-get.paginate** (P1): Action MUST page through every review thread, comment, and changed file, not just the first page
 - **FR:github-pr-get.large-pr** (P1): Action MUST read pull requests with hundreds of files without an output size error: every `gh` call MUST allow at least 64 MB of output
   - **FR:github-pr-get.large-pr.all-calls** (P1): Catalyst MUST allow at least 64 MB of output on every synchronous `gh`, `git`, and package manager call
-  - **FR:github-pr-get.large-pr.timeout** (P1): Every action MUST allow at least 5 minutes for a `gh` call that reads every page of a list (`--paginate`); other `gh` calls keep the 15 second limit
+  - **FR:github-pr-get.large-pr.timeout** (P1): Every action MUST allow at least 5 minutes for a `gh` call that reads every page of a list (`--paginate`); other `gh` calls keep the 15 second limit, except as below
+    - **FR:github-pr-get.large-pr.timeout.checks** (P1): Every action MUST allow at least 60 seconds for a `gh` call that reads `statusCheckRollup`
     - A timeout error MUST state the time limit that was reached
 
 - **FR:github-pr-get.derived** (P1): Action MUST return each fact a playbook branches on as a separate field
@@ -218,6 +219,7 @@ Playbook author needs a pull request's live state from its number alone so that 
       > - @req FR:github-pr-get.local-ci.author
       > - @req FR:github-pr-get.local-ci.fresh
   - **FR:github-pr-get.code-owner-approved** (P1): Action MUST report code-owner approval when every changed file owned by a non-author user has an owner's approval
+    - **FR:github-pr-get.code-owner-missing** (P1): Action MUST report who must still approve and the files that wait
   - **FR:github-pr-get.changes-requested** (P1): Action MUST report changes as requested when any reviewer's latest review requests changes
   - **FR:github-pr-get.awaiting-author** (P1): Action MUST count an unresolved thread as waiting on the author when its last comment isn't the author's
     - **FR:github-pr-get.awaiting-author.self** (P1): Action MUST count a thread with only the author's comments as waiting on the author
@@ -231,8 +233,11 @@ Playbook author needs a pull request's live state from its number alone so that 
     - **FR:github-pr-get.code-owners.read-error** (P1): Action MUST fail when `CODEOWNERS` can't be read for any reason other than not being found
   - **FR:github-pr-get.viewer** (P2): Action MUST report an empty signed-in user, not fail, when the token can't read it
     - App and `GITHUB_TOKEN` tokens can't read the user
+  - **FR:github-pr-get.pending-review** (P1): Action MUST report whether the signed-in user has a review on the PR that is not published
   - **FR:github-pr-get.workflow-token** (P1): Action MUST report a workflow token only when it runs in GitHub Actions and the token has no signed-in user
   - **FR:github-pr-get.labeled-by** (P1): Action MUST report the login of whoever applied each label last, by label name
+  - **FR:github-pr-get.bot-author** (P1): Action MUST report whether GitHub says the author is a bot
+  - **FR:github-pr-get.viewer-approved-head** (P1): Action MUST report whether the signed-in user's last approval or change request approves the head commit
   - **FR:github-pr-get.hash-commands** (P2): Action MUST report each user's latest comment for each hash command
     - A comment is a top-level comment, a submitted review, or an inline review comment
     - Inline review comments include file-level comments and thread replies
@@ -275,6 +280,7 @@ Playbook author needs to change any editable property of a pull request so that 
 - **FR:github-pr-edit.dry-run** (P2): Action MUST return each change it would make as `changes`, instead of making it, when Dry-Run is set
   - **FR:github-pr-edit.dry-run.projected** (P2): Action MUST return the labels and assignees as the edit would leave them when Dry-Run is set
 - **FR:github-pr-edit.assignees** (P1): Action MUST add and remove assignees until the PR's assignees match Assignees exactly
+  - **FR:github-pr-edit.assignees.bot** (P0): Action MUST NOT add a bot as an assignee, because GitHub assigns no bot
 - **FR:github-pr-edit.idempotent** (P1): Action MUST change only the properties, labels, and assignees that differ from the PR's current state
 - **FR:github-pr-edit.no-shell** (P1): Action MUST run `gh` without a shell, for cross-platform support
 - **FR:github-pr-edit.output** (P1): Pull request (@req FR:$pull-request), with `changes` (string) set only on a dry run
@@ -310,6 +316,9 @@ Playbook author needs to merge a pull request from its number alone, under the s
   - **FR:github-pr-merge.gates.threads** (P1): Action MUST refuse a PR with an unresolved review thread
   - **FR:github-pr-merge.gates.merge-state** (P1): Action MUST refuse a PR unless GitHub reports its merge state as `CLEAN`, `HAS_HOOKS`, or `UNSTABLE`
     - A PR that conflicts with its base is `DIRTY`
+- **FR:github-pr-merge.stack** (P1): Action MUST merge a stacked PR with GitHub's asynchronous merge API
+  - **FR:github-pr-merge.stack.bottom** (P0): Action MUST ask for it only for the bottom open PR of the stack, at the head it read, and poll until it ends
+  - **FR:github-pr-merge.stack.above** (P0): Action MUST NOT ask for it for a higher PR, since it merges every PR below, and MUST name the PR below in the refusal
 - **FR:github-pr-merge.head-sha** (P1): Action MUST merge only the head commit it read, failing the merge if a push lands in between
 - **FR:github-pr-merge.delete-branch** (P2): Action MUST leave head-branch deletion to the repository's setting unless Delete-Branch is set
 - **FR:github-pr-merge.trailers** (P1): Action MUST write only trailers in the body of a squash or merge commit
@@ -570,8 +579,10 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
   - `threadsUnresolved` (int)
   - `threadsAwaitingAuthor` (int) — Per FR:github-pr-get.awaiting-author
   - `viewer` (string) — Signed-in GitHub user login; empty per FR:github-pr-get.viewer
+  - `pendingReview` (boolean) — The signed-in user has a review that is not published
   - `authoredByViewer` (bool) — The signed-in user authored the PR, ignoring case
   - `workflowToken` (bool) — Per FR:github-pr-get.workflow-token
+  - `botAuthor`, `viewerApprovedHead` (boolean) — Per FR:github-pr-get.bot-author and FR:github-pr-get.viewer-approved-head
   - `labeledBy` (Record<string, string>) — Per FR:github-pr-get.labeled-by; label name to login
   - `hashCommands` (Record<string, Record<string, { `url` (string), `at` (string) }>>) — Per FR:github-pr-get.hash-commands; lowercase hashtag without `#`, then user login, to the latest comment that holds it
   - `latestHashCommands` (Record<string, { `user` (string), `url` (string), `at` (string) }>) — Per FR:github-pr-get.hash-commands.latest; lowercase hashtag without `#` to the latest comment from anyone that holds it

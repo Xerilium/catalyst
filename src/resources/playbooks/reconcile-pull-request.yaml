@@ -164,7 +164,7 @@ steps:
       # @req FR:pull-request-workflow/reconcile.assignment.author
       # @req FR:pull-request-workflow/reconcile.assignment.ready
       # @req FR:pull-request-workflow/reconcile.assignment.live-test
-      # @req FR:pull-request-workflow/reconcile.assignment.blocked
+      # @req FR:pull-request-workflow/reconcile.assignment.unmergeable
       # @req FR:pull-request-workflow/reconcile.assignment.review
       # @req FR:pull-request-workflow/reconcile.hash-commands.needs-info.triage
       # @req FR:pull-request-workflow/reconcile.autopilot.finalized
@@ -178,7 +178,7 @@ steps:
           - "${{ get('ready') ? '' : get('labels').ready }}"
           - "${{ get('info-needed') ? get('labels').needsTriage : '' }}"
           - "${{ get('on-autopilot') ? '' : get('labels').finalized }}"
-        assignees: "${{ get('pr').labels.concat(get('tagged-labels')).includes(get('labels').blocked) ? null : get('pr').isDraft || get('attention') ? [get('pr').author] : get('ready') || get('live-test') ? [get('pr').author].concat(get('pr').pendingCodeOwners) : get('pr').pendingCodeOwners }}"
+        assignees: "${{ get('pr').isDraft || get('attention') ? [get('pr').author] : get('ready') || get('live-test') ? [get('pr').author].concat(get('pr').pendingCodeOwners) : get('pr').pendingCodeOwners }}"
 
       # What changed, from the PR as it was read and as the edit left it
       # @req FR:pull-request-workflow/reconcile.dry-run

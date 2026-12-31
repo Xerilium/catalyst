@@ -45,6 +45,8 @@ const LOCAL = JSON.stringify({ "pull-requests": { merge: { checks: "local" } } }
 interface Fake {
   author: string;
   viewer: string;
+  /** GitHub says the author is a bot */
+  botAuthor?: boolean;
   /** The token can't read a signed-in user, as with GITHUB_TOKEN */
   noViewer?: boolean;
   /** Who applied each label last, by label name */
@@ -56,6 +58,8 @@ interface Fake {
   reviews: { login: string; state: string; commit?: string }[];
   checks: string[];
   threads: { resolved: boolean; comments: { login: string; body: string }[] }[];
+  /** The signed-in user has a review that is not published */
+  pendingReview?: boolean;
   /** Top-level comments as [login, body, time] */
   comments: [string, string, string?][];
   /** Inline review comments and thread replies as [login, body, time] */
@@ -205,7 +209,7 @@ const answer = (args: string[], file = "gh"): string => {
   }
   if (a.startsWith("pr view")) {
     return JSON.stringify({
-      number: 5, title: "T", url: "https://github.com/o/r/pull/5", author: { login: fake.author }, isDraft: fake.isDraft, state: fake.state ?? "OPEN",
+      number: 5, title: "T", url: "https://github.com/o/r/pull/5", author: { login: fake.author, is_bot: !!fake.botAuthor }, isDraft: fake.isDraft, state: fake.state ?? "OPEN",
       labels: fake.labels.map((name) => ({ name })), assignees: fake.assignees.map((login) => ({ login })),
       headRefOid: HEAD, headRefName: fake.head ?? "b", baseRefName: fake.base ?? "main",
       headRepository: { name: "r" }, headRepositoryOwner: { login: fake.crossRepository ? "fork" : "o" }, mergeable: "MERGEABLE", mergeStateStatus: fake.mergeStateStatus, reviewDecision: fake.reviewDecision ?? "",
@@ -252,7 +256,7 @@ const answer = (args: string[], file = "gh"): string => {
       user: { login, type: "User" }, body, html_url: `https://github.com/o/r/pull/5#issuecomment-${i}`, created_at: at,
     }))]);
   }
-  if (/pulls\/\d+\/reviews/.test(a)) { return "[[]]"; }
+  if (/pulls\/\d+\/reviews/.test(a)) { return JSON.stringify([[...fake.reviews.map((r) => ({ user: { login: r.login, type: "User" }, state: r.state, body: "", commit_id: r.commit ?? HEAD, submitted_at: "2026-01-01T00:00:00Z", html_url: "u" })), ...(fake.pendingReview ? [{ user: { login: fake.viewer, type: "User" }, state: "PENDING", body: "" }] : [])]]); }
   if (/issues\/\d+\/events/.test(a)) {
     const removed = [[AUTOPILOT, fake.autopilotRemoved], [ATTENTION, fake.attentionRemoved], ...Object.entries(fake.removed ?? {})]
       .filter(([, at]) => at)
@@ -541,10 +545,8 @@ describe("pr command (reconcile)", () => {
     });
 
     // @req FR:pull-request-workflow/reconcile.assignment.author
-    // @req FR:pull-request-workflow/reconcile.assignment.blocked
-    it("defers to attention, draft, and blocked rules", async () => {
+    it("defers to attention and draft rules", async () => {
       expect((await reconcile({ labels: [LIVE_TEST], codeowners: "* @owner", threads: [unresolved("rev")] })).assignees).toEqual(["me"]);
-      expect((await reconcile({ labels: [LIVE_TEST, BLOCKED], codeowners: "* @owner", assignees: ["someone"] })).assignees).toEqual(["someone"]);
     });
   });
 
@@ -556,15 +558,17 @@ describe("pr command (reconcile)", () => {
       expect((await reconcile({ codeowners: "* @owner @boss", reviews: [approval] })).assignees).toEqual(["me", "boss"]);
     });
 
-    // @req FR:pull-request-workflow/reconcile.assignment.blocked
+    // Blocked stops the merge only. @req FR:pull-request-workflow/reconcile.assignment.unmergeable
     it.each([
       ["needing review", {}],
       ["that is a draft", { isDraft: true }],
       ["needing attention", { threads: [unresolved("rev")] }],
       ["that is ready", { reviews: [approval] }],
-    ])("leaves a blocked PR's assignees as they are when %s", async (_, over) => {
-      const pr = await reconcile({ labels: [BLOCKED], codeowners: "* @owner", assignees: ["someone"], ...over } as Partial<Fake>);
-      expect(pr.assignees).toEqual(["someone"]);
+    ])("assigns a blocked PR like any other when %s", async (_, over) => {
+      const fake = { codeowners: "* @owner", assignees: ["someone"], ...over } as Partial<Fake>;
+      const plain = (await reconcile(fake)).assignees;
+      expect((await reconcile({ ...fake, labels: [BLOCKED] })).assignees).toEqual(plain);
+      expect(plain).not.toContain("someone");
     });
 
     // @req FR:pull-request-workflow/reconcile.assignment.review
@@ -650,7 +654,7 @@ describe("pr command (reconcile)", () => {
       ["PR has a failed or running check: c1 (failed).", { checks: ["SUCCESS", "FAILURE"] }],
       ["PR has a failed or running check: w0.yml (no check reported yet).", { checks: [], workflows: 1 }],
       ["PR has requested changes.", { reviews: [approval, { login: "rev", state: "CHANGES_REQUESTED" }] }],
-      ["PR needs a code owner's approval.", { codeowners: "* @someone" }],
+      ["PR needs someone's approval for src/a.ts.", { codeowners: "* @someone" }],
       ["PR has 2 unresolved review threads.", { threads: [unresolved("rev", "me"), unresolved("rev", "me")] }],
       ["PR is waiting on its author (me).", { labels: [AUTOPILOT, ATTENTION] }],
     ])("says %s", async (message, over) => {
@@ -714,10 +718,69 @@ describe("pr command (reconcile)", () => {
       expect(merged()).toHaveLength(code === "PullRequestMerged" ? 1 : 0);
     });
 
+    // @req FR:pull-request-workflow/autopilot.gates.review-pending
+    it.each([
+      ["PullRequestReviewPending", { pendingReview: true }],
+    ])("returns %s", async (code, over) => {
+      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      github({ ...ready, ...over } as Partial<Fake>);
+      const result = await run(AUTOPILOT_PLAYBOOK);
+      log.mockRestore();
+      expect(result.outputs).toMatchObject({ code, message: expect.any(String) });
+      expect(merged()).toHaveLength(0);
+    });
+
+    // An assignee asks for attention and holds no merge. @req FR:pull-request-workflow/autopilot.gates.no-assignee
+    it("merges a PR assigned to someone else", async () => {
+      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      github({ ...ready, assignees: ["rev"] });
+      await run(AUTOPILOT_PLAYBOOK);
+      log.mockRestore();
+      expect(merged()).toHaveLength(1);
+    });
+
     // @req FR:pull-request-workflow/autopilot.merge.identity
     it("merges when the signed-in user authored it, ignoring case", async () => {
       await reconcile({ ...ready, viewer: "Me" });
       expect(merged()).toHaveLength(1);
+    });
+
+    // @req FR:pull-request-workflow/autopilot.gates.code-owner.named
+    it.each([
+      ["one owner and two files", "* @msbrett", ["changelog.md", "src/a.ts"], "PR needs msbrett's approval for changelog.md and 1 more file."],
+      ["a choice of owners and one file", "* @a @b", ["x.md"], "PR needs a's or b's approval for x.md."],
+      ["an owner for each file", "a.md @a\nb.md @b\nc.md @b", ["a.md", "b.md", "c.md"], "PR needs a's and b's approval for a.md and 2 more files."],
+    ])("names who must approve which files: %s", async (_n, codeowners, files, message) => {
+      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      await reconcile({ labels: [AUTOPILOT], codeowners, files });
+      expect(log.mock.calls.map((c) => String(c[0]))).toContain(`PR 5 isn't merging. ${message}`);
+    });
+
+    // @req FR:pull-request-workflow/autopilot.merge.identity.bot
+    describe("a PR of a bot", () => {
+      const bot = { author: "app/dependabot", botAuthor: true, labels: [AUTOPILOT], labeledBy: { [AUTOPILOT]: "me" }, reviews: [{ login: "me", state: "APPROVED" }] };
+
+      it("merges once the signed-in user approved the head and applied Autopilot last", async () => {
+        await reconcile(bot);
+        expect(merged()).toHaveLength(1);
+      });
+
+      it.each([
+        ["the approval is of an earlier commit", { reviews: [{ login: "me", state: "APPROVED", commit: "0000000" }] }],
+        ["another person approved", { reviews: [{ login: "rev", state: "APPROVED" }] }],
+        ["a later review of the user asks for changes", { reviews: [{ login: "me", state: "APPROVED" }, { login: "me", state: "CHANGES_REQUESTED" }] }],
+        ["another account applied Autopilot", { labeledBy: { [AUTOPILOT]: "rev" } }],
+        ["GitHub says the author is a person", { botAuthor: false, author: "renovate-fan" }],
+      ])("holds it when %s", async (_n, over) => {
+        await reconcile({ ...bot, ...over });
+        expect(merged()).toHaveLength(0);
+      });
+
+      it("holds it under the workflow token", async () => {
+        process.env.GITHUB_ACTIONS = "true";
+        await reconcile({ ...bot, noViewer: true });
+        expect(merged()).toHaveLength(0);
+      });
     });
 
     describe("with a workflow token", () => {
@@ -1094,7 +1157,7 @@ describe("pr command (reconcile)", () => {
       async (_case, codeowners, files, reviews, merges) => {
         const { said } = await hold({ labels: [AUTOPILOT], codeowners, files, reviews });
         expect(merged()).toHaveLength(merges);
-        if (!merges) { expect(said).toContain("code owner"); }
+        if (!merges) { expect(said).toContain("needs bob's approval"); }
       },
     );
 
@@ -1139,7 +1202,7 @@ describe("pr command (reconcile)", () => {
       it("holds a PR that was active within the window", async () => {
         const { said } = await hold({ ...owned, labels: [AUTOPILOT], reviews: [], createdAt: daysAgo(3) });
         expect(merged()).toEqual([]);
-        expect(said).toContain("PR needs a code owner's approval.");
+        expect(said).toContain("PR needs owner's approval for src/a.ts.");
       });
 
       // @req FR:pull-request-workflow/autopilot.gates.policy.waiver
@@ -1276,7 +1339,7 @@ describe("pr command (reconcile)", () => {
         const { said } = await hold({ ...e2e, reviews: [], codeowners: "* @owner" });
         expect(commands()).toEqual([]);
         expect(merged()).toEqual([]);
-        expect(said).toContain("code owner");
+        expect(said).toContain("needs owner's approval");
       });
 
       // @req FR:pull-request-workflow/autopilot.gates.policy.tests

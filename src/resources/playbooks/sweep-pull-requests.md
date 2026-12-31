@@ -55,8 +55,8 @@ Order the queue by release label: blocker, priority, none, stretch. Within each,
 Never update a PR another agent is updating.
 
 - **Stale WIP:** remove the WIP label from any PR with no commit in 24 hours and no local or remote session on its worktree (`git worktree list`, open sessions).
-- **Filter:** drop any PR with a WIP label this run did not apply. Re-read its labels before starting each PR's pass.
-- **Start:** add the WIP label when you start sweeping a PR, and add the PR to this run's own list.
+- **Filter:** drop any PR with a WIP label this run did not apply. A label the caller says it added for this run counts as applied by this run, so work that PR. Re-read its labels before starting each PR's pass.
+- **Start:** add the WIP label when you start a pass that changes a PR, and add the PR to this run's own list. Never add it to a PR you only review.
 - **Finish:** remove the WIP label when the PR's pass ends, whether it succeeds or fails, before reconciling it. A leftover WIP label holds the Autopilot merge.
 
 ### Phase 3: Work each PR
@@ -74,7 +74,7 @@ In `autonomous` mode, bypass the delegated workflow's consultation and commit ap
 
 #### Update pass
 
-Only for PRs with unresolved threads, failing checks, or conflicts.
+Only for PRs with unresolved threads, unanswered top-level comments, failing checks, or conflicts. A top-level comment or review from a person with no later `⚛️ [Catalyst]` response is unanswered: answer it by the Phase 5 rules of `update-pull-request.md`, and when it asks to hold the PR, put `#paused` alone on a line of the reply.
 
 1. Classify each unresolved thread:
    - Last comment only confirms a fix → resolve
@@ -161,7 +161,7 @@ Statuses: `🧭 Decide` (your call), `👀 Review` (your approval), `⏳ Author`
 ## Success Criteria
 
 - [ ] One survey, after reconciling each candidate, built the queue; no subagents spent surveying
-- [ ] Each PR claimed with WIP, then took one pass by role, in its own fresh worktree and subagent, plus at most one retry
+- [ ] Each PR to change claimed with WIP, then took one pass by role, in its own fresh worktree and subagent, plus at most one retry
 - [ ] Only non-controversial fixes applied; escalations in the report only
 - [ ] Never approved a PR, added the Autopilot label, merged except through `catalyst pr`, merged the base branch in, or stashed outside this run's own worktree
 - [ ] Every WIP label this run added was removed when its PR was done

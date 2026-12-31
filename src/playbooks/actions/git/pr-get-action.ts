@@ -29,7 +29,7 @@ interface PRView {
   number: number;
   title: string;
   url: string;
-  author: { login: string };
+  author: { login: string; is_bot?: boolean };
   isDraft: boolean;
   state: PRSnapshot['state'];
   labels: { name: string }[];
@@ -448,12 +448,16 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   // @req FR:playbook-actions-git/github-pr-get.hash-commands
   // @req FR:pull-request-workflow/reconcile.hash-commands
   type Said = { id?: number; in_reply_to_id?: number; user?: { login: string; type: string }; body?: string; html_url: string };
+  type Review = Said & { state: string; submitted_at?: string; commit_id?: string };
+  // GitHub lists a pending review only to the user who wrote it
+  // @req FR:playbook-actions-git/github-pr-get.pending-review
+  const allReviews = list<Review>(gh, `repos/${repository}/pulls/${pr}/reviews`);
   const said = [
     ...list<Said & { created_at: string }>(gh, `repos/${repository}/issues/${pr}/comments`).map(
       // When it was posted; an edit doesn't make an old command new
       (c) => ({ ...c, at: c.created_at, topLevel: true }),
     ),
-    ...list<Said & { state: string; submitted_at?: string }>(gh, `repos/${repository}/pulls/${pr}/reviews`)
+    ...allReviews
       .filter((r) => r.state !== 'PENDING' && r.submitted_at)
       .map((r) => ({ ...r, at: r.submitted_at as string, topLevel: true })),
     ...list<Said & { created_at: string }>(gh, `repos/${repository}/pulls/${pr}/comments`).map((c) => ({
@@ -510,6 +514,14 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     if (e.event === 'ready_for_review' && e.created_at > readyAt) {readyAt = e.created_at;}
   }
   const unresolved = threads.filter((t) => !t.resolved);
+  // The files that still wait for a code owner, with who may approve each
+  // @req FR:playbook-actions-git/github-pr-get.code-owner-missing
+  const waiting = changedFiles.map((file, i) => ({ file, users: (ownersPerFile[i] ?? []).filter((o) => o.startsWith('@') && !o.includes('/')).map((o) => o.slice(1)).filter((o) => !isAuthor(o)) }))
+    .filter((w) => w.users.length && !w.users.some((o) => approvers.includes(o.toLowerCase())));
+  const codeOwnerMissing = {
+    who: [...new Set(waiting.map((w) => w.users.map((u) => `${u}'s`).join(' or ')))].join(' and '),
+    files: waiting.map((w) => w.file),
+  };
   const states = [...checks.values()].map((c) => c.state);
   // @req FR:playbook-actions-git/github-pr-get.checks-passed.none
   // Right after a push, no check has registered yet; wait only when an active workflow would run on this PR
@@ -612,6 +624,7 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     baseRef: view.baseRefName,
     labels: view.labels.map((l) => l.name),
     assignees: view.assignees.map((a) => a.login),
+    pendingReview: allReviews.some((r) => r.state === 'PENDING'),
     reviews,
     checks: [...checks.values()],
     threads,
@@ -641,6 +654,7 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
       const others = users.filter((o) => !isAuthor(o));
       return !others.length || others.some((o) => approvers.includes(o.toLowerCase()));
     }),
+    codeOwnerMissing,
     // @req FR:playbook-actions-git/github-pr-get.changes-requested
     changesRequested: reviews.some((r) => r.state === 'CHANGES_REQUESTED'),
     checksFailed: checkStates.includes('fail'),
@@ -659,6 +673,13 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     }).length,
     viewer,
     authoredByViewer: isAuthor(viewer),
+    // GitHub's own flag, never a guess from the name
+    // @req FR:playbook-actions-git/github-pr-get.bot-author
+    botAuthor: view.author.is_bot === true,
+    // The signed-in user's last verdict is an approval of this head
+    // @req FR:playbook-actions-git/github-pr-get.viewer-approved-head
+    viewerApprovedHead: !!viewer && allReviews.filter((r) => r.user?.login.toLowerCase() === viewer.toLowerCase() && ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state))
+      .slice(-1).some((r) => r.state === 'APPROVED' && r.commit_id === view.headRefOid),
     // @req FR:playbook-actions-git/github-pr-get.workflow-token
     workflowToken: !viewer && process.env.GITHUB_ACTIONS === 'true',
     labeledBy,
