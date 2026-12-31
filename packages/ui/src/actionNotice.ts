@@ -20,6 +20,14 @@ export function progressText(action: string, pr: string, p: Progress): string {
   return t('actRequested', { action, pr });
 }
 
+/** True when the state differs from the last one posted. @req FR:reactor/board-page/act.progress.once */
+export function changed(w: { said?: string }, p: Progress): boolean {
+  const now = JSON.stringify(p);
+  if (w.said === now) return false;
+  w.said = now;
+  return true;
+}
+
 /** The key of the one progress row of a PR: a later state of any action on it replaces the row. @req FR:reactor/board-page/notify.pr.replace */
 export const prNoticeKey = (rowKey: string): string => `pr:${rowKey}`;
 /** The key of a failure row, apart from the progress row, so a later state never hides it. @req FR:reactor/board-page/notify.pr.replace */

@@ -301,6 +301,7 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - **FR:act.optimistic.rollback** (P1): Page MUST put the row back and show a notice only when the host fails
   - **FR:act.optimistic.journal** (P1): Page MUST read the host's intent journal on load and show each pending or running intent as a working row, and read again while any remains
   - **FR:act.progress** (P1): Page MUST show a notice the moment the owner requests an AI action, naming the PR with a link to it, update it in place with the place and the wait reason of the host (queued, running, done, or failed), keep it in the inbox, and show a pressed state on every command button within 100 ms
+    - **FR:act.progress.once** (P1): Page MUST post the progress notice only when its state changes, so a notice the owner closed does not come back
   - ~~**FR:act.talk**~~: [deprecated: FR:act.chat] Select MUST show `Talk to agent` only when the PR has a local run with a session; it MUST open that session in Claude Desktop
   - **FR:act.chat** (P2): Select MUST show `Chat with agent` only when the PR has a local run with a session; it MUST open the in-app chat.
     > - @req FR:reactor/chat/open.entry

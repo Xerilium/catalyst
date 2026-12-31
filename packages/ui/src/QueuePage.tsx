@@ -59,7 +59,7 @@ import { PanelBoundary } from './panelBoundary';
 // @req FR:reactor/board-page/look.values.known
 import './page.css';
 import { GroupsGuideProvider, guideCounts, useGuide, useGuideCounts } from './guide';
-import { progressAction, prFailKey, prNoticeKey, prSentence, progressText, type Progress } from './actionNotice';
+import { changed, progressAction, prFailKey, prNoticeKey, prSentence, progressText, type Progress } from './actionNotice';
 import { NotifyProvider, NotifyTray, useNotify, useNotifyApi } from './notify';
 import { useHostNotices, type PageStep } from './prompt';
 import { requestHighlight } from './highlight';
@@ -880,7 +880,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    * A requested action is one notice from the click to the end: it names the PR, links to it, shows the place and the wait reason of the host, and ends as done or failed.
    * @req FR:reactor/board-page/act.progress
    */
-  const watching = useRef(new Map<string, { kind?: string; action: string; pr: string; url: string; seen: boolean; /** When the owner asked, in ms. */ at: number; settled?: number; retry: () => void; timer?: ReturnType<typeof setTimeout> }>());
+  const watching = useRef(new Map<string, { kind?: string; action: string; pr: string; url: string; seen: boolean; /** When the owner asked, in ms. */ at: number; settled?: number; said?: string; retry: () => void; timer?: ReturnType<typeof setTimeout> }>());
   const tell = (key: string, p: Progress, kind: 'info' | 'done' | 'warning' | 'error' = 'info', extra: { undo?: () => void; text?: string; retry?: boolean; action?: { label: string; run: () => void }; details?: string[] } = {}) => {
     const w = watching.current.get(key);
     if (!w) return;
@@ -899,7 +899,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (it) {
       w.seen = true;
       const start = it.startAnyway && host.post ? { label: S.actStartAnyway, run: () => { void host.post!('/api/driver/start-anyway', {}).then(() => driver?.refresh()); } } : undefined;
-      tell(key, it.state === 'running' ? { state: 'running' } : { state: 'waiting', ...(it.rank ? { rank: it.rank } : {}), ...(it.position ? { position: it.position.n } : {}), ...(it.why ? { why: it.why } : {}) }, 'info', start ? { action: start } : {});
+      const p: Progress = it.state === 'running' ? { state: 'running' } : { state: 'waiting', ...(it.rank ? { rank: it.rank } : {}), ...(it.position ? { position: it.position.n } : {}), ...(it.why ? { why: it.why } : {}) };
+      if (changed(w, p)) tell(key, p, 'info', start ? { action: start } : {});
       return;
     }
     const end = queue?.finished?.find((f) => f.key === key && (!w.kind || !f.kind || f.kind === w.kind) && Date.parse(f.at) >= w.at - 1000);
