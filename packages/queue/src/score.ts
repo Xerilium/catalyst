@@ -38,19 +38,13 @@ export function readinessOf(pr: QueueFacts, user: string, waits: number, side: G
   return { score: Math.max(0, 99 - Math.round((100 * unmet) / gates.length)), unmet };
 }
 
-/** The place of a milestone: listed, then by due date and version name, then none. @req FR:reactor/queue/list.rank.milestone */
-function milestoneKey(pr: QueueFacts, p: PrPolicy): (number | string)[] {
+/** The place of a milestone: by due date and version name, then none. @req FR:reactor/queue/list.rank.milestone */
+function milestoneKey(pr: QueueFacts): (number | string)[] {
   const m = pr.milestone;
   if (!m) return [2, 0, '', ''];
-  const repo = pr.repo.toLowerCase();
   const name = m.name.toLowerCase();
-  const at = p.releases.findIndex((e) => {
-    const i = e.indexOf('=');
-    const r = e.slice(0, Math.max(0, i)).trim().toLowerCase();
-    return e.slice(i + 1).trim().toLowerCase() === name && (!r || r === repo || r === repo.split('/')[1]);
-  });
   // The day only: repos set different hours for one release date.
-  return at >= 0 ? [0, at, '', ''] : [1, 0, m.dueOn?.slice(0, 10) || '9999', name];
+  return [0, 0, m.dueOn?.slice(0, 10) || '9999', name];
 }
 
 const IMPORTANCE = ['blocker', 'priority', 'stretch'] as const;
@@ -95,7 +89,7 @@ export function rankPrs(i: ScoreInput): Map<string, { rank: number; why: string 
     const other = readinessOf(pr, i.user, waits, 'other');
     const imp = importanceOf(pr);
     const minutes = i.minutes.get(pr.url);
-    const key = [...milestoneKey(pr, i.policy), imp ? IMPORTANCE.indexOf(imp) : IMPORTANCE.length, -mine.score, -other.score, minutes ?? Number.MAX_SAFE_INTEGER, Date.parse(pr.createdAt) || 0, pr.url.toLowerCase()];
+    const key = [...milestoneKey(pr), imp ? IMPORTANCE.indexOf(imp) : IMPORTANCE.length, -mine.score, -other.score, minutes ?? Number.MAX_SAFE_INTEGER, Date.parse(pr.createdAt) || 0, pr.url.toLowerCase()];
     return [pr.url, { pr, key, imp, minutes, fix: mine.unmet, held: other.unmet }] as const;
   }));
   const blocks = new Map<string, string[]>();

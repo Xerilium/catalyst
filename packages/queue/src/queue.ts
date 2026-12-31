@@ -48,7 +48,6 @@ export function reviewedAtHead(pr: QueueFacts, ctx: RuleCtx): boolean {
  * @req FR:reactor/queue/hidden.unread
  * @req FR:reactor/queue/policy.projects.order
  * @req FR:reactor/queue/policy.first-repos
- * @req FR:reactor/queue/policy.releases
  * @req FR:reactor/queue/mine.excluded
  * @req FR:reactor/queue/rows.autopilot
  */

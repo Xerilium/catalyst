@@ -15,17 +15,8 @@ const ms = (name: string, dueOn?: string) => ({ milestone: { name, ...(dueOn ? {
 const lines = (n: number) => ({ files: [{ path: 'a.ts', additions: n, deletions: 0 }, { path: '.xe/s.md', additions: n, deletions: 0 }] });
 
 // @req FR:reactor/queue/list.rank.milestone
-// @req FR:reactor/queue/policy.releases
 describe('milestone', () => {
-  it('ranks listed releases in the listed order, over every due date', () => {
-    const a = pr({ number: 1, ...ms('v2', '2027-03-01') }), b = pr({ number: 2, ...ms('v1', '2027-01-01') }), c = pr({ number: 3, repo: 'acme/web', ...ms('v9') });
-    expect(order([a, b, c], { releases: ['web=v9', 'acme/app=v2'] })).toEqual([3, 1, 2]);
-  });
-  it('matches a name alone in any repo, and a repo entry only in that repo', () => {
-    const a = pr({ number: 1, ...ms('v5') }), b = pr({ number: 2, repo: 'acme/web', ...ms('v5') }), c = pr({ number: 3, ...ms('v4', '2027-01-01') });
-    expect(order([c, a, b], { releases: ['other=v4', 'V5'] })).toEqual([1, 2, 3]);
-  });
-  it('ranks unlisted milestones by due date, then version name, and no milestone last', () => {
+  it('ranks milestones by due date, then version name, and no milestone last', () => {
     const facts = [pr({ number: 1 }), pr({ number: 2, ...ms('v0.10') }), pr({ number: 3, ...ms('v0.9') }), pr({ number: 4, ...ms('v3', '2027-02-01T07:00:00Z') }), pr({ number: 5, ...ms('v2', '2027-02-01T09:00:00Z') }), pr({ number: 6, ...ms('v8', '2027-01-01') })];
     expect(order(facts)).toEqual([6, 5, 4, 3, 2, 1]);
   });
@@ -84,7 +75,7 @@ describe('inheritance', () => {
     const root = pr({ number: 3, draft: true });
     const next = pr({ number: 4, ...ms('v1') });
     const other = pr({ number: 5, labels: ['release-blocker'], ...ms('v2') });
-    const l = build([top, next, other, mid, root], { releases: ['v1', 'v2'] });
+    const l = build([top, next, other, mid, root]);
     expect(ranked(l)).toEqual([3, 2, 1, 4, 5]);
     expect(why(l, 3)).toBe('v1 · blocker · unblocks 2');
   });

@@ -34,7 +34,7 @@ Project Maintainer needs one ordered list of every PR in scope, grouped by what 
   - ~~**FR:list.order.unknown**~~: [deprecated: FR:list.rank.time] Queue MUST sort a PR with unknown spec lines after PRs with the same key
 - **FR:list.rank** (P1): Queue MUST order rows by group, in the order of `FR:groups.first`, then by priority score inside each group, the higher score first
   - **FR:list.rank.parts** (P1): Queue MUST compare the parts of a score one after another, in the order milestone, importance, own readiness, other readiness, time, and age, and MUST use a part only when all earlier parts are equal
-  - **FR:list.rank.milestone** (P1): Queue MUST rank the milestones of `FR:policy.releases` in their listed order, then other milestones by earliest due date and then by version name, then no milestone
+  - **FR:list.rank.milestone** (P1): Queue MUST rank milestones by earliest due date and then by version name, then no milestone
   - **FR:list.rank.importance** (P1): Queue MUST rank a release blocker, then a release priority, then a release stretch, then no importance label
   - **FR:list.rank.readiness** (P1): Queue MUST score own readiness and other readiness each as 99 minus the percent of its gates that are unmet, from 0 to 99
   - **FR:list.rank.gates** (P1): Queue MUST put each gate on one side: own holds merge conflict, failing check, draft, unresolved thread, and requested change; other holds running check, required approval, and unmet dependency
@@ -358,7 +358,6 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - **FR:policy.projects.legacy** (P2): Policy MUST read an old `queue.projects` as `queue.collections` when `queue.collections` is not set
 - ~~**FR:policy.order**~~: [deprecated: FR:list.rank] Policy MUST sort ties by the repos in `queue.first-repos`, in that order
   - **FR:policy.first-repos** (P3): Policy MUST take the first repos from `queue.first-repos`
-- **FR:policy.releases** (P1): Policy MUST take the release list from `queue.releases`, as `repo=milestone` or `milestone` entries, highest first
 - **FR:policy.owners** (P2): Policy MUST read every repo that is not archived, for each owner in `queue.owners`
   - **FR:policy.owners.new** (P3): Policy MUST include a repo created after the last read
   - **FR:policy.owners.wildcard** (P2): Policy MUST resolve a `queue.owners` entry with `*` against the known repos and owners, and read nothing for an entry that matches nothing known
