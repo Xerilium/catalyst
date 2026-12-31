@@ -37,6 +37,7 @@ Project Maintainer needs to start a walkthrough in one step from anywhere on the
   - **FR:enter.button.place** (P1): The button MUST come before `Refresh list`
   - **FR:enter.button.primary** (P1): The button MUST use the primary color
   - **FR:enter.button.count** (P1): The count MUST sit inside the label, not in a separate chip
+  - **FR:enter.button.menu** (P1): The button menu MUST list each other set that a walkthrough can cover, with its card count and one line that says what it covers
   - **FR:enter.button.leave** (P1): The button MUST read `Leave focus` with a close icon while Focus is on
   - **FR:enter.button.leave.plain** (P1): `Leave focus` MUST be one command with the same shape as the other commands, and not part of a split button
   - **FR:enter.button.leave.danger** (P1): `Leave focus` MUST use the destructive red color
@@ -91,7 +92,7 @@ Project Maintainer needs the queue to hold the PRs whose next move is theirs, in
   > - @req FR:reactor/queue/groups.tree.needs
   >
   > The leaves are Draft review, Publish draft review, Recommend: Approve, Recommend: Request changes, Needs decision with its suggested tasks, Needs live test, and the four Needs Autopilot leaves.
-  - **FR:queue.set.never** (P0): Page MUST NOT queue a PR from Queued for AI, Paused, Snoozed, My WIP, or Waiting on others
+  - **FR:queue.set.never** (P0): Page MUST NOT queue a PR from Queued for AI, Paused, Snoozed, Your work in progress, or Waiting on others
   - **FR:queue.set.stalled** (P1): Page MUST queue a stalled PR as the step `Assign to AI`
   - **FR:queue.set.group** (P1): Page MUST read the group of a pinned PR from `detail.pinnedFrom`
 - **FR:queue.one** (P0): The Focus button, each group count, the dialog count, and the cards served MUST come from one list, and one start MUST serve every card of it. A question that waits MUST be in that list, whatever else runs on the PR; a question with fewer than two options MUST NOT
@@ -154,7 +155,7 @@ Project Maintainer needs the order to move work forward in every repo, not only 
   - **FR:order.why.unblock** (P1): The line MUST name `unblocks Autopilot` or `unblocks #n` for an unblock value
   - **FR:order.why.minutes** (P1): The line MUST end with the minutes
   - **FR:order.why.detail** (P2): Card MUST show the three values and the age in a popover on the line
-- **FR:order.steer** (P1): Page MUST let the owner steer the order with the controls below, each also by key (`FR:keys`)
+- **FR:order.steer** (P1): Page MUST let the owner steer the order with the controls below, each with no single-key shortcut (`FR:keys.mod`)
   - **FR:order.steer.skip** (P1): `Skip` MUST leave the card out of the walkthrough and count it as skipped
   - **FR:order.steer.later** (P1): `Snooze` MUST snooze the PR with the board snooze and count it as snoozed
     > - @req FR:reactor/actions/set.kinds
@@ -166,6 +167,9 @@ Project Maintainer needs the order to move work forward in every repo, not only 
 Project Maintainer needs a quiet card with one clear question or action, so that Focus never feels noisy.
 
 - **FR:view.header** (P1): The top bar MUST be the header of Focus, with `Focus: {view}` as its title
+- **FR:view.scope** (P1): The top bar MUST show the scope as one compact control with the card count
+- ~~**FR:view.alt**~~: [deprecated: FR:card.alternatives] Card showed the alternative actions in a quiet secondary row
+- ~~**FR:view.skip**~~: [deprecated: FR:card.always] Card showed `Skip` and `Later` as quiet text buttons
   - **FR:view.header.sub** (P1): The top bar MUST show `n of m questions` where the PR count shows on the board
   - **FR:view.header.cleared** (P1): The top bar MUST show `n of m cleared` while one milestone is in scope
   - **FR:view.header.one** (P1): The top bar MUST show `1 question` when one card remains, and never `1 of 1`
@@ -184,6 +188,7 @@ Project Maintainer needs a quiet card with one clear question or action, so that
   - **FR:view.commands.icon** (P1): Each command of a command bar MUST show an icon
   - **FR:view.commands.why** (P1): Each disabled command MUST carry a tooltip that says why
 - **FR:view.text** (P0): Page MUST derive each line of the card from structured fields, never from joined labels
+  - **FR:view.text.plain** (P1): Card MUST show no emoji, variation mark, or shortcode
 
 ### FR:layout: Lay out the card from top to bottom
 
@@ -196,15 +201,20 @@ Project Maintainer needs the card in a fixed order, so that the eye lands on the
   - **FR:layout.ref.pane** (P1): The link MUST open the PR in the browser pane of the app, and not in the external browser
   - **FR:layout.ref.gap** (P2): The space above the title MUST equal the space below it
 - **FR:layout.title** (P0): Card MUST show the title as the largest text of the card, in a heading
+- **FR:layout.edge** (P2): Card MUST start the crumb, title, status, question, and actions at the same left edge
 - **FR:layout.context** (P1): Card MUST show the context of the PR as subdued text under the title, with no icon and no emoji
   - **FR:layout.context.tier** (P1): Card MUST NOT use the word `tier`
   - **FR:layout.context.due** (P1): The milestone of a card MUST show with its due date and days left, as the due chip words it, in every mode; the card MUST show the name alone when the milestone has no due date, or when the Focus header already shows that date
   - **FR:layout.context.review** (P1): The context of a PR with no approval in `Pending review` MUST say `Not approved yet` in place of the group name
+  - **FR:layout.context.state** (P1): The status line MUST show the state and the time, and no milestone
 - **FR:layout.unblocks** (P2): Card MUST show `Unblocks n PRs` last in the context as a collapsed section with a right-aligned chevron
   - **FR:layout.unblocks.list** (P2): The open section MUST list `#number title` one per line, with an ellipsis, a tooltip, and no link
 - **FR:layout.question** (P0): Card MUST show the question of the AI as a heading, with its description and its options below
   - **FR:layout.question.multi** (P1): Card MUST show options as checkboxes when more than one can apply, and as radio buttons when one applies
   - **FR:layout.question.fit** (P0): Options MUST fit the width of the card
+  - **FR:layout.question.short** (P2): Card MUST clamp a long question heading to two lines and show the full text in a tooltip
+  - **FR:layout.question.note** (P2): Card MUST show one note field only after the owner selects `Add a note`
+  - **FR:layout.question.options** (P1): Each option MUST show one plain sentence of consequence, with no prefix and no key hint
   - **FR:layout.question.plain** (P1): Card MUST say the action in plain words as its heading when the PR has no question
     - **FR:layout.question.plain.autopilot** (P1): A card whose primary button turns on Autopilot MUST say in one line what Autopilot does
       - **FR:layout.question.plain.autopilot.draft** (P1): The card of a draft PR of the owner MUST be headed `Review and Autopilot`, then one line: an AI summary of what the PR does, the changed spec and code lines, and whether tests are included and passing
@@ -235,6 +245,8 @@ Project Maintainer needs a short AI review on a card with no question, so that a
 - **FR:review.size** (P2): The status line MUST show the files, added, and deleted lines of the PR
 - **FR:review.primary** (P0): The primary button MUST follow the verdict, from the valid actions of the PR
   - **FR:review.primary.exclusive** (P0): A card MUST show Approve and Request changes only on the PR of someone else, and Autopilot only on the PR of the owner, with no button, label, or action that joins them
+  - ~~**FR:review.primary.combo**~~: [deprecated: FR:review.primary.exclusive] An approving verdict showed `Approve + Autopilot`
+  - ~~**FR:review.preparing**~~: [deprecated: FR:review.kind] Card showed `Preparing review` with a spinner while the AI review was not done
 - **FR:review.autopilot** (P2): Card MUST say `Add Autopilot to this PR` as its heading, and `Autopilot` as its only primary button, when the ask is Autopilot
 - **FR:review.fix** (P1): Card MUST run the route or link of a Reactor fix from its primary button
   - **FR:review.fix.stay** (P1): A fix button that only opens a page MUST keep the card in the walkthrough
@@ -251,14 +263,14 @@ Project Maintainer needs the card to say what the PR is, why it is theirs, and w
 - **FR:card.content** (P0): Card MUST show the PR title, repo, and number, and why the PR is the owner's
   > - @req FR:reactor/queue/list.reason
   - **FR:card.content.why** (P0): Card MUST show the line of `FR:order.why` and a one-line AI recommendation
-- **FR:card.primary** (P0): Card MUST show the recommended action as one large primary button with its key
+- **FR:card.primary** (P0): Card MUST show the recommended action as one large primary button
   > - @req FR:reactor/queue/list.action.set
   - **FR:card.primary.one** (P0): Card MUST show no other primary button
   - **FR:card.primary.map** (P1): The recommended action MUST follow the action of the row, as the table of the data model maps
   - **FR:card.primary.confirm** (P1): A card MUST NOT ask for a confirm dialog
   - **FR:card.primary.draft** (P1): The primary button of a draft PR MUST be `Turn on Autopilot` where the host offers it, and `Take out of draft` MUST sit in the overflow menu
     > - @req FR:reactor/board-page/act.now.approve
-- **FR:card.alternatives** (P1): Card MUST show 1 to 3 alternative actions as secondary buttons, each with its key
+- **FR:card.alternatives** (P1): Card MUST show 1 to 3 alternative actions as secondary buttons
   > - @req FR:reactor/actions/set.kinds
   >
   > The actions are Approve, Request changes, Comment, Answer, Assign or hand off, Autopilot, Take out of draft, and Done.
@@ -538,21 +550,26 @@ The primary button follows the action of the row:
 
 ## Keyboard Map
 
+`Cmd` is `Ctrl` off macOS. No single key acts (`FR:keys.mod`).
+
 | Key | Action |
 | --- | ------ |
-| Enter | Run the recommended action |
-| 1 to 4 | Run the action in that place, or choose that option of a decision |
-| j or Right | Next card |
-| k or Left | Card before |
-| s | Skip |
-| l | Later |
-| o | Open in browser |
-| u | Undo |
-| n | Do this next |
-| p | Pin first |
-| w | Show why |
-| ? | Cheat sheet |
+| Cmd+Enter | Run the recommended action |
+| Cmd+Right | Next card |
+| Cmd+Left | Card before |
+| Cmd+Z | Undo |
+| Cmd+/ | Cheat sheet |
 | Esc | Close a menu, then leave Focus |
+
+## Later (not built)
+
+These requirements have no code yet. Priorities stay as written. This list records state and decides nothing.
+
+- Queue: `FR:queue.scope.change`, `FR:queue.scope.clear`, `FR:queue.cross`, `FR:queue.notify`, `FR:queue.notify.after`
+- Order and view: `FR:order.why.detail`, `FR:order.steer.drag`, `FR:view.margin`
+- Card: `FR:card.alternatives.comment`, `FR:card.alternatives.draft`, `FR:card.decision.edit`, `FR:card.followup`
+- Undo and progress: `FR:undo.back.restore`, `FR:undo.sent`, `FR:undo.sent.say`, `FR:progress.bar`, `FR:progress.next`
+- States: `FR:states.empty.count`, `FR:states.empty.scope`, `FR:states.empty.clear`, `FR:states.loading`, `FR:states.failed`, `FR:states.stale`, `FR:states.pane`, `FR:states.offline`, `FR:states.offline.send`
 
 ## Architecture Constraints
 

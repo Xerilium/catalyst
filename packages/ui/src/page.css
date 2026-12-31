@@ -203,7 +203,7 @@ html .fui-DialogSurface { width: calc(100vw - 32px); max-width: 600px; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 
-/* The top bar: one band across the window, three columns, the search centered. @req FR:reactor/board-page/look.titlebar */
+/* The top bar: one band across the window, three columns, the search centered. @req FR:reactor/board-page/look.header.panels */
 :focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; box-shadow: 0 0 0 5px color-mix(in srgb, var(--gen-color-brand-50) 25%, transparent); }
 /* One focus ring inside the board, the same as the rows: 2px brand, inset, no halo, so it does not clip at the rail. */
 .rx-gh.fui-Button:focus-visible, .rx-act.fui-Button:focus-visible, .rx-gh.fui-Button[data-fui-focus-visible], .rx-act.fui-Button[data-fui-focus-visible] { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; box-shadow: none; }
@@ -214,7 +214,7 @@ html .fui-DialogSurface { width: calc(100vw - 32px); max-width: 600px; }
 
 .rx-rhead { flex: none; display: flex; align-items: center; height: var(--rx-hh); box-sizing: border-box; margin-bottom: var(--gen-space-xs); -webkit-app-region: drag; }
 .rx-rail[data-wide] .rx-rhead { padding-inline-start: var(--gen-space-xs); }
-/* The toggle sits beside the traffic lights while they show (they end at x=70, so the inset is 78px), and at the left edge of the bar when they do not. @req FR:reactor/board-page/look.titlebar.toggle */
+/* The toggle sits beside the traffic lights while they show (they end at x=70, so the inset is 78px), and at the left edge of the bar when they do not. @req FR:reactor/board-page/look.header.nav */
 .rx-hl { transition: padding-inline-start var(--gen-duration-quick) var(--gen-ease-deliberate); }
 html[data-lights=on] { --rx-lights: 80px; }
 html[data-lights=on] .rx-head .rx-hl { padding-inline-start: max(0px, calc(var(--rx-lights) - var(--gen-space-m) - var(--rx-rail-w, 0px))); }
@@ -743,7 +743,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-split2 .rx-cbm.fui-Button { width: 24px; padding: 0; border-inline-start: 1px solid var(--gen-color-surface-stroke); border-start-start-radius: 0; border-end-start-radius: 0; }
 .rx-split2 .rx-rf.fui-Button { border-start-end-radius: 0; border-end-end-radius: 0; }
 
-/* The browser header: commands and tabs on the first row, on the line of the top bar; Back, Forward, Reload, and the address bar under it. @req FR:reactor/app/pane.toolbar */
+/* The browser header: commands and tabs on the first row, on the line of the top bar; Back, Forward, Reload, and the address bar under it. @req FR:reactor/app/pane.toolbar.commands */
 .rx-tb2 { height: 40px; }
 .rx-addr { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--gen-space-xs); height: 32px; box-sizing: border-box; padding: 0 var(--gen-space-m); border: 1px solid transparent; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); }
 .rx-addr:focus-within { background: var(--gen-color-surface-1); border-color: var(--gen-color-brand-50); box-shadow: 0 0 0 1px var(--gen-color-brand-50); color: var(--gen-color-text-primary); }
@@ -774,7 +774,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-tb2 .rx-tbb:last-child { margin-inline-end: var(--gen-space-s); }
 .rx-cbf.fui-Button { gap: var(--gen-space-xs); }
 
-/* The note beside a group count, and the waiting list of the Sweep flyout. @req FR:reactor/sweep-driver/board.sweep.real */
+/* The note beside a group count, and the waiting list of the Sweep flyout. @req FR:reactor/sweep-driver/board.states.label */
 .rx-why { color: var(--gen-color-text-secondary); }
 
 /* The subheadings of Queued for AI, and the reason on a row. @req FR:reactor/board-page/open.groups.pending.subs */

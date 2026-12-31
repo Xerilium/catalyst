@@ -28,7 +28,7 @@ beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 describe('Run in in the Sweep menu', () => {
-  /** @req FR:reactor/sweep-driver/cloud.settings @req FR:reactor/sweep-driver/settings.card.runin */
+  /** @req FR:reactor/sweep-driver/cloud.settings */
   it('sets the default in a Run in toggle of This Mac and Cloud, each with an icon', async () => {
     const user = userEvent.setup();
     const r = rig({}, async () => OK);

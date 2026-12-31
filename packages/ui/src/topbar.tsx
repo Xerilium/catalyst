@@ -88,7 +88,7 @@ interface Props {
  * @req FR:reactor/board-page/look.header.panels
  * @req FR:reactor/board-page/look.titlebar.title
  * @req FR:reactor/board-page/look.header.list
- * @req FR:reactor/board-page/look.titlebar.height
+ * @req FR:reactor/board-page/look.header.height
  * @req FR:reactor/board-page/look.header.icons
  * @req FR:reactor/board-page/look.titlebar.windows
  * @req FR:reactor/board-page/look.header.nav

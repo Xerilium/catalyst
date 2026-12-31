@@ -92,6 +92,28 @@ Project Maintainer needs Catalyst to produce code that meets reliability, securi
 
 Project Maintainer needs blueprint-based rollout guides so that large programs of work ship feature-by-feature with human oversight instead of as one monolithic change.
 
+## Reactor
+
+**Problem:** One maintainer has many open PRs across many repos. AI agents add more. GitHub does not say which PR needs the owner next, so PRs wait.
+
+**Persona:** Project Maintainer who owns PRs and runs AI agents on them.
+
+**Scenarios:**
+
+- See every open PR, ordered by what the owner must do next.
+- Decide one PR at a time, with the PR in view.
+- Let agents do the work between decisions, and stop them at any time.
+- Answer an agent question where it shows.
+
+**Outcomes:**
+
+- The owner finds the next PR without GitHub notifications.
+- Less time from "needs the owner" to the owner's action.
+- Fewer open PRs older than one week.
+- No merge without the owner's Autopilot choice and green gates.
+
+No baseline exists yet. Measure the two time and age outcomes from the History log and GitHub before the first release.
+
 ## Customer Journey
 
 See [customer-journey.md](customer-journey.md) for the product-level workflows showing actor interactions and checkpoints through initialization, blueprint build-out, and feature development.

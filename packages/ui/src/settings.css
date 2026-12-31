@@ -325,7 +325,7 @@ td[data-status=failed], td[data-status=timeout] { color: var(--gen-color-status-
 .rx-hsk::before { display: none; }
 .rx-hski { flex: none; }
 .rx-hskt { flex: none; }
-/* The package manager pick of an install or an upgrade. @req FR:reactor/board-page/settings.health.install.pm */
+/* The package manager pick of an install or an upgrade. @req FR:reactor/board-page/settings.commands.repos.install.pm */
 .rx-pmr { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs) var(--gen-space-l); }
 .rx-lblh0 { margin: 0; min-height: var(--gen-type-caption1-line-height); }
 @container set (max-width: 560px) { .rx-sc { --rx-step: var(--gen-space-m); } }
@@ -365,7 +365,7 @@ td[data-status=failed], td[data-status=timeout] { color: var(--gen-color-status-
 .rx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .rx-term { box-sizing: border-box; height: 232px; margin-top: var(--gen-space-s); padding: var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-s); background: var(--gen-color-surface-2); overflow-x: auto; overflow-y: hidden; }
 .rx-term:focus-within { outline: var(--gen-focus-ring-outline); box-shadow: var(--gen-focus-ring-shadow); }
-/* The Run in and Auto-sweep rows under the platform row, and the model menu at its end. @req FR:reactor/sweep-driver/settings.card.runin @req FR:reactor/sweep-driver/settings.card.auto */
+/* The Run in and Auto-sweep rows under the platform row, and the model menu at its end. @req FR:reactor/sweep-driver/cloud.settings @req FR:reactor/sweep-driver/settings.card.auto */
 .rx-runinrow, .rx-basic .rx-capr { border-top: 1px solid var(--gen-color-surface-stroke); }
 .rx-basic .rx-capr { min-height: 44px; box-sizing: border-box; padding: var(--gen-space-xs) var(--gen-space-m); }
 /* In the Auto-sweep group header the control sits at the end of the row. */
@@ -380,7 +380,7 @@ td[data-status=failed], td[data-status=timeout] { color: var(--gen-color-status-
 /* The setup dialog: the rows of the setup check. @req FR:reactor/setup/walk.dialog */
 .rx-stepd[data-fail] { color: var(--gen-color-status-error-fg); }
 
-/* The setup flow: step marks, a checklist, and one main button in the footer. @req FR:reactor/setup/wizard.indicator @req FR:reactor/setup/walk.dialog */
+/* The setup flow: step marks, a checklist, and one main button in the footer. @req FR:reactor/setup/wizard.progress @req FR:reactor/setup/walk.dialog */
 .rx-sp { display: flex; gap: var(--gen-space-xl); list-style: none; margin: 0; padding: 0; }
 .rx-sp li { display: flex; flex-direction: column; gap: var(--gen-space-xs); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
 .rx-sp-bar { width: 40px; height: 2px; border-radius: 1px; background: var(--gen-color-surface-stroke); transition: background var(--gen-duration-normal, 200ms) var(--gen-ease-deliberate, ease); }
@@ -451,7 +451,7 @@ td[data-status=failed], td[data-status=timeout] { color: var(--gen-color-status-
 .rx-sf .rx-disc-h { justify-content: center; }
 .rx-sm { --rx-avbg: linear-gradient(135deg, rgb(0 102 112), rgb(92 50 166)); --sm: 72px; position: relative; width: calc(var(--sm) + 12px); height: calc(var(--sm) + 12px); margin-bottom: var(--gen-space-xl); }
 .rx-sm-face { position: absolute; inset: 6px; display: grid; place-items: center; border-radius: 50%; background: var(--rx-avbg); color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14); }
-/* @req FR:reactor/chat/read.look.avatar.mark */
+/* @req FR:reactor/chat/read.look.avatar.mark.size */
 .rx-sm-glyph { width: 50%; height: 50%; }
 .rx-sm-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
 .rx-sm-ring circle { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }

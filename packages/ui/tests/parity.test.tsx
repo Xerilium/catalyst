@@ -752,7 +752,7 @@ describe('keys', () => {
     await show(rig({ rows }));
     expect([...document.querySelectorAll('li.rx-row')].filter((l) => l.getAttribute('tabindex') === '0')).toHaveLength(1);
   });
-  // @req FR:reactor/board-page/keys.rows.move
+  // @req FR:reactor/board-page/keys.rows.arrows
   // @req FR:reactor/board-page/keys.rows.arrows
   // @req FR:reactor/board-page/keys.rows.closed
   // @req FR:reactor/board-page/keys.mod
@@ -862,7 +862,7 @@ describe('keys', () => {
     expect(screen.getByRole('searchbox')).not.toHaveFocus();
     expect(focused()).toBe('acme/app#1');
   });
-  // @req FR:reactor/board-page/keys.group
+  // @req FR:reactor/board-page/keys.mod
   // @req FR:reactor/board-page/read.active.scroll
   it('scrolls the row into view after a keyboard move', async () => {
     const user = userEvent.setup();

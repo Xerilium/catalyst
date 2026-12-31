@@ -64,7 +64,7 @@ describe('prose questions', () => {
   });
 });
 
-// @req FR:reactor/decisions/structured.actions
+// @req FR:reactor/decisions/card.only
 describe('action sets', () => {
   it('turns an action into two options with consequences, and keeps the effect in the set', async () => {
     const { actionSet } = await import('../src/question');

@@ -366,6 +366,7 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - **FR:act.now.error** (P1): Page MUST show the host's message in an alert line when an action fails, and MUST put the row back as it was
   - **FR:act.now.flag** (P2): Select MUST offer `Remove {name}` in place of the label action when the row has the flag
   - **FR:act.now.approve** (P1): Page MUST ask the owner to confirm before it sends Approve
+  - **FR:act.now.handoff** (P2): Page MUST show a hand-off as done at once, and MUST NOT show it as a request that waits for a run
 - **FR:act.bot** (P1): A bot PR MUST offer one split action, `Approve and merge` first and `Approve only` after, with no separate Autopilot; a taken-over PR that changed after the approval MUST say `Approve again`
   - **FR:act.request** (P1): The action menu MUST offer `Request changes` (flat icon) only on the PR of another person in Recommend: Request changes; Page MUST ask the owner to confirm first, send `{kind: 'request-changes'}`, show the host message, and not hold the PR.
     > - @req FR:reactor/actions/approve.review
@@ -493,7 +494,6 @@ Project Maintainer needs to see what the page is doing so that a slow or failed 
   - **FR:state.refresh.panel** (P2): Page MUST open a flyout under the Refresh button on a Shift-, Ctrl-, or Cmd-click or the Down arrow, with the time and result or error of the last refresh and Open log and Reveal log buttons, and a plain click MUST still refresh
   - **FR:state.refresh.error** (P1): Page MUST show a failed refresh as one notice per cause (the same cause twice is one notice) in a short sentence that names the host message, or the reset time when GitHub rate limits reads, with a Retry action, and MUST clear the notice when a refresh succeeds; it never fails silently
 - **FR:state.age** (P2): Page MUST show when the queue was last read, with its relative age
-- **FR:state.crash** (P2): Page MUST show the Genesis error screen when it throws while it renders
 
 ### FR:banner: See what needs attention before the list
 
@@ -744,7 +744,7 @@ Project Maintainer needs every notice in one place so that a notice they missed 
   - **FR:notify.toast.place** (P2): The toast MUST open on the bell: above a rail bell and below a top bar bell, with its start edge at the start edge of the bell and its arrow at the icon of the bell, inside the window, and never over the pane
   - **FR:notify.toast.layout** (P2): A toast MUST show the text first and its action under it as a filled button; its close icon (named `Close`) sits at the top end and only closes the toast, and the notice stays in the tray.
   - **FR:notify.status** (P1): A bare status (the AI test started, work started) MUST NOT be a notice; History and Monitoring hold it.
-  - **FR:notify.dismiss** (P1): The tray MUST delete a notice, and a group, with a trash icon named `Delete` or `Delete all`; no other control deletes, and the toast close icon never deletes.
+  - **FR:notify.dismiss** (P1): The tray MUST delete a notice, and a group, with a trash icon named `Dismiss` or `Dismiss all`; no other control deletes, and the toast close icon never deletes.
   - **FR:notify.list.order** (P1): The list MUST order its rows by severity, errors, then warnings, then the rest, and the newest first inside a level.
   - **FR:notify.persistent** (P1): A host notice that stands for a state (`persistent`, or the id of a sign-in, hold, check, rate limit, pause, or stall) MUST show once in the tray and in the Sweep status, and MUST NOT show a toast.
   - **FR:notify.copy** (P1): The tray MUST NOT show blame boilerplate (`This is a fault of Reactor`) or a raw command with a heredoc (`<<`) from a host notice, and a notice MUST wrap its words inside its container.
@@ -836,7 +836,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.states.empty** (P3): Page MUST show `Nothing waits on you.` with a Refresh button for an empty queue
   - **FR:look.states.error** (P3): Page MUST offer Retry and Open Settings in the error state A failure MUST read as a plain sentence from one function (`errorText`): the message of the host as it is, a lost connection as `Reactor did not answer. Check that it is running, then try again.`, never a raw `Failed to fetch` or an object.
 - **FR:look.titlebar.title** (P2): Top bar MUST show the scope in force as its title, such as `Needs me`, and under it `n of N open`, with no eyebrow and no count row on the board
-- **FR:look.titlebar.height** (P2): Top bar MUST be 52px tall on macOS and 48px tall on Windows, and a drag region whose controls are not
+- ~~**FR:look.titlebar.height**~~: [deprecated: FR:look.header.height] Top bar was 52px tall on macOS and 48px tall on Windows
 - **FR:look.titlebar.collapsed** (P1): On macOS in a window that is not full screen, with the nav collapsed, the nav toggle MUST start 80px from the left edge, after the traffic lights, centered in the bar; the expanded nav, full screen, Windows, and the web keep their positions.
 - **FR:look.titlebar.windows** (P2): Top bar MUST end clear of the Windows window controls, and show no second title strip, with the traffic lights centered in it
 - **FR:row.labels** (P2): Page MUST show each label of a PR as a GitHub pill in its own color, in its details and in Focus, and MUST NOT show labels in a list row
@@ -861,7 +861,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:state.queue.follow** (P1): The page MUST read the queue again when `view.queue.at` of the driver changes, so the Queued for AI group follows the driver and not the board read.
   - **FR:look.header.filters** (P2): While the nav is hidden, the command bar MUST hold a `Filters` command with a chevron before `Refresh`, which shows the nav.
   - **FR:open.groups.wip.age** (P1): Each WIP row MUST show the age of its WIP label as `WIP {age}` and flag it when the label is over 24 hours old
-  - **FR:open.groups.wip.format** (P1): `Your work in progress` MUST render as any other top-level group, through the same component, with the same header, count, chevron, rows, and border, and an emoji in its title (`🚧 My WIP`).
+  - **FR:open.groups.wip.format** (P1): `Your work in progress` MUST render as any other top-level group, through the same component, with the same header, count, chevron, rows, and border, and an emoji in its title (`🚧 Your work in progress`).
   - **FR:act.pin** (P1): The top command set MUST be Refresh, the main AI action, Comment, and Pin last, and Pin MUST move the row to or from `Pinned` at once
   - **FR:act.pin.filters** (P1): A pinned row MUST ignore the nav filters (collection, repo, milestone, and Needs me) in the Pinned view and MUST show a small chip when `detail.pinnedHidden` says the PR is hidden, snoozed, or in a repo not included.
   - **FR:open.groups.waiting.review** (P2): `Needs review` (was `Waiting for review`; Waiting on others, between Approved and Waiting for the author) MUST hold an Autopilot PR that waits on a reviewer, with the reviewer from `detail.waitingReview` on the row; its title MUST differ from the parent `Needs review`.

@@ -194,10 +194,6 @@ Project Maintainer needs to say what a PR waits on, and which PRs wait on it, so
 - **FR:blocks.click** (P1): Host MUST write only on the owner's click, with the owner's own token and no agent
 - **FR:blocks.history** (P3): Host MUST write one History entry for each save, done or failed with its cause
 
-  - `key` (string) — `owner/repo#n`
-  - `kind` (string) — `review`, `sweep`, or `assist`
-  - `repoClass` (string) — `catalyst` or `other`
-  - `command` (string, optional) — The command with `{pr}` and `{repo}` filled in
 ## Data Model
 
 - **FR:$dispatch-request** (P1): **`DispatchRequest`** — One step an agent is to do.
@@ -206,6 +202,10 @@ Project Maintainer needs to say what a PR waits on, and which PRs wait on it, so
   - `status` (string) — `queued`, `claimed`, `done`, `failed`, or `cancelled`
   - `at` (string) — Record time, ISO 8601
 
+  - `key` (string) — `owner/repo#n`
+  - `kind` (string) — `review`, `sweep`, or `assist`
+  - `repoClass` (string) — `catalyst` or `other`
+  - `command` (string, optional) — The command with `{pr}` and `{repo}` filled in
 ## Architecture Constraints
 
 - Host MUST do GitHub writes only through one writer module, so no route calls a GitHub endpoint itself

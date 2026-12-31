@@ -132,7 +132,7 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
       }
       // The fallback of the flyout menu: an owner click only. @req FR:reactor/sweep-driver/queue.rebuild
       // @req FR:reactor/sweep-driver/decision.retry
-      // @req FR:reactor/sweep-driver/decision.cloud
+      // @req FR:reactor/decisions/card.restate
       if (path === '/api/driver/blocked/retry') {
         if (method !== 'POST') { no(res); return true; }
         const key = String(((await body(req)) as { key?: unknown } | undefined)?.key ?? '');

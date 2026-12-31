@@ -173,7 +173,7 @@ describe('pane dock', () => {
   });
   /**
    * @req FR:reactor/app/pane.external
-   * @req FR:reactor/app/pane.toolbar
+   * @req FR:reactor/app/pane.toolbar.commands
    * @req FR:reactor/app/pane.toolbar.history
    * @req FR:reactor/app/pane.toolbar.loading
    */
@@ -325,7 +325,7 @@ describe('pane dock', () => {
     expect(r.command).toHaveBeenCalledTimes(r.command.mock.calls.length);
     expect(r.command.mock.calls.filter((c) => c[0].type === 'signin')).toHaveLength(2);
   });
-  /** @req FR:reactor/app/pane.toolbar */
+  /** @req FR:reactor/app/pane.toolbar.commands */
   it('gives the top bar a toggle and the open state, and a hook for the sign-in sites menu item', async () => {
     const sites = vi.fn();
     let push: (e: PaneEvent) => void = () => undefined;

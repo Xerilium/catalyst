@@ -1,6 +1,6 @@
 /**
  * The marks of a flow of steps: one label over one bar per step. The count is for screen readers only.
- * @req FR:reactor/setup/wizard.indicator
+ * @req FR:reactor/setup/wizard.progress
  */
 import { t } from './strings';
 

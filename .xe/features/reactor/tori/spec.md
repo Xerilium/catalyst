@@ -55,7 +55,7 @@ Project Maintainer needs the AI used sparingly, so that Tori costs little.
 
 Project Maintainer needs Tori to use only what the owner has, so that she cannot do more than they can.
 
-- **FR:tools.set** (P1): Tori MUST act only through these tools: run now, un-park, requeue, rebase, re-request review, nudge a session, stop a stuck session, refresh a PR, pause or resume the sweep, and file an anonymized issue
+- **FR:tools.set** (P1): Tori MUST act only through these tools: run now, un-park, requeue, rebase, re-request review, nudge a session, stop a stuck session, refresh a PR, pause or resume the sweep, and file an anonymized issue in `Xerilium/catalyst`
   > - @req FR:reactor/sweep-driver/park
   > - @req FR:reactor/actions/refresh.one
 - **FR:tools.never** (P1): Tori MUST NOT add or change a label, merge, mark ready, set Autopilot, force-push beyond the rebase of Reactor, or ask for a permission; a call outside the set is refused and logged

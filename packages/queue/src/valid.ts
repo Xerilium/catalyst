@@ -3,7 +3,7 @@
  * @req FR:reactor/queue/valid.actions
  * @req FR:reactor/queue/valid.loop
  * @req FR:reactor/queue/rows.doNext
- * @req FR:reactor/decisions/structured.actions.noeffect
+ * @req FR:reactor/sweep-driver/auto.resolve.pass
  */
 import { cleanText } from './clean';
 import { isBare } from './card';

@@ -46,7 +46,7 @@ describe('chat routes', () => {
   });
   // @req FR:reactor/chat/open.@http.send
   // @req FR:reactor/chat/open.@http.interrupt
-  // @req FR:reactor/chat/open.@http.answer
+  // @req NFR:reactor/chat/no-prompt
   // @req FR:reactor/chat/open.@http.settings
   it('sends, interrupts, resets, and sets the settings by chat id, and has no permission route', async () => {
     const chat = { send: vi.fn(async () => ({ ok: true })), interrupt: vi.fn(async () => undefined), reset: vi.fn(async () => ({ ok: true as const })), settings: vi.fn(() => view({ plan: true })), view: () => view(), close: vi.fn(async () => undefined) };

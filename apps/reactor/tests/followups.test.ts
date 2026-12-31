@@ -87,7 +87,7 @@ describe('collecting suggested tasks', () => {
     expect(seen[0]).toMatch(/^acme\/web:[0-9a-f]{12}$/);
     expect(r.fu.pending()).toEqual([]);
   });
-  /** @req FR:reactor/followups/repo.catalyst @req FR:reactor/followups/repo.catalyst.missing */
+  /** @req FR:reactor/followups/repo.catalyst @req FR:reactor/followups/list.owner */
   it('targets the Catalyst repo for catalyst-fix, and keeps it off the list of the owner', async () => {
     const a = rig();
     await a.fu.report(PR, line({ ...web, repo: 'whatever/else', kind: 'catalyst-fix', title: 'Fix the guard' }));

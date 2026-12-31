@@ -474,7 +474,7 @@ describe('states', () => {
   /**
    * @req FR:reactor/board-page/state.loading.own
    * @req FR:reactor/board-page/state.loading.own.how
-   * @req FR:reactor/board-page/state.loading.own.states
+   * @req FR:reactor/board-page/state.loading.own.screens
    */
   it('says only own repos are read and how to add owners, in the loading, error, and empty states', async () => {
     const own = (_: string, el: Element | null) => el?.tagName === 'P' && el.textContent === 'Only your own repos are read. To add accounts, open Settings.';

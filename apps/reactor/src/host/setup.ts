@@ -71,7 +71,7 @@ export interface SetupView {
   /** How many repos the sign-in can read, and why the read failed; left out before GitHub is signed in. @req FR:reactor/setup/repos.count */
   repos?: { found: number; error?: string };
 }
-/** The optional choices of step 3. @req FR:reactor/setup/wizard.repos */
+/** The optional choices of step 3. @req FR:reactor/setup/wizard.defaults.later */
 export const OPTION_IDS = ['collections', 'catalyst', 'autopilot', 'commands', 'cloud'] as const;
 export type OptionId = (typeof OPTION_IDS)[number];
 export type OptionChoice = 'chosen' | 'skipped';

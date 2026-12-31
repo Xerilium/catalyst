@@ -7,9 +7,9 @@ import { mk, rig, show } from './rig';
 const assist = (key: string) => actionSet(key, { action: 'assist', ask: 'Fix the Catalyst build in FH', context: 'The build fails.', doLabel: 'Fix the build', doConsequence: 'An AI session fixes the build.' });
 const q = (d: object) => ({ ask: 'x', tag: 'Fix', ...d });
 
-// @req FR:reactor/decisions/structured.actions
+// @req FR:reactor/decisions/card.only
 describe('decisions with an action go through the interview', () => {
-  // @req FR:reactor/decisions/structured.actions.assist
+  // @req FR:reactor/decisions/card.retired
   it('runs Assist on the PR when the first option is confirmed', async () => {
     const user = userEvent.setup();
     const setAction = vi.fn(async () => undefined);

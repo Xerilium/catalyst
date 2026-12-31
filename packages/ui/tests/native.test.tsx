@@ -333,7 +333,7 @@ describe('top bar', () => {
     await ready();
     expect(screen.getByText('Updated 11 min ago')).toBeInTheDocument();
   });
-  /** @req FR:reactor/app/pane.toolbar */
+  /** @req FR:reactor/app/pane.toolbar.commands */
   it('offers a pane toggle that shows its state, when the shell has a pane', async () => {
     const user = userEvent.setup();
     const pane = { command: vi.fn(), onState: vi.fn(() => () => undefined) };

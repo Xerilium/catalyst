@@ -134,7 +134,7 @@ export interface DriverDeps {
   memory?: Pick<Memory, 'view' | 'sample'>;
   /** The PR context: read before a run, written after it. @req FR:reactor/sweep-driver/context.seam */
   context?: Pick<ContextStore, 'load' | 'save'>;
-  /** The decisions Reactor raises on a PR, answered by the owner's normal action. @req FR:reactor/sweep-driver/decision */
+  /** The decisions Reactor raises on a PR, answered by the owner's normal action. @req FR:reactor/decisions/card.retired.own */
   /** The pinned PRs: the snapshot counts them in `pinned`, and nothing else reads them. @req FR:reactor/queue/groups.pinned */
   pinned?: () => string[];
   /** The store of the verdicts of review runs. @req FR:reactor/sweep-driver/review.verdict.store */
@@ -239,7 +239,7 @@ export interface Driver {
   rowPrint(key: string): string;
   rebuildQueue(): Promise<void>;
   /** Runs the status update of one PR again, once. @req FR:reactor/sweep-driver/decision.retry */
-  /** Runs again the action of a blocked row; false when there is none. @req FR:reactor/sweep-driver/decision.cloud */
+  /** Runs again the action of a blocked row; false when there is none. @req FR:reactor/decisions/card.restate */
   retryBlocked(key: string): boolean;
   retryStatus(key: string): void;
   /** Clean up now: removes up to 100 worktrees nobody needs and writes one History entry. @req FR:reactor/sweep-driver/run.worktree.clean */

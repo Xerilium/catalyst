@@ -49,7 +49,7 @@ export interface Work {
   runIn?: RunIn;
   /** A lean pass for a brief: it takes the brief model. @req FR:reactor/sweep-driver/brief.model */
   lean?: boolean;
-  /** The owner acked the decision to replace a `catalyst` command that is not the Catalyst package: this run replaces it, and the Catalyst check does not block it. @req FR:reactor/sweep-driver/decision.replace */
+  /** The owner acked the decision to replace a `catalyst` command that is not the Catalyst package: this run replaces it, and the Catalyst check does not block it. @req FR:reactor/decisions/card.retired.own */
   fixCatalyst?: boolean;
   /** A run that derives the test steps of a live test from the linked issue and the diff. @req FR:reactor/sweep-driver/live.steps.derive */
   steps?: boolean;
@@ -61,7 +61,7 @@ export interface Work {
   level?: number;
   /** The owner's answer to a question of the AI, for the resolve session that goes on. @req FR:reactor/sweep-driver/decision.rebase.ask */
   answer?: string;
-  /** The task of a run that answers a decision by AI; with `fixCatalyst` it replaces the Catalyst check. @req FR:reactor/sweep-driver/decision.fix */
+  /** The task of a run that answers a decision by AI; with `fixCatalyst` it replaces the Catalyst check. @req FR:reactor/decisions/card.retired */
   task?: string;
   /** The run answers the decision of its PR: it settles it on success, and reopens it on failure. */
   decision?: boolean;
@@ -135,7 +135,7 @@ export interface Outcome {
   refused?: import('./runner').Refusal[];
   /** The output of a command that failed, already cut and redacted, for the details of its notice. @req FR:reactor/sweep-driver/status.details.keep */
   output?: string;
-  /** Why the merge step cannot run in the repo, told once. @req FR:reactor/sweep-driver/merge.install.missing */
+  /** Why the merge step cannot run in the repo, told once. @req FR:reactor/sweep-driver/merge.bundled.none */
   noMerge?: string;
   /** Why the merge step did not merge an Autopilot PR. @req FR:reactor/sweep-driver/merge.waits */
   mergeWaits?: string;
@@ -663,7 +663,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
   /** The one guarded merge step of a PR. @req FR:reactor/sweep-driver/merge.ready */
   async function attemptMerge(w: Work, since?: number): Promise<(MergeResult & { missing?: string }) | undefined> {
     const repo = w.key.slice(0, w.key.indexOf('#'));
-    // A repo with no Catalyst of its own gets no merge try for a while. @req FR:reactor/sweep-driver/merge.install.missing
+    // A repo with no Catalyst of its own gets no merge try for a while. @req FR:reactor/sweep-driver/merge.bundled.none
     if ((noMerge.get(repo.toLowerCase()) ?? 0) > Date.now()) return;
     let missing: string | undefined;
     const m = merge?.();

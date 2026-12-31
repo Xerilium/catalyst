@@ -221,7 +221,7 @@ export interface QueueFacts {
 export interface PrReport {
   state?: string; blocker?: string; nextAction?: string; owner: string; headSha?: string; link?: string;
   verdict?: string; why?: string; items?: string[]; context?: string; problem?: string; proposal?: string; ask?: string;
-  /** The button of a fix that Reactor offers, such as Sign in: no question. @req FR:reactor/sweep-driver/decision.cta */
+  /** The button of a fix that Reactor offers, such as Sign in: no question. @req FR:reactor/focus/review.fix */
   cta?: string;
   /** What the button of `cta` does: a host route to call, or a page link. @req FR:reactor/sweep-driver/decision.cta.action */
   ctaAction?: CtaAction;
@@ -412,7 +412,7 @@ export interface RowDetail {
   emoji?: string;
   verdict?: string; why?: string; blocker?: string; items?: string[];
   context?: string; problem?: string; proposal?: string; ask?: string;
-  /** The button of a fix that Reactor offers, such as Sign in: no question. @req FR:reactor/sweep-driver/decision.cta */
+  /** The button of a fix that Reactor offers, such as Sign in: no question. @req FR:reactor/focus/review.fix */
   cta?: string;
   /** What the button of `cta` does: a host route to call, or a page link. @req FR:reactor/sweep-driver/decision.cta.action */
   ctaAction?: CtaAction;

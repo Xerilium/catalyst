@@ -7,7 +7,7 @@ allowBuilds:
   esbuild: true
   electron: true
   node-pty: true
-  '@parcel/watcher': set this to true or false
+  '@parcel/watcher': false
   electron-winstaller: false
 verifyDepsBeforeRun: false
 # @req FR:devops-build/build.deps.non-interactive

@@ -77,7 +77,7 @@ function rig(opts: { ciTime?: (repo: string) => number | undefined; rerunJobs?: 
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
 
 describe('the backlog drains', () => {
-  // @req FR:reactor/sweep-driver/auto.drain
+  // @req FR:reactor/sweep-driver/queue.process
   it('starts the worklist with Auto-sweep off, and starts an action the owner asked for first, with none holding it back', async () => {
     const w = worklist();
     const r = rig({ auto: w.auto, values: { 'queue.agent.auto': 'false' } });
@@ -1855,7 +1855,7 @@ describe('Auto-sweep worklist', () => {
     await flush();
     expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#2', 'o/r#1']);
   });
-  // @req FR:reactor/sweep-driver/auto.drain
+  // @req FR:reactor/sweep-driver/queue.process
   it('starts a worklist item only when no action the owner asked for waits', async () => {
     const w = worklist();
     const r = rig({ auto: w.auto, values: { 'queue.agent.maxSessions': '1' } });
@@ -1871,7 +1871,7 @@ describe('Auto-sweep worklist', () => {
     await flush();
     expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#3', 'o/r#2', 'o/r#1']);
   });
-  // @req FR:reactor/sweep-driver/auto.drain
+  // @req FR:reactor/sweep-driver/queue.process
   it('starts the worklist while an action the owner asked for waits only for a setup choice', async () => {
     const w = worklist();
     const fx = fakeExecutor();
@@ -2631,7 +2631,7 @@ describe('every notice that asked the owner to act is a decision', () => {
     await flush();
     return r;
   };
-  // @req FR:reactor/sweep-driver/decision.build
+  // @req FR:reactor/decisions/card.retired
   it('tries a failing Catalyst build once more, and only then says so, with no card', async () => {
     const decisions = createDecisions();
     const r = await go(decisions);
@@ -2646,7 +2646,7 @@ describe('every notice that asked the owner to act is a decision', () => {
     expect(decisions.list()).toEqual([]);
     expect((r.driver.view().notices ?? []).filter((n) => n.id.startsWith('catalyst:'))).toHaveLength(1);
   });
-  // @req FR:reactor/sweep-driver/decision.cloud
+  // @req FR:reactor/decisions/card.restate
   // @req FR:reactor/sweep-driver/run.blocker
   it('restates a run that waits for a person in one run, and shows the card it gives, never the steps', async () => {
     const decisions = createDecisions();
@@ -2738,7 +2738,7 @@ describe('every notice that asked the owner to act is a decision', () => {
     expect(r.dispatcher.list().filter((x) => x.status === 'queued')).toMatchObject([{ kind, answer: expect.stringContaining('Drop') }]);
     expect(decisions.list()).toEqual([]);
   });
-  // @req FR:reactor/sweep-driver/decision.cloud
+  // @req FR:reactor/decisions/card.restate
   it('restates a cloud run that stopped with no result, and shows no card', async () => {
     const decisions = createDecisions();
     const r = rig({ decisions });
@@ -2754,7 +2754,7 @@ describe('every notice that asked the owner to act is a decision', () => {
     expect(decisions.list()).toEqual([]);
     expect(decisions.pendingWork()).toMatchObject([{ kind: 'ai-question', work: { kind: 'sweep' }, restate: { text: expect.stringContaining('Premiere 1') } }]);
   });
-  // @req FR:reactor/sweep-driver/decision.stray @req FR:reactor/decisions/card.retired.work @req FR:reactor/decisions/card.only
+  // @req FR:reactor/decisions/card.retired.work @req FR:reactor/decisions/card.only
   it('queues AI work for a comment that holds only a file name, drops it when the PR no longer has one, and shows no card', () => {
     const decisions = createDecisions();
     const r = rig({ decisions, values: { 'queue.names': 'o/b=Board' } });
@@ -4200,7 +4200,7 @@ describe('what the owner asked for ends with a result the page can match', () =>
     expect(r.driver.snapshot().finished[0]).toMatchObject({ key: 'o/r#1', kind, outcome: 'done' });
   });
 
-  // @req FR:reactor/sweep-driver/merge.install.missing
+  // @req FR:reactor/sweep-driver/merge.bundled.none
   it('says once per repo why it cannot merge, with the fix', async () => {
     const r = rig();
     queue(r, 'o/r#1', 'sweep');
@@ -4228,7 +4228,7 @@ describe('a pinned version the registry does not have', () => {
     return { r, driver, decisions };
   };
   const fail = async (x: ReturnType<typeof make>, error: string) => { x.driver.start(); await x.driver.tick(); await flush(); x.r.fx.started[0]!.finish({ status: 'failed', error, retryable: false }); await flush(); await flush(); };
-  // @req FR:reactor/sweep-driver/decision.pin @req FR:reactor/decisions/card.retired.work
+  // @req FR:reactor/decisions/card.retired.work
   it('queues the update as AI work with no card and no install first', async () => {
     const x = make();
     await fail(x, pinned);

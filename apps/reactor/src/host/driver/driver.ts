@@ -625,7 +625,7 @@ export function createDriver(d: DriverDeps): Driver {
   };
   /**
    * The owner's Assist on a PR with an open decision is the ack: it runs the fix of that decision.
-   * @req FR:reactor/sweep-driver/decision.fix
+   * @req FR:reactor/decisions/card.retired
    */
   const decisionWork = (key: string, kind: string): Partial<Work> => {
     const dec = kind === 'assist' ? d.decisions?.open(key) : undefined;
@@ -970,7 +970,7 @@ export function createDriver(d: DriverDeps): Driver {
       api.poke();
     }, () => undefined).finally(() => { probing = false; });
   };
-  /** One notice for a repo where Reactor cannot merge, with the fix. @req FR:reactor/sweep-driver/merge.install.missing */
+  /** One notice for a repo where Reactor cannot merge, with the fix. @req FR:reactor/sweep-driver/merge.bundled.none */
   const mergeBlocked = (key: string, why: string) => {
     const repo = repoOfKey(key);
     const name = repoLabel(repo, d.values()['queue.names']);
@@ -1118,7 +1118,7 @@ export function createDriver(d: DriverDeps): Driver {
     if (!denied && d.decisions?.list().some((x) => x.kind === 'credential' && x.key.toLowerCase() === w.key.toLowerCase())) d.decisions.clear(w.key);
     if (d.decisions && (pin || denied)) {
       const label = prLabel(w.key, d.values()['queue.names']);
-      // @req FR:reactor/sweep-driver/decision.pin
+      // @req FR:reactor/decisions/card.retired.work
       // A stale pin is work for AI, queued with no card. @req FR:reactor/decisions/card.retired.work
       if (pin) d.decisions.raise({ key: w.key, kind: 'stale-pin', tag: 'Update the PR', ask: 'Update the PR, so it pins a version the registry has', problem: error!, proposal: '', task: stalePinTask(pin[1]!, pin[2]!) });
       else d.decisions.raise({ key: w.key, kind: 'credential', tag: 'Registry access', set: ownSet(w.key, `Ready to try ${denied![1]} again?`, `${denied![1]} needs more access to read ${denied![2] ?? `a package ${label} needs`}.`, ['Try again', mine ? 'Run the command first.' : 'Add the token first.'], 'Leave this PR'), ask: mine ? 'Run gh auth refresh -s read:packages, then select Try again' : `Add a token for ${denied![1]} to ~/.npmrc, then select Try again`, problem: `${denied![1]} needs more access to read ${denied![2] ?? `a package ${label} needs`}.${mine ? '' : ' Reactor does not use your gh sign-in for a PR by someone else.'}`, proposal: mine ? 'Run the command in a terminal and approve it on GitHub.' : 'The token needs the read:packages scope.' });
@@ -1147,7 +1147,7 @@ export function createDriver(d: DriverDeps): Driver {
     const have = /^Catalyst (\S+) in /.exec(error ?? '')?.[1];
     const text = n.kind === 'build' ? (error ?? `Catalyst could not build itself in ${repo}. Open the log.`).replaceAll(repo, name) : n.need ? `${name} needs Catalyst ${n.need} or later to read ${prLabel(w.key, d.values()['queue.names'])}. Upgrade Catalyst.` : branchOld ? `Update the branch of ${prLabel(w.key, d.values()['queue.names'])} to get a newer Catalyst.` : n.kind === 'wrong' ? `${name} has a different catalyst command. Remove that package, then try again.` : n.kind === 'old' ? `Upgrade Catalyst in ${name} so Reactor can update PRs.` : `Install Catalyst in ${name} to start runs.`;
     details.set(id, { key: w.key, output: n.details ?? error ?? text });
-    // A build that fails is tried once more; the second failure is a Needs decision row with the cause. @req FR:reactor/sweep-driver/decision.build
+    // A build that fails is tried once more; the second failure is a Needs decision row with the cause. @req FR:reactor/decisions/card.retired
     if (n.kind === 'build' && d.decisions && !buildTried.has(repo.toLowerCase())) {
       buildTried.add(repo.toLowerCase());
       reruns.set(w.key.toLowerCase(), { ...w, id: rerunOf(w.id), at: new Date(clock.now()).toISOString() });
@@ -1268,7 +1268,7 @@ export function createDriver(d: DriverDeps): Driver {
           } else resolveFailed(w, w.resolve, error);
         } else if ((status as string) !== 'done' && w.decision) d.decisions?.reopen(w.key);
       }
-      // A run that replaces the package settles its decision. @req FR:reactor/sweep-driver/decision.replace
+      // A run that replaces the package settles its decision. @req FR:reactor/decisions/card.retired.own
       if (w.decision && !ranNothing) { if (status === 'done') d.decisions?.clear(w.key); else d.decisions?.reopen(w.key); }
       // The run went on despite the problem. @req FR:reactor/sweep-driver/severity @req FR:reactor/sweep-driver/context.resume.lost
       if (out.warning) addNote({ key: w.key, kind: 'context', level: 'warning', text: out.warning });
@@ -2329,7 +2329,7 @@ export function createDriver(d: DriverDeps): Driver {
       return { worktrees: r.worktrees, kept: r.kept ?? 0 };
     },
     /** @req FR:reactor/sweep-driver/decision.retry */
-    // @req FR:reactor/sweep-driver/decision.cloud
+    // @req FR:reactor/decisions/card.restate
     retryBlocked(key: string) {
       const dec = d.decisions?.open(key);
       if (dec?.kind !== 'run-blocked' || !dec.work) return false;

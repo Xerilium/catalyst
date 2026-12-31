@@ -197,7 +197,7 @@ export interface QueueHost {
   forceStop?(): Promise<DriverView>;
   /** Reads every repo and looks for work now; fails while Auto-sweep is off or paused. @req FR:reactor/sweep-driver/sweep.now */
   sweepNow?(view?: string[]): Promise<DriverView>;
-  /** Clears the parked and handled marks and reads every PR once; requests and runs stay. @req FR:reactor/sweep-driver/rebuild */
+  /** Clears the parked and handled marks and reads every PR once; requests and runs stay. @req FR:reactor/sweep-driver/status.menu */
   rebuildQueue?(): Promise<DriverView>;
   /** Each repo's last and next check of GitHub and the rate-limit budget. @req FR:reactor/github-connection/poll.view */
   polling?(): Promise<PollView>;
@@ -257,7 +257,7 @@ export interface QueueHost {
   repoReadd?(repo: string): Promise<GoneView>;
   /** Saves owner and repo names to the repos Reactor reads; a bad name is refused with a plain message. @req FR:reactor/setup/repos.save */
   setupRepos?(names: string[]): Promise<SetupView>;
-  /** Keeps the choice of one optional repo step. @req FR:reactor/setup/wizard.repos.keep */
+  /** Keeps the choice of one optional repo step. @req FR:reactor/setup/wizard.defaults */
   setupOption?(id: SetupOptionId, choice: 'chosen' | 'skipped'): Promise<SetupView>;
   /** Calls `fn` with the terminal output of a row. Returns the unsubscribe. */
   onSetupOut?(id: SetupId, fn: (data: string) => void): () => void;

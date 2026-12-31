@@ -1,7 +1,7 @@
 /**
  * A row that opens and closes a region: a chevron that turns, aria-expanded, and aria-controls. Every expander of the app uses it, so none shows the native browser triangle.
  * It keeps its own state, or the caller holds it with `open` and `onToggle`.
- * @req FR:reactor/setup/wizard.repos
+ * @req FR:reactor/setup/wizard.defaults.later
  * @req FR:reactor/focus/path.details
  */
 import { useId, useState, type ReactNode } from 'react';

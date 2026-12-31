@@ -13,7 +13,7 @@ export interface Question { /** The PR the question is about, when known. @req F
 export interface Answer { question: string; options: string[]; other?: string; note?: string }
 export type QuestionState = 'open' | 'answered' | 'stale' | 'dismissed' | 'replaced';
 /** The question of one run, with what Host adds. @req FR:reactor/decisions/$question-set */
-/** What the answer does when it is no comment of the AI: Assist, Settings, a comment of the owner, a follow-up, or a permission of the chat. @req FR:reactor/decisions/structured.actions */
+/** What the answer does when it is no comment of the AI: Assist, Settings, a comment of the owner, a follow-up, or a permission of the chat. @req FR:reactor/decisions/card.only */
 export type SetAction = 'assist' | 'settings' | 'comment' | 'followup' | 'chat';
 export interface QuestionSet { /** Where the question came from: a chat of the owner, whose tool call waits for the answer. @req FR:reactor/chat/ask.decision */ source?: 'chat' | 'tori'; /** The action Tori proposes, for a question with the source tori: it runs only when the owner confirms. @req FR:reactor/chat/tori.propose */ tori?: { kind: string; key: string; text: string; payload?: Record<string, unknown> }; /** The chat and the ask that wait, for a question with the source chat. */ chat?: { chatId: string; askId: string; /** The text of each question as the agent wrote it, which keys the answer. */ texts?: string[] }; /** The blockers, one short plain line each, apart from the question. @req FR:reactor/sweep-driver/auto.resolve.pass */ facts?: string[]; /** Deep context for the collapsed More context block: who said what, and what the AI tried. @req FR:reactor/decisions/context.more */ more?: string; /** The text as the agent wrote it, kept when the reader was not sure. @req FR:reactor/decisions/legacy.confidence */ original?: string; action?: SetAction; version: 1; id: string; summary: string; questions: Question[]; legacy?: boolean; state?: QuestionState; asked?: string; run?: string; head?: string; draft?: Answer[]; answeredAt?: string; commentUrl?: string }
 
@@ -185,7 +185,7 @@ export function questionFromProse(key: string, text: string, run?: string): Ques
   return { version: 1, id: setId(key, run, summary), summary, questions: [q], legacy: true, state: 'open', ...(p.confident ? {} : { original: text }), ...(run ? { run } : {}) };
 }
 
-/** The set of a decision with its own action: the action and the option to leave it. @req FR:reactor/decisions/structured.actions */
+/** The set of a decision with its own action: the action and the option to leave it. @req FR:reactor/decisions/card.only */
 export function actionSet(key: string, a: { action: SetAction; ask: string; context?: string; doLabel: string; doConsequence: string; run?: string }): QuestionSet {
   const question = cutWord(a.ask, LIMITS.question);
   const q: Question = { id: 'q1', header: 'Decision', question, ...(a.context ? { context: a.context } : {}), options: [{ label: cutWord(a.doLabel, LIMITS.label), recommended: true, consequence: a.doConsequence }, { label: 'Give the AI an instruction', consequence: 'Only the AI sees it. It is not posted to the PR.' }], multiSelect: false, allowOther: true };

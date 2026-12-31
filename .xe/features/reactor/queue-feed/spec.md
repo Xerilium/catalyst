@@ -127,8 +127,14 @@ Project Maintainer needs the host to reach GitHub on their sign-in so that nothi
 - **FR:private.answer** (P1): Host MUST answer every request, a page it cannot read or a handler that throws included, with a plain 500 and never an empty response
 - **FR:private.loopback** (P1): Host MUST listen on the loopback address only
 - **FR:private.origin** (P1): Host MUST reject a request whose `Host` or `Origin` header is not the host's own address
-- **FR:private.write** (P1): Host MUST NOT write to GitHub, except as the owner's explicit click asks, with the owner's own token inside the host process
-  - **FR:private.write.allow** (P1): Host MAY submit an approving review, add or remove one of the owner's action labels, create the Autopilot label in a repo, set, remove, or create a milestone, and add or remove a `Depends on` line in a PR body; its own writer MUST NOT merge, close, mark ready, or comment
+- **FR:private.write** (P1): Host MUST write to GitHub only on the owner's explicit click, or in an automatic step that `FR:private.write.allow` lists, with the owner's own token inside the host process
+  - **FR:private.write.allow** (P1): Host MAY make only the writes in this list, and its writer MUST NOT merge
+    - On the owner's click: approve a PR, request changes, mark a draft ready for review, and request a review again
+    - On the owner's click: add or remove an action label, create the Autopilot label in a repo, and set the assignees
+    - On the owner's click: set, remove, or create a milestone, and add or remove a `Depends on` line in a PR body
+    - On the owner's click or confirmation: post a PR comment, close a PR, create an issue, and open a Catalyst install or upgrade PR
+    - Automatic: add, create, or remove the WIP label, run failed checks again, and keep one Reactor context comment on a PR
+    - Automatic: resolve a review thread, post the result of a run as a comment, create an issue for a follow-up, and ask a dependency bot to rebase
   - **FR:private.write.audit** (P2): Host MUST record each write in a local log with the time, the PR, and the step, and never the token
   - **FR:private.body** (P2): Every route that reads a JSON body MUST read it through one helper with one size limit, and MUST answer 400 for a body that is not JSON and 413 for one that is too big, never treat it as an empty body
   - Every other write runs through the Catalyst CLI in the PR's own repo, and the only merge is `npx catalyst pr {number}` on an Autopilot PR whose gates are green

@@ -194,7 +194,7 @@ Project Maintainer needs a question with no block, such as one of an older run, 
   - **FR:structured.actions.followup** (P1): A suggested task MUST offer `Start` and `Dismiss` as options, with the same effects as the buttons of its row
   - ~~**FR:structured.actions.chat**~~: [deprecated: chat/NFR:no-prompt] A permission prompt of the chat showed as the panel; the chat shows no permission prompt
 - **FR:interview** (P1): Page MUST show a prominent primary button `Answer` on a row with an open question, with the count of its questions when more than one, in place of a dim tag, and the button MUST start Focus on that PR, which shows the interview inline in its card and never as a popup
-  - **FR:interview.steps** (P1): Interview MUST show one question at a time with its short context, the progress (`2 of 3`), Back and Next, and the recommended option preselected and confirmed by Next
+  - **FR:interview.steps** (P1): Interview MUST show one question at a time with its short context, the progress (`2 of 3`), Back and Next, and no option preselected, including the recommended one
   - **FR:interview.submit** (P1): Interview MUST post one comment for each set at Submit, and resume the AI as `FR:submit` does
   - **FR:interview.submit.last** (P1): Interview MUST hold `Submit` on the last question of a set, `Next` on every question before it, and a short list of the answers beside Back on the last step, with no review page
   - **FR:interview.submit.single** (P1): Interview MUST show `Submit` at once for a set with one question, with no count and no `Next`
@@ -260,6 +260,18 @@ Project Maintainer needs to move through every pending question in order so that
   - `options` (string[]) — The chosen labels
   - `other` (string, optional)
   - `note` (string, optional)
+
+## Later (not built)
+
+These requirements have no code yet. Priorities stay as written. This list records state and decides nothing.
+
+- `FR:panel.content.ask`, `FR:panel.discuss.cloud`
+- `Next decision`: `FR:use.next.offer`, `FR:many.next`
+- `FR:stale.detect`, `FR:stale.detect.read`, `FR:stale.closed`, `FR:stale.panel.again`
+- `FR:format.parse.bad`: the History note
+- `FR:draft.private`: the 30-day drop
+- `FR:many.one`: the `Replaced` state and History entry
+- `FR:submit.history.answer`: the comment link
 
 ## Architecture Constraints
 

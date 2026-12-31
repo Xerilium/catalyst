@@ -1,6 +1,6 @@
 /**
  * The sets that stand for an action: the options are the actions, and a choice has the effect the action had before.
- * @req FR:reactor/decisions/structured.actions
+ * @req FR:reactor/decisions/card.only
  */
 import { actionSet, type Answer, type QuestionSet } from '@xerilium/catalyst-queue/question';
 import type { Followup } from '@xerilium/catalyst-queue/followups';

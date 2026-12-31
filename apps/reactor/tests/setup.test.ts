@@ -396,7 +396,7 @@ describe('setup skip and state', () => {
 });
 
 describe('setup repo options', () => {
-  // @req FR:reactor/setup/wizard.repos.keep
+  // @req FR:reactor/setup/wizard.defaults
   it('keeps the choice of each option across a restart, and refuses an unknown option or choice', async () => {
     const r = rig();
     expect((await r.setup.get()).options).toEqual({});
@@ -408,7 +408,7 @@ describe('setup repo options', () => {
     await expect(r.setup.option('nope', 'chosen')).rejects.toMatchObject({ status: 400 });
     await expect(r.setup.option('cloud', 'maybe')).rejects.toMatchObject({ status: 400 });
   });
-  // @req FR:reactor/setup/wizard.repos.keep
+  // @req FR:reactor/setup/wizard.defaults
   it('keeps skips and options together', async () => {
     const r = rig();
     await r.setup.skip('gh');

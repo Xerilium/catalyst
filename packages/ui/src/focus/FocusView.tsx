@@ -123,7 +123,7 @@ export interface FocusProps {
 // @req FR:reactor/focus/review.concerns
 // @req FR:reactor/focus/review.concerns.more
 // @req FR:reactor/focus/review.size
-// @req FR:reactor/focus/review.primary.combo
+// @req FR:reactor/focus/review.primary.exclusive
 // @req FR:reactor/focus/review.autopilot
 // @req FR:reactor/focus/card.content
 // @req FR:reactor/focus/card.primary
@@ -593,7 +593,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   const secondary = preparing ? undefined : alternatives.find((a) => a.id !== 'done' && a.id !== 'ready' && a.kind !== 'loop' && a.kind !== 'loop-autopilot');
   const overflow = alternatives.filter((a) => a !== secondary);
 
-  // Review, Loop, and Loop then Autopilot, for the PR of the owner when the host lists them. Never the primary. @req FR:reactor/actions/loop.split
+  // Review, Loop, and Loop then Autopilot, for the PR of the owner when the host lists them. Never the primary. @req FR:reactor/actions/loop.menu
   const pickAgent = async (k: ActionKind) => { if (!row) return; if (k !== 'review' && onAgent && !(await onAgent())) return; hold(row, k, actionName(k)); };
   /** Shows whenever there is a card to go back to. @req FR:reactor/focus/back.show */
   const backBtn = (size: 'small' | 'large' = 'small') => (history.length > 0 ? <Button appearance="secondary" size={size} data-testid="focus-back-card" onClick={goBack}>{S.focusBackCard}</Button> : null);

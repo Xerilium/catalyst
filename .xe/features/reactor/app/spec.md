@@ -49,7 +49,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
 - **FR:host.window** (P1): Shell MUST open one window on the board page, served by its own host
   > - @req FR:reactor/board-page/open.@page
   > - @req FR:reactor/queue-feed/fresh.@http
-- **FR:host.config** (P1): Shell MUST give the host its own folder as the start of the policy file search
+- **FR:host.config** (P1): Shell MUST give the host its own folder as the start of the one-time policy file import (`FR:reactor/queue-feed/fresh.config.import`)
   > - @req FR:reactor/queue-feed/fresh.config
 - **FR:host.genesis** (P1): Window MUST load the Genesis values, config, and i18n before it mounts the page
   - **FR:host.genesis.theme** (P1): Window MUST read the `ui.theme` setting from the address query, then the app default
@@ -61,6 +61,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
 - **FR:host.awake** (P1): Shell MUST keep the computer from idle sleep while Auto-sweep is on and not paused, on power or on battery, on macOS and Windows, and MUST let the screen turn off
   - **FR:host.awake.release** (P1): Shell MUST let the computer sleep when Auto-sweep goes off or paused
 - **FR:host.single** (P2): Shell MUST open at most one window per user session
+- **FR:native.boot** (P1): Host MUST start with its real parts, with no start-up order failure
 - **FR:host.bridge** (P1): Shell MUST give the page a bridge with these calls: `open(url)`, `pane`, and `onPane`
   - **FR:host.bridge.open** (P1): `open(url)` MUST load a `https://github.com/` address in the PR pane
   - **FR:host.bridge.external** (P1): `open(url, { external: true })` MUST open a `https://github.com/` address in the default browser
@@ -68,7 +69,8 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.bridge.pane** (P1): `pane(command)` MUST accept `back`, `forward`, `reload`, `stop`, `close`, `bounds`, `focus`, `zoom`, `find`, `allow`, `clear`, `signin`, and `menu`
   - **FR:host.bridge.state** (P1): `onPane(listener)` MUST send the pane's address, title, loading flag, history flags, and notice
   - **FR:host.bridge.confirm** (P2): `confirm(options)` MUST ask the owner in a native sheet on the window, and resolve true only when the owner confirms
-  - **FR:host.version** (P3): Host MUST give the page the Catalyst version of the repo root package, in a browser and in the shell, for the About card
+  - **FR:host.version** (P3): Host MUST give the page the Reactor version, in a browser and in the shell, for the About card
+    - Reactor ships with the Catalyst suite, so this is the version of the repo root package
   - **FR:host.bridge.theme** (P3): `setTheme(mode)` MUST set the system theme of the window to `system`, `light`, or `dark`
 - **FR:host.autopilot** (P2): Host MUST answer which of the named repos do not have the Autopilot label, from the cache of `FR:reactor/github-connection/read.autopilot`
   > - @req FR:reactor/board-page/settings.health.autopilot
@@ -212,7 +214,7 @@ Project Maintainer needs Reactor to look and act like the other apps on their co
 - **FR:native.keys** (P1): Page MUST show `Cmd` on macOS and `Ctrl` on every other platform wherever it writes a shortcut
 - **FR:native.font** (P2): Shell MUST set all text in the platform system font through the Genesis family values
 - **FR:native.about** (P2): Shell MUST show the native About panel from the `About Reactor` item
-  - **FR:native.about.content** (P2): Panel MUST show the Reactor icon, `Reactor`, the Catalyst version, `Catalyst`, the line `Development in perpetual motion.`, and `© {year} Xerilium LLC`
+  - **FR:native.about.content** (P2): Panel MUST show the Reactor icon, `Reactor`, the Reactor version, `Catalyst`, the line `Development in perpetual motion.`, and `© {year} Xerilium LLC`
 - **FR:native.menu.windows** (P3): Shell MUST show the menu bar on Windows when the owner presses `Alt`
   - **FR:native.menu.windows.button** (P3): Page MUST offer a Menu button in the top bar on Windows, which opens the same menu under the button
 - **FR:native.theme** (P2): Window MUST follow the system light or dark appearance when `ui.theme` is `auto`
@@ -291,7 +293,7 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
     - **FR:pane.server.state** (P1): The pane state MUST carry the address of the PR view (`prUrl`) and, while a Server tab exists, the address of the Server view (`serverUrl`), whatever tab is shown, so the PR header and the address bar are exact
     - **FR:pane.state.load** (P1): Pane state MUST carry `load` for the tab shown: `loading` the moment an open or a navigation begins, `loaded` at the end of the load, `failed` when the load fails (a load the page cancelled is not a failure), so the page shows a loading screen at once
   - **FR:pane.tab.actions** (P1): Shell MUST do each pane action, Open in browser, Copy link, Reload, Back, Forward, Zoom, and Find, on the tab shown: the PR address on the PR tab, the server address on the Server tab; the page MUST ask for Open in browser and Copy link with the `external` and `copy` pane commands, so the shell reads the address of the tab
-- **FR:pane.server.tabs** (P1): While the PR has a server, the toolbar of the pane MUST show a `PR` and a `Server` tab as one segmented control after the address, with the shown one selected and neither label wrapping; a click MUST send `{type: 'tab', tab}`; with no server the tabs MUST NOT show
+- **FR:pane.server.tabs** (P1): While the PR has a server, the toolbar of the pane MUST show a `PR` and a `Server` tab as one segmented control after the address, with the shown one selected and neither label wrapping; a click MUST send `{type: 'tab', tab}`; with no server the `Server` tab MUST NOT show
 - **FR:pane.server.bar** (P1): On the Server tab the toolbar MUST keep the PR header, naming the PR, and add under it one editable address bar that shows the page of the server and loads what the owner types on Enter (`{type: 'navigate', url}`); the open-in-browser action and each pane action MUST act on the tab shown, and an address of another site MUST be refused with a notice
 - **FR:pane.layer** (P1): Page MUST hide the pane only while Settings or Monitoring shows, and show it again with its address, history, and scroll when that closes
   - **FR:pane.layer.header** (P1): A popover, menu, or hover card that the pane header, the PR strip, or the pane Chat opens MUST mount in a pane layer that spans the window, so it opens beside its control and over the pane; the shell shows its snapshot of the pane under such a card. Cause of the old defect: those layers mounted in the clipped region beside the pane, whose edge is a floating boundary, so the card shifted to that edge, far from its control
@@ -344,7 +346,7 @@ Project Maintainer needs a link to one pull request so that any app can take the
 ### Non-functional Requirements
 
 - **NFR:test.e2e** (P2): The built app MUST have one end-to-end smoke in real Electron, with a fake GitHub, a fake claude, and a temp home, that checks the board, the pane, the chat history, the overlays over the pane, the stall of the host, the quit with seven sessions, the identity of a bin, and the buttons by author
-- **NFR:privacy** (P1): Reactor MUST send no data off the machine except to GitHub, to Claude, and over the opt-in feedback path
+- **NFR:privacy** (P1): Reactor MUST send no data off the machine except to GitHub, to Claude, to the npm registry, to the sites the owner lets agents read, and over the opt-in feedback path
 
 ## Data Model
 

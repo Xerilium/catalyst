@@ -292,7 +292,7 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
     </div>
   );
   const reload = () => pane?.command({ type: 'reload' });
-  /** The top bar's pane button. @req FR:reactor/app/pane.toolbar */
+  /** The top bar's pane button. @req FR:reactor/app/pane.toolbar.commands */
   const toggle = () => { if (savedRef.current.open) close(); else patch({ open: true }); };
   /** Puts the PR page in front of the Chat tab. @req FR:reactor/app/link.show */
   const showPr = () => { wantKey.current = ''; setChatTab(false); };
@@ -377,7 +377,7 @@ function TestDetails({ row, onAct }: { row: QueueRow; onAct?: (row: QueueRow, ki
 
 /**
  * Two rows. The first holds the commands and the PR and Server tabs; the second holds Back, Forward, Reload, the address bar, Open in browser, and the menu. The top bar toggles the pane, so there is no Close.
- * @req FR:reactor/app/pane.toolbar
+ * @req FR:reactor/app/pane.toolbar.commands
  * @req FR:reactor/app/pane.toolbar.menu
  * @req FR:reactor/app/pane.toolbar.address
  * @req FR:reactor/app/pane.toolbar.loading

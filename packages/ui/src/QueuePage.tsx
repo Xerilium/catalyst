@@ -438,7 +438,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const openMenu = host.menu && platform === 'win32' ? () => host.menu!() : undefined;
   // Settings is a view in this window, in place of the board and the pane: @req FR:reactor/board-page/settings.@view
   // @req FR:reactor/board-page/settings.@page.open
-  // @req FR:reactor/board-page/keys.scope
+  // @req FR:reactor/board-page/keys.mod
   const openSettings = host.policy ? () => { setMonitoringOpen(false); setSettingsOpen(true); try { history.replaceState(null, '', '#/settings'); } catch { /* no history */ } } : undefined;
   const closeSettings = () => { setSettingsOpen(false); setSettingsSection(undefined); setSettingsSearch(''); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* no history */ } };
 
@@ -582,7 +582,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const startInterview = (keys: string[]) => { if (keys.length) setFocus({ keys }); };
   /** The open question of a row as an interview item. */
   const itemOf = (r: QueueRow): InterviewItem | undefined => (askOpen(r) ? { set: r.detail!.question!, prKey: isFollowupRow(r) ? r.followup.sources[0]?.pr ?? rowKey(r) : rowKey(r), label: isFollowupRow(r) ? r.followup.title : `${repoName(r.repo)} ${r.number}` } : undefined);
-  /** Runs the effect of a set with an action: the action the row had before. @req FR:reactor/decisions/structured.actions */
+  /** Runs the effect of a set with an action: the action the row had before. @req FR:reactor/decisions/card.only */
   const actSet = async (set: import('@xerilium/catalyst-queue/question').QuestionSet, answers: import('@xerilium/catalyst-queue/question').Answer[], key?: string): Promise<string | undefined> => {
     const first = choseFirst(set, answers);
     try {
@@ -1097,7 +1097,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     owe.current = { key };
     setFocusKey(key);
   };
-  // Focus the page owes after a render: @req FR:reactor/board-page/keys.group.open
+  // Focus the page owes after a render: @req FR:reactor/board-page/keys.mod
   useLayoutEffect(() => {
     const o = owe.current;
     if (!o) return;

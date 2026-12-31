@@ -110,7 +110,7 @@ describe('the AI platform row of the Sweep card', () => {
     const card = await show(r.h, driver(r.h as never, { ...VIEW, enabled: false, state: 'off' }));
     expect(within(auto(card)).getByRole('button', { name: 'Auto-sweep: Disabled. Open menu' })).toBeInTheDocument();
   });
-  /** @req FR:reactor/sweep-driver/settings.card.runin */
+  /** @req FR:reactor/sweep-driver/cloud.settings */
   // @req FR:reactor/sweep-driver/settings.options.group
   it('puts Run in in the Options group as a toggle of This Mac and Cloud with an icon each, and saves the default', async () => {
     const user = userEvent.setup();

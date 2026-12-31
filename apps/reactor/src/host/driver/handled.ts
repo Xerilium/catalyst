@@ -60,7 +60,7 @@ export const noRun = (m: HandledMark | undefined, r: QueueRow): boolean => (isAu
 
 /** True when the owner-blocked PR gets another run: the last run changed nothing and no aimed pass followed (a PR with only a label has no blocker to aim at). */
 export const runsAgain = (m: HandledMark | undefined, r: QueueRow): boolean => ownerBlocked(r) && (!m?.noop || (!m.targeted && !labelOnly(r) && !mergeReady(r)));
-/** True when the run changed nothing and no run is left to try: the owner gets the cause. @req FR:reactor/sweep-driver/auto.idle.cause */
+/** True when the run changed nothing and no run is left to try: the owner gets the cause. @req FR:reactor/sweep-driver/auto.idle.never */
 export const exhausted = (m: HandledMark | undefined, r: QueueRow): boolean => ownerBlocked(r) && !!m?.noop && (!!m.targeted || labelOnly(r) || mergeReady(r));
 
 /**

@@ -110,7 +110,7 @@ describe('ui executor', () => {
     await exec([m.r]).run(work(), ctx().c);
     expect(cleaned).toBe(1);
   });
-  // @req FR:reactor/sweep-driver/merge.install.missing
+  // @req FR:reactor/sweep-driver/merge.bundled.none
   it('tries no merge install again in a repo with no Catalyst, and says why once', async () => {
     let installs = 0;
     const merge = () => ({ facts: async () => ({ labels: ['Autopilot'] }), autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });

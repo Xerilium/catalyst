@@ -962,7 +962,7 @@ describe('the counts of Queued for AI', () => {
     expect(head.querySelector('.rx-gc')!.textContent).toBe(String(tt.running + tt.queued));
     expect(document.querySelector('section[data-group-id="pending:checking"] .rx-gc')!.textContent).toBe('4');
   });
-  /** @req FR:reactor/sweep-driver/rebuild */
+  /** @req FR:reactor/sweep-driver/status.menu */
   /** @req FR:reactor/board-page/open.groups.pending.counts */
   it('counts every row of a subgroup and shows no watching note', async () => {
     history.replaceState(null, '', '#/');
@@ -1021,7 +1021,7 @@ describe('the Sweep status banner', () => {
     await user.click(within(b).getByRole('button', { name: 'Resume' }));
   });
   // @req FR:reactor/sweep-driver/status.banner.disk
-  // @req FR:reactor/sweep-driver/status.banner.more
+  // @req FR:reactor/sweep-driver/status.banner.order
   it('shows the most severe cause, offers +N more with the rest, and opens storage for a full disk', async () => {
     const { user, dlg } = await OPEN(view({ state: 'paused', pausedBy: 'owner', workspace: { root: '~', worktrees: 0, branches: 0, diskMB: 0, volume: { usedMB: 98, totalMB: 100 } } } as never));
     const b = dlg.querySelector('.rx-sb') as HTMLElement;

@@ -6,7 +6,7 @@ import { mk, rig, show } from './rig';
 describe('test layout', () => {
   /**
    * A dialog stays in the accessibility tree after Tabster's 250 ms hidden update, so a slow run still finds it.
-   * @req FR:reactor/board-page/keys.help
+   * @req FR:reactor/board-page/keys.sheet
    */
   it('keeps an open dialog visible to role queries, and focuses its first control', async () => {
     const user = userEvent.setup();

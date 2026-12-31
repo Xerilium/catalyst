@@ -63,7 +63,7 @@ export function GlyphIcon({ icon }: { icon: 'error' | 'warn' }) {
  * The action sits at the end of the line when it fits, else alone at the start of the next line. No action shows for a cause the owner cannot fix.
  * @req FR:reactor/sweep-driver/status.banner
  * @req FR:reactor/sweep-driver/status.banner.cta
- * @req FR:reactor/sweep-driver/status.banner.more
+ * @req FR:reactor/sweep-driver/status.banner.order
  */
 export function SweepBanner({ causes: all, onAction, extra, here }: { causes: Cause[]; onAction: (a: CauseAction) => void; /** Where the owner is: an action that would point there hides. @req FR:reactor/sweep-driver/status.banner.target */ here?: Here; /** More buttons of the top cause, after its own. */ extra?: ReactNode }) {
   const [more, setMore] = useState(false);

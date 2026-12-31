@@ -179,7 +179,7 @@ const forcedGroup = (g: string | undefined): GroupId | undefined => {
  * @req FR:reactor/queue/groups.autopilot.repo
  * @req FR:reactor/queue/groups.fit.rare
  * @req FR:reactor/queue/overlay.group.any
- * @req FR:reactor/queue/groups.live.checklist
+ * @req FR:reactor/queue/groups.live.label
  */
 /** Needs live test splits in two: a server runs or starts, or the PR waits. @req FR:reactor/queue/groups.live.active */
 const liveOf = (r: PrReport | undefined): GroupId => (r?.serverState === 'running' || r?.serverState === 'starting' ? 'live-active' : 'live');

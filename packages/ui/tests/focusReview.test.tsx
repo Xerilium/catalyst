@@ -69,7 +69,6 @@ describe('the review card', () => {
     expect(setAction).toHaveBeenCalledWith('acme/app#1', expect.objectContaining({ kind: 'approve' }));
     vi.useRealTimers();
   });
-  // @req FR:reactor/focus/review.preparing
 });
 
 // @req FR:reactor/focus/layout.actions.one

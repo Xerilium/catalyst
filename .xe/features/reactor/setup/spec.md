@@ -156,7 +156,7 @@ Project Maintainer needs to skip a step they do not want so that setup never tra
 
 - **FR:skip.action** (P1): Page MUST offer one `Skip for now` per screen (`FR:wizard.skip`), with no confirm and no `Skip` on a row
 - **FR:skip.consequence** (P1): Page MUST say the plain consequence in the line of each optional row, before the skip and on the skipped row, such as `Without Claude Code, Reactor cannot run AI actions. The board still works.`
-  - **FR:skip.consequence.table** (P1): The consequences MUST be: `git` and `node`: Reactor cannot install Catalyst in repos; `gh`: Reactor cannot install Catalyst and cannot read GitHub unless `GITHUB_TOKEN` is set; `claude` and `claude-auth`: no AI actions and no Auto-sweep; `github-auth`: the board cannot read GitHub; `catalyst`: Catalyst actions skip that repo
+  - **FR:skip.consequence.table** (P1): The consequences MUST be: `claude` and `claude-auth`: no AI actions and no Auto-sweep; `github-auth`: the board cannot read GitHub; `catalyst`: Catalyst actions skip that repo
 - **FR:skip.undo** (P1): A skipped row MUST offer `Set up` to bring it back, and a skip MUST NOT stop a later check from reporting the real state
 - **FR:skip.gate** (P1): A skip MUST NOT turn a required check of the switch green: Auto-sweep stays off while its required checks fail
   > - @req FR:reactor/sweep-driver/preflight.block

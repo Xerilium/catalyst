@@ -45,7 +45,7 @@ Project Maintainer needs to open a chat with the agent of a PR from the PR itsel
 Project Maintainer needs a chat for one PR, a chat to run Reactor, and a link to each session a chat starts so that every conversation stays in Reactor.
 
 - **FR:kinds.pr** (P1): A PR chat MUST resume the session of that PR with full access under the same rules
-- **FR:kinds.reactor** (P1): The Reactor chat MUST keep one session of its own, MUST start in the Reactor folder, and MUST be able to manage PRs, catch problems, and file a Catalyst or Reactor feedback issue
+- **FR:kinds.reactor** (P1): The Reactor chat MUST keep one session of its own, MUST start in the Reactor folder, and MUST be able to manage PRs, catch problems, and file a Catalyst or Reactor feedback issue in `Xerilium/catalyst`
   - **FR:kinds.reactor.approve** (P1): The Reactor agent MUST ask the owner in a message before each outward write, such as a comment or a push
 - **FR:kinds.spawn** (P1): A chat MUST be able to start a new session in another repo that Reactor knows, in the folder of that repo
   - **FR:kinds.spawn.link** (P1): Chat MUST link each session it started, and Monitoring MUST list it with the action `Chat`
@@ -55,7 +55,7 @@ Project Maintainer needs a chat for one PR, a chat to run Reactor, and a link to
 
 Project Maintainer needs the chat to behave as the Code tab of Claude Desktop so that nothing has to be relearned.
 
-- **FR:parity.send** (P1): Chat MUST take a message at any time, MUST queue it while the agent works, and MUST send it when the turn ends
+- **FR:parity.send** (P1): Chat MUST take a message at any time, MUST queue it while the agent works, and MUST send it at the next tool round of the agent, or when the turn ends if the host cannot reach the running turn
   - **FR:send.inject** (P1): A message sent while the agent works MUST reach the same turn at the next step of the agent, between tool rounds, with no wait for the turn to end; a host that cannot reach the running turn sends it when the turn ends
   - **FR:send.batch** (P1): Messages queued together MUST all be delivered together, in the order sent, in one delivery; never one per turn
   - **FR:send.now** (P1): Send now MUST interrupt the step of the agent that runs and deliver the queued message, with the ones queued before it, at once, and the turn MUST go on with the new input; it MUST NOT end the session or change its permission mode, and a message no longer queued MUST answer 409
@@ -173,7 +173,7 @@ Project Maintainer needs the composer to work as the Code tab of Claude Desktop 
   - **FR:composer.stop** (P1): The round button MUST become Stop while the agent works and the box is empty, and MUST stay Send, which queues the message, when the box has text
   - **FR:composer.strip** (P2): A busy run MUST show a strip on the composer that names the action, and an offline agent MUST show a strip that says the first message starts a session; neither MUST be a banner under the feed
   - **FR:composer.slash.keys** (P2): The arrow keys, Tab, and Enter MUST pick from the list, and Esc MUST close it until the owner types again
-- **FR:composer.menu** (P1): A Plus menu at the left MUST offer Add files or photos, Add folder, Slash commands, Plugins, and Permission mode with Plan; the composer MUST NOT show a separate Attach button or Plan toggle
+- **FR:composer.menu** (P1): A Plus menu at the left MUST offer Add files or photos, Add folder, Slash commands, and Permission mode with Plan; the composer MUST NOT show a separate Attach button or Plan toggle
   - **FR:composer.menu.anchor** (P1): Every menu and popover of the chat MUST open next to its trigger: above it for the composer, below and at the end of it for the header
   - **FR:composer.default** (P2): Host MUST give the model and the effort of the Claude settings of the user as the default values of the view
 
@@ -235,9 +235,9 @@ Project Maintainer needs to tell what they typed from what automation sent.
 - **FR:who.automation** (P1): Chat MUST name Reactor or Catalyst, with its icon, for a prompt that Reactor or Catalyst sent, found from the message origin, its command and skill markers, or its run kind; a slash command that Reactor sent MUST be one Reactor message block on the left, with the Reactor icon and name above and the command in the block, such as `/catalyst:pr-sweep 57`, with its arguments (the repo alias and number when a PR chat has none), and the skill prompt it expanded to MUST fold under that line rather than show as a message; a command the owner typed in Claude Desktop is the owner's
   - **FR:who.automation.source** (P1): A line that no person typed MUST NOT show as a person: a task that Reactor wrote shows as Reactor, a helper report shows as one closed step, and a system line of the agent tool does not show
 - **FR:who.command** (P1): The line of a Catalyst action that Reactor ran MUST show the exact command, such as `/catalyst:pr-sweep 2508 autonomous`, with the full name and the PR number, and never the alias of the repo
-
 - **FR:who.agents** (P2): Chat MUST name the AI that wrote a prompt, with its icon, for Claude, Gemini, Copilot, and Codex, and a generic robot icon for any other agent
 ### FR:tori: Talk to Tori, the agent of Reactor
+
 
 Project Maintainer needs one agent that knows Reactor and every PR, apart from the agent of each PR.
 
@@ -267,7 +267,7 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
 - **FR:tori.persona** (P1): Tori MUST follow a versioned persona file: concise, fun, and professional; straight to the point; one sentence when one is enough; a little fun now and then, never in every message; no guessing; never an answer from cached or stale state without saying so; managing the agent sessions is her primary job
 - **FR:tori.persona.model** (P1): Tori MUST NOT state a model name or version as a fact about herself; the model shows only in the model menu.
 - **FR:tori.persona.sessions** (P1): Tori MUST be able to list and message other sessions, start sessions in other repos, and hand work off, with no approval prompt, and MUST say in one sentence what she did and link the session; the chat MUST record the ids that its start_session calls return, from their results in the transcript so the list survives a restart, MUST allow stop_session only for those, and the guard MUST deny stop, archive, and delete of any other session, and every hard rule on outward writes stays.
-- **FR:tori.issue** (P1): Tori MUST have a tool that files an issue in the Catalyst repo for something she lacks, saying what is needed and why, fully anonymous: no PR, repo, file, person, or content from the repos of the owner
+- **FR:tori.issue** (P1): Tori MUST have a tool that files an issue in `Xerilium/catalyst` for something she lacks, saying what is needed and why, fully anonymous: no PR, repo, file, person, or content from the repos of the owner
   - **FR:tori.issue.confirm** (P1): The tool MUST refuse until the owner confirmed in the chat while the confirm flag is on, which is the default; the refusal MUST be a plain sentence for the agent, never a prompt
 - **FR:tori.web** (P1): Tori and the chats MUST have a read-only tool that opens one page and returns its text, only when the owner turned on Let agents read sites (setting `queue.agent.web`, default off) and only for a host in Sites agents may read (setting `queue.agent.webSites`, default empty). The tool MUST NOT click, type, fill a form, download, or run script of an agent.
   - **FR:tori.web.allow** (P1): The tool MUST refuse a page whose host is not in the list, and a page that redirects to a host that is not in the list, each with a plain reason that names the host. It MUST accept only `https` addresses with no user name or port.
@@ -362,7 +362,7 @@ Project Maintainer needs plain errors with a next action so that no failure is a
   - `state` (string) — `idle`, `busy`, `turn`, or `error`
   - `busyBy` (object?) — the run and its action while `state` is `busy`
   - `messages` (object[]) — the history, oldest first
-  - `queued` (string[]) — messages that wait for the turn to end
+  - `queued` (string[]) — messages that wait for the next tool round or the end of the turn
   - `model`, `effort`, `plan` — the settings of the chat
   - `commands` (string[]) — slash commands and skills
   - `spawned` (object[]) — the sessions this chat started, each with its chat id and repo
@@ -370,6 +370,14 @@ Project Maintainer needs plain errors with a next action so that no failure is a
   - `error` (object?) — the plain sentence and the next action
 
 ## Architecture Constraints
+## Later (not built)
+
+These requirements have no code yet, or no proof. Priorities stay as written. This list records state and decides nothing.
+
+- `FR:composer.menu`: the `Add folder` item
+- Not proven: `FR:tab.toggle`, `FR:head.tile`, `FR:read.tables.fold`, `FR:work.count.over`, `NFR:first-token`
+- `FR:tori.kb`
+
 
 - Host MUST build the chat on the Claude Agent SDK and resume the saved session by id; it MUST NOT use another protocol
 - Host MUST answer each permission request of the SDK from the rules at once, and MUST NOT send one to the page

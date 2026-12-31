@@ -295,7 +295,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       const mark = marks.get(k);
       const mins = (ms: number) => `${Math.max(1, Math.ceil(ms / 60_000))} min`;
       const changed = m ? changedSince(m, r, boardAt).changed : d.lastRun?.(key) ? Date.parse(r.detail?.updatedAt ?? '') > Date.parse(d.lastRun(key)!) || ownerBlocked(r) : !(r.group && ON_CHANGE.has(r.group));
-      // A run that changed nothing on a PR with blockers is a cause, not quiet: the owner sees it. @req FR:reactor/sweep-driver/auto.idle.cause
+      // A run that changed nothing on a PR with blockers is a cause, not quiet: the owner sees it. @req FR:reactor/sweep-driver/auto.idle.never
       const need = needOf(m, r, changed);
       if (!need.run) return need.wait === 'no-change' ? NOOP_WHY : WAIT_WHY[need.wait];
       if (mark?.at !== undefined && d.now() - mark.at < COOLDOWN_MS) return `cooldown for another ${mins(COOLDOWN_MS - (d.now() - mark.at))}`;

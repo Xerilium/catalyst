@@ -44,7 +44,7 @@ const NO_TEXT = (e: KeyboardEvent) => !(e.target instanceof HTMLElement) || !/^(
 // @req FR:reactor/decisions/panel.options.other
 const answered = (q: Question, a: Answer | undefined) => !!a && (a.options.length > 0 || (q.allowOther !== false && !!a.other?.trim()));
 const LONG = 12;
-/** Sets with an effect of their own have no Dismiss: the owner picks the option that leaves them. @req FR:reactor/decisions/structured.actions */
+/** Sets with an effect of their own have no Dismiss: the owner picks the option that leaves them. @req FR:reactor/decisions/card.only */
 export const OWN_EFFECT = ['comment', 'followup', 'chat'];
 
 /** The context of a question: Markdown, cut after 12 lines with Show more. @req FR:reactor/decisions/panel.content.long */
@@ -88,7 +88,7 @@ export function DecisionPanel({ set, open, prKey }: { set: QuestionSet; open: Op
     <section ref={root} className="rx-dq" aria-label={S.dqTitle} data-legacy={set.legacy || undefined}>
       <DecisionSet
         set={set} prKey={prKey} open={open} preselect={false} sendText={set.state === 'stale' ? S.dqAnswerAnyway : S.dqSubmit} otherLabel={S.dqOther}
-        // Esc returns to the row. @req FR:reactor/decisions/use.keys
+        // Esc returns to the row. @req FR:reactor/decisions/use.keys.safe
         onEscape={() => (root.current?.closest<HTMLElement>('[data-row]') ?? null)?.focus()}
         // The button asks the AI. @req FR:reactor/decisions/panel.discuss
         extra={
@@ -106,7 +106,7 @@ export function DecisionPanel({ set, open, prKey }: { set: QuestionSet; open: Op
 }
 
 /** Keeps the answers of every set in one place, so the row and the strip agree, and saves a draft after 400 ms. @req FR:reactor/decisions/panel.where.sync */
-export function DecisionsProvider({ post, discuss, onChange, act, children }: { /** Runs the effect of a set with an action; answers the plain cause when it fails. @req FR:reactor/decisions/structured.actions */ act?: (set: QuestionSet, answers: Answer[], key?: string) => Promise<string | undefined>; post: (path: string, body?: Record<string, unknown>) => Promise<Record<string, unknown>>; discuss?: (key: string, draft: string) => void; onChange?: () => void; children: ReactNode }) {
+export function DecisionsProvider({ post, discuss, onChange, act, children }: { /** Runs the effect of a set with an action; answers the plain cause when it fails. @req FR:reactor/decisions/card.only */ act?: (set: QuestionSet, answers: Answer[], key?: string) => Promise<string | undefined>; post: (path: string, body?: Record<string, unknown>) => Promise<Record<string, unknown>>; discuss?: (key: string, draft: string) => void; onChange?: () => void; children: ReactNode }) {
   // @req FR:reactor/decisions/panel.discuss.back
   // @req FR:reactor/decisions/draft.restore
   const [local, setLocal] = useState<Record<string, Answer[]>>({});

@@ -119,8 +119,8 @@ describe('the calm card', () => {
     expect(screen.getByTestId('focus-brief')).toHaveTextContent('Looks fine.');
     expect(screen.getByTestId('focus-ask')).toHaveTextContent('The AI recommends approving');
   });
-  // @req FR:reactor/focus/view.alt
-  // @req FR:reactor/focus/view.skip
+  // @req FR:reactor/focus/card.alternatives
+  // @req FR:reactor/focus/card.always
   // @req FR:reactor/focus/card.primary.one
   // @req FR:reactor/focus/card.alternatives
   it('has one primary button, one alternative, Skip, and an overflow menu with Snooze', async () => {

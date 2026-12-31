@@ -40,7 +40,7 @@ export interface ToriDeps {
   active: () => boolean;
   /** Turns on the setting that lets Tori fix problems. @req FR:reactor/tori/run.offer */
   enable?: () => void;
-  /** Turns on Auto-sweep, after the owner confirms. @req FR:reactor/tori/run.autooff */
+  /** Turns on Auto-sweep, after the owner confirms. @req FR:reactor/chat/tori.autosweep */
   startAuto?: () => void;
   snapshot: () => DetectInput;
   ask: (b: Bundle) => Promise<Call[]>;
@@ -160,7 +160,7 @@ export function createTori(d: ToriDeps) {
     drafts: (): Draft[] => s.drafts.map((x) => ({ ...x })),
     /** The answer to the one-time offer; `on` turns the setting on, `not-now` is remembered. @req FR:reactor/tori/run.offer */
     answerOffer(a: 'on' | 'not-now') { if (a === 'on') { d.enable?.(); s.offer = 'accepted'; } else s.offer = 'declined'; save(); },
-    /** Starts Auto-sweep after the owner confirmed it in her chat. @req FR:reactor/tori/run.autooff */
+    /** Starts Auto-sweep after the owner confirmed it in her chat. @req FR:reactor/chat/tori.autosweep */
     startAuto() { d.startAuto?.(); log({ kind: 'action', what: 'Started Auto-sweep', why: 'You confirmed it.', evidence: [], result: 'started' }); save(); },
     confirmDraft: (id: string) => fileDraft(id),
     async tick(): Promise<void> {
