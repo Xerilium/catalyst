@@ -24,16 +24,16 @@ describe('one selection model for every nav item', () => {
     await waitFor(() => expect(shown()).toEqual([2, 4, 5]));
   });
   /** @req FR:reactor/board-page/filter.scope.lens */
-  it('keeps the selection when Pinned or Needs me toggles, and intersects with it', async () => {
+  it('keeps the selection when Pinned or Needs me toggles', async () => {
     const user = userEvent.setup();
     await go();
     await user.click(tile(/^A /));
     await user.click(tile(/^B /));
     await user.click(tile(/^Pinned/));
-    await waitFor(() => expect(shown()).toEqual([4]));
+    await waitFor(() => expect(shown()).toEqual([1, 2]));
     expect(tile(/^A /)).toHaveAttribute('aria-pressed', 'true');
     expect(tile(/^B /)).toHaveAttribute('aria-pressed', 'true');
-    expect(tile(/^Pinned/)).toHaveAccessibleName('Pinned 1');
+    expect(tile(/^Pinned/)).toHaveAccessibleName('Pinned 2');
     await user.click(tile(/^Pinned/));
     await waitFor(() => expect(shown()).toEqual([1, 2, 4, 5]));
     expect(tile(/^A /)).toHaveAttribute('aria-pressed', 'true');

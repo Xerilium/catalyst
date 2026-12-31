@@ -187,7 +187,7 @@ export const EN = {
   navTipNeeds: 'Needs me · {{n}}',
   railNeeds: 'Needs me',
   railPinned: 'Pinned',
-  pinnedTip: 'PRs you pinned. They show only here, not in Needs me or any other view.',
+  pinnedTip: 'PRs you pinned. Turn off to hide the Pinned group.',
   navTipPinned: 'Pinned · {{n}}',
   railRepos: '{{n}} {{n#repo|repos}}',
   railMilestones: 'Milestones',
@@ -540,9 +540,8 @@ export const EN = {
   dqStale: 'This PR changed since the AI asked.',
   dqAnswerAnyway: 'Answer anyway',
   causeNetwork: 'No network. Reactor tries again when it is back.',
-  causeGithubLimit: 'GitHub rate limit reached. Resets {{time}}.',
+  causeGithubLimit: 'GitHub rate limit reached. Retrying at {{time}}.',
   causeGithubLimitNone: 'GitHub rate limit reached.',
-  causeInMin: 'in {{n}} min',
   causeDisk: 'Disk almost full.',
   causeOpenStorage: 'Open storage',
   causeShowFolder: 'Show Reactor folder',
@@ -669,8 +668,10 @@ export const EN = {
   paneCopy: 'Copy link',
   copyGitHubLink: 'Copy GitHub link',
   copyReactorLink: 'Copy Reactor link',
-  linkedPr: 'Linked PR',
-  linkedPrClose: 'Close linked PR',
+  linkedPr: '🔗 Opened from a link',
+  linkedPrClose: 'Close',
+  showInstead: 'Show instead:',
+  suggestion: '{{name}} ({{n}})',
   paneFind: 'Find in page',
   paneLoading: 'Loading the page',
   paneEmptyTitle: 'Select a PR to read it here',
@@ -1904,7 +1905,8 @@ export const EN = {
   sAutoResolveInfo: 'Reactor resolves a thread on your Autopilot PR once the AI replied and pushed its commit. Turn off to resolve them yourself.',
   sWorktreeGBInfo: 'Reactor keeps the working folder of each PR until the PR closes. When the folders together pass this size, it removes the least recently used first.',
   cfgWorktreeGB: 'Storage limit',
-  capDrain: 'About {{n}} min to clear the queue',
+  capDrain: '~{{n}} min',
+  capDrainTip: 'About {{n}} min to clear the queue',
   sQuickSlots: 'Status checks at once',
   sQuickSlotsInfo: 'Auto lets Reactor choose from your GitHub rate limit and this computer\'s load. It starts at 3 and scales up under a backlog.',
   sQuickAuto: 'Auto',
@@ -2035,6 +2037,9 @@ type Vars = Record<string, string | number>;
 /** `{{n}}` is the value. `{{n#one|many}}` picks the words for that count, where `#` stands for it. @req FR:reactor/board-page/look.words.plural */
 const fill = (s: string, v: Vars = {}) => s.replace(/\{\{(\w+)(?:#([^|}]*)\|([^}]*))?\}\}/g, (_, k: string, one?: string, many?: string) => (one === undefined ? String(v[k] ?? '') : (Number(v[k]) === 1 ? one : many!).replaceAll('#', String(v[k] ?? ''))));
 
+/** The catalog fills plain values itself and leaves a plural form as written, so it is filled here. @req FR:reactor/board-page/look.words */
+const plurals = (s: string, v: Vars = {}) => s.replace(/\{\{\w+#[^|}]*\|[^}]*\}\}/g, (m) => fill(m, v));
+
 /** Every key, for checks that read each word. */
 export const WORD_KEYS = Object.keys(EN) as Key[];
 
@@ -2042,7 +2047,7 @@ export const WORD_KEYS = Object.keys(EN) as Key[];
  * One word or line: the active Genesis catalog first, English when none is loaded.
  * @req FR:reactor/board-page/look.words
  */
-export const t = (key: Key, vars?: Vars): string => resolveString(`reactor.${key}`, vars) || fill(EN[key], vars);
+export const t = (key: Key, vars?: Vars): string => { const s = resolveString(`reactor.${key}`, vars); return s ? plurals(s, vars) : fill(EN[key], vars); };
 
 /** The words as properties, so `S.title` reads like the key. */
 export const S = new Proxy({} as Record<Key, string>, { get: (_, key: string) => t(key as Key) });

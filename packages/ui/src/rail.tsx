@@ -78,7 +78,6 @@ export function collectionTiles(rows: QueueRow[], sel: Sel, collections: string[
 
 /** The scope in force, named for the top bar title: `Reactor` when none, `Needs me`, a collection, or a count of repos. @req FR:reactor/board-page/filter.scope.active */
 export function scopeName(tiles: CollectionTile[], sel: Sel, needsMe: boolean, milestones: MilestoneChip[]): string {
-  if (sel.pinned) return S.railPinned;
   const parts: string[] = [];
   if (needsMe) parts.push(S.railNeeds);
   if (sel.repos.length) {

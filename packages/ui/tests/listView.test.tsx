@@ -75,10 +75,10 @@ describe('the ranked list', () => {
     await waitFor(() => expect(numbers()).toEqual([4]));
   });
   // @req FR:reactor/board-page/open.list.ranked.pinned
-  it('shows only the pinned PRs while Pinned is selected, and ranks them with the rest otherwise', async () => {
+  it('ranks pinned PRs with the rest while Pinned is on, and drops them while it is off', async () => {
     const pinned = [...rows, mk(5, 'pinned', {}, { pinned: true, rank: 6, rankWhy: 'ready' }), mk(6, 'pinned', {}, { pinned: true, rank: 5, rankWhy: 'ready' })];
-    await show(kept(pinned, { layout: 'ranked', pinnedOnly: true }).hh);
-    expect(headers()).toEqual([]);
-    expect(numbers()).toEqual([6, 5]);
+    await show(kept(pinned, { layout: 'ranked', hidePinned: true }).hh);
+    expect(numbers()).not.toContain(5);
+    expect(numbers()).not.toContain(6);
   });
 });

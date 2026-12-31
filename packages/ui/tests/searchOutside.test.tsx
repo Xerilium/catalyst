@@ -20,7 +20,9 @@ const run = async (state: PageState, q: string, over: Partial<QueueList> = {}, s
   return { user, ...r };
 };
 const others = () => screen.getByTestId('other-matches');
-const names = () => within(others()).getAllByRole('link').map((x) => x.textContent);
+const found = () => [...others().querySelectorAll<HTMLElement>('ul.rx-rows > li')];
+// Each row as `repo number`, from its PR link.
+const names = () => found().map((li) => li.querySelector('a[href*="/pull/"]')!.getAttribute('href')!.replace(/^.*\/([^/]+)\/pull\/(\d+)$/, '$1 $2'));
 
 describe('a search outside the view', () => {
   // @req FR:reactor/board-page/filter.search.outside
@@ -41,20 +43,20 @@ describe('a search outside the view', () => {
     expect(names()).toHaveLength(1);
   });
   // @req FR:reactor/board-page/filter.search.outside
-  it('covers the Needs me and Pinned lenses', async () => {
+  it('covers the Needs me lens', async () => {
     await run({ act: true }, 'alpha three');
-    expect(within(others()).getByRole('link', { name: /alpha three/ })).toBeInTheDocument();
+    expect(within(others()).getByText('alpha three')).toBeInTheDocument();
   });
   // @req FR:reactor/board-page/filter.search.outside
-  it('lists the rest under the Pinned view', async () => {
-    await run({ pinnedOnly: true }, 'alpha');
-    expect(names()).toHaveLength(5);
+  it('lists a hidden pinned PR with the rest', async () => {
+    await run({ hidePinned: true }, 'alpha');
+    expect(within(others()).getByText('alpha four')).toBeInTheDocument();
   });
   // @req FR:reactor/board-page/filter.search.outside.open
   it('opens the PR on a click and keeps the filters', async () => {
     const { user, h, saves } = await run({ repos: ['acme/core'] }, 'alpha one');
     const before = saves.length;
-    await user.click(within(others()).getByRole('link', { name: /alpha one/ }));
+    await user.click(within(others()).getByRole('link', { name: '1' }));
     expect(h.open).toHaveBeenCalledWith('https://github.com/acme/app/pull/1');
     expect(saves.slice(before).every((s) => JSON.stringify(s.repos) === '["acme/core"]')).toBe(true);
     expect(screen.getByRole('searchbox')).toHaveValue('alpha one');

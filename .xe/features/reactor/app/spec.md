@@ -233,13 +233,7 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
 - **FR:pane.session** (P1): Pane MUST use its own persistent GitHub partition, apart from the board window
   - **FR:pane.session.keep** (P1): Pane MUST keep the GitHub sign-in across restarts
   - **FR:pane.session.clear** (P2): Pane menu MUST offer sign out, which clears the partition after a native confirmation
-- **FR:pane.toolbar** (P1): Page MUST show the pane toolbar above the pane, 36px high, with these controls in tab order:
-  - Back
-  - Forward
-  - The address as breadcrumb chips, with Stop at its right end while the pane loads
-  - Open in default browser
-  - Menu
-  - The top bar pane toggle opens and closes the pane, so the toolbar has no Close
+- ~~**FR:pane.toolbar**~~: [deprecated: FR:pane.toolbar.commands] Page showed a one-row pane toolbar, 36px high: Back, Forward, address chips, Open in default browser, and Menu
   - **FR:pane.toolbar.history** (P1): Back and Forward MUST be disabled when the history has no entry that way
   - **FR:pane.toolbar.address** (P1): The toolbar MUST show an editable address bar styled like the search box, with no magnifier, for the PR and Server tabs; while idle it MUST show the address without scheme, `www.`, or trailing slash, left-aligned, and Enter MUST go to the address typed (`{type: 'go', url}`).
     - **FR:pane.toolbar.address.focus** (P2): `Cmd`+L on macOS, and `Ctrl`+L or `Alt`+D elsewhere, MUST focus the address bar and select it, and focus MUST show the full address; Host MUST send these keys back to the page when the pane has focus, because the page cannot see keys inside the pane.
@@ -254,7 +248,7 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
   - **FR:pane.toolbar.chip.act** (P2): Collection and repo chips MUST filter the board to that collection or repo, and the PR chip MUST copy the link
   - **FR:pane.toolbar.chip.other** (P2): Toolbar MUST show a chip with the host name for a page that is no PR
   - **FR:pane.toolbar.loading** (P2): Toolbar MUST show a loading bar under it while the pane loads
-  - **FR:pane.toolbar.actions.order** (P2): The PR action menu of the pane header MUST sit left of the PR and Chat toggle, MUST NOT hold a Chat item (the toggle opens it), and MUST offer Autopilot, here and in the top bar, only for a PR that does not have it (`FR:reactor/board-page/act.autopilot.once`)
+  - **FR:pane.toolbar.actions.order** (P2): The PR action menu of the pane header MUST sit left of the PR and Chat toggle; the toolbar MUST show Approve as its command on a PR of someone else, as it shows Autopilot on a PR of the owner, MUST NOT show Review, Loop, or Loop then Autopilot as buttons, and MUST keep Request changes in the menu, MUST NOT hold a Chat item (the toggle opens it), and MUST offer Autopilot, here and in the top bar, only for a PR that does not have it (`FR:reactor/board-page/act.autopilot.once`)
   - **FR:pane.toolbar.menu** (P2): Menu MUST offer Reload, Copy link, Open in browser, Find in page, Zoom in, Zoom out, Actual size, Allowed sign-in sites, and Sign out, with the shortcuts, and MUST show an icon on each item
   - **FR:pane.toolbar.menu.reload** (P1): Menu MUST hold Reload, and `Cmd`+R or `Ctrl`+R MUST reload the pane
   - **FR:pane.toolbar.menu.native** (P1): Menu MUST open as a native menu under its button, and the pane MUST stay visible while it is open
@@ -339,7 +333,7 @@ Project Maintainer needs a link to one pull request so that any app can take the
 - **FR:link.front** (P1): A link MUST bring the one Reactor window to the front
 - **FR:link.wait** (P1): A link that arrives before the board is ready MUST wait for it, and the newest link wins
 - **FR:link.show** (P1): Page MUST select the row of the linked PR and open the PR in the pane
-  - **FR:link.show.hidden** (P1): Page MUST show a row that the view hides under a `Linked PR` heading, and MUST NOT change the saved filters or groups
+  - **FR:link.show.hidden** (P1): Page MUST show a row that the view hides under one banner line, `Opened from a link`, with a close button and no chevron or count of its own, and MUST NOT change the saved filters or groups
   - **FR:link.show.outside** (P1): Page MUST open a PR that the queue does not hold in the pane from its GitHub address
 - **FR:link.copy** (P2): Each menu that copies the link of a PR MUST offer Copy GitHub link and Copy Reactor link
 - **FR:link.agent** (P3): Reactor MUST tell its agents the link form, and MUST tell them not to post it on GitHub

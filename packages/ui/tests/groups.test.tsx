@@ -55,7 +55,8 @@ describe('group state under filters', () => {
     const user = userEvent.setup();
     const ms = { milestone: { name: 'v1' } };
     const r = await show(rig([mk(1, 'approval', ms), mk(2, 'review', ms), mk(3, 'paused', ms)], { layout: 'flat', open: { approval: false, review: true } }));
-    const state = () => screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => [b.textContent, b.getAttribute('aria-expanded')]);
+    // The `Other matches` group of a search is new, not one the owner left.
+    const state = () => screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group') && b.getAttribute('data-group') !== 'outside').map((b) => [b.textContent, b.getAttribute('aria-expanded')]);
     const before = [['👀 Needs review: Recommend: Approve1', 'false'], ['👀 Needs review: Recommend: Request changes1', 'true'], ['⏸️ On hold: Paused by label1', 'false']];
     expect(state()).toEqual(before);
     await user.click(screen.getByRole('button', { name: 'More' }));

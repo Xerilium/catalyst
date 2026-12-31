@@ -596,11 +596,11 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-cap .rx-trip { margin: var(--gen-space-xs) 0; }
 
 /* The Auto-sweep flyout: header, a band of four meters, one notice, and the active sessions. @req FR:reactor/sweep-driver/gauge.popover.running */
-.rx-fly.rx-cap { top: auto; bottom: 8px; width: min(400px, calc(100vw - 32px)); height: auto; max-height: min(70vh, 560px, calc(100vh - 32px)); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.rx-fly.rx-cap { top: auto; bottom: 8px; width: min(400px, calc(100vw - 32px)); height: auto; max-height: calc(100vh - 32px); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 /* The header and banner stay; the body scrolls. */
 .rx-fly.rx-cap > .rx-capbody { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
-.rx-fly.rx-cap .rx-caph { position: sticky; top: 0; z-index: 1; background: var(--gen-color-surface-raised); }
-.rx-fly.rx-cap.rx-captop { inset-inline-start: auto; inset-inline-end: 0; top: calc(100% + 4px); bottom: auto; width: min(400px, calc(100vw - 32px)); max-height: min(70vh, 560px, calc(100vh - var(--rx-hh) - 16px)); }
+.rx-fly.rx-cap .rx-caph { padding-block-end: var(--gen-space-xs); position: sticky; top: 0; z-index: 1; background: var(--gen-color-surface-raised); }
+.rx-fly.rx-cap.rx-captop { inset-inline-start: auto; inset-inline-end: 0; top: calc(100% + 4px); bottom: auto; width: min(400px, calc(100vw - 32px)); max-height: calc(100vh - var(--rx-hh) - 16px); }
 .rx-caph { display: flex; align-items: stretch; justify-content: space-between; gap: var(--gen-space-s); min-height: 40px; padding: 0 0 0 var(--gen-space-l); }
 .rx-caph .rx-capt { align-self: center; }
 .rx-capst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: 28px; padding: 0 var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-pill); background: var(--gen-color-surface-1, var(--gen-color-surface-2)); color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: var(--gen-type-caption1-size); cursor: default; }
@@ -669,7 +669,10 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-pie[data-state=running] { color: var(--gen-color-status-success-fg); }
 .rx-pie[data-state=off] { color: var(--gen-color-text-secondary); }
 .rx-pie[data-state=paused] { color: var(--gen-color-brand-50); }
-.rx-srv { display: grid; grid-template-columns: minmax(0, 1fr) auto 24px 24px; column-gap: var(--gen-space-m); align-items: center; }
+.rx-srv { display: flex; gap: var(--gen-space-s); align-items: center; }
+.rx-srv > :first-child { flex: 1 1 0; }
+.rx-srv > :not(:first-child) { flex: none; }
+.rx-srv > :empty { display: none; }
 .rx-srvm { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-srvn { white-space: nowrap; font-size: var(--gen-type-caption1-size); }
 .rx-kpib { border-block-start: 1px solid var(--gen-color-surface-stroke); }
@@ -793,26 +796,19 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-srvs { cursor: default; }
 .rx-srvs:hover { background: var(--rx-hov); }
 .rx-srvs .rx-sesh { align-items: center; }
-.rx-srvc.fui-Button { width: 24px; min-width: 24px; height: 24px; padding: 0; margin: 0; margin-inline-end: -2px; }
-/* The stop cell always holds its 24 px, so the test text and the chevron keep one right edge from row to row. */
+.rx-srvc.fui-Button { width: 24px; min-width: 24px; height: 24px; padding: 0; margin: 0; margin-inline-end: -8px; }
+/* The chevron is last and the test count sits against it; -8px puts the drawn chevron on the edge of the section counts. */
 .rx-srvs-stop, .rx-srvs-chev { display: flex; justify-content: flex-end; }
 .rx-sesq .rx-sesh { margin-bottom: 0; }
+.rx-qtime { margin-inline-start: var(--gen-space-s); font-weight: var(--gen-type-weight-regular); }
 /* The collapsed Sweep button shows one number; the wide nav shows `active / queued`. @req FR:reactor/sweep-driver/gauge.tip.count */
 .rx-tcw { display: none; }
 .rx-rail[data-wide] .rx-tcw, .rx-rail[data-over] .rx-tcw { display: block; }
 .rx-rail[data-wide] .rx-tile:has(.rx-capg) .rx-tc:not(.rx-tcw), .rx-rail[data-over] .rx-tile:has(.rx-capg) .rx-tc:not(.rx-tcw) { display: none; }
 .rx-tc[data-warn] { background: var(--gen-color-status-warning-bg); color: var(--gen-color-status-warning-fg); }
 .rx-gn[data-quiet] { color: var(--gen-color-text-secondary); font-weight: var(--gen-type-weight-regular); }
-.rx-nextq { margin: var(--gen-space-xs) 0 0; padding: 0; list-style: none; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
-.rx-nextq li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-people { margin: var(--gen-space-s) 0 0; padding: 0; list-style: none; max-height: 240px; overflow: auto; }
 .rx-outside { margin-top: var(--gen-space-l); }
-.rx-linked { margin-bottom: var(--gen-space-l); }
-.rx-linked header { display: flex; align-items: center; gap: var(--gen-space-s); }
-.rx-linked h2 { margin: 0; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); }
-.rx-outside h2 { margin: 0 0 var(--gen-space-s); font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); }
-.rx-outside ul { margin: 0 0 var(--gen-space-s); padding: 0; list-style: none; }
-.rx-outside li { display: flex; flex-wrap: wrap; gap: var(--gen-space-s); padding: var(--gen-space-xs) 0; }
 .rx-person { width: 100%; justify-content: flex-start; gap: var(--gen-space-s); }
 .rx-people-all { display: flex; flex-wrap: wrap; gap: var(--gen-space-s); margin-top: var(--gen-space-s); }
 .rx-form { display: flex; flex-direction: column; gap: var(--gen-space-m); }
@@ -881,7 +877,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-runnow.fui-Button { color: var(--rx-link); }
 .rx-row:not(:hover):not(:focus-within) .rx-runnow { visibility: hidden; }
 /* The time to clear the queue sits in line with the flyout header. @req FR:reactor/sweep-driver/queue.drain */
-.rx-drain { margin: 0; padding: var(--gen-space-xs) var(--gen-space-l); color: var(--gen-color-text-secondary); }
 .rx-quickrow { margin: var(--gen-space-s) 0 var(--gen-space-m); }
 /* The status icon takes its color from the status token of its tone. @req FR:reactor/board-page/look.status.icon */
 .rx-si { display: inline-flex; flex: none; }
@@ -917,3 +912,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 
 /* The chip of the view a notice link opens. @req FR:reactor/board-page/notify.scope.back */
 .rx-scope { display: flex; justify-content: flex-start; padding: var(--gen-space-s) var(--gen-space-l); }
+/* A PR opened from a link that the view hides: one tinted line over its row. The line starts where the rows start, so the chevrons keep one column. @req FR:reactor/app/link.show.hidden */
+.rx-linked { margin-bottom: var(--gen-space-l); }
+.rx-linkedbar { display: flex; align-items: center; justify-content: space-between; margin: 0; margin-inline-start: calc(var(--gen-space-l) + var(--gen-space-xxs)); padding-inline-start: var(--gen-space-s); background: var(--rx-sel); font-size: var(--gen-type-caption1-size); }

@@ -38,7 +38,7 @@ export const CAUSES: readonly CauseRow[] = [
   { code: 'not-installed', test: /Claude Code is not installed|`claude` command was not found|spawn claude ENOENT/i, severity: 'error', reason: () => 'Claude Code is not installed. Install it and Reactor tries again.', fix: { label: 'Open setup', open: 'auto-setup' } },
   { code: 'cannot-start', test: /no backend could start|could not start the run|did not start|runs cannot start/i, severity: 'error', reason: () => 'Runs cannot start. Open the log to see why.' },
   { code: 'disk', test: /ENOSPC|no space left|disk is full|cannot save its files/i, severity: 'error', reason: (e) => (/ENOSPC|no space left|disk is full/i.test(e) ? 'The disk is full. Free some space and Reactor tries again.' : `${e.replace(/\s+$/, '')} Fix it and Reactor tries again.`), fix: { label: 'Open storage', open: 'storage' } },
-  { code: 'github-limit', test: /API rate limit exceeded|secondary rate limit|GitHub quota/i, severity: 'info', reason: () => 'GitHub rate limit reached. Reactor tries again when it resets.' },
+  { code: 'github-limit', test: /API rate limit exceeded|secondary rate limit|GitHub quota/i, severity: 'info', reason: () => 'GitHub rate limit reached. Retrying when it resets.' },
   { code: 'network', test: NETWORK_ERROR, severity: 'error', reason: () => 'No network. Reactor tries again when it is back.' },
   {
     // A usage limit is the owner's own quota, and the output may say when it resets; no capacity is Claude's load.

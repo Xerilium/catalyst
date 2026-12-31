@@ -83,17 +83,13 @@ describe('the counts of the board tree', () => {
           const nm = leaves.filter((g) => isNeedsMe(g.id)).reduce((n, g) => n + countOf(g.rows), 0);
           if (needsCount(rows, sel) !== nm) bad.push(`${at}: Needs me tile ${needsCount(rows, sel)}, list ${nm}`);
         }
-        // Pinned: alone it shows only the pinned PRs; with Needs me they add to the Needs me list. Every count matches its list.
-        const pin = { ...sel, pinned: true, needs };
-        const list = groupRows(listRows(rows, pin), needs);
-        const total = list.reduce((n, g) => n + countOf(g.rows), 0);
-        if (!needs && list.some((g) => g.id !== 'pinned')) bad.push(`${at}: Pinned alone shows a row that is not pinned`);
-        if (pinnedCount(rows, pin) !== total) bad.push(`${at}: Pinned tile ${pinnedCount(rows, pin)}, list ${total}`);
-        const unpinned = (gs: typeof list) => gs.filter((g) => g.id !== 'snoozed' && g.id !== 'pinned').reduce((n, g) => n + countOf(g.rows), 0);
-        const header = needs ? unpinned(list) : total;
-        if (countOf(counted(rows, pin)) !== header) bad.push(`${at}: with Pinned the header counts ${countOf(counted(rows, pin))}, the list shows ${header}`);
-        const nmPin = unpinned(groupRows(listRows(rows, { ...pin, needs: true }), true));
-        if (needsCount(rows, pin) !== nmPin) bad.push(`${at}: with Pinned the Needs me tile counts ${needsCount(rows, pin)}, its list ${nmPin}`);
+        // Pinned is a switch: on, the pinned rows add to the view; off, they are gone. No other count moves. @req FR:reactor/board-page/filter.pinned.count
+        const on = groupRows(listRows(rows, { ...sel, hidePinned: false }), needs);
+        const off = groupRows(listRows(rows, { ...sel, hidePinned: true }), needs);
+        if (off.some((g) => g.id === 'pinned')) bad.push(`${at}: Pinned off still shows the group`);
+        const shownPinned = on.filter((g) => g.id === 'pinned').reduce((n, g) => n + countOf(g.rows), 0);
+        if (!sel.search && !sel.repos.length && !sel.milestones.length && pinnedCount(rows) !== shownPinned) bad.push(`${at}: Pinned tile ${pinnedCount(rows)}, group ${shownPinned}`);
+        if (countOf(counted(rows, { ...sel, hidePinned: true })) !== countOf(counted(rows, { ...sel, hidePinned: false }))) bad.push(`${at}: the switch moves the header count`);
         for (const g of groups) if (groupOfRow(g.rows[0]!) !== g.id) bad.push(`${at}: a row sits in the wrong leaf`);
       }
     }

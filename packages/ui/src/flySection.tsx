@@ -17,13 +17,13 @@ export function FlySection({ title, figure, head, className, children, ...rest }
   );
 }
 
-/** A row: the main text, a note, and two fixed 24 px slots at the right edge (a stop control, then a chevron). */
+/** A row: the main text, then a stop control, a note, and a chevron, each only as wide as it needs, so the text gets the rest. */
 export function FlyRow({ main, note, stop, chevron }: { main: ReactNode; note?: ReactNode; stop?: ReactNode; chevron?: ReactNode }) {
   return (
     <li className="rx-srv">
       {main}
-      <span className="rx-m rx-srvn">{note}</span>
       <span className="rx-srvs-stop">{stop}</span>
+      <span className="rx-m rx-srvn">{note}</span>
       <span className="rx-srvs-chev">{chevron}</span>
     </li>
   );

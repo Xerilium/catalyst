@@ -86,7 +86,7 @@ describe('the Sweep flyout layout', () => {
     // The PR number opens the server in the pane, as the Server tab of the PR, and puts that PR in focus in the list. @req FR:reactor/sweep-driver/gauge.popover.servers.open
     expect(r.h.open).toHaveBeenCalledWith('http://localhost:4100', { server: live.url });
     await waitFor(() => expect((document.activeElement as HTMLElement | null)?.dataset?.key).toBe('acme/web#9'));
-    expect(within(dlg).getByRole('region', { name: 'Checking PRs' }).textContent).toContain('1 of 3');
+    expect(within(dlg).getByRole('region', { name: 'Checking PRs' }).textContent).not.toMatch(/\d of \d/);
   });
 });
 

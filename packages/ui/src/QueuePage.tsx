@@ -19,6 +19,7 @@ import type { ActivityEvent, ToriContext } from './chat';
 import { toriPr } from './toriContext';
 import { LATEST, NONE, DECISION_SUBS, countOf, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, rankedRows, groupOfRow, idOfRow, outsideMatches, hiddenByNumber, repoName, prName, rowKey, setRepoNames, visible, counted, listRows, pinnedCount, type Sel } from './board';
 import { Banners } from './banner';
+import { suggestFilters, type Dim } from './suggest';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
 import { NoMatch } from './filters';
 import { QueueFooter } from './footer';
@@ -599,13 +600,21 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const listView = ps.layout ?? 'layered';
   const ranked = listView === 'ranked';
   const layout = listView === 'flat' ? 'flat' as const : 'layered' as const;
-  const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search, needs: needsMe, pinned: !!ps.pinnedOnly };
+  const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search, needs: needsMe, hidePinned: !!ps.hidePinned };
   const shown = listRows(boardRows, sel);
+  // The dimension the owner added to last: an empty view offers it first. @req FR:reactor/board-page/open.none.suggest
+  const picked = useRef<{ repos: string[]; milestones: string[]; needs: boolean; last?: Dim }>({ repos: sel.repos, milestones: sel.milestones, needs: needsMe });
+  {
+    const was = picked.current;
+    const added = (now: string[], before: string[]) => now.some((x) => !before.includes(x));
+    const last: Dim | undefined = added(sel.milestones, was.milestones) ? 'milestones' : added(sel.repos, was.repos) ? 'repos' : needsMe && !was.needs ? 'needs' : was.last;
+    picked.current = { repos: sel.repos, milestones: sel.milestones, needs: needsMe, ...(last ? { last } : {}) };
+  }
   /**
    * A view of many PRs draws its first rows at once and the rest in chunks, so a switch of view answers at once.
    * @req FR:reactor/board-page/look.perf.chunks
    */
-  const viewKey = JSON.stringify([sel.repos, sel.milestones, sel.needs, sel.pinned]);
+  const viewKey = JSON.stringify([sel.repos, sel.milestones, sel.needs, sel.hidePinned]);
   const [chunk, setChunk] = useState({ key: viewKey, n: ROW_CHUNK });
   const rowLimit = chunk.key === viewKey ? chunk.n : ROW_CHUNK;
   if (chunk.key !== viewKey) setChunk({ key: viewKey, n: ROW_CHUNK });
@@ -626,7 +635,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (f?.all) return f.keys ? walkRows.filter((r) => f.keys!.some((k) => keyOf(r).toLowerCase() === k.toLowerCase())) : walkRows;
     if (f?.variant === 'collections' || f?.variant === 'latest') { const r = visible(walkRows, { repos: [], milestones: sel.milestones, search: '', needs: false }); return f.variant === 'latest' ? r.filter((x) => x.detail?.latest) : r; }
     const base = visible(walkRows, { ...sel, needs: false });
-    if (!f || (!f.keys && !f.group && !f.parent && !f.variant)) return listRows(walkRows, { ...sel, needs: false }).filter((r) => sel.pinned || groupOfRow(r) !== 'pinned'); // Focus takes pinned PRs only through Include pinned.
+    if (!f || (!f.keys && !f.group && !f.parent && !f.variant)) return listRows(walkRows, { ...sel, needs: false }).filter((r) => groupOfRow(r) !== 'pinned'); // Focus takes pinned PRs only through Include pinned.
     if (f?.variant === 'nopins') return base.filter((r) => !r.detail?.pinned);
     if (f?.keys) return base.filter((r) => f.keys!.some((k) => keyOf(r).toLowerCase() === k.toLowerCase()));
     if (f?.group) return groupRows(base, false).find((g) => g.id === f.group)?.rows ?? [];
@@ -651,18 +660,18 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     // The boxes that start on hold exactly the rows the button counts. @req FR:reactor/focus/queue.one
     const view = focusRows(undefined);
     const pinned = walkRows.filter((r) => r.group === 'pinned' || r.detail?.pinned);
-    const pool = sel.pinned ? view : visible(walkRows, { ...sel, milestones: [], needs: false }).filter((r) => r.group !== 'pinned' && !r.detail?.pinned);
-    return { view, pool, board: walkRows.filter((r) => r.group !== 'pinned' && !r.detail?.pinned && r.group !== 'snoozed'), pinned, viewIsPinned: !!sel.pinned };
-  }, [walkRows, ps.repos, ps.milestones, ps.pinnedOnly, search]); // eslint-disable-line react-hooks/exhaustive-deps
+    const pool = visible(walkRows, { ...sel, milestones: [], needs: false }).filter((r) => r.group !== 'pinned' && !r.detail?.pinned);
+    return { view, pool, board: walkRows.filter((r) => r.group !== 'pinned' && !r.detail?.pinned && r.group !== 'snoozed'), pinned, viewIsPinned: false };
+  }, [walkRows, ps.repos, ps.milestones, search]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The path to ship: the PRs of the one milestone in scope, with its due date and its GitHub page. @req FR:reactor/focus/path */
   // @req FR:reactor/focus/path.due.header
   const ship = useMemo(() => {
     if (!oneRelease) return undefined;
-    const rs = listRows(boardRows, { ...sel, needs: false }).filter((r) => (sel.pinned || groupOfRow(r) !== 'pinned') && r.detail?.milestone?.name === oneRelease);
+    const rs = listRows(boardRows, { ...sel, needs: false }).filter((r) => groupOfRow(r) !== 'pinned' && r.detail?.milestone?.name === oneRelease);
     const m = rs.find((r) => r.detail?.milestone?.dueOn)?.detail?.milestone;
     const repo = rs[0]?.repo;
     return { name: oneRelease, ...(m?.dueOn ? { dueOn: m.dueOn } : {}), url: repo ? `https://github.com/${repo}/milestones` : 'https://github.com', rows: rs };
-  }, [boardRows, ps.repos, ps.milestones, ps.pinnedOnly, search, oneRelease]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [boardRows, ps.repos, ps.milestones, search, oneRelease]); // eslint-disable-line react-hooks/exhaustive-deps
   const preBoxList = useMemo(() => preBoxes(preInput), [preInput]);
   const [pre, setPre] = useState(false);
   /** Opens the questions before Focus, or starts at once when the view offers no choice. @req FR:reactor/focus/pre.skip */
@@ -1223,12 +1232,12 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    * @req FR:reactor/board-page/open.groups.none
    */
   const shownCount = countOf(counted(marked, sel));
-  const clearAll = () => { setSearch(''); patch({ act: false, repos: [], milestones: [], pinnedOnly: false }); };
+  const clearAll = () => { setSearch(''); patch({ act: false, repos: [], milestones: [] }); };
   const ageMs = list ? now() - Math.max(Date.parse(list.at), readAt ?? 0) : 0;
   const refreshPanel = { lines: last ? [t('refreshLast', { time: timeText(last.at) }), last.text] : [t('refreshNone', { age: ageText(ageMs) })], error: !!last?.error, onOpenLog: host.openLog && (() => void host.openLog?.()), onRevealLog: host.revealLog && (() => void host.revealLog?.()) };
   const at = list ? dayTimeText(list.at) : '';
   const tiles = list ? collectionTiles(boardRows, sel, list.collections, list.firstRepos, icons) : [];
-  const filtered = needsMe || !!ps.pinnedOnly || sel.repos.length > 0 || sel.milestones.length > 0;
+  const filtered = needsMe || sel.repos.length > 0 || sel.milestones.length > 0;
 
   /** The action menu props of a row, shared by the row and the pane strip. */
   const selectOf = (r: QueueRow, key: string): SelectProps => ({ held: heldKeys.has(key), bot: !!r.detail?.bot, kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x), ...(host.chat ? { chat: () => requestChat(r) } : {}),
@@ -1300,14 +1309,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The nav shows while the first queue loads and when it fails, so the window never looks half built. @req FR:reactor/board-page/nav.loading
   // A pick in the nav leaves Settings or Monitoring and shows the list. @req FR:reactor/board-page/look.header.line
   // Choosing any other nav item leaves the Pinned view. @req FR:reactor/board-page/filter.pinned
-  const navPatch = (p: Parameters<typeof patch>[0]) => { if ('repos' in p || 'milestones' in p || 'act' in p || 'pinnedOnly' in p) setLinked(null); setScope(undefined); if (settingsOpen) closeSettings(); if (monitoringOpen) closeMonitoring(); patch(p); };
+  const navPatch = (p: Parameters<typeof patch>[0]) => { if ('repos' in p || 'milestones' in p || 'act' in p || 'hidePinned' in p) setLinked(null); setScope(undefined); if (settingsOpen) closeSettings(); if (monitoringOpen) closeMonitoring(); patch(p); };
   // Each counted link opens the view of exactly its items; Open storage lights the disk tile. @req FR:reactor/followups/list.notice.focus @req FR:reactor/followups/list.notice.list
   stepRef.current = (step) => {
     if (step === 'storage') { openMonitoring?.('system'); requestHighlight(DISK_TILE); return; }
     // Each opens the view of exactly its items, and remembers Settings or Monitoring to return to.
     openScope(step === 'focus-decisions' ? 'decisions' : 'suggested', step !== 'suggested-list');
   };
-  const side = railOn ? <PanelBoundary><Rail pinnedView={{ on: !!ps.pinnedOnly, count: pinnedCount(boardRows, sel), onChange: (on) => navPatch({ pinnedOnly: on }) }} tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(boardRows, sel), onChange: (on) => navPatch({ act: on }) }} focus={{ on: !!focus, count: focusCount, onStart: () => startFocus(), onToggle: () => (focus ? leaveFocus() : startFocus()) }} rows={boardRows} sel={{ ...sel, pinned: false }} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
+  const side = railOn ? <PanelBoundary><Rail pinnedView={{ on: !ps.hidePinned, count: pinnedCount(boardRows), onChange: (on) => navPatch({ hidePinned: !on }) }} tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(boardRows, sel), onChange: (on) => navPatch({ act: on }) }} focus={{ on: !!focus, count: focusCount, onStart: () => startFocus(), onToggle: () => (focus ? leaveFocus() : startFocus()) }} rows={boardRows} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
     onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onChat={toolsInRail && host.chat ? toggleTori : undefined} chatOn={toriOpen} unread={unread.count > 0 ? { count: unread.count, needsYou: unread.needsYou } : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /></PanelBoundary> : undefined;
 
   if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar(), side);
@@ -1393,19 +1402,20 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
         <>
           <div className="rx-groups" data-release={oneRelease ? true : undefined}>
             {linkedHidden && (
-              <section className="rx-linked" data-testid="linked-pr" aria-label={S.linkedPr}>
-                <header><h2>{S.linkedPr}</h2><Button size="small" appearance="subtle" aria-label={S.linkedPrClose} title={S.linkedPrClose} icon={<Dismiss16Regular />} onClick={() => setLinked(null)} /></header>
+              <div className="rx-linked" data-testid="linked-pr" role="group" aria-label={S.linkedPr}>
+                <p className="rx-linkedbar"><span>{S.linkedPr}</span><Button size="small" appearance="subtle" aria-label={S.linkedPrClose} title={S.linkedPrClose} icon={<Dismiss16Regular />} onClick={() => setLinked(null)} /></p>
                 <ul className="rx-rows">{rowsOf(undefined, [linkedHidden])}</ul>
-              </section>
+              </div>
             )}
-            {(ranked ? rankedList.length === 0 : groups.length === 0) && <NoMatch {...(outside.length || hiddenHits.length ? { note: S.noneInView } : {})} sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
+            {(ranked ? rankedList.length === 0 : groups.length === 0) && <NoMatch suggestions={shown.length ? [] : suggestFilters(boardRows, sel, needsMe, picked.current.last)} onPick={(x) => navPatch({ repos: x.repos, milestones: x.milestones, act: x.needs })} {...(outside.length || hiddenHits.length ? { note: S.noneInView } : {})} sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
             {ranked ? <ul className="rx-rows" data-testid="ranked-list">{rowsOf(undefined, rankedList)}</ul> : layout === 'flat' ? groups.map((g) => group(g, flatTitle(g.id))) : layers(groups).map((l) => (l.parent
               ? (
                 <GroupSection key={l.id} id={l.id} parent needs={l.needs} count={l.count} onFocus={l.needs ? () => startFocus({ parent: l.id }) : undefined} focusN={focusN(l.groups.flatMap((k) => k.rows), { parent: l.id })} isOpen={isOpen(ps.open ?? {}, l.id, layout)} onToggle={() => navPatch({ open: { ...ps.open, [l.id]: !isOpen(ps.open ?? {}, l.id, layout) } })}>
                   {l.groups.map((g) => group(g, undefined, true))}
                 </GroupSection>
               ) : group(l)))}
-            <OutsideMatches rows={outside} hidden={hiddenHits} open={open} />
+            {/* The view spent its row budget; these rows have their own. */}
+            {(rowBudget = outside.length, <OutsideMatches count={countOf(outside)} hidden={hiddenHits} open={open}>{rowsOf(undefined, outside)}</OutsideMatches>)}
           </div>
         </>
       )}

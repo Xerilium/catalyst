@@ -96,9 +96,9 @@ describe('the Sweep flyout', () => {
 
 // @req FR:reactor/sweep-driver/gauge.popover.size
 describe('the Sweep flyout size', () => {
-  it('stays compact when it opens below the top bar: 560px high at most, and it scrolls', () => {
+  it('grows to the window below the top bar, and scrolls only when the window is too short', () => {
     const r = rule(css('page.css'), '.rx-fly.rx-cap.rx-captop');
-    expect(r).toMatch(/max-height: min\(70vh, 560px, calc\(100vh - var\(--rx-hh\) - 16px\)\)/);
+    expect(r).toMatch(/max-height: calc\(100vh - var\(--rx-hh\) - 16px\)/);
     expect(r).toContain('width: min(400px');
   });
   // The title class of a side flyout stretches a box in a flex parent, so the gauge flyout never wears it.
@@ -107,7 +107,7 @@ describe('the Sweep flyout size', () => {
     expect(src).not.toMatch(/rx-cap\$\{[^}]*rx-flyt/);
     const base = rule(css('page.css'), '.rx-fly.rx-cap');
     expect(base).toMatch(/height: auto/);
-    expect(base).toMatch(/max-height: min\(70vh, 560px/);
+    expect(base).toMatch(/max-height: calc\(100vh - 32px\)/);
     expect(base).toContain('overflow: hidden');
     expect(rule(css('page.css'), '.rx-fly.rx-cap > .rx-capbody')).toContain('overflow-y: auto');
   });

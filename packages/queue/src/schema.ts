@@ -173,8 +173,8 @@ export interface PageState { /** The groups the owner opened or closed, by group
   pins?: string[];
   /** The Needs me toggle. @req FR:reactor/board-page/filter.needs.keep */
   act?: boolean;
-  /** The Pinned view: only the pinned PRs. @req FR:reactor/board-page/filter.pinned.keep */
-  pinnedOnly?: boolean;
+  /** The Pinned switch is off: the Pinned group does not show. @req FR:reactor/board-page/filter.pinned.keep */
+  hidePinned?: boolean;
   /** The List choice: groups under their parents, groups on one level, or one ranked list; Layered when unset. @req FR:reactor/board-page/open.list.keep */
   layout?: ListView;
   /** Comment drafts by `owner/repo#n`. @req FR:reactor/board-page/keep.save */

@@ -56,10 +56,13 @@ describe('a link to one PR', () => {
     expect(screen.queryByRole('link', { name: '2' })).toBeNull();
     send(2);
     expect(within(linked()!).getByRole('link', { name: '2' })).toBeInTheDocument();
-    expect(within(linked()!).getByRole('heading', { name: 'Linked PR' })).toBeInTheDocument();
+    // One banner line over the ordinary row: no chevron or count of its own. @req FR:reactor/app/link.show.hidden
+    expect(linked()!.querySelector('.rx-linkedbar')!.textContent).toBe('🔗 Opened from a link');
+    expect(linked()!.querySelector('.rx-grp-sec')).toBeNull();
+    expect(linked()!.querySelector('ul.rx-rows > li')).not.toBeNull();
     await waitFor(() => expect(row(2)).toHaveFocus());
     expect(saves.every((s) => JSON.stringify(s.milestones) === '["v1"]' && !Object.keys(s.open ?? {}).length)).toBe(true);
-    await user.click(screen.getByRole('button', { name: 'Close linked PR' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(linked()).toBeNull();
   });
 

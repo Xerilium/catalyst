@@ -11,8 +11,8 @@ const fu = (id: string, title: string): Followup => ({ id, repo: 'acme/app', kin
 const decide = (n: number, detail: Record<string, unknown> = {}) => mk(n, 'decision', { ask: 'Pick', tag: 'Decide', question: q, ...detail }, { action: 'decide' });
 const ROWS = [decide(2), decide(3, { autopilot: true }), mk(4, 'pinned', { ask: 'Pick', question: q, pinned: true, pinnedFrom: 'decision' }, { action: 'decide' }), mk(5, 'snoozed', { question: q }), mk(6, 'approval', {}, { action: 'approve' })];
 const ITEMS = [fu('aaaaaaaaaaaa', 'Fix the cache'), fu('bbbbbbbbbbbb', 'Add a retry')];
-/** A saved view that hides every item: another repo and milestone, the Pinned view, closed groups, and a quick walkthrough. */
-const NARROW: PageState = { repos: ['acme/other'], milestones: ['v9'], pinnedOnly: true, act: true, open: { decision: false, 'decision-followups': false }, openV: 2, focus: { on: false, mode: 'quick', current: 'acme/app#6', skipped: ['acme/app#2'], snoozed: [], done: ['acme/app#3'], pinned: [], usedMin: 0, startedAt: '2026-12-13T11:00:00.000Z', spentMs: 0, savedAt: '2026-12-13T11:00:00.000Z' } as never };
+/** A saved view that hides every item: another repo and milestone, Pinned hidden, closed groups, and a quick walkthrough. */
+const NARROW: PageState = { repos: ['acme/other'], milestones: ['v9'], hidePinned: true, act: true, open: { decision: false, 'decision-followups': false }, openV: 2, focus: { on: false, mode: 'quick', current: 'acme/app#6', skipped: ['acme/app#2'], snoozed: [], done: ['acme/app#3'], pinned: [], usedMin: 0, startedAt: '2026-12-13T11:00:00.000Z', spentMs: 0, savedAt: '2026-12-13T11:00:00.000Z' } as never };
 
 /** The host words a count that is wrong on purpose; the page says the count of what it shows. */
 const notices = [

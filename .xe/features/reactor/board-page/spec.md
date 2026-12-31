@@ -135,9 +135,11 @@ Project Maintainer needs to open the page and see their PRs by group so that the
 - **FR:open.empty** (P2): Page MUST say nothing waits on the owner when the queue has no rows
   - **FR:open.empty.first** (P2): When no account and no repo is set, Page MUST show the first-run title alone with one `Add repos` button that opens Settings
 - **FR:open.none** (P3): Page MUST say `No PRs match.` when the filters hide every row and no search match exists outside the view (@req FR:filter.search.outside)
+  - **FR:open.none.suggest** (P1): When two or more of repo, milestone, and `Needs me` together leave no row, Page MUST offer at most five filter sets that do show PRs, each with its count, the filter added last first, and MUST change no filter until the owner picks one
   - **FR:open.none.chips** (P3): Page MUST show one removable chip for each active filter beside that line
   - **FR:open.none.clear** (P3): Page MUST offer a `Clear filters` button that drops every filter
   - **FR:open.none.stay** (P3): Page MUST keep the filter bar, and keep the focus on the control the owner used
+- **FR:look.consistent** (P1): Page MUST show every PR of a list as the one PR row and every list heading as the one group header; a temporary note is one banner line above the row, never a layout of its own
 - **FR:open.footer** (P2): Page MUST end with a footer that holds the could-not-read line when it is set
   - **FR:open.footer.unread** (P2): The could-not-read line MUST show the count in `unread` when it is set
     > - @req FR:reactor/queue/hidden.unread
@@ -199,11 +201,10 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.needs.tip** (P3): Lens MUST show `Groups where the next move is yours: approve, review, decide, live test, or turn on Autopilot` on hover
   - **FR:filter.needs.state** (P2): Lens MUST set `aria-pressed`, and a second click MUST clear it
   - **FR:filter.needs.keep** (P2): Page MUST save the toggle with the page state
-- **FR:filter.pinned** (P1): Page MUST show a `Pinned` item (pin icon, count) in the navigation just under Needs me, as a lens (`FR:filter.scope.lens`) with the same select, deselect, count, hover, and light-dismiss as the other items and no chevron; selected alone, it MUST show only the pinned PRs inside the current collection, repo, and milestone selection, and set the top bar title to `Pinned`
-  - **FR:filter.pinned.add** (P1): A pinned PR MUST show on top of every filter, Needs me and Pinned together included, so a filter never hides it
-  - **FR:filter.pinned.count** (P1): The Pinned count MUST be the number of rows the board shows while Pinned is selected, under the search
-    - With `Needs me` also selected, the Pinned count MUST count the pinned and the Needs me rows the board then shows, and every other count MUST be the same as with `Needs me` alone
-  - **FR:filter.pinned.keep** (P2): Page MUST save the Pinned selection with the page state
+- **FR:filter.pinned** (P1): Page MUST show a `Pinned` switch (pin icon, count) in the navigation just under Needs me that shows or hides the Pinned group, on by default, with no chevron and no change to the page title
+  - **FR:filter.pinned.add** (P1): While the switch is on, a pinned PR MUST show on top of every repo, milestone, and Needs me filter; while it is off, the board MUST show no pinned PR
+  - **FR:filter.pinned.count** (P1): The Pinned count MUST be the number of pinned PRs, the same under every filter, search, and switch state, and the switch MUST NOT change any other count
+  - **FR:filter.pinned.keep** (P2): Page MUST save the switch with the page state
 - **FR:filter.repo** (P1): Page MUST show one row per repo in the collection flyout of the scope rail
   - **FR:filter.repo.group** (P2): Page MUST group the chips in the containers the policy names
   - **FR:filter.repo.sort** (P2): Page MUST sort each container by count, highest first
@@ -266,7 +267,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
 - **FR:filter.search** (P1): Page MUST filter by number, title, repo name, feature, and subject as the owner types, and MUST NOT match the type prefix of a title or the owner of a repo
   - **FR:filter.search.ring** (P1): Search box MUST draw its focus ring around the whole box, border included, and no ring on its inner field
   - **FR:filter.search.keys** (P2): `Cmd+F` or `Ctrl+F` MUST focus the search box, and `Esc` MUST clear it, then leave it
-  - **FR:filter.search.outside** (P1): A search MUST also list each matching PR that the view does not show, in a second section below the matches in view
+  - **FR:filter.search.outside** (P1): A search MUST also list each matching PR that the view does not show, as ordinary PR rows in an `Other matches` group below the matches in view
     - Filters and lenses: collection, repo, milestone, `Needs me`, and `Pinned`; also snoozed, queued, and collapsed rows
     - **FR:filter.search.outside.order** (P2): The section MUST list first the PRs that match more of the filters in force
     - **FR:filter.search.outside.none** (P1): When no row is in view and the section has a match, Page MUST say `Nothing in this view.`, never `No PRs match.`

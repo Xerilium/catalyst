@@ -374,10 +374,10 @@ function ToriList({ list, onOpen }: { list: QueueRow[]; onOpen: (url: string) =>
   );
 }
 
-function Servers({ list, ctx, driver, onOpen, onMonitoring }: { /** The host server of each PR, for its kind, address, and Stop. @req FR:reactor/sweep-driver/servers.context */ ctx: Map<string, Server>; driver: Driver; list: LiveServer[]; onOpen: (r: LiveServer, options?: { external?: boolean }) => void; /** Opens Monitoring at the Activity tab. */ onMonitoring: () => void }) {
+function Servers({ list, max, ctx, driver, onOpen, onMonitoring }: { max?: number; /** The host server of each PR, for its kind, address, and Stop. @req FR:reactor/sweep-driver/servers.context */ ctx: Map<string, Server>; driver: Driver; list: LiveServer[]; onOpen: (r: LiveServer, options?: { external?: boolean }) => void; /** Opens Monitoring at the Activity tab. */ onMonitoring: () => void }) {
   if (list.length === 0) return null;
   return (
-    <FlySection title={S.capServers} figure={list.length} className="rx-srvs" head={<button type="button" className="rx-sesht" aria-label={S.capOpenServers} onClick={onMonitoring}>{S.capServers}</button>} onClick={(e) => { if (!(e.target as Element).closest("a, button")) onMonitoring(); }}>
+    <FlySection title={S.capServers} figure={ofMax(list.length, max)} className="rx-srvs" head={<button type="button" className="rx-sesht" aria-label={S.capOpenServers} onClick={onMonitoring}>{S.capServers}</button>} onClick={(e) => { if (!(e.target as Element).closest("a, button")) onMonitoring(); }}>
       <ul className="rx-sesl">
         {list.map((r) => {
           const h = ctx.get(r.key.toLowerCase());
@@ -553,15 +553,14 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
                   )}
                   {quotaOpen && <ErrorFlyout open onClose={() => setQuotaOpen(false)} title={S.sQuotaTitle} what={S.sQuotaTitle}><p>{view.quota?.detail}</p></ErrorFlyout>}
                   {checks.length === 0 && <SweepStatus run={view.flyout?.sweepRun} sweeping={driver.sweeping} now={driver.now()} />}
-                  {/* One quiet line: the time to clear the queue. @req FR:reactor/sweep-driver/queue.drain */}
-                  {(view.flyout?.sweepRun?.drainMin ?? 0) > 0 && <p className="rx-m rx-drain" role="status">{t('capDrain', { n: view.flyout!.sweepRun!.drainMin! })}</p>}
-                  {checks.length > 0 && <Group title={S.capChecks} figure={t('capNOfMax', { n: view.flyout?.quick?.running ?? checks.length, max: Math.max(checks.length, view.flyout?.quick?.queued ?? view.checksQueued ?? 0) })} runs={checks} onOpen={openPr} />}
+                  {checks.length > 0 && <Group title={S.capChecks} figure={String(view.flyout?.quick?.running ?? checks.length)} runs={checks} onOpen={openPr} />}
                   <ToriList list={rows.filter((x) => x.detail?.tori?.state === 'fixing')} onOpen={(url) => { hide(); driver.host.open(url); }} />
-                  {local.length > 0 && <Group title={S.capLocal} figure={String(local.length)} runs={local} onOpen={openPr} />}
-                  {cloud.length > 0 && <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />}
+                  {local.length > 0 && <Group title={S.capLocal} figure={ofMax(local.length, sessionsKpi?.limit)} runs={local} onOpen={openPr} />}
+                  {cloud.length > 0 && <Group title={S.capCloud} figure={ofMax(cloud.length, view.flyout?.cloud?.limit)} runs={cloud} onOpen={openPr} />}
                   {/* Servers sit below the sessions, above the queue. @req FR:reactor/sweep-driver/gauge.popover.order */}
-                  <Servers list={servers} ctx={new Map((view.servers ?? []).filter((x) => x.key).map((x) => [x.key!.toLowerCase(), x] as const))} driver={driver} onOpen={openServer} onMonitoring={() => toMonitoring('activity')} />
-                  <FlySection title={S.capQueue} figure={queueTotals(view, active.length).queued} className="rx-sesq">{nextThree(view).length > 0 && <ol className="rx-nextq">{nextThree(view).map((i) => <li key={i.key}><span className="rx-m">{i.rank}</span> {prRef(i.repo, i.pr)}</li>)}</ol>}</FlySection>
+                  <Servers list={servers} max={serversKpi?.limit} ctx={new Map((view.servers ?? []).filter((x) => x.key).map((x) => [x.key!.toLowerCase(), x] as const))} driver={driver} onOpen={openServer} onMonitoring={() => toMonitoring('activity')} />
+                  {/* The time to clear the queue sits on its line. @req FR:reactor/sweep-driver/queue.drain */}
+                  <FlySection title={S.capQueue} figure={queueTotals(view, active.length).queued} className="rx-sesq" head={<span>{S.capQueue}{(view.flyout?.sweepRun?.drainMin ?? 0) > 0 && <span className="rx-qtime" title={t('capDrainTip', { n: view.flyout!.sweepRun!.drainMin! })}>{t('capDrain', { n: view.flyout!.sweepRun!.drainMin! })}</span>}</span>} />
                   <div className="rx-kpib" onClick={() => toMonitoring()}>
                     <div className="rx-kpig">
                       <Kpi kind="sessions" meter={sessionsKpi} />
@@ -584,12 +583,5 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
  * The next three waiting items by their place in the processing order, for the Queue line of the flyout.
  * @req FR:reactor/sweep-driver/gauge.popover.queue
  */
-function nextThree(view: DriverView): { key: string; rank: number; repo: string; pr: string }[] {
-  const out: { key: string; rank: number; repo: string; pr: string }[] = [];
-  for (const i of view.queue?.items ?? []) {
-    if (i.state !== 'waiting' || i.rank === undefined) continue;
-    const [repo = '', pr = ''] = i.key.split('#');
-    out.push({ key: i.key, rank: i.rank, repo: repoName(repo), pr });
-  }
-  return out.sort((a, b) => a.rank - b.rank).slice(0, 3);
-}
+/** A count against its cap, or the count alone where there is none. */
+const ofMax = (n: number, max: number | undefined): string => (max ? t('capNOfMax', { n, max }) : String(n));

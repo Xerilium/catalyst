@@ -4,6 +4,7 @@
  * @req FR:reactor/sweep-driver/status.banner
  * @req FR:reactor/sweep-driver/status.banner.cause
  */
+import { timeText } from './format';
 import { type DriverView, diskPct, diskTone, quotaCritical, statusOf, meterOf, meterTone } from './capacity';
 export { diskPct, diskTone };
 import { S, t } from './strings';
@@ -43,7 +44,8 @@ const GITHUB_EXPIRED = /^GitHub sign-in expired/;
 /** The tile that `storage` lights. */
 export const DISK_TILE = 'system-disk';
 
-const minutes = (iso: string, now: number) => Math.max(1, Math.ceil((Date.parse(iso) - now) / 60_000));
+/** The clock time of a retry; inside this minute it names the next one, so it never looks past. */
+const retryAt = (iso: string, now: number) => { const at = Date.parse(iso); return timeText(Math.floor(at / 60_000) > Math.floor(now / 60_000) ? at : (Math.floor(now / 60_000) + 1) * 60_000); };
 
 /**
  * Every cause, most severe first (red before yellow, then the order of the list). Empty when the state is normal.
@@ -55,10 +57,11 @@ export function causesOf(v: DriverView | undefined, now = Date.now()): Cause[] {
   const st = statusOf(v);
   const hc = v.holdCause;
   if (hc?.code === 'network') out.push({ id: 'network', tone: 'error', text: S.causeNetwork });
-  else if (hc) out.push({ id: hc.code, tone: hc.code === 'github-limit' || hc.code === 'usage' || hc.code === 'overloaded' ? 'warn' : 'error', text: hc.text, ...(hc.code === 'signin' ? { cta: GITHUB_EXPIRED.test(hc.text) ? { label: S.causeCheckAgain, action: 'check' as const } : { label: S.sSignInAction, action: 'signin' as const } } : {}) });
+  // The quota names the wait, so it speaks alone for the limit.
+  else if (hc && !(hc.code === 'github-limit' && v.quota?.resetAt)) out.push({ id: hc.code, tone: hc.code === 'github-limit' || hc.code === 'usage' || hc.code === 'overloaded' ? 'warn' : 'error', text: hc.text, ...(hc.code === 'signin' ? { cta: GITHUB_EXPIRED.test(hc.text) ? { label: S.causeCheckAgain, action: 'check' as const } : { label: S.sSignInAction, action: 'signin' as const } } : {}) });
   if (st.signIn && hc?.code !== 'signin') out.push({ id: 'signin', tone: 'error', text: st.signIn === 'expired' ? S.capSignInExpired : S.sSignInFirst, cta: { label: S.sSignInAction, action: 'signin' } });
   if (st.setup && v.block) out.push({ id: 'setup', tone: st.setup === 'full' ? 'error' : 'warn', text: v.block.label ?? S.capTipSetup, cta: { label: S.capSetupLink, action: 'setup' } });
-  if (v.quota) out.push({ id: 'github-limit', tone: quotaCritical(v.quota, now) ? 'error' : 'warn', text: v.quota.resetAt ? t('causeGithubLimit', { time: t('causeInMin', { n: minutes(v.quota.resetAt, now) }) }) : S.causeGithubLimitNone });
+  if (v.quota) out.push({ id: 'github-limit', tone: quotaCritical(v.quota, now) ? 'error' : 'warn', text: v.quota.resetAt ? t('causeGithubLimit', { time: retryAt(v.quota.resetAt, now) }) : S.causeGithubLimitNone });
   const dp = diskPct(v);
   if (diskTone(dp) !== 'ok') out.push({ id: 'disk', tone: diskTone(dp) as 'warn' | 'error', text: S.causeDisk, cta: { label: S.causeOpenStorage, action: 'storage' }, cta2: { label: S.causeShowFolder, action: 'folder' } });
   for (const k of ['cpu', 'mem'] as const) { const m = meterOf(v, k); if (m && meterTone(m) === 'over') out.push({ id: k, tone: 'warn', text: t('capOver', { name: t(k === 'cpu' ? 'capCpuName' : 'capMemName'), used: `${Math.round((m.used / (m.limit || 1)) * 100)}%`, limit: '100%' }) }); }

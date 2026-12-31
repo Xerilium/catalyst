@@ -728,7 +728,7 @@ describe('the ring other-actions segment', () => {
     await page(drive(view({ flyout: { sessions: { reactor: 0, outside: 0, limit: 4, items: [] }, servers: { reactor: 0, outside: 0, limit: 3, items: [] }, liveServers: [], quick: { running: 2, queued: 3 }, nav: { active: 2, queued: 3 }, sweep: { state: 'running', intervalMs: 600000 } } as never }), [run('c1', { key: 'acme/web#3', backend: 'check', kind: 'status' }), run('c2', { key: 'acme/web#4', backend: 'check', kind: 'status' })]));
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
-    expect(within(dlg).getByRole('region', { name: 'Checking PRs' }).textContent).toContain('2 of 3');
+    expect(within(dlg).getByRole('region', { name: 'Checking PRs' }).textContent).not.toMatch(/\d of \d/);
   });
 });
 

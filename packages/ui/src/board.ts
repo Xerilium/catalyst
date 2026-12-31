@@ -9,7 +9,7 @@ import { repoIconOf } from './repoIcon';
 export const LATEST = 'latest';
 export const NONE = 'none';
 
-export interface Sel { repos: string[]; milestones: string[]; search: string; /** The Needs me view is on. Counts only: the list takes it through `groupRows`. */ needs?: boolean; /** The Pinned view is on: only the pinned rows. @req FR:reactor/board-page/filter.pinned */ pinned?: boolean }
+export interface Sel { repos: string[]; milestones: string[]; search: string; /** The Needs me view is on. Counts only: the list takes it through `groupRows`. */ needs?: boolean; /** The Pinned switch is off: no pinned row. @req FR:reactor/board-page/filter.pinned */ hidePinned?: boolean }
 export interface RepoChip { repo: string; emoji: string; count: number }
 export interface Container { name: string; chips: RepoChip[] }
 export interface MilestoneChip { key: string; name: string; /** Each repo that has the milestone, with its emoji. */ repos: { repo: string; emoji: string }[]; dueOn?: string; count: number }
@@ -172,12 +172,12 @@ export function visible(rows: QueueRow[], s: Sel, skip?: 'repos' | 'milestones')
 }
 
 /**
- * The rows the list shows. Pinned PRs add to every filter; the Pinned view alone narrows to them.
+ * The rows the list shows. Pinned PRs add to every filter; with the Pinned switch off they are out.
+ * @req FR:reactor/board-page/filter.pinned
  * @req FR:reactor/board-page/filter.pinned.add
- * @req FR:reactor/board-page/filter.pinned.count
  */
 export function listRows(rows: QueueRow[], s: Sel): QueueRow[] {
-  return s.pinned && !s.needs ? once(rows).filter((r) => groupOfRow(r) === 'pinned' && hasRepo(s, r) && hasMs(s, r) && hasText(s, r)) : visible(rows, s).filter((r) => groupOfRow(r) !== 'pinned' || hasText(s, r));
+  return visible(rows, s).filter((r) => groupOfRow(r) !== 'pinned' || !s.hidePinned && hasText(s, r));
 }
 
 /**
@@ -187,7 +187,7 @@ export function listRows(rows: QueueRow[], s: Sel): QueueRow[] {
  */
 export function outsideMatches(rows: QueueRow[], s: Sel, shown: ReadonlySet<string>): QueueRow[] {
   if (!s.search.trim()) return [];
-  const score = (r: QueueRow): number => [s.repos.length > 0 && hasRepo(s, r), s.milestones.length > 0 && hasMs(s, r), !!s.needs && isNeedsMe(groupOfRow(r)), !!s.pinned && groupOfRow(r) === 'pinned'].filter(Boolean).length;
+  const score = (r: QueueRow): number => [s.repos.length > 0 && hasRepo(s, r), s.milestones.length > 0 && hasMs(s, r), !!s.needs && isNeedsMe(groupOfRow(r))].filter(Boolean).length;
   return once(rows).filter((r) => !(r as { followup?: unknown }).followup && !('suggestion' in r) && !shown.has(idOfRow(r)) && hasText(s, r))
     .sort((a, b) => score(b) - score(a) || GROUP_ORDER.indexOf(groupOfRow(a)) - GROUP_ORDER.indexOf(groupOfRow(b)));
 }
@@ -211,13 +211,11 @@ export function hiddenByNumber(hidden: readonly { url: string }[], s: Sel): { re
  * @req FR:reactor/board-page/filter.counts.one-source
  */
 export function counted(rows: QueueRow[], s: Sel, skip?: 'repos' | 'milestones'): QueueRow[] {
-  // With Needs me on, the pinned rows only add to the list, so the count is that of Needs me.
-  if (s.pinned && !s.needs) return listRows(rows, skip ? { ...s, [skip]: [] } : s);
   return visible(rows, s, skip).filter((r) => { const g = groupOfRow(r); return g !== 'pinned' && g !== 'snoozed' && (!s.needs || isNeedsMe(g)); });
 }
 
-/** The Pinned count: the rows the board shows with Pinned selected. @req FR:reactor/board-page/filter.pinned.count */
-export const pinnedCount = (rows: QueueRow[], s: Sel): number => countOf(groupRows(listRows(rows, { ...s, pinned: true }), !!s.needs).flatMap((g) => g.rows));
+/** The Pinned count: every pinned PR; no filter, search, or switch moves it. @req FR:reactor/board-page/filter.pinned.count */
+export const pinnedCount = (rows: QueueRow[]): number => countOf(once(rows).filter((r) => groupOfRow(r) === 'pinned'));
 
 const tally = (rows: QueueRow[], by: (r: QueueRow) => string) => { const m = new Map<string, number>(); const seen = new Set<string>(); for (const r of rows) { const k = `${by(r)}\u0001${idOfRow(r)}`; if (seen.has(k)) continue; seen.add(k); m.set(by(r), (m.get(by(r)) ?? 0) + 1); } return m; };
 

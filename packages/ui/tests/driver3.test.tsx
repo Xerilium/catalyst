@@ -92,14 +92,14 @@ describe('the sweep run state', () => {
     await page(drive(sw({ running: false, drainMin: 25 } as never)));
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
-    expect(within(dlg).getByText('About 25 min to clear the queue')).toBeInTheDocument();
+    expect(within(within(dlg).getByRole('region', { name: 'Queue' })).getByText('~25 min')).toHaveAttribute('title', 'About 25 min to clear the queue');
   });
   it('hides the clear time when the queue is empty', async () => {
     const user = userEvent.setup();
     await page(drive(sw({ running: false, drainMin: 0 } as never)));
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
-    expect(within(dlg).queryByText(/to clear the queue/)).toBeNull();
+    expect(within(dlg).queryByText(/~\d+ min/)).toBeNull();
   });
   /** @req FR:reactor/sweep-driver/sweep.status */
   it('shows the step of the sweep on one line, in place of the bare Sweeping…', async () => {
@@ -288,7 +288,7 @@ describe('the flyout Auto control by state', () => {
   /** @req FR:reactor/sweep-driver/status.quota */
   it('9: the GitHub quota shows a banner with the reset time and keeps Running', async () => {
     const { dlg, seg } = await open(view({ state: 'waiting', quota: { resetAt: '2026-12-13T12:30:00Z' } } as never));
-    expect(dlg.querySelector('.rx-capn')!.textContent).toMatch(/^GitHub rate limit reached\. Resets in \d+ min\./);
+    expect(dlg.querySelector('.rx-capn')!.textContent).toMatch(/^GitHub rate limit reached\. Retrying at \d\d:\d\d\.$/);
     expect(within(seg).getByRole('button', { name: /Running/ })).toBeInTheDocument();
   });
 });
@@ -769,17 +769,17 @@ describe('Queued for AI subgroups', () => {
     expect([...document.querySelectorAll('section[data-group-id="pending:update"] li[data-key]')].map((l) => l.getAttribute('data-key'))).toEqual(['acme/app#2', 'acme/app#3']);
   });
   /** @req FR:reactor/sweep-driver/gauge.popover.queue */
-  it('lists the next three by rank under the Queue line of the flyout', async () => {
+  it('shows the Queue line alone, with no list of items under it', async () => {
     history.replaceState(null, '', '#/');
     const user = userEvent.setup();
-    const items = [4, 2, 5, 1, 3].map((n) => ({ key: `acme/app#${n}`, kind: 'review', source: 'request', state: 'waiting', rank: n }));
-    const v = view({ queue: { at: new Date(NOW).toISOString(), totals: { inProgress: 0, pending: 5, total: 5 }, counts: { running: 0, runningAi: 0, queuedRequests: 0, worklist: 0, parked: 0, groups: {} }, items, sweepActive: [] } } as never);
+    const items = [2, 1].map((n) => ({ key: `acme/app#${n}`, kind: 'review', source: 'request', state: 'waiting', rank: n }));
+    const v = view({ queue: { at: new Date(NOW).toISOString(), totals: { inProgress: 0, pending: 2, total: 2 }, counts: { running: 0, runningAi: 0, queuedRequests: 0, worklist: 0, parked: 0, groups: {} }, items, sweepActive: [] } } as never);
     const r = rig([mk(1, 'approval')], {}, {}, drive(v).host as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     await user.click(await ring());
     const q = within(await screen.findByRole('dialog')).getByRole('region', { name: 'Queue' });
-    expect([...q.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['1 app 1', '2 app 2', '3 app 3']);
+    expect(q.querySelector('li')).toBeNull();
   });
   /** @req FR:reactor/board-page/open.groups.pending.wip */
   it('shows the WIP note on a WIP row', async () => {
@@ -938,7 +938,7 @@ describe('the Queue line and one set of totals', () => {
     const chev = within(srv).getAllByRole('button', { name: 'Open servers in Monitoring' }).find((b) => b.closest('li.rx-srv'))!;
     expect(chev.closest('li.rx-srv')).not.toBeNull();
     expect(srv.querySelector('.rx-sesh')!.querySelector('button')).toHaveClass('rx-sesht');
-    expect(chev.parentElement!.previousElementSibling!.previousElementSibling!.className).toContain('rx-srvn');
+    expect(chev.parentElement!.previousElementSibling!.className).toContain('rx-srvn');
     await user.click(chev);
     expect(location.hash).toBe('#/monitoring/activity');
     expect(await screen.findByRole('main', { name: 'Monitoring' })).toBeTruthy();
