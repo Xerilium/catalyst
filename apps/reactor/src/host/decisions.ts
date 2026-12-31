@@ -37,6 +37,8 @@ export interface Decision {
   loop?: { command?: string; repoClass: 'catalyst' | 'other'; then?: 'autopilot' };
   /** The files that conflict, when a resolve session asked. @req FR:reactor/sweep-driver/decision.rebase */
   files?: string[];
+  /** The head commit of the PR when the AI asked: a newer head ends the hold. @req FR:reactor/decisions/card.stale */
+  head?: string;
   at: string;
   /** The ask on the row, and what the agent proposes. */
   ask: string;

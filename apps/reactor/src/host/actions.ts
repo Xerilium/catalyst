@@ -53,7 +53,7 @@ export interface Actions extends Partial<PrEdits> {
   botRebase(key: string, bot: string): Promise<void>;
   /** The people who can be assigned in a repo, for the hand-off picker. @req FR:reactor/actions/assign.pick */
   collaborators(repo: string): Promise<{ login: string; name?: string }[]>;
-  bind(deps: { release?: (key: string) => void; refresh?: (key: string) => Promise<void>; relist?: () => void; autopilotAvailable?: (repo: string) => Promise<boolean>; draftReview?: (key: string) => Promise<boolean> | boolean; /** The next AI action of a PR by its group: `review` or `sweep`. @req FR:reactor/actions/run-now */ nextKind?: (key: string) => Promise<'review' | 'sweep' | undefined> | 'review' | 'sweep' | undefined }): void;
+  bind(deps: { needsSweep?: (key: string) => Promise<boolean> | boolean; release?: (key: string) => void; refresh?: (key: string) => Promise<void>; relist?: () => void; autopilotAvailable?: (repo: string) => Promise<boolean>; draftReview?: (key: string) => Promise<boolean> | boolean; /** The next AI action of a PR by its group: `review` or `sweep`. @req FR:reactor/actions/run-now */ nextKind?: (key: string) => Promise<'review' | 'sweep' | undefined> | 'review' | 'sweep' | undefined }): void;
 }
 
 /** The saved actions file: `REACTOR_ACTIONS_FILE`, else `~/.xe/reactor/actions.json`. */
@@ -156,7 +156,7 @@ const A_AN: Record<DispatchKind, string> = { review: 'a review of', sweep: 'a sw
  * @req FR:reactor/actions/comment.coexist
  */
 export function createActions({ file, now = () => new Date(), writer, dispatcher, settings = () => ({}), autopilotLabel = () => undefined, prCommands, refresh: refresh0 = async () => undefined, relist: relist0 = () => undefined, autopilotAvailable: available0 = async () => true, pins, adopted }: ActionsOptions): Actions & PrEdits {
-  let dep = { release: (_key: string): void => undefined, refresh: refresh0, relist: relist0, autopilotAvailable: available0, draftReview: (_key: string): Promise<boolean> | boolean => false, nextKind: (_key: string): Promise<'review' | 'sweep' | undefined> | 'review' | 'sweep' | undefined => undefined };
+  let dep = { needsSweep: (_key: string): Promise<boolean> | boolean => false, release: (_key: string): void => undefined, refresh: refresh0, relist: relist0, autopilotAvailable: available0, draftReview: (_key: string): Promise<boolean> | boolean => false, nextKind: (_key: string): Promise<'review' | 'sweep' | undefined> | 'review' | 'sweep' | undefined => undefined };
   const refresh = (key: string) => dep.refresh(key);
   const relist = () => dep.relist();
   const subs = new Set<() => void>();
@@ -298,6 +298,13 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
         }
         if (k === 'done' || k === 'refresh') {
           await refresh(key).catch((e: unknown) => { throw new ActionError(502, e instanceof Error ? e.message : 'The read failed.'); });
+          // A PR of the owner with open threads is work: Refresh queues it. @req FR:reactor/actions/refresh.threads
+          if (k === 'refresh' && (await Promise.resolve(dep.needsSweep(key)).catch(() => false))) {
+            // The sweep is its own action, so the refresh lets the PR go first.
+            busy.delete(key);
+            const swept = await this.act(key, { kind: 'sweep' }).then(() => true, () => false);
+            if (swept) return { key, kind: k, message: `Refreshed ${at} and queued a sweep for its open threads.` };
+          }
           return { key, kind: k, message: `Refreshed ${at}.` };
         }
         // Run now: the next AI action of the PR as an owner request, which starts before all Auto-sweep work. @req FR:reactor/actions/run-now
@@ -442,7 +449,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
       try { return await (await signedIn()).collaborators(repo); } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
     },
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
-    bind(d) { dep = { release: d.release ?? dep.release, refresh: d.refresh ?? dep.refresh, relist: d.relist ?? dep.relist, autopilotAvailable: d.autopilotAvailable ?? dep.autopilotAvailable, draftReview: d.draftReview ?? dep.draftReview, nextKind: d.nextKind ?? dep.nextKind }; },
+    bind(d) { dep = { release: d.release ?? dep.release, refresh: d.refresh ?? dep.refresh, relist: d.relist ?? dep.relist, autopilotAvailable: d.autopilotAvailable ?? dep.autopilotAvailable, draftReview: d.draftReview ?? dep.draftReview, nextKind: d.nextKind ?? dep.nextKind, needsSweep: d.needsSweep ?? dep.needsSweep }; },
   };
 }
 

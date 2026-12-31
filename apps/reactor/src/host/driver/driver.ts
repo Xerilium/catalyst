@@ -440,10 +440,14 @@ export function createDriver(d: DriverDeps): Driver {
   };
   /** An action the owner asked for: it runs on a PR that is with another person. @req FR:reactor/sweep-driver/release.asked */
   const asksOwner = (r: { id: string; origin?: string }) => OWNER_ORIGINS.has(String(r.origin));
+  /** The head commit of a PR as the board shows it now. */
+  const headOf = (key: string): string | undefined => d.board?.()?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === key.toLowerCase())?.detail?.head;
+  /** False once the PR has a newer commit than the question of a sweep or review was asked on: a run then looks again. @req FR:reactor/decisions/card.stale */
+  const current = (x: { key: string; head?: string; loop?: unknown; files?: unknown }): boolean => !!x.loop || !!x.files || !x.head || (headOf(x.key) ?? x.head) === x.head;
   /** What holds the other work of a PR, in words that say what to do. @req FR:reactor/sweep-driver/release.unheld */
   const holdWhy = (key: string): string => {
     const k = key.toLowerCase();
-    if (d.decisions?.list().some((x) => x.kind === 'ai-question' && x.key.toLowerCase() === k)) return 'waiting for your answer to the question on this PR';
+    if (d.decisions?.list().some((x) => x.kind === 'ai-question' && x.key.toLowerCase() === k && current(x))) return 'waiting for your answer to the question on this PR';
     if (gaveUp.has(k)) return 'the AI could not fix the conflict. Run the action again';
     return 'waiting for the resolve run of the PR';
   };
@@ -501,6 +505,9 @@ export function createDriver(d: DriverDeps): Driver {
     for (const w of out) if (w.kind === 'comment' && d.decisions?.open(w.key)?.kind === 'ai-question') { const files = d.decisions.open(w.key)!.files; if (files) w.resolve = files; w.decision = true; w.answer = w.comment; }
     // While a resolve run waits or runs for a PR, or its rebase decision is open, no other work of the PR is offered. @req FR:reactor/sweep-driver/prep.resolve.first
     const held = heldKeys();
+    // A sweep the owner asked for looks at the PR again, so a question does not hold it. @req FR:reactor/decisions/card.stale.asked
+    const reask = new Set(requests.filter((r) => asksOwner(r) && r.kind === 'sweep').map((r) => r.id));
+    const passes = (id: string, key: string): boolean => reask.has(id) && holdWhy(key).startsWith('waiting for your answer');
     // Work cancelled with nothing run waits before it starts again. @req FR:reactor/sweep-driver/run.retry.cancel
     const autoAsk = new Set(requests.filter((r) => !asksOwner(r)).map((r) => r.id));
     const free = ready.filter((w) => {
@@ -508,12 +515,12 @@ export function createDriver(d: DriverDeps): Driver {
       if (away.has(w.key.toLowerCase()) && (isAuto(w.id) || w.id.startsWith('status:') || autoAsk.has(w.id))) return false;
       if (repeatHeld(w)) return false;
       // A comment sweep is automatic work, so an open question holds it too. @req FR:reactor/sweep-driver/merge.read.sweep.once
-      if (!/^(resolve:|rerun:(?!read:))/.test(w.id) && !w.decision && w.queued !== 'ask' && held.has(w.key.toLowerCase())) return false;
+      if (!/^(resolve:|rerun:(?!read:))/.test(w.id) && !w.decision && w.queued !== 'ask' && held.has(w.key.toLowerCase()) && !passes(w.id, w.key)) return false;
       const c = cancelledAt.get(w.id);
       if (c && clock.now() < c.until) { if (!c.logged) { c.logged = true; log('driver.loop', { key: w.key, request: w.id, times: c.n, waitMs: c.until - clock.now() }); } return false; }
       return true;
     });
-    for (const r of requests) if (r.status === 'queued') { const why = skipWhy(r) ?? (held.has(r.key.toLowerCase()) ? holdWhy(r.key) : undefined); if (why) trail(r.id, 'held', why); }
+    for (const r of requests) if (r.status === 'queued') { const why = skipWhy(r) ?? (held.has(r.key.toLowerCase()) && !passes(r.id, r.key) ? holdWhy(r.key) : undefined); if (why) trail(r.id, 'held', why); }
     // A request the owner made goes before the worklist, then the oldest; a resolve run and its rerun go first. @req FR:reactor/sweep-driver/quick.cap
     // A suggested task starts after the work of an open PR that waits. @req FR:reactor/followups/start.cap.order
     const ordered = inOrder(free);
@@ -618,7 +625,7 @@ export function createDriver(d: DriverDeps): Driver {
    * @req FR:reactor/sweep-driver/prep.resolve.held
    */
   const heldKeys = (): Set<string> => {
-    const decided = new Set([...(d.decisions?.list() ?? []), ...(d.decisions?.pendingWork() ?? [])].filter((x) => x.kind === 'ai-question').map((x) => x.key.toLowerCase()));
+    const decided = new Set([...(d.decisions?.list() ?? []), ...(d.decisions?.pendingWork() ?? [])].filter((x) => x.kind === 'ai-question' && current(x)).map((x) => x.key.toLowerCase()));
     for (const [k, until] of [...gaveUp]) { if (clock.now() >= until) { gaveUp.delete(k); resolveRuns.delete(k); } else decided.add(k); }
     for (const k of [...resolveOrigin.keys()]) if (!resolves.has(k) && !decided.has(k) && ![...inflight.values()].some((e) => e.key.toLowerCase() === k)) resolveOrigin.delete(k);
     return new Set([...resolves.keys(), ...resolveOrigin.keys(), ...decided]);
@@ -826,8 +833,9 @@ export function createDriver(d: DriverDeps): Driver {
     if (!d.decisions || w.steps || w.queued || w.resolve || w.followup || w.kind === 'loop' || w.kind === 'update-status') return;
     const qs = questionSetOf(w.key, report, w.id);
     if (!qs) return;
+    const head = headOf(w.key);
     const rest = questionText(report)!.rest;
-    d.decisions.raise({ key: w.key, kind: 'ai-question', tag: 'Decide', set: qs.set, ask: clip(qs.set.summary)!, problem: rest, proposal: '', work: { kind: w.kind as 'review' | 'sweep' | 'assist' | 'comment', repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}) } });
+    d.decisions.raise({ key: w.key, kind: 'ai-question', tag: 'Decide', set: qs.set, ask: clip(qs.set.summary)!, problem: rest, proposal: '', ...(head ? { head } : {}), work: { kind: w.kind as 'review' | 'sweep' | 'assist' | 'comment', repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}) } });
     emit();
   };
   /** The end of a restate run: a card, or nothing when the question is settled. @req FR:reactor/decisions/card.restate */
@@ -837,7 +845,7 @@ export function createDriver(d: DriverDeps): Driver {
     const qs = questionSetOf(w.key, report, w.id);
     const set = askCard(qs?.set);
     d.decisions.done(w.key);
-    if (set) { const { restate: _r, at: _a, set: _s, answered: _n, ...rest } = had; d.decisions.raise({ ...rest, kind: 'ai-question', set, ask: clip(set.summary)!, problem: set.questions[0]!.context ?? set.summary, proposal: '' }); }
+    if (set) { const { restate: _r, at: _a, set: _s, answered: _n, ...rest } = had; d.decisions.raise({ ...rest, ...(headOf(w.key) ? { head: headOf(w.key)! } : {}), kind: 'ai-question', set, ask: clip(set.summary)!, problem: set.questions[0]!.context ?? set.summary, proposal: '' }); }
     else if (qs) noQuestion(w.key);
     else record({ key: w.key, kind: 'check', action: 'answer', what: 'The question is settled, so no answer is needed', outcome: 'done' });
     emit();
@@ -1277,6 +1285,12 @@ export function createDriver(d: DriverDeps): Driver {
       if (out.sessionId) d.registry.update(e.runId, { sessionId: out.sessionId });
       if (status === 'done') after(w, out);
       if (!out.detached && (status === 'done' || out.blocker)) raiseAsked(w, out.report);
+      // A sweep that ends well and asks nothing has settled the older question. @req FR:reactor/decisions/card.stale.settled
+      const old = d.decisions?.open(w.key);
+      if (status === 'done' && !out.detached && !ranNothing && w.kind === 'sweep' && old?.kind === 'ai-question' && !old.loop && !old.files && !questionSetOf(w.key, out.report, w.id)) {
+        d.decisions!.clear(w.key);
+        record({ key: w.key, kind: 'check', action: 'answer', what: 'The sweep settled the question, so no answer is needed', outcome: 'done' });
+      }
       if (out.noMerge) mergeBlocked(w.key, out.noMerge);
       if (out.mergeWaits) mergeWaiting(w.key, out.mergeWaits);
       if (!out.detached) await loopEnded(w, e.why, status, out.report, error);

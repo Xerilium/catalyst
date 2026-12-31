@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrSavedComment } from '@xerilium/catalyst-queue/schema';
-import { createDecisions } from '../src/host/decisions';
+import { createDecisions, ownSet } from '../src/host/decisions';
 import { withReactorWork } from '../src/host/reactor-work';
 import { createDispatcher } from '../src/host/dispatch';
 import { BACKOFF_MS, configNote, createDriver, fatalReason, isOn, localTimeoutMs, maxRetries, RECHECK_MS, timeoutMs, type Clock } from '../src/host/driver/driver';
@@ -1460,6 +1460,25 @@ describe('PR context and status in the driver', () => {
     await r.driver.idle();
     await flush();
     expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r#918', kind: 'error', text: 'FinOps hubs 918: Catalyst is not ready.', details: expect.objectContaining({ explain: 'Update the branch of FinOps hubs 918 to get a newer Catalyst.' }) }]);
+  });
+  /**
+   * @req FR:reactor/decisions/card.stale
+   * @req FR:reactor/decisions/card.stale.asked
+   * @req FR:reactor/decisions/card.stale.settled
+   */
+  it('runs a sweep the owner asks for despite an open question, and closes the question it settles', async () => {
+    const decisions = createDecisions();
+    const r = rig({ decisions });
+    decisions.raise({ key: 'o/r#7', kind: 'ai-question', tag: 'Decide', ask: 'Close it?', problem: 'p', proposal: '', work: { kind: 'sweep', repoClass: 'other' }, set: ownSet('o/r#7', 'Close it?', 'c', ['Close', 'why'], 'Leave it') });
+    r.driver.start();
+    r.dispatcher.dispatch({ key: 'o/r#7', kind: 'sweep', repoClass: 'other', command: '/c sweep', origin: 'owner' });
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#7']);
+    r.fx.started[0]!.finish({ status: 'done', report: 'Resolved both threads.' });
+    await r.driver.idle();
+    await flush();
+    expect(decisions.open('o/r#7')).toBeUndefined();
   });
   // @req FR:reactor/sweep-driver/status.enobufs
   it('says which release is needed in a notice, with no card, when the status update overflows the output buffer', async () => {

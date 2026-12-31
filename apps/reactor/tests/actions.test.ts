@@ -215,6 +215,13 @@ describe('act', () => {
     await vi.advanceTimersByTimeAsync(5 * 86_400_000);
     expect(relists.n).toBe(before + 1);
   });
+  // @req FR:reactor/actions/refresh.threads
+  it("queues a sweep on Refresh of a PR of the owner with open threads", async () => {
+    const { a } = make();
+    a.bind({ needsSweep: (key) => key === 'o/r#3' });
+    expect((await a.act('o/r#3', { kind: 'refresh' })).message).toBe('Refreshed o / r 3 and queued a sweep for its open threads.');
+    expect(a.get().actions.map((x) => x.kind)).toEqual(['sweep']);
+  });
   // @req FR:reactor/actions/refresh.one
   it('reads one PR again for Done and for Refresh, and saves nothing', async () => {
     const { a, refreshed, writer } = make();

@@ -32,6 +32,9 @@ Project Maintainer needs to select an option on the card and then `Send` it, so 
 - **FR:card.select** (P0): A click or a key on an option MUST only select it, and one `Send` button MUST send the answer
 - **FR:card.note** (P2): A note on an answer MUST sit under the option it comments on, and an answer in the owner's own words takes none
 - **FR:card.where** (P0): The expanded PR row, Focus, and the chat of the PR MUST show the same card and answer it the same way
+- **FR:card.stale** (P1): A question of a sweep or review MUST stop holding the PR once the PR has a newer commit
+  - **FR:card.stale.asked** (P1): A sweep the owner asks for MUST run though the question is open
+  - **FR:card.stale.settled** (P1): Host MUST close the question when a later sweep ends well and asks nothing
 - **FR:card.restate** (P0): A question or blocker of another shape MUST get one automatic run per PR that restates it, with no card until it has the shape; if that run fails to give the shape, Host MUST write one History entry and one notice, and show no card
 - **FR:card.run** (P0): A finished run of any kind that ends with a `REACTOR-QUESTION` MUST raise a card or a restate run
 - **FR:card.fresh** (P1): When a commit or a comment of someone lands after a question, Host MUST take the card off and restate it, so an answered question never shows and no one is blamed
