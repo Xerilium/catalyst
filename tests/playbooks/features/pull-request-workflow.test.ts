@@ -144,19 +144,54 @@ describe("Pull Request Workflow", () => {
     // @req FR:pull-request-workflow/review.setup.uncommitted — cannot be automated: runtime AI behavior (stop on uncommitted changes)
     it.skip("should stop on uncommitted changes", () => {});
 
-    /** @req FR:pull-request-workflow/review.setup.pending-review */
-    it("should ask how to handle a pending review: submit as comment, discard, add to it, or stop", async () => {
+    const pendingStep = async () => {
       const content = await readFile(playbookPath, "utf-8");
       const step = content.match(
         /\*\*Check for a pending review:\*\*[\s\S]*?(?=\n\d+\. \*\*)/,
       );
       expect(step).not.toBeNull();
-      expect(step![0]).toMatch(/states:\[PENDING\]/);
-      expect(step![0]).toMatch(/auq\.md/);
-      expect(step![0]).toMatch(/Add findings to it/);
-      expect(step![0]).toMatch(/submitPullRequestReview[^\n]*event:COMMENT/);
-      expect(step![0]).toMatch(/deletePullRequestReview/);
-      expect(step![0]).toMatch(/\*\*Stop:\*\*/);
+      return step![0];
+    };
+
+    /** @req FR:pull-request-workflow/review.setup.pending-review */
+    it("should ask how to handle a pending review: add to it, wait, or stop", async () => {
+      const step = await pendingStep();
+      expect(step).toMatch(/states:\[PENDING\]/);
+      expect(step).toMatch(/auq\.md/);
+      expect(step).toMatch(/Add findings to it/);
+      expect(step).toMatch(/I'll submit or discard it/);
+      expect(step).toMatch(/\*\*Stop:\*\*/);
+    });
+
+    /** @req FR:pull-request-workflow/review.setup.pending-review.keep */
+    it("should never submit or discard a pending review", async () => {
+      expect(await readFile(playbookPath, "utf-8")).not.toMatch(
+        /submitPullRequestReview|deletePullRequestReview/,
+      );
+    });
+
+    /** @req FR:pull-request-workflow/review.setup.pending-review.private */
+    it("should keep a pending review out of everything posted", async () => {
+      expect(await pendingStep()).toMatch(/never post, log, or report/i);
+    });
+
+    // @req FR:pull-request-workflow/review.post.blocked
+    // @req FR:pull-request-workflow/review.post.blocked.tell
+    it("should post nothing when a later pending review rejects the review", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      const post = content.match(/### Phase 6: Post Review[\s\S]+?(?=\n### )/)![0];
+      const errors = await errorHandling(playbookPath);
+      for (const part of [post, errors]) {
+        expect(part).toMatch(/422[\s\S]*post nothing/i);
+        expect(part).toContain("user_id can only have one pending review per pull request");
+        expect(part).toMatch(/never post findings as comments/i);
+        expect(part).toMatch(/did not run/i);
+      }
+    });
+
+    /** @req FR:pull-request-workflow/review.setup.pending-review.unattended */
+    it("should stop without posting when no one can answer", async () => {
+      expect(await pendingStep()).toMatch(/no one can answer[^\n]*post nothing/i);
     });
 
     // @req FR:pull-request-workflow/review.setup.checkout — cannot be automated: runtime AI decision (conditional checkout based on PR size)
@@ -539,6 +574,17 @@ describe("Pull Request Workflow", () => {
       expect(step![0]).toMatch(/Cancel/);
     });
 
+    // @req FR:pull-request-workflow/update.research.pending-review.unattended
+    // @req FR:pull-request-workflow/update.research.pending-review.report
+    it("should post no thread response when no one can answer", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      const step = content.match(/\*\*Check for a pending review\*\*[^\n]+/)![0];
+      expect(step).toMatch(/no one can answer, post nothing for those threads/i);
+      expect(step).toMatch(/report them in chat/i);
+      expect(content).not.toMatch(/no one can answer, continue with unthreaded/i);
+      expect(await errorHandling(playbookPath)).toMatch(/no one can answer, post nothing/i);
+    });
+
     /** @req FR:pull-request-workflow/update.classify */
     it("should have a Classification phase", async () => {
       const content = await readFile(playbookPath, "utf-8");
@@ -710,8 +756,6 @@ describe("Pull Request Workflow", () => {
       expect(errors).toMatch(/do not retry|never succeeds/i);
       // one consolidated general comment is the fallback
       expect(errors).toMatch(/gh pr comment \{pr-number\} --body-file/);
-      expect(errors).toMatch(/404/);
-      expect(errors).toMatch(/reviewThreads/);
     });
 
     /** @req FR:pull-request-workflow/update.execute.reply.fallback.attribution */
@@ -722,13 +766,20 @@ describe("Pull Request Workflow", () => {
       expect(errors).toMatch(/databaseId/);
     });
 
-    /** @req FR:pull-request-workflow/update.execute.reply.fallback.disclosure */
-    it("should require the fallback comment to disclose why replies are unthreaded", async () => {
+    /** @req FR:pull-request-workflow/update.execute.reply.fallback.private */
+    it("should leave the reason for unthreaded replies out of the fallback comment", async () => {
       const errors = await errorHandling(playbookPath);
-      expect(errors).toMatch(
-        /(say|state|explain|disclose)[\s\S]{0,40}not threaded/i,
-      );
-      expect(errors).toMatch(/unsubmitted review/i);
+      expect(errors).toMatch(/never say why/i);
+      expect(errors).not.toMatch(/State that replies are not threaded/);
+    });
+
+    /** @req FR:pull-request-workflow/update.research.pending-comments */
+    it("should filter pending comments out of the thread query", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/nodes \{\s+state\s+databaseId/);
+      expect(content).toContain('map(select(.state != "PENDING"))');
+      expect(content).toContain('select(.comments.nodes != [])');
+      expect(content).toMatch(/ignore each review whose `state` is `PENDING`/i);
     });
 
     /** @req FR:pull-request-workflow/update.validate */
@@ -882,11 +933,24 @@ describe("Pull Request Workflow", () => {
     });
 
     /** @req FR:pull-request-workflow/loop.setup.pending-review.clear */
-    it("should offer only submit, discard, or stop for a pending review", async () => {
+    it("should offer only waiting for the user, or stop, for a pending review", async () => {
       const content = await readFile(playbookPath, "utf-8");
       const setup = content.match(/### Phase 1: Setup[\s\S]+?(?=\n### )/);
       expect(setup).not.toBeNull();
-      expect(setup![0]).toMatch(/only submit, discard, or stop/);
+      expect(setup![0]).toMatch(/only waiting while the user submits or discards it, or stop/);
+    });
+
+    // @req FR:pull-request-workflow/loop.round.review.blocked
+    // @req FR:pull-request-workflow/loop.round.review.blocked.no-pass
+    it("should exit blocked with no pass comment when a pending review stops a round", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      const stepA = content.match(/#### Step A: Review[\s\S]+?(?=\n#### )/)![0];
+      expect(stepA).toMatch(/did not run[^\n]*🚧[^\n]*blocked/i);
+      expect(stepA).toMatch(/never count it as zero findings/i);
+      expect(stepA).toMatch(/no pass comment/i);
+      expect(stepA).toMatch(/reason in chat only/i);
+      expect(content).toMatch(/All findings resolved\*\* — the review ran/);
+      expect(content).not.toMatch(/use the update fallback/);
     });
 
     /** @req FR:pull-request-workflow/loop.round */
@@ -1193,6 +1257,13 @@ describe("Pull Request Workflow", () => {
     const matches = (re: RegExp) => async () => {
       expect(await readFile(playbookPath, "utf-8")).toMatch(re);
     };
+
+    /** @req FR:pull-request-workflow/sweep.survey.pending */
+    it("should ignore pending reviews and comments", matches(/ignore each review and thread comment whose `state` is `PENDING`/i));
+
+    // @req FR:pull-request-workflow/sweep.route.pending-check
+    // @req FR:pull-request-workflow/sweep.route.pending-check.unattended
+    it("should keep the pending-review check when it bypasses consultation", matches(/Never bypass the pending-review check[^\n]*unattended unless it can ask\. Subagents are always unattended\.[^\n]*Do not work that PR again in this run\./));
 
     /** @req FR:pull-request-workflow/sweep.@playbook */
     it("should exist without YAML frontmatter", async () => {

@@ -8,9 +8,9 @@
 
 ## Ask the user when a pending review blocks replies
 
-**Decision**: When the executing account has an unsubmitted review on the PR, ask the user to submit or discard it, continue with one unthreaded comment, or cancel. Review and loop offer only submit/discard or cancel.
+**Decision**: When the executing account has an unsubmitted review on the PR, ask the user to submit or discard it, continue with one unthreaded comment, or cancel. Review also offers to add findings to it; loop offers only submit/discard or stop. The user submits or discards it; Catalyst never does. With no one to ask, a blocked step posts nothing and counts as not run.
 
-**Date**: 2026-10-20
+**Date**: 2026-12-30
 
 **Why**: GitHub allows one pending review per user per PR, so every threaded reply and every new review fails with `422` until the draft is cleared. The draft belongs to the user, and clearing it restores threading, so the user should decide rather than the agent assuming a degraded path. Review and loop post reviews, which an unthreaded comment can't replace.
 
@@ -18,7 +18,8 @@
 
 - **Always degrade to an unthreaded comment**: Assumes the user's intent and loses thread placement when a one-click fix exists.
 - **Retry with backoff**: The `422` is a state conflict, not a transient fault.
-- **Submit or discard the draft automatically**: Publishes or destroys the user's unsent comments.
+- **Submit or discard the draft, even when asked**: Publishes or destroys the user's unsent comments.
+- **Say in the fallback comment why it is unthreaded**: Tells others the user has a pending review.
 
 **Evidence**: Observed during `/catalyst:pr-update 126` — every reply returned `422` `user_id can only have one pending review per pull request`.
 

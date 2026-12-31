@@ -55,7 +55,7 @@ interface Fake {
   assignees: string[];
   reviews: { login: string; state: string; commit?: string }[];
   checks: string[];
-  threads: { resolved: boolean; comments: { login: string; body: string }[] }[];
+  threads: { resolved: boolean; comments: { login: string; body: string; state?: string }[] }[];
   /** Top-level comments as [login, body, time] */
   comments: [string, string, string?][];
   /** Inline review comments and thread replies as [login, body, time] */
@@ -228,7 +228,7 @@ const answer = (args: string[], file = "gh"): string => {
     if (fake.threadsFail) { throw new Error("Command failed: gh api graphql"); }
     return JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: {
       pageInfo: { hasNextPage: false, endCursor: null },
-      nodes: fake.threads.map((t) => ({ isResolved: t.resolved, comments: { nodes: t.comments.map((c) => ({ author: { login: c.login }, body: c.body })) } })),
+      nodes: fake.threads.map((t) => ({ isResolved: t.resolved, comments: { nodes: t.comments.map((c) => ({ state: c.state, author: { login: c.login }, body: c.body })) } })),
     } } } } });
   }
   if (a.includes("labels(")) {
@@ -554,6 +554,15 @@ describe("pr command (reconcile)", () => {
     it("assigns code owners who haven't approved, plus the author once ready", async () => {
       expect((await reconcile({ codeowners: "* @owner @boss", assignees: ["someone"] })).assignees).toEqual(["owner", "boss"]);
       expect((await reconcile({ codeowners: "* @owner @boss", reviews: [approval] })).assignees).toEqual(["me", "boss"]);
+    });
+
+    // @req FR:playbook-actions-git/github-pr-get.pending
+    // @req FR:pull-request-workflow/reconcile.assignment.review
+    it("doesn't assign the author for a thread only a pending review holds", async () => {
+      const pending = { resolved: false, comments: [{ login: "me", body: "x", state: "PENDING" }] };
+      const pr = await reconcile({ codeowners: "* @owner", threads: [pending] });
+      expect(pr.assignees).toEqual(["owner"]);
+      expect(pr.labels).toEqual([REVIEW]);
     });
 
     // @req FR:pull-request-workflow/reconcile.assignment.blocked

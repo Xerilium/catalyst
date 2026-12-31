@@ -40,7 +40,9 @@ gh search prs --state open --author @me -- -label:"{paused}" --json repository,n
 gh search prs --state open --review-requested @me --draft=false -- -label:"{paused}" --json repository,number,title,url,labels,updatedAt
 ```
 
-Per candidate, first run `npx catalyst pr {pr-number}` to reconcile it, so labels are current. Then fetch once: `gh pr view {pr} --json reviews,title,url,author,isDraft,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,isCrossRepository,labels,updatedAt`. Fetch unresolved threads for authored PRs only.
+Per candidate, first run `npx catalyst pr {pr-number}` to reconcile it, so labels are current. Then fetch once: `gh pr view {pr} --json reviews,title,url,author,isDraft,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,isCrossRepository,labels,updatedAt`. Fetch unresolved threads for authored PRs only, with each comment `state`.
+
+In both results, ignore each review and thread comment whose `state` is `PENDING`, and each thread left with no comment. Never post, log, or report anything that reveals one.
 
 Then drop what the query can't express:
 
@@ -70,7 +72,7 @@ Work every PR the same way, Autopilot or Blocked or not. Each PR takes exactly o
 - **User authored it** → Execute @node_modules/@xerilium/catalyst/playbooks/update-pull-request.md (update pass)
 - **User reviews it** → Execute @node_modules/@xerilium/catalyst/playbooks/review-pull-request.md (review pass)
 
-In `autonomous` mode, bypass the delegated workflow's consultation and commit approvals.
+In `autonomous` mode, bypass the delegated workflow's consultation and commit approvals. Never bypass the pending-review check: a sweep counts as unattended unless it can ask. Subagents are always unattended. If this check stops a pass, stop there. Do not work that PR again in this run.
 
 #### Update pass
 

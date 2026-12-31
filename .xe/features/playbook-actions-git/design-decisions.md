@@ -75,3 +75,13 @@
 **Why**: A title like "logs no console.error" held passing runs. Playwright prints browser console output only when a test logs it, in no fixed shape, so matching every other line fails closed.
 
 **Rejected**: Match only a fixed `console.error:` shape, which misses errors a test logs its own way. Reading the JSON reporter needs a reporter flag the repository's own script may not pass.
+
+## Pending review comments do not exist to the action
+
+**Decision**: `github-pr-get` drops each thread comment with `state: PENDING`, and each thread left with none. It adds no output field.
+
+**Date**: 2026-12-30
+
+**Why**: GraphQL returns the token owner's pending comments; REST comment lists and other tokens do not. A local run counted a thread the workflow could not see, so assignees bounced. Only the pending author can reply to a pending thread, so a pending first comment means the whole thread is pending.
+
+**Rejected**: Filter in each gate and playbook, which leaves the next consumer exposed. A pending flag in the output, which can reveal the pending review.

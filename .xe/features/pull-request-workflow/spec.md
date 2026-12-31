@@ -41,7 +41,11 @@ AI Agent needs to review a pull request for quality, correctness, and project al
 - **FR:review.setup** (P2): AI Agent MUST verify the PR exists and is accessible, fetch PR metadata and diff
   - **FR:review.setup.get** (P2): Verify PR exists via `npx catalyst-github pr get`
   - **FR:review.setup.uncommitted** (P2): MUST stop and ask the user for guidance if local checkout has uncommitted changes
-  - **FR:review.setup.pending-review** (P1): On a pending review, AI Agent MUST offer: submit as comment, discard, add findings, or stop
+  - **FR:review.setup.pending-review** (P1): On a pending review, AI Agent MUST offer: add findings, wait while the user submits or discards it, or stop
+    - **FR:review.setup.pending-review.keep** (P1): AI Agent MUST leave submitting and discarding a pending review to the user
+    - **FR:review.setup.pending-review.private** (P1): AI Agent MUST keep a pending review out of everything it posts, logs, or reports
+      - Asking the user about their own pending review in chat is allowed
+    - **FR:review.setup.pending-review.unattended** (P1): AI Agent MUST stop without posting when no one can answer
   - **FR:review.setup.checkout** (P3): SHOULD check out the PR branch locally only when the PR is large enough that reading full source files locally would be more token-efficient or improve review quality
   - **FR:review.setup.todo** (P3): MUST create a tracking todo list for review progress
 - **FR:review.context** (P2): AI Agent MUST read project conventions (CLAUDE.md, coding guidelines, or equivalent) to understand the repo's standards before analysis
@@ -87,6 +91,9 @@ AI Agent needs to review a pull request for quality, correctness, and project al
   - **FR:review.post.clean-marker** (P2): AI skill MUST post a body-only `COMMENT` review of prefix plus `Clean at {head-sha}` when it has no findings
   - **FR:review.post.clean-marker.head** (P2): AI skill MUST pin the clean marker to the head SHA captured at the start of the review
   - **FR:review.post.no-changes** (P1): MUST NOT make code changes, commits, or pushes
+  - **FR:review.post.blocked** (P1): AI Agent MUST post nothing when a pending review rejects the review
+    - **FR:review.post.blocked.tell** (P1): AI Agent MUST tell the user about the rejection in chat only
+      > - @req FR:review.setup.pending-review.private
   - **FR:review.post.pending** (P1): AI Agent MUST add findings to the pending review when the user chooses that option
     - **FR:review.post.pending.no-reconcile** (P1): AI Agent MUST skip reconciliation while the review stays pending
 - **FR:review.lifecycle** (P1): AI Agent MUST reconcile the PR's labels and assignees after posting the review
@@ -114,6 +121,8 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   > - @req FR:reconcile.skip-merge
 - **FR:update.research** (P1): AI Agent MUST fetch all PR threads and identify threads not yet replied to by the AI
   - **FR:update.research.threads** (P1): Fetch threads via `npx catalyst-github pr threads`
+  - **FR:update.research.pending-comments** (P1): AI Agent MUST ignore the content of pending reviews and pending review comments
+    > - @req FR:playbook-actions-git/github-pr-get.pending
   - **FR:update.research.findings** (P1): MUST treat an unanswered Catalyst review finding (a prefixed comment with a severity label and no later Catalyst response) as needing a response, so pr-review findings reach pr-update
   - **FR:update.research.metadata** (P2): SHOULD track thread metadata including file/line, discussion topic, previous AI responses, and force-accept tags
   - **FR:update.research.context** (P2): MUST read project conventions (CLAUDE.md, coding guidelines, or equivalent) before analyzing feedback
@@ -121,6 +130,8 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
     > - @req FR:engineering-context/eng.template
   - **FR:update.research.annotations** (P2): MUST fetch check-run annotations for the PR's head commit and track them as feedback items alongside threads — these are inline CI findings (e.g. lint/test errors) that GitHub displays on specific diff lines but that do not appear via thread or comment queries
   - **FR:update.research.pending-review** (P2): AI Agent MUST detect an unsubmitted review owned by the executing account and ask the user to submit or discard it, continue with unthreaded responses, or cancel
+    - **FR:update.research.pending-review.unattended** (P1): AI Agent MUST post no thread response when no one can answer about a pending review
+    - **FR:update.research.pending-review.report** (P2): AI Agent MUST report each unanswered thread in chat
   - **FR:update.research.exit** (P3): If no threads need responses and no annotations are outstanding, MUST report and exit without changes
 - **FR:update.classify** (P1): AI Agent MUST classify each thread into feedback tiers
   - **FR:update.classify.routine** (P2): Routine — high confidence, low risk, straightforward fixes (typos, whitespace, dead code, lint)
@@ -148,9 +159,11 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.execute.action** (P1): Every response MUST result in action — implement, push back, or ask for clarification; never acknowledge without acting
   - **FR:update.execute.reply** (P1): Post threaded replies via `npx catalyst-github pr reply`
     - **FR:update.execute.reply.annotations** (P2): MUST address check-run annotations by fixing the code (or implementing the agreed change) and MUST NOT attempt a threaded reply — annotations have no comment thread or `databaseId`; MUST confirm each fixed annotation in the PR summary comment
-    - **FR:update.execute.reply.fallback** (P2): AI Agent MUST post all responses in one general comment when the user chooses to continue past a pending review, or a reply fails because of one
+    - **FR:update.execute.reply.fallback** (P2): AI Agent MUST post all responses in one general comment only when the user chooses to continue past a pending review
       - **FR:update.execute.reply.fallback.attribution** (P3): AI Agent MUST identify the thread each response answers
-      - **FR:update.execute.reply.fallback.disclosure** (P3): AI Agent MUST state in the comment that responses are unthreaded because of an unsubmitted review
+      - ~~**FR:update.execute.reply.fallback.disclosure**~~: [deprecated: FR:update.execute.reply.fallback.private] AI Agent MUST state in the comment that responses are unthreaded because of an unsubmitted review
+      - **FR:update.execute.reply.fallback.private** (P1): AI Agent MUST omit from the comment why responses are unthreaded
+        > - @req FR:review.setup.pending-review.private
   - **FR:update.execute.hold** (P1): AI Agent MUST add 🧭 to its reply when the author asks to hold the PR or thread for review
     > - @req FR:playbook-actions-git/github-pr-get.awaiting-author.marker
     - **FR:update.execute.hold.open** (P1): AI Agent MUST leave a held thread unresolved
@@ -196,7 +209,8 @@ AI Agent needs to iterate review and update cycles without supervision so that a
 - **FR:loop.setup** (P2): Command MUST verify the PR exists, check out the PR branch, and stop if uncommitted changes exist
   - **FR:loop.setup.uncommitted** (P1): Command MUST stop before the first round if uncommitted changes exist; the loop MUST NOT discard user work
   - **FR:loop.setup.pending-review** (P2): Command MUST check for an unsubmitted review owned by the executing account before the first round and ask the user how to proceed, per FR:update.research.pending-review
-    - **FR:loop.setup.pending-review.clear** (P1): Command MUST offer only submit, discard, or stop for a pending review
+    - **FR:loop.setup.pending-review.clear** (P1): Command MUST offer only waiting while the user submits or discards a pending review, or stop
+      > - @req FR:review.setup.pending-review.keep
 - **FR:loop.skip-merge** (P1): Playbook MUST run `npx catalyst pr {pr-number} --skip-merge` to sync labels, never plain `catalyst pr`
   > - @req FR:reconcile.skip-merge
 - **FR:loop.mode** (P2): [deferred] Command MUST always run autonomously; when the project config sets a different mode for `pr-loop`, command MUST say the setting is ignored and continue
@@ -204,6 +218,9 @@ AI Agent needs to iterate review and update cycles without supervision so that a
 - **FR:loop.round** (P1): Command MUST execute each round as a review step followed by an update step
   - **FR:loop.round.review** (P1): Command MUST run the review step in a subagent so each round evaluates the PR without inheriting the update step's reasoning
     - **FR:loop.round.review.materiality** (P2): Review step MUST mark each should-fix finding as material or polish so the loop can detect diminishing returns
+  - **FR:loop.round.review.blocked** (P1): Command MUST exit as blocked when a pending review stops a round
+    > - @req FR:review.post.blocked
+    - **FR:loop.round.review.blocked.no-pass** (P1): Command MUST NOT count a review that did not run as zero findings
   - **FR:loop.round.update** (P1): Command MUST run the update step in the primary agent so round history accumulates for the final summary
   - **FR:loop.round.autonomy** (P1): Command MUST autonomously apply only non-controversial fixes and changes that improve quality or usability
   - **FR:loop.round.flag** (P1): Command MUST leave a comment describing the risk and flag for user review when a recommendation is controversial or its correctness is unclear, rather than applying it
@@ -266,6 +283,9 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
     - **FR:sweep.survey.filter.approved** (P1): Command MUST drop PRs the user already approved
     - **FR:sweep.survey.filter.clean** (P2): Command MUST skip the review pass for PRs carrying the user's `Clean at {head-sha}` review at the current head
       - **FR:sweep.survey.filter.clean.title** (P2): Command MUST still run the Title pass on a PR that carries the clean marker
+  - **FR:sweep.survey.pending** (P1): Command MUST ignore the content of pending reviews and pending review comments
+    > - @req FR:playbook-actions-git/github-pr-get.pending
+    > - @req FR:review.setup.pending-review.private
   - **FR:sweep.survey.order** (P2): Command MUST order the queue by release label: blocker, then priority, then none, then stretch
     - **FR:sweep.survey.order.reviews-first** (P2): Command MUST work reviews before updates of the same priority
 - **FR:sweep.wip** (P1): Command MUST NOT update a PR being updated by another agent
@@ -278,6 +298,9 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
 - **FR:sweep.route** (P1): Command MUST route each PR by the user's role
   - **FR:sweep.route.one-pass** (P1): Command MUST give each PR exactly one pass
   - **FR:sweep.route.same** (P1): Command MUST work a PR the same way whether or not it has the Autopilot or Blocked label
+  - **FR:sweep.route.pending-check** (P1): Command MUST keep the pending-review check when it bypasses consultation
+    - **FR:sweep.route.pending-check.unattended** (P1): Command MUST count itself as unattended unless it can ask
+      - Subagents are always unattended
   - **FR:sweep.route.update** (P1): Command MUST run the update workflow on authored PRs with unresolved threads, failing checks, or conflicts
     - **FR:sweep.route.update.rebase** (P1): Command MUST rebase a PR onto its base branch only when the PR needs an already-merged commit to pass its gates, or when the rebase is the last step before the PR can merge
       - **FR:sweep.route.update.rebase.no-eager** (P1): Command MUST NOT rebase a PR just because it is behind or conflicting
