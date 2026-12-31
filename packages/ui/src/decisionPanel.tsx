@@ -87,7 +87,7 @@ export function DecisionPanel({ set, open, prKey }: { set: QuestionSet; open: Op
   return (
     <section ref={root} className="rx-dq" aria-label={S.dqTitle} data-legacy={set.legacy || undefined}>
       <DecisionSet
-        set={set} prKey={prKey} open={open} preselect={false} sendText={set.state === 'stale' ? S.dqAnswerAnyway : S.dqSubmit} otherLabel={S.dqOther}
+        set={set} prKey={prKey} open={open}  sendText={set.state === 'stale' ? S.dqAnswerAnyway : S.dqSubmit} otherLabel={S.dqOther}
         // Esc returns to the row. @req FR:reactor/decisions/use.keys.safe
         onEscape={() => (root.current?.closest<HTMLElement>('[data-row]') ?? null)?.focus()}
         // The button asks the AI. @req FR:reactor/decisions/panel.discuss

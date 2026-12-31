@@ -60,7 +60,7 @@
 .rx-chatmsg[data-look='me'] { align-self: flex-end; margin-block-start: var(--gen-space-m); }
 .rx-mebubble { width: fit-content; max-width: 100%; margin-inline-start: auto; padding: var(--gen-space-s) var(--gen-space-m); border-radius: var(--gen-radius-m); background: var(--rx-bubble); box-sizing: border-box; }
 .rx-chatmsg[data-look='me'] p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.rx-chatmsg[data-queued] { opacity: 0.6; }
+.rx-chatmsg[data-queued] { color: var(--gen-color-text-secondary); }
 .rx-queuednote { display: block; margin-block-start: var(--gen-space-xxs); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); text-align: end; }
 .rx-agenthead { display: flex; align-items: center; height: 24px; margin-block-end: 0; }
 .rx-agentname { font-size: 13px; line-height: var(--gen-type-body1-line-height); font-weight: var(--gen-type-weight-semibold); }

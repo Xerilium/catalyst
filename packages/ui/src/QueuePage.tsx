@@ -461,10 +461,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const m = milestonesNow[rowKey(r)];
     return m === undefined || !r.detail ? r : { ...r, detail: { ...r.detail, milestone: m ?? undefined } };
   }), [list, saved.actions, saved.comments, flagsNow, pinsNow, milestonesNow]);
-  // The window title counts the rows that need the owner: @req FR:reactor/board-page/open.brand.window
-  const needs = list ? needsMeCount(marked) : null;
-  useEffect(() => { document.title = needs === null ? S.title : needs > 0 ? t('windowTitle', { n: needs }) : S.title; }, [needs]);
-
   // The Queued for AI group follows the driver: read the queue again when its time changes. @req FR:reactor/board-page/state.queue.follow
   const queueAt = driver?.view?.queue?.at;
   const lastAt = useRef(queueAt);
@@ -562,6 +558,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const boardRows = useMemo(() => [...marked, ...followupRows(followups?.items, marked), ...suggestionRows(suggestions.items, marked)], [marked, followups?.items, suggestions.items]);
   /** The rows Focus may walk: no suggestion from facts, so no agent reads one. @req FR:reactor/followups/facts.show.focus */
   const walkRows = useMemo(() => boardRows.filter((r) => !isSuggestionRow(r)), [boardRows]);
+  // The window title counts the rows of the Needs me tile, with no filter: @req FR:reactor/board-page/open.brand.window
+  const needs = list ? needsMeCount(boardRows) : null;
+  useEffect(() => { document.title = needs === null ? S.title : needs > 0 ? t('windowTitle', { n: needs }) : S.title; }, [needs]);
   const needsMe = !!ps.act;
   /** The temporary view of a notice link: it reads no saved view and writes none. @req FR:reactor/board-page/notify.scope @req FR:reactor/board-page/notify.scope.kept */
   const [scope, setScope] = useState<ScopeKind | undefined>();
@@ -1215,13 +1214,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   const all = marked;
   /** @req FR:reactor/board-page/open.shown.total */
-  const total = boardRows.length;
+  const total = countOf(marked);
   /**
    * @req FR:reactor/board-page/open.shown.count
    * @req FR:reactor/board-page/open.none
    * @req FR:reactor/board-page/open.groups.none
    */
-  const shownCount = countOf(counted(boardRows, sel));
+  const shownCount = countOf(counted(marked, sel));
   const clearAll = () => { setSearch(''); patch({ act: false, repos: [], milestones: [], pinnedOnly: false }); };
   const ageMs = list ? now() - Math.max(Date.parse(list.at), readAt ?? 0) : 0;
   const refreshPanel = { lines: last ? [t('refreshLast', { time: timeText(last.at) }), last.text] : [t('refreshNone', { age: ageText(ageMs) })], error: !!last?.error, onOpenLog: host.openLog && (() => void host.openLog?.()), onRevealLog: host.revealLog && (() => void host.revealLog?.()) };
@@ -1386,7 +1385,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       <Banners banners={banners} open={open} />
       {pre && <PreFocus key={preBoxList.map((b) => `${b.id}:${b.rows.length}`).join('|')} boxes={preBoxList} cards={cardsOf} onClose={() => setPre(false)} onStart={(rows) => { setPre(false); startFocus({ keys: rows.map(keyOf), all: true }); }} />}
       {scope && <div className="rx-scope"><Button size="small" appearance="secondary" shape="circular" data-testid="scope-chip" title={S.scopeBack} onClick={closeScope} icon={<Dismiss16Regular aria-hidden />} iconPosition="after">{scope === 'decisions' ? (scoped.length === 1 ? S.scopeDecision1 : t('scopeDecisions', { n: scoped.length })) : (scoped.length === 1 ? S.scopeTask1 : t('scopeTasks', { n: scoped.length }))}</Button></div>}
-      {focus ? <PanelBoundary><FocusView key={JSON.stringify(focus)} {...(host.tldr ? { tldr: (k: string) => host.tldr!(k) } : {})} onFix={runFix} onAgent={askLoop} {...(ship && !scope ? { ship } : {})} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(!scope && resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} {...(scope ? { mode: 'all' as const } : { mode: ps.focus?.mode, boxMinutes: ps.focus?.boxMinutes, onSave: (k: FocusSaved) => patch({ focus: k }) })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind, undefined, true))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} holds={holds} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => (scope ? closeScope() : setFocus({}))} {...(host.setComment ? { onReply: (r: QueueRow, answer: string) => host.setComment!(rowKey(r), answer).then(() => setSaved((s) => ({ ...s, comments: { ...s.comments, [rowKey(r)]: { text: answer, at: new Date(now()).toISOString() } } }))) } : {})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} /></PanelBoundary>
+      {focus ? <PanelBoundary><FocusView key={JSON.stringify(focus)} {...(host.tldr ? { tldr: (k: string) => host.tldr!(k) } : {})} onFix={runFix} onAgent={askLoop} {...(ship && !scope ? { ship } : {})} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(!scope && resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} {...(scope ? { mode: 'all' as const } : { mode: ps.focus?.mode, boxMinutes: ps.focus?.boxMinutes, onSave: (k: FocusSaved) => patch({ focus: k }) })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind, undefined, true))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} holds={holds} onChrome={setChrome} onExit={leaveFocus} all={marked} {...(ageMs > STALE_MS ? { stale: t('staleAge', { age: ageText(ageMs) }) } : {})} onClearScope={() => { if (scope) closeScope(); else setFocus({ all: true }); }} {...(host.setComment ? { onReply: (r: QueueRow, answer: string) => host.setComment!(rowKey(r), answer).then(() => setSaved((s) => ({ ...s, comments: { ...s.comments, [rowKey(r)]: { text: answer, at: new Date(now()).toISOString() } } }))) } : {})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} /></PanelBoundary>
       : scope ? <section className="rx-groups" data-testid="scope-list" aria-label={S.fuCount.replace('{{n}} ', '')}><ul className="rx-rows">{scoped.filter(isFollowupRow).map((r) => <FollowupRowItem key={r.followup.id} row={r} open={open} />)}</ul></section>
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} />{!first && <OwnNote status={status} onSettings={openSettings} />}</> : (
         <>

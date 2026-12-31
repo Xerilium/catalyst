@@ -14,7 +14,7 @@ import { EDIT_WITH_TOOLS, toneNote, OWN_THE_FIX } from '../driver/guard';
 import { TERSE_PROMPT } from '@xerilium/catalyst-queue/terse';
 import { runEnv } from '../driver/safety';
 import { plainError } from './errors';
-import { fileIssue, anonymize } from './issue';
+import { fileIssue, anonymize, cleanIssue } from './issue';
 import { TORI_BUDGET_USD, TORI_MAX_TURNS, TORI_TITLE } from './persona';
 import { blockedOf, contextBlock, contextRefusal, summaryOf, type Attached, type ContextRef } from './context';
 import { TORI_PERSONA } from './persona';
@@ -107,7 +107,7 @@ const askQuestions = (input: Record<string, unknown>): AskQuestion[] => {
   return list.flatMap((q) => {
     if (!q || typeof q.question !== 'string' || !q.question.trim()) return [];
     const options = (Array.isArray(q.options) ? (q.options as Record<string, unknown>[]) : []).flatMap((o) => typeof o?.label === 'string' && o.label ? [{ label: o.label, ...(typeof o.description === 'string' && o.description ? { description: o.description } : {}) }] : []);
-    return [{ question: q.question, ...(typeof q.header === 'string' && q.header ? { header: q.header } : {}), multiSelect: q.multiSelect === true, options }];
+    return [{ question: q.question, ...(typeof q.context === 'string' && q.context ? { context: q.context } : {}), ...(typeof q.header === 'string' && q.header ? { header: q.header } : {}), multiSelect: q.multiSelect === true, options }];
   });
 };
 
@@ -320,8 +320,6 @@ export function createChat(d: ChatDeps): ChatApi {
   const judge = (c: Chat, tool: string, input: Record<string, unknown>): { message: string; interrupt: boolean } | undefined => {
     const issue = /file_catalyst_issue$/.test(tool);
     let why = (c.kind === 'reactor' ? contextRefusal(tool, input, c.context) : undefined) ?? decide(tool, input, { ...(c.cwd ? { cwd: c.cwd } : {}), plan: c.plan, ...(c.untrusted ? { untrusted: true } : {}), ...(d.owner?.() ? { owner: d.owner()! } : {}), ...(c.kind === 'pr' && d.ownPr?.(c.key) ? { ownPr: true } : {}), scripts: (n) => (c.cwd ? d.scripts?.(c.cwd)?.[n] : undefined), started: startedSessions(c.messages) });
-    // An issue waits for the words of the owner in the chat, not for a prompt. @req FR:reactor/chat/tori.issue.confirm
-    if (!why && issue && (d.issues?.confirm?.() ?? true) && input.confirmed !== true) why = 'Ask for a confirm in the chat before you file the issue.';
     if (!why) return undefined;
     const message = denial(why);
     // Each refusal is one line of the app log, so a refusal that looks wrong can be traced. @req FR:reactor/chat/guard.refused
@@ -359,14 +357,14 @@ export function createChat(d: ChatDeps): ChatApi {
    * @req FR:reactor/chat/ask.question
    * @req FR:reactor/chat/ask.decline
    */
-  const askOwner = async (c: Chat, input: Record<string, unknown>, signal: AbortSignal): ReturnType<SdkOptions['canUseTool']> => {
+  const askOwner = async (c: Chat, input: Record<string, unknown>, signal: AbortSignal, decision = true): ReturnType<SdkOptions['canUseTool']> => {
     // The question already holds its answers, so it passes through.
     if (input.answers && typeof input.answers === 'object') return { behavior: 'allow', updatedInput: input };
     const questions = askQuestions(input);
     const declined = { behavior: 'deny' as const, message: 'The owner chose to skip this question. Do not ask it again; go on with your best judgment or say what you need.' };
     if (!questions.length) return declined;
     // A PR chat, and Tori with a PR attached, raise the question as a decision of that PR.
-    const pr = c.kind === 'pr' ? c.key : c.kind === 'reactor' && c.context ? `${c.context.repo}#${c.context.number}` : undefined;
+    const pr = !decision ? undefined : c.kind === 'pr' ? c.key : c.kind === 'reactor' && c.context ? `${c.context.repo}#${c.context.number}` : undefined;
     const r = await new Promise<{ answers: Record<string, string> } | { declined: true }>((ok) => {
       const done = (x: { answers: Record<string, string> } | { declined: true }) => { signal.removeEventListener('abort', off); if (c.ask?.done === done) { const askId = c.ask.id; delete c.ask; if (pr) d.onAsk?.({ type: 'close', chatId: c.id, askId, answered: 'answers' in x }); emit(c); } ok(x); };
       const off = () => done({ declined: true });
@@ -377,6 +375,17 @@ export function createChat(d: ChatDeps): ChatApi {
       emit(c);
     });
     return 'answers' in r ? { behavior: 'allow', updatedInput: { ...input, answers: r.answers } } : declined;
+  };
+
+  /**
+   * The consent of the owner for one step of an agent: a card that shows the exact text, and only their click says yes. No word of the agent does.
+   * It is no decision of a PR, so no tool of an agent can answer it.
+   * @req FR:reactor/chat/tori.consent
+   */
+  const consent = async (c: Chat, question: string, context: string, yes: string): Promise<boolean> => {
+    if (c.ask) return false;
+    const r = await askOwner(c, { questions: [{ question, context, options: [{ label: yes }, { label: 'Cancel' }] }] }, c.turn?.abort.signal ?? new AbortController().signal, false);
+    return r.behavior === 'allow' && (r.updatedInput?.answers as Record<string, string> | undefined)?.[question] === yes;
   };
 
   const canUse: (c: Chat) => SdkOptions['canUseTool'] = (c) => async (tool, input, o) => {
@@ -454,8 +463,10 @@ export function createChat(d: ChatDeps): ChatApi {
       case 'answer_decision': {
         const raw = args.answers && typeof args.answers === 'object' ? (args.answers as Record<string, unknown>) : undefined;
         const answers = raw ? Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, String(v)])) : undefined;
-        // Only the words of the owner answer a decision. @req FR:reactor/chat/tori.act
-        r = !text(args.owner_said) ? no('Ask the owner first. Answer only what the owner told you in this chat, and pass their words in owner_said.') : !text(args.id) || !answers ? no('Send the id of the decision and its answers.') : await a.answer(text(args.id), answers);
+        // Only a click of the owner answers a decision. @req FR:reactor/chat/tori.act
+        const asked = d.decision?.(text(args.id));
+        const shown = Object.entries(answers ?? {}).map(([k, v]) => `${asked?.find((x) => x.id === k)?.question ?? k}: ${v}`).join('\n');
+        r = !text(args.id) || !answers ? no('Send the id of the decision and its answers.') : !(await consent(c, `Send this answer to the decision ${text(args.id)}?`, shown, 'Send it')) ? no('The owner did not approve this answer, so it was not sent.') : await a.answer(text(args.id), answers);
         what = `Tori: Answered the decision ${text(args.id)}`;
         break;
       }
@@ -519,11 +530,16 @@ export function createChat(d: ChatDeps): ChatApi {
       cwd: c.cwd!, ...(c.sessionId ? { resume: c.sessionId } : {}), ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}),
       // @req FR:reactor/chat/parity.settings
       permissionMode: c.plan ? 'plan' : c.untrusted ? 'default' : 'bypassPermissions', canUseTool: canUse(c), preToolUse: (tool, input) => guard(c, tool, input),
-      abort: t.abort, env: runEnv(d.env?.() ?? process.env), appendSystemPrompt: system(c, fresh), spawn: (repo, prompt) => spawnFrom(c, repo, prompt),
+      abort: t.abort, env: runEnv(d.env?.() ?? process.env, c.untrusted ? { untrusted: true } : {}), appendSystemPrompt: system(c, fresh), spawn: (repo, prompt) => spawnFrom(c, repo, prompt),
       ...(d.web ? { readPage: (url: string) => d.web!.read(url, { agent: c.kind === 'reactor' ? 'Tori' : 'Chat agent', ...(c.key ? { pr: c.key } : {}) }, t.abort.signal) } : {}),
       ...(c.kind === 'reactor' ? { title: TORI_TITLE, maxTurns: TORI_MAX_TURNS, maxBudgetUsd: TORI_BUDGET_USD } : {}),
       ...(c.kind === 'reactor' && d.act ? { act: (name: string, args: Record<string, unknown>) => toriAct(c, name, args) } : {}),
-      ...(c.kind === 'reactor' && d.issues ? { fileIssue: (title: string, body: string) => fileIssue(d.issues!, title, body) } : {}),
+      // @req FR:reactor/chat/tori.issue.confirm
+      ...(c.kind === 'reactor' && d.issues ? { fileIssue: async (title: string, body: string) => {
+        const issue = cleanIssue(title, body);
+        if ((d.issues!.confirm?.() ?? true) && !(await consent(c, 'File this issue in Xerilium/catalyst?', `${issue.title}\n\n${issue.body}`, 'File it'))) return { ok: false, message: 'Not filed: The owner did not approve it.' };
+        return fileIssue(d.issues!, title, body);
+      } } : {}),
     };
     let q: SdkQuery;
     try { q = d.sdk.query(promptOf(m), opts); } catch (e) { return { error: plainError(e) }; }
@@ -677,6 +693,20 @@ export function createChat(d: ChatDeps): ChatApi {
   const tailMs = d.tailMs ?? 5000;
   let self: ChatApi | undefined;
   const opening = new Set<string>();
+  const stamps = new WeakMap<Chat, string>();
+  const tailing = new WeakSet<Chat>();
+  /** Reads one idle session again when its file or the list of sessions changed. @req FR:reactor/chat/tail.session.cheap */
+  const tail = async (c: Chat): Promise<void> => {
+    const file = c.cwd ? await d.sdk.stamp?.(c.sessionId!, c.cwd) : undefined;
+    const stamp = file === undefined ? undefined : [c.sessionId, file, ...(c.kind === 'pr' ? (d.driver.sessions?.(c.key) ?? []).map((s) => s.sessionId) : [])].join('|');
+    if (stamp !== undefined && stamps.get(c) === stamp) return;
+    const list = await loadHistory(c);
+    if (c.turn || c.loop) return;
+    if (stamp !== undefined) stamps.set(c, stamp);
+    if (!list.length) return;
+    const same = list.length === c.messages.length && list.at(-1)?.id === c.messages.at(-1)?.id;
+    if (!same && list.length >= c.messages.length) { c.messages = list; emit(c); }
+  };
   if (tailMs > 0) {
     const timer = setInterval(() => {
       // Every PR session Reactor knows has a chat in the background, so unread and the reply note update with no view open. @req FR:reactor/chat/tail.all
@@ -687,12 +717,9 @@ export function createChat(d: ChatDeps): ChatApi {
         void self?.open(key.slice(0, hash), Number(key.slice(hash + 1))).finally(() => opening.delete(key));
       }
       for (const c of chats.values()) {
-        if (c.kind === 'agent' || c.turn || c.loop || !c.sessionId) continue;
-        void loadHistory(c).then((list) => {
-          if (!list.length || c.turn || c.loop) return;
-          const same = list.length === c.messages.length && list.at(-1)?.id === c.messages.at(-1)?.id;
-          if (!same && list.length >= c.messages.length) { c.messages = list; emit(c); }
-        });
+        if (c.kind === 'agent' || c.turn || c.loop || !c.sessionId || tailing.has(c)) continue;
+        tailing.add(c);
+        void tail(c).catch(() => undefined).finally(() => tailing.delete(c));
       }
     }, tailMs);
     timer.unref?.();
@@ -973,6 +1000,7 @@ export function createChat(d: ChatDeps): ChatApi {
       clearTimeout(idleTimers.get(id));
       idleTimers.delete(id);
       await stop(c);
+      c.ask?.done({ declined: true });
       await c.loop;
       c.off?.();
       chats.delete(id);

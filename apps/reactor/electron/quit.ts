@@ -34,11 +34,13 @@ export const quitAsk = (n: number) => ({
  * @req FR:reactor/sweep-driver/run.stop.quit.ask
  * @req FR:reactor/sweep-driver/run.stop.quit.done
  */
-export function quitGuard({ stop, close, quit, active = () => 0, ask = async () => 'quit', busy = active, drain = () => undefined, idleMs, typing = async () => false, announce = () => undefined, status = () => undefined, closing = () => undefined, mark = () => undefined, chosen = () => undefined, now = Date.now, wait = QUIT_WAIT_MS, timer = (fn, ms) => { setTimeout(fn, ms); } }: {
+export function quitGuard({ stop, close, quit, active = () => 0, ask = async () => 'quit', busy = active, drain = () => undefined, idleMs, typing = async () => false, announce = () => undefined, status = () => undefined, closing = () => undefined, mark = () => undefined, chosen = () => undefined, stayed = () => undefined, now = Date.now, wait = QUIT_WAIT_MS, timer = (fn, ms) => { setTimeout(fn, ms); } }: {
   stop: () => Promise<void>;
   close: () => Promise<void>;
   /** Quits again; the guard then lets it through. */
   quit: () => void;
+  /** Told when the owner keeps the app open. */
+  stayed?: () => void;
   /** The runs that a quit stops. */
   active?: () => number;
   /** Asks the owner: quit now, quit when done, or cancel. A plain true or false is quit or cancel. */
@@ -122,13 +124,13 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
   const act = (a: QuitAction) => {
     // The banner's Cancel ends the wait for the runs: the app stays open and starts runs again. @req FR:reactor/sweep-driver/run.stop.quit.actions
     if (phase === 'draining') {
-      if (a === 'cancel') { loop++; setDrain(false); phase = 'open'; } else if (a === 'now') { loop++; end(); }
+      if (a === 'cancel') { loop++; setDrain(false); phase = 'open'; stayed(); } else if (a === 'now') { loop++; end(); }
       return;
     }
     if (phase !== 'settling') return;
     round++;
     if (a === 'now') { announce(undefined); end(); return; }
-    if (a === 'cancel') { announce(undefined); setDrain(false); phase = 'open'; return; }
+    if (a === 'cancel') { announce(undefined); setDrain(false); phase = 'open'; stayed(); return; }
     // A snooze: the page shows nothing for a minute, then the wait looks again.
     announce(undefined);
     const mine = round;
@@ -154,8 +156,8 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
         // With nothing to wait for, the countdown starts now. @req FR:reactor/sweep-driver/run.stop.quit.settle
         if (was === 'settling' || busy() <= 0) { settle(); } else { phase = 'draining'; watch(); }
       }
-      else if (was === 'draining' || was === 'settling') { round++; announce(undefined); setDrain(false); phase = 'open'; }
-      else phase = 'open';
+      else if (was === 'draining' || was === 'settling') { round++; announce(undefined); setDrain(false); phase = 'open'; stayed(); }
+      else { phase = 'open'; stayed(); }
     });
   };
   return Object.assign(guard, { act });

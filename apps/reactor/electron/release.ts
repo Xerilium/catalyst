@@ -67,6 +67,8 @@ export function builderConfig(env: NodeJS.ProcessEnv): Configuration {
     // @req FR:reactor/app/install.@installer.mac
     mac: {
       target: ['dmg', 'zip'],
+      // @req FR:reactor/release/get.mac.min
+      minimumSystemVersion: '14.0',
       icon: 'build/icon.icns',
       category: 'public.app-category.developer-tools',
       ...(signMac

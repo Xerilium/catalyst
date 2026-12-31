@@ -32,6 +32,7 @@ Project Maintainer needs to install Reactor like any desktop app so that they ne
 - **FR:install.signed** (P1): Installer MUST be signed for its platform
 - **FR:install.start** (P1): Installed app MUST start from the platform's usual launcher
 - **FR:install.update** (P2): App MUST offer to update itself when a newer version exists
+  - **FR:install.update.restart** (P1): `Restart now` MUST pass the quit check before any window closes
   - **FR:install.update.feed** (P2): Shell MUST NOT run its own update check until Reactor has a release feed apart from the Catalyst CLI releases
     - The shell logs why it skipped the check
     - Reactor releases MUST use the tag prefix `reactor-v`, so they never take a CLI tag
@@ -156,7 +157,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
     - Host MUST try again with no flag when the tool says the flag needs a workspace: `pnpm add -D -w`, Yarn 1 `add -D -W`, and Yarn Berry with no flag
     - A failure that still names the workspace root MUST say so as its cause, and no message names a package manager
   - **FR:host.install.title** (P1): Host MUST title the commit and the pull request as a plain conventional commit with a capital first word after the colon: `feat(init): Install Catalyst`
-  - **FR:host.install.token** (P2): Host MUST retry the package install once with `NODE_AUTH_TOKEN` set from `gh auth token` when it fails without it
+  - **FR:host.install.token** (P2): Host MUST retry the package install once with `NODE_AUTH_TOKEN` set from `gh auth token` only when the registry denies the sign-in, and MUST run no package script in that retry
   - **FR:host.install.can** (P1): Host MUST answer `GET /api/catalyst/install` with whether `git`, `npx`, and `gh` run, and the reason when one does not
   - **FR:host.trailer** (P1): Each commit Host makes, for an install and an upgrade too, MUST end with exactly one Catalyst trailer line `Co-authored-by: Catalyst Reactor <catalyst-noreply@xerilium.com>`, in place of a `Catalyst AI` line with the same address
   - **FR:host.install.safe** (P1): Host MUST refuse a repo that already has `.xe/config/catalyst.json`, MUST clean up the temp folder on any failure, and MUST run no process or GitHub call in a test

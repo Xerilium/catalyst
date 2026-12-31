@@ -21,15 +21,22 @@ export const SCHEMA = 1;
 
 /**
  * Answers false, and writes nothing, when the settings folder is from a newer Reactor. Else it writes `version.json` where none can be read.
+ * A file that is there and cannot be read is copied first, and `damaged` gets the path of the copy; with no copy it stays as it is.
  * @req FR:reactor/release/keep.version
+ * @req FR:reactor/release/keep.version.damaged
  * @req FR:reactor/release/keep.newer
  * @req FR:reactor/release/$schema
  */
-export function claimSchema({ dir = reactorDir(), app, now = () => new Date() }: { dir?: string; app: string; now?: () => Date }): boolean {
+export function claimSchema({ dir = reactorDir(), app, now = () => new Date(), damaged }: { dir?: string; app: string; now?: () => Date; damaged?: (copy: string) => void }): boolean {
   const file = join(dir, 'version.json');
   let kept: unknown;
   try { kept = (JSON.parse(readFileSync(file, 'utf8')) as { schema?: unknown }).schema; } catch { /* none, or not readable */ }
   if (typeof kept === 'number') return kept <= SCHEMA;
+  if (existsSync(file)) {
+    const copy = `${file}.damaged-${now().toISOString().replace(/[:.]/g, '-')}`;
+    try { copyFileSync(file, copy); } catch { return true; }
+    damaged?.(copy);
+  }
   try { writeJsonAtomic(file, { schema: SCHEMA, app, at: now().toISOString() }, { pretty: true }); } catch { /* the next start writes it */ }
   return true;
 }

@@ -77,6 +77,18 @@ describe('install Catalyst', () => {
     await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, message: 'The package registry denied access. Check your token.', detail: { details: expect.stringContaining('E401') } });
     expect(bad.removed).toEqual(['/tmp/clone', '/tmp/clone.body.md', '/tmp/clone.gh']);
   });
+  // @req FR:reactor/app/host.install.token
+  it('gives the token only after a denied sign-in, and then runs no install script', async () => {
+    const other = shell({ fail: (c) => (c.cmd === 'npm' ? { code: 1, out: 'ERESOLVE could not resolve' } : undefined) });
+    await expect(other.api.install({ repo: 'acme/web' })).rejects.toBeTruthy();
+    expect(other.calls.filter((c) => c.cmd === 'npm')).toHaveLength(1);
+    const denied = shell({ fail: (c, n) => (c.cmd === 'npm' && n === 1 ? { code: 1, out: 'npm error code E401' } : undefined) });
+    await denied.api.install({ repo: 'acme/web' });
+    const [first, second] = denied.calls.filter((c) => c.cmd === 'npm');
+    expect(first!.args).not.toContain('--ignore-scripts');
+    expect(second!.args).toContain('--ignore-scripts');
+    expect(second!.env).toMatchObject({ NODE_AUTH_TOKEN: 'tok', npm_config_ignore_scripts: 'true', YARN_ENABLE_SCRIPTS: 'false' });
+  });
   it('uses the package manager of the repo', async () => {
     const { api, calls } = shell({ files: ['pnpm-lock.yaml'] });
     await api.install({ repo: 'acme/web' });

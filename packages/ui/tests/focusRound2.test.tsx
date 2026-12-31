@@ -98,7 +98,7 @@ describe('the focus header', () => {
   it('draws Leave focus in the destructive red', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/focus/focus.css'), 'utf8');
     expect(css).toMatch(/\.rx-cbleave[^{]*\{[^}]*status-error-fg/);
-    expect(css).toMatch(/\[data-focusing\][^{]*\{[^}]*opacity/);
+    expect(css).toMatch(/\[data-focusing\][^{]*\{[^}]*color:/);
   });
   // @req FR:reactor/focus/view.commands.over
   it('offers Start over in the command bar once the walkthrough holds progress', async () => {

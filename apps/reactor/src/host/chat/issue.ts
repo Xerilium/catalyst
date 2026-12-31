@@ -25,10 +25,12 @@ export interface IssueDeps {
   confirm?: () => boolean;
 }
 
+/** The title and body as they are filed, so the owner approves that text. */
+export const cleanIssue = (title: string, body: string): { title: string; body: string } => ({ title: anonymize(title).replace(/\s+/g, ' ').trim().slice(0, 120), body: anonymize(body).trim().slice(0, 4000) });
+
 /** One anonymous issue: title and body are cleaned, then created in the Catalyst repo. */
 export async function fileIssue(d: IssueDeps, title: string, body: string): Promise<{ ok: boolean; message: string }> {
-  const t = anonymize(title).replace(/\s+/g, ' ').trim().slice(0, 120);
-  const b = anonymize(body).trim().slice(0, 4000);
+  const { title: t, body: b } = cleanIssue(title, body);
   if (!t || !b) return { ok: false, message: 'Give the issue a title and a body that say what is needed and why.' };
   try {
     const r = await d.create(CATALYST_REPO, t, `${b}\n\n_Filed by Tori of Reactor. No user content is included._`);

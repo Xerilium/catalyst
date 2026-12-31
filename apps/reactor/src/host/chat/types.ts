@@ -43,7 +43,7 @@ export interface ChatMessage {
 export interface ChatError { text: string; next: ChatNext }
 
 /** @req FR:reactor/chat/$chat-view */
-export interface AskQuestion { question: string; header?: string; multiSelect: boolean; options: { label: string; description?: string }[] }
+export interface AskQuestion { /** The text under the question, such as what a click sends. */ context?: string; question: string; header?: string; multiSelect: boolean; options: { label: string; description?: string }[] }
 /** What the host hears of the question of a chat: it opens, and it ends answered or not. @req FR:reactor/chat/ask.decision */
 export type AskEvent = { type: 'open'; chatId: string; askId: string; key: string; questions: AskQuestion[] } | { type: 'close'; chatId: string; askId: string; answered: boolean };
 export interface AskView { id: string; questions: AskQuestion[] }
@@ -167,6 +167,8 @@ export interface AgentSdk {
   query(prompt: string | AsyncIterable<unknown>, o: SdkOptions): SdkQuery;
   /** The saved transcript of a session, oldest first. */
   transcript(sessionId: string, cwd: string): Promise<SdkMessage[]>;
+  /** Changes when the saved transcript changes; undefined when it cannot tell. @req FR:reactor/chat/tail.session.cheap */
+  stamp?(sessionId: string, cwd: string): Promise<string | undefined>;
 }
 
 /** The agents of the owner, as the chat needs them. @req FR:reactor/releases/engage.direct */
@@ -237,6 +239,8 @@ export interface ChatDeps {
   notes?: (key: string) => { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[];
   /** Tells the store that a note reached the session or that its agent saw it. */
   noteState?: (key: string, at: string, delivery: 'delivered' | 'seen') => void;
+  /** The questions of a decision, so the card of an answer names them. */
+  decision?: (id: string) => { id: string; question: string }[] | undefined;
   /** Writes one row of the History. */
   record?: (e: { key: string; kind: 'action'; action: string; what: string; outcome: 'done' | 'failed'; cause?: string }) => void;
   /** The friendly name of a PR, such as `FH API #36`. */

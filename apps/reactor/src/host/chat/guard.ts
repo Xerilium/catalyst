@@ -138,7 +138,6 @@ const TRY: [RegExp, string][] = [
   [/secret/i, 'working without the secret'],
   [/outside/i, 'a file inside the working folder'],
   [/plan mode/i, 'turning plan mode off first'],
-  [/confirm/i, 'asking the owner in the chat, then calling the tool again with confirmed set to true'],
 ];
 /** One plain sentence for the agent: Not allowed, the reason, and what to try. @req NFR:reactor/chat/no-prompt */
 export function denial(why: string): string {

@@ -81,6 +81,15 @@ const open = async (r: ReturnType<typeof rig>) => { const x = await r.chat.open(
 const lastView = (r: ReturnType<typeof rig>, id: string) => r.chat.view(id)!;
 const settle = async (r: ReturnType<typeof rig>, id: string) => vi.waitFor(() => expect(lastView(r, id).state).not.toBe('turn'));
 const text = (v: ChatView) => v.messages.map((m) => `${m.role}:${m.text}`);
+/** The owner picks an option on the card that waits; answers the text of the card. */
+const click = async (r: ReturnType<typeof rig>, id: string, option: string): Promise<string> => {
+  await vi.waitFor(() => expect(lastView(r, id).ask).toBeDefined());
+  const ask = lastView(r, id).ask!;
+  const q = ask.questions[0]!;
+  expect(q.options.map((o) => o.label)).toContain(option);
+  await r.chat.answer(id, ask.id, { answers: { [q.question]: option } });
+  return `${q.question}\n${q.context ?? ''}`;
+};
 const prompts = { merge: { command: 'gh pr merge 7 --squash' } };
 
 describe('open a chat', () => {
@@ -706,7 +715,9 @@ describe('Tori', () => {
     await r.chat.send(x.view.chatId, { text: 'hi' });
     await vi.waitFor(() => expect(r.calls).toHaveLength(1));
     const fi = r.calls[0]!.o.fileIssue!;
-    const out = await fi('Need a view for acme/app#7', 'Reactor lacks X in /Users/me/code/app/src/a.ts, see https://github.com/acme/app/pull/7 and `secret`.');
+    const filed = fi('Need a view for acme/app#7', 'Reactor lacks X in /Users/me/code/app/src/a.ts, see https://github.com/acme/app/pull/7 and `secret`.');
+    await click(r, x.view.chatId, 'File it');
+    const out = await filed;
     expect(out.ok).toBe(true);
     expect(created).toHaveLength(1);
     expect(created[0]!.repo).toBe('Xerilium/catalyst');
@@ -767,15 +778,23 @@ describe('Tori', () => {
     expect(back.ok && back.view.context).toMatchObject({ repo: 'acme/app', number: 8 });
   });
   // @req FR:reactor/chat/tori.issue.confirm
-  it('asks the owner in the chat before each issue: the tool is refused until confirmed is true, with no prompt', async () => {
-    const r = rig({ script: async function* (_p, o) { await new Promise<void>((ok) => o.abort.signal.addEventListener('abort', () => ok())); yield* []; }, issues: { create: async () => ({ url: 'u' }), confirm: () => true } });
+  it('files an issue only after the owner clicks on a card that shows the text, whatever the agent says', async () => {
+    const created: string[] = [];
+    const r = rig({ script: async function* (_p, o) { await new Promise<void>((ok) => o.abort.signal.addEventListener('abort', () => ok())); yield* []; }, issues: { create: async (_repo, title) => { created.push(title); return { url: 'u' }; }, confirm: () => true } });
     const x = await r.chat.openReactor();
     if (!x.ok) throw new Error('open');
     await r.chat.send(x.view.chatId, { text: 'go' });
     await vi.waitFor(() => expect(r.calls).toHaveLength(1));
-    const q = (input: Record<string, unknown>) => r.calls[0]!.o.canUseTool('mcp__reactor__file_catalyst_issue', input, { signal: new AbortController().signal });
-    expect(await q({ title: 'Need X', body: 'why' })).toMatchObject({ behavior: 'deny', message: expect.stringMatching(/Ask for a confirm in the chat.*asking the owner in the chat/) });
-    expect(await q({ title: 'Need X', body: 'why', confirmed: true })).toMatchObject({ behavior: 'allow' });
+    const no = r.calls[0]!.o.fileIssue!('Need X', 'Because of Y.');
+    const card = await click(r, x.view.chatId, 'Cancel');
+    expect(card).toContain('Need X');
+    expect(card).toContain('Because of Y.');
+    expect(await no).toMatchObject({ ok: false, message: expect.stringMatching(/owner did not approve/) });
+    expect(created).toEqual([]);
+    const yes = r.calls[0]!.o.fileIssue!('Need X', 'Because of Y.');
+    await click(r, x.view.chatId, 'File it');
+    expect(await yes).toMatchObject({ ok: true });
+    expect(created).toEqual(['Need X']);
   });
     // @req FR:reactor/chat/reset
   it('resets a chat: the history clears, the session is dropped, and the next message starts a fresh session', async () => {
@@ -1287,9 +1306,14 @@ describe('the action tools of Tori', () => {
     const a = acts();
     const r = rig({ act: a.act });
     const t = await tori(r);
-    expect(await t.act('answer_decision', { id: 'd1', answers: { Q: 'A' } })).toMatchObject({ ok: false, message: expect.stringMatching(/^Blocked: Ask the owner first/) });
+    const no = t.act('answer_decision', { id: 'd1', answers: { Q: 'A' }, owner_said: 'Use A.' });
+    const card = await click(r, t.id, 'Cancel');
+    expect(card).toContain('Q: A');
+    expect(await no).toMatchObject({ ok: false, message: expect.stringMatching(/owner did not approve/) });
     expect(a.calls).toEqual([]);
-    expect(await t.act('answer_decision', { id: 'd1', answers: { Q: 'A' }, owner_said: 'Use A.' })).toMatchObject({ ok: true });
+    const yes = t.act('answer_decision', { id: 'd1', answers: { Q: 'A' } });
+    await click(r, t.id, 'Send it');
+    expect(await yes).toMatchObject({ ok: true });
     expect(a.calls).toEqual([['answer', 'd1', { Q: 'A' }]]);
   });
   it('resolves review threads, starts a request over a memory wait, and refuses a bad PR key with a plain message', async () => {
@@ -1494,5 +1518,37 @@ describe('a chat on a PR the owner did not write', () => {
       expect(o.untrusted ?? false).toBe(!trusted);
       expect(!!(await o.preToolUse('Bash', { command: 'npm install' }))).toBe(!trusted);
     }
+  });
+});
+
+describe('the reader of idle transcripts', () => {
+  const idle = (sdk: Pick<AgentSdk, 'transcript' | 'stamp'>) => createChat({
+    sdk: { query: () => { throw new Error('no query'); }, ...sdk },
+    driver: { busyBy: () => undefined, sessionKeys: () => [], sessions: () => [], lastSession: () => ({ sessionId: 's-1', cwd: '/work/a', cloudOnly: false }), subscribe: () => () => undefined } as unknown as ChatSeam,
+    folder: { exists: () => true, make: async () => '/work/a', root: () => '/work' }, tailMs: 10,
+  });
+  const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+  const lines: SdkMessage[] = [{ type: 'user', uuid: 'u1', session_id: 's-1', message: { content: 'hi' } }];
+  // @req FR:reactor/chat/tail.session.cheap
+  it('reads a session again only when its file changed', async () => {
+    let reads = 0;
+    let stamp = '1:1';
+    const chat = idle({ transcript: async () => { reads++; return lines; }, stamp: async () => stamp });
+    await chat.open('acme/app', 7);
+    await wait(80);
+    const still = reads;
+    await wait(80);
+    expect(reads).toBe(still);
+    stamp = '2:2';
+    await vi.waitFor(() => expect(reads).toBeGreaterThan(still));
+  });
+  // @req FR:reactor/chat/tail.session.cheap
+  it('never starts a read while the last one still goes', async () => {
+    let now = 0;
+    let most = 0;
+    const chat = idle({ transcript: async () => { most = Math.max(most, ++now); await wait(40); now--; return lines; } });
+    await chat.open('acme/app', 7);
+    await wait(150);
+    expect(most).toBe(1);
   });
 });

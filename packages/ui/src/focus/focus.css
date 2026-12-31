@@ -2,8 +2,8 @@
 .rx-focus { display: flex; flex-direction: column; gap: 0; padding: 48px var(--gen-space-xl) 96px; max-width: 640px; margin: 0 auto; width: 100%; box-sizing: border-box; position: relative; min-width: 0; }
 @media (max-width: 480px) { .rx-focus { padding-inline: var(--gen-space-m); } }
 /* The rest of the chrome dims and stays usable. @req FR:reactor/focus/view.dim */
-.rx-page[data-focusing] .rx-rail, .rx-page[data-focusing] .rx-dock, .rx-page[data-focusing] .rx-hl .rx-nav, .rx-page[data-focusing] .rx-hr > :not(.rx-hfo) { opacity: .5; transition: opacity var(--gen-duration-quick, 120ms); }
-.rx-page[data-focusing] .rx-rail:hover, .rx-page[data-focusing] .rx-rail:focus-within, .rx-page[data-focusing] .rx-dock:hover, .rx-page[data-focusing] .rx-dock:focus-within { opacity: 1; }
+.rx-page[data-focusing] .rx-rail, .rx-page[data-focusing] .rx-dock, .rx-page[data-focusing] .rx-hl .rx-nav, .rx-page[data-focusing] .rx-hr > :not(.rx-hfo) { color: var(--gen-color-text-secondary); --colorNeutralForeground1: var(--colorNeutralForeground3); --colorNeutralForeground2: var(--colorNeutralForeground3); --gen-color-text-primary: var(--gen-color-text-secondary); }
+.rx-page[data-focusing] .rx-rail:hover, .rx-page[data-focusing] .rx-rail:focus-within, .rx-page[data-focusing] .rx-dock:hover, .rx-page[data-focusing] .rx-dock:focus-within { color: inherit; --colorNeutralForeground1: inherit; --colorNeutralForeground2: inherit; --gen-color-text-primary: inherit; }
 .rx-hfo { display: inline-flex; gap: var(--gen-space-xs); }
 .rx-cmdbar .rx-cbleave.fui-Button, .rx-cmdbar .rx-cbleave.fui-Button:hover { color: var(--gen-color-status-error-fg); }
 .rx-fcmds { display: inline-flex; align-items: center; gap: var(--gen-space-s); }
@@ -100,7 +100,7 @@
 .rx-fo-sline { margin: 0 0 32px; font-size: 14px; line-height: 20px; color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
 .rx-fo-ss { margin: 0 0 24px; min-width: 0; }
 .rx-fo-sh { display: flex; gap: 8px; align-items: baseline; margin: 0 0 8px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--gen-color-text-secondary); }
-.rx-fo-sh span { font-weight: 400; color: var(--gen-color-text-secondary); opacity: .75; }
+.rx-fo-sh span { font-weight: 400; color: var(--gen-color-text-secondary); }
 .rx-fo-sdn { margin: -4px 0 8px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); }
 .rx-fo-sl { list-style: none; margin: 0; padding: 4px 0; border: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); border-radius: 16px; background: var(--gen-color-surface-raised); }
 .rx-fo-sr { display: flex; align-items: flex-start; gap: 12px; min-height: 56px; padding: 10px 16px; box-sizing: border-box; }

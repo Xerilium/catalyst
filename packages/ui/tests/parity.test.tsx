@@ -228,14 +228,14 @@ describe('rows', () => {
   });
   // @req FR:reactor/board-page/open.rows.extras.action
   // @req FR:reactor/board-page/open.rows.extras.comment
-  it('shows the action tag as emoji and age, and the comment tag with its text', async () => {
+  it('shows the action tag as an icon and age, and the comment tag with its text', async () => {
     await show(rig({
       rows: [mk(1, 'approval', {}), mk(2, 'approval', {}, { repo: 'acme/other' })],
       saved: { actions: [{ key: 'acme/app#1', kind: 'approve', at: hoursAgo(2) }], comments: [{ key: 'acme/other#2', text: 'Check JPY', at: hoursAgo(26) }] },
     }));
-    await waitFor(() => expect(rowOf(1)).toHaveTextContent('👍 2h'));
-    expect(within(rowOf(1)).getByText('👍 2h')).toHaveAttribute('title', 'Approve: Submit your approval');
-    expect(within(rowOf(2)).getByText('💬 1d')).toHaveAttribute('title', 'Check JPY');
+    const action = await within(rowOf(1)).findByRole('img', { name: 'Approve: Submit your approval' });
+    expect(action.closest('[title]')).toHaveTextContent('2h');
+    expect(within(rowOf(2)).getAllByRole('img', { name: 'Message AI' }).map((x) => x.closest('[title]')?.getAttribute('title'))).toContain('Check JPY');
   });
   // @req FR:reactor/board-page/open.rows.cap
   it('caps the feature and subject with an ellipsis and shows the full text on hover', async () => {

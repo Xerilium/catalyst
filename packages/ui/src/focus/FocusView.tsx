@@ -10,6 +10,7 @@ import { focusKey, focusQueue, waitsOnOwner, type FocusCommand, type FocusMode, 
 import { Button, Spinner, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, ChevronRight16Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Dismiss16Regular } from '../genesis';
 import type { QueueHost } from '../host';
 import { Callout } from '../callout';
+import { classify } from '@xerilium/catalyst-queue/path';
 import type { InterviewItem } from '../interview';
 import { DecisionSet } from '../decisionSet';
 import { useDecisions } from '../decisionPanel';
@@ -71,6 +72,10 @@ export interface FocusProps {
   /** The held actions, kept by the page so that leaving Focus keeps them. @req FR:reactor/focus/undo.hold.keep */
   holds?: HoldStore;
   onClearScope?: () => void;
+  /** Every PR row of the board, so the empty state can count what Reactor works on and what waits outside the filter. */
+  all?: QueueRow[];
+  /** The age of the data, when the last read is old. */
+  stale?: string | undefined;
   mode?: FocusMode; boxMinutes?: number;
   /** The walkthrough to continue: the saved state of the same scope. @req FR:reactor/focus/enter.resume.card */
   saved?: FocusSaved;
@@ -153,7 +158,7 @@ export interface FocusProps {
 /** The milestone name with the repo alias cut off its front; the ref to the left names the repo. @req FR:reactor/focus/layout.context.state */
 const unAliased = (name: string, repo: string): string => { const a = repoName(repo); return name.toLowerCase().startsWith(a.toLowerCase() + " ") ? name.slice(a.length + 1) : name; };
 
-export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onExit, onClearScope, onFix, onReply, onAgent, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate, tldr, holds: shared }: FocusProps) {
+export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onExit, onClearScope, all: boardRows = rows, stale, onFix, onReply, onAgent, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate, tldr, holds: shared }: FocusProps) {
   // A view with no owner of the holds keeps its own, and sends them when it ends.
   const own = useHoldStore();
   const holds = shared ?? own;
@@ -712,6 +717,8 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       {/* @req FR:reactor/focus/a11y.region */}
       {/* @req FR:reactor/focus/a11y.announce */}
       <p className="rx-fo-live" role="status" aria-live="polite">{row ? t('focusLive', { title: cardTitle(row), why: card?.why ?? '', n: done.length + cur + 1, total }) : ''}</p>
+      {/* @req FR:reactor/focus/states.stale */}
+      {stale && <Callout tone="warn" data-testid="focus-stale"><span className="rx-sbt">{stale}</span></Callout>}
       {backNote && backNote.at === key && <Callout tone="info" data-testid="focus-back-note"><span className="rx-sbt" role="status">{backNote.text}</span></Callout>}
       {alert && (
         <Callout tone="critical">
@@ -744,7 +751,21 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
         );
       })()}
       {/* @req FR:reactor/focus/states.empty */}
-      {!ship && empty && done.length === 0 && <div className="rx-fo-empty" data-testid="focus-empty"><h3>{S.focusClear2}</h3><Button appearance="primary" onClick={() => onExit()}>{S.focusBack}</Button></div>}
+      {/* @req FR:reactor/focus/states.empty.count @req FR:reactor/focus/states.empty.scope @req FR:reactor/focus/states.empty.clear @req FR:reactor/focus/states.empty.back */}
+      {!ship && empty && done.length === 0 && (() => {
+        const inScope = new Set(rows.map((r) => focusKey(r).toLowerCase()));
+        const outside = boardRows.filter((r) => waitsOnOwner(r) && !inScope.has(focusKey(r).toLowerCase())).length;
+        return (
+          <div className="rx-fo-empty" data-testid="focus-empty">
+            <h3>{outside > 0 ? S.focusEmptyScope : S.focusClear2}</h3>
+            <p>{t('focusEmptyWorking', { n: boardRows.filter((r) => classify(r).state === 'ai').length })}{outside > 0 ? ` ${t('focusEmptyOutside', { n: outside })}` : ''}</p>
+            <div className="rx-fo-acts">
+              {outside > 0 && onClearScope && <Button appearance="primary" onClick={onClearScope}>{S.focusClearFilter}</Button>}
+              <Button appearance={outside > 0 && onClearScope ? 'secondary' : 'primary'} onClick={() => onExit()}>{S.focusBack}</Button>
+            </div>
+          </div>
+        );
+      })()}
       {(!ship && finished && !(empty && done.length === 0)) && report}
       {row && isFollowupRow(row) && (
         <article className="rx-fo-card" aria-label={plain(row.followup.title)} data-testid="focus-card" data-pr={key}>
@@ -764,6 +785,8 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           <h2 className="rx-fo-title" data-testid="focus-title" tabIndex={-1}>{plain(cardTitle(row))}</h2>
           <div className="rx-fo-ctx" data-testid="focus-context">
             {/* The state and the time only: the milestone shows in the top line. @req FR:reactor/focus/layout.context.state */}
+            {/* @req FR:reactor/focus/card.content.why @req FR:reactor/focus/order.why */}
+            {card && !preparing && !manual && <p className="rx-fo-why" data-testid="focus-next">{card.why}</p>}
             <p className="rx-fo-why" data-testid="focus-why">{[preparing || manual ? '' : groupName, sz ? t('focusSize', { files: sz.files, added: sz.added, deleted: sz.deleted }) : '', card ? `${card.minutes} min` : ''].filter(Boolean).join(' · ')}{updated === key && <span className="rx-fo-upd" data-testid="focus-updated">{S.focusUpdated}</span>}</p>
             {/* The state of an agent run on this step, until it finishes and the step moves on. @req FR:reactor/focus/queue.live.agent */}
             {(() => { const w = row.intents?.find((i) => i.status !== 'failed'); return w ? <Callout tone="info" data-testid="focus-working" data-state={w.status}><span className="rx-sbt">{w.status === 'running' ? S.focusIntentRunning : S.focusIntentQueued}</span></Callout> : null; })()}

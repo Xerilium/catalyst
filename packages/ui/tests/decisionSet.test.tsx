@@ -20,27 +20,30 @@ const setup = (set: QuestionSet, post = vi.fn(async (..._a: unknown[]) => ({})),
 // @req FR:reactor/decisions/interview.submit
 // @req FR:reactor/chat/ask.card
 describe("a question set in the shared card", () => {
-  it("shows one question at a time with its context and progress, and preselects the recommended option", () => {
+  it("shows one question at a time with its context and progress, and preselects no option", () => {
     setup(one);
     const card = screen.getByRole("group", { name: "Answer" });
     expect(within(card).getByText("Question 1 of 2")).toBeInTheDocument();
     expect(within(card).getByText("Question One?")).toBeInTheDocument();
     expect(within(card).getByText("Context of One.")).toBeInTheDocument();
     expect(within(card).queryByText("Question Two?")).toBeNull();
-    expect(within(card).getByRole("radio", { name: /Beta/ })).toBeChecked();
+    expect(within(card).getByRole("radio", { name: /Beta/ })).not.toBeChecked();
     expect(within(card).getByRole("radio", { name: /Alpha/ })).not.toBeChecked();
   });
   it("goes Next, folds an answered question to a summary that opens it again, and holds Send on the last", async () => {
     const { user } = setup(one);
     await user.click(screen.getByRole("radio", { name: /Alpha/ }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText("Question 2 of 2")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Question One\?.*Alpha/ }));
     expect(screen.getByRole("radio", { name: /Alpha/ })).toBeChecked();
   });
   it("posts one answer for the set with the parts of each answer, and reports the answer as text", async () => {
     const { user, post, onDone } = setup(one);
+    await user.click(screen.getByRole("radio", { name: /Beta/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("radio", { name: /Alpha/ }));
+    await user.click(screen.getByRole("button", { name: /^(Submit|Send)/ }));
     const answers = post.mock.calls.filter((c) => String(c[0]).endsWith("/answer"));
     expect(answers).toHaveLength(1);
     expect(answers[0]![0]).toBe("/api/decisions/s1/answer");

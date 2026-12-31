@@ -55,7 +55,7 @@ export interface ShellHooks {
 
 export async function buildHost(hooks: ShellHooks) {
   // Nothing writes to the data of a newer Reactor. @req FR:reactor/release/keep.newer
-  if (!claimSchema({ app: CATALYST_VERSION })) throw new Error('This data is from a newer Reactor. Get the latest Reactor to open it.');
+  if (!claimSchema({ app: CATALYST_VERSION, damaged: (copy) => console.warn(`Reactor could not read its version file. It kept a copy at ${copy}.`) })) throw new Error('This data is from a newer Reactor. Get the latest Reactor to open it.');
   // Files an earlier build kept in the old folder move to the Reactor folder once. @req FR:reactor/queue-feed/fresh.userdir.migrate
   const moved: [string, Record<string, unknown>][] = [];
   migrateLegacy({ log: (e, fields) => moved.push([e, fields]) });

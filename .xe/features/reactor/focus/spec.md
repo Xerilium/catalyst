@@ -372,6 +372,7 @@ Project Maintainer needs to see how far along they are and how long it takes, so
 
 - **FR:progress.track** (P1): Every focus queue MUST draw one segment per card above the card, and one bar for more than 40 cards
   - **FR:progress.track.one** (P1): The card MUST show one track only, with Back and Skip at its ends; the ship track takes the place of the card segments
+  - **FR:progress.track.a11y** (P1): The card track MUST be a progress bar that says how many cards are done
 - **FR:progress.line** (P1): Page MUST show `n of N · ~m min left` in the header
   - **FR:progress.line.values** (P1): N MUST be the queue count, n the position, and m the effort of the cards not done
   - **FR:progress.line.live** (P2): Page MUST update the line as cards are added, done, skipped, or snoozed

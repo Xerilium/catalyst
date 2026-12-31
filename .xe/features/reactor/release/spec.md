@@ -158,6 +158,7 @@ Project Maintainer needs a short and true statement of what Reactor stores and s
 Project Maintainer needs an update to keep every setting and every piece of state so that they never set up Reactor twice.
 
 - **FR:keep.version** (P1): Host MUST keep one schema number for the whole settings folder in `~/.xe/reactor/version.json` (`FR:$schema`)
+  - **FR:keep.version.damaged** (P1): Host MUST keep a copy of a version file that it cannot read, and tell the owner, before it writes a new one
 - **FR:keep.migrate** (P1): At start, before any store is read, Host MUST run each migration from the kept schema number to its own, in order, and each migration MUST be safe to run twice
   - **FR:keep.migrate.backup** (P1): Before the first migration, Host MUST copy every state file, with no cache, log, or work tree, to `~/.xe/reactor/backups/{schema}-{time}/` and MUST keep the last 3 copies
   - **FR:keep.migrate.fail** (P0): When a migration fails, Host MUST restore the copy, start no run, and show one line with `Open log` and `Quit`

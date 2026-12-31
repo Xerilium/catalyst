@@ -65,6 +65,7 @@ describe('the free text of a question', () => {
     const { user } = await go([dec(qs())]);
     const sec = within(card()).getByRole('region', { name: 'Question' });
     expect(within(sec).queryByRole('textbox')).toBeNull();
+    await user.click(within(sec).getByRole('radio', { name: /One/ }));
     await user.click(within(sec).getByRole('button', { name: 'Add a note' }));
     expect(within(sec).getAllByRole('textbox')).toHaveLength(1);
     await user.type(within(sec).getByRole('textbox'), 'Use the redirect');
@@ -99,6 +100,7 @@ describe('the action row of a question', () => {
     expect(screen.getAllByTestId('focus-skip')).toHaveLength(1);
     expect(card().querySelector('.rx-fo-acts')).toBeNull();
     await user.click(within(sec).getByRole('radio', { name: /One/ }));
+    await user.click(within(sec).getByRole('button', { name: 'Next' }));
     // The answered question folds into a summary that goes back to it.
     expect(within(sec).getByRole('button', { name: /Which way\?.*One/ })).toBeInTheDocument();
   });

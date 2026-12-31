@@ -34,6 +34,7 @@ describe('the Answer button', () => {
     const post = vi.fn(async (..._a: unknown[]) => ({}));
     await show(rig(rows(), { open: { decision: true } } as never, {}, { post } as never));
     await user.click(screen.getByRole('button', { name: 'Answer' }));
+    await user.click(screen.getAllByRole('radio')[0]!);
     await user.click(screen.getByRole('button', { name: 'Submit' }));
     // Focus holds the answer; a closing window sends it. @req FR:reactor/focus/undo.hold.answer
     fireEvent(window, new Event('pagehide'));

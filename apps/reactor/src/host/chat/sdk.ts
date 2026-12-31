@@ -21,7 +21,7 @@ export const ACT_TOOLS: { name: string; about: string; shape: (z: typeof import(
   { name: 'pin_or_snooze', about: 'Pin one PR to the top, snooze it until Monday, or mark it done. Same as the Pin, Snooze, and Done buttons.', shape: (z) => ({ pr: z.string(), mode: z.enum(['pin', 'snooze', 'done']) }) },
   { name: 'refresh', about: 'Read one PR again, or the whole board when pr is left out.', shape: (z) => ({ pr: z.string().optional() }) },
   { name: 'message_agent', about: 'Send a message into the Reactor chat of a PR. It shows there as from Tori and queues while the agent works.', shape: (z) => ({ pr: z.string(), text: z.string() }) },
-  { name: 'answer_decision', about: 'Answer a decision. Only when the owner told you the answer in this chat: Pass their words in owner_said. Otherwise ask the owner.', shape: (z) => ({ id: z.string(), answers: z.record(z.string(), z.string()), owner_said: z.string().optional() }) },
+  { name: 'answer_decision', about: 'Answer a decision with the answer the owner gave you. The owner sees the answer on a card, and it goes only when they click.', shape: (z) => ({ id: z.string(), answers: z.record(z.string(), z.string()) }) },
   { name: 'resolve_review_threads', about: 'Resolve review threads of a PR by id.', shape: (z) => ({ pr: z.string(), ids: z.array(z.string()) }) },
   { name: 'start_anyway', about: 'Start the requests that wait for memory.', shape: () => ({}) },
   { name: 'propose_action', about: 'Propose approve or request-changes (PRs of others only), autopilot, loop, or loop-autopilot (PRs of the owner only), comment, close, setting, ready, a flag (live, blocker, priority, stretch), assign-me, hand-off (payload.assignee), assign-back, or re-request-review (a loop uses many tokens, so only the owner starts it). It never runs: The owner confirms on a card. Send the exact text in payload.text (a setting: payload.key and payload.value).', shape: (z) => ({ kind: z.string(), pr: z.string().optional(), payload: z.record(z.string(), z.unknown()).optional() }) },
@@ -69,7 +69,7 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
                     async (a) => ({ content: [{ type: 'text' as const, text: (await o.readPage!(a.url)).message }] }))] : []),
                   // The action tools of Tori, through the host. @req FR:reactor/chat/tori.act
                   ...(o.act ? ACT_TOOLS.map((t) => m.tool(t.name, t.about, t.shape(z) as never, (async (a: Record<string, unknown>) => ({ content: [{ type: 'text' as const, text: (await o.act!(t.name, a)).message }] })) as never) as never) : []),
-                  ...(o.fileIssue ? [m.tool('file_catalyst_issue', 'File an issue in the Catalyst repo for something you need and lack. Describe the need and why, with no PR, repo, file, person, or content of the owner.', { title: z.string(), body: z.string(), confirmed: z.boolean().optional().describe('True only after the owner said yes in the chat') },
+                  ...(o.fileIssue ? [m.tool('file_catalyst_issue', 'File an issue in the Catalyst repo for something you need and lack. Describe the need and why, with no PR, repo, file, person, or content of the owner.', { title: z.string(), body: z.string() },
                     async (a) => ({ content: [{ type: 'text' as const, text: (await o.fileIssue!(a.title, a.body)).message }] }))] : [])],
               }),
             },
@@ -102,6 +102,11 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
         async streamInput(it) { return (await start()).streamInput(it as never); },
         async supportedCommands() { return (await start()).supportedCommands(); },
       };
+    },
+    async stamp(sessionId, cwd) {
+      const root = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
+      const file = transcriptFile(sessionId, await realpath(cwd).catch(() => cwd), root);
+      return file ? stat(file).then((x) => `${x.size}:${x.mtimeMs}`).catch(() => undefined) : undefined;
     },
     /** A big file reads only its end, and a file the SDK cannot read reads here; no read throws. @req FR:reactor/chat/tail.robust */
     async transcript(sessionId, cwd) {

@@ -364,7 +364,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
     const def = await once(`default ${repo.toLowerCase()}`, async () => (await run('gh', ['repo', 'view', '-R', repo, '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'], { cwd: dir })).out.trim());
     ownedMemo.set(w.key.toLowerCase(), { at: Date.now(), v: !j.isCrossRepository && mine });
     // A step on the code of another runs no git hook. @req FR:reactor/sweep-driver/run.worktree.hooks
-    const inPr: typeof run = !j.isCrossRepository && mine ? run : (c, a, o) => exec!(c, a, { ...o, env: noHooks(runEnv(env)), signal });
+    const inPr: typeof run = !j.isCrossRepository && mine ? run : (c, a, o) => exec!(c, a, { ...o, env: noHooks(runEnv(env, { untrusted: true })), signal });
     return { run: inPr, head: j.headRefName, base: j.baseRefName, canPush: !j.isCrossRepository && mine && canPush(w), owned: !j.isCrossRepository && mine, sameRepo: !j.isCrossRepository, def };
   };
   /** True when the PR is in the repo itself and the signed-in owner wrote it; any doubt is false. @req FR:reactor/sweep-driver/status.deps.token.owner */
@@ -383,7 +383,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
   const baseInstructions = async (w: Work, dir: string, signal: AbortSignal): Promise<string | undefined> => {
     try {
       if (!(await prInfo(w, dir, signal))?.sameRepo) return undefined;
-      const r = await exec!('git', ['-C', dir, 'show', 'refs/remotes/origin/HEAD:CLAUDE.md'], { cwd: dir, env: noHooks(runEnv(env)), signal });
+      const r = await exec!('git', ['-C', dir, 'show', 'refs/remotes/origin/HEAD:CLAUDE.md'], { cwd: dir, env: noHooks(runEnv(env, { untrusted: true })), signal });
       const text = r.code === 0 ? r.out.trim().slice(0, MAX_INSTRUCTIONS) : '';
       return text ? `These are the CLAUDE.md instructions of the default branch of ${repoOfKey(w.key)}. Follow them.\n\n${text}` : undefined;
     } catch { return undefined; }
@@ -486,7 +486,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
           const pick = r.name === 'cli' ? agent(w) : {};
           const rules = untrusted && wt?.dir ? await baseInstructions(w, wt.dir, ctx.signal) : undefined;
           const told = [pick.instructions, rules].filter(Boolean).join('\n\n');
-          spec = { ...pick, ...(told ? { instructions: told } : {}), prompt, cwd: wt?.dir ?? '', ...(ctx.session ? { onSession: ctx.session } : {}), ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: { ...(untrusted ? noHooks(runEnv(env)) : runEnv(env)), ...(defaultBranch(w) ? { REACTOR_DEFAULT_BRANCH: defaultBranch(w)! } : {}), ...(owner?.() ? { REACTOR_OWNER: owner()! } : {}), ...(ownPr && w.key.includes('#') ? { REACTOR_OWN_PR: '1' } : {}), ...(untrusted ? { REACTOR_UNTRUSTED_PR: '1' } : {}) }, ...(untrusted ? { untrusted: true } : {}), work: w, ...(hook ? { settings: hook } : {}), ...(own && !only && !r.ownFolder && wt?.dir && ownPr ? { bypass: true } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
+          spec = { ...pick, ...(told ? { instructions: told } : {}), prompt, cwd: wt?.dir ?? '', ...(ctx.session ? { onSession: ctx.session } : {}), ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: { ...(untrusted ? noHooks(runEnv(env, { untrusted })) : runEnv(env)), ...(defaultBranch(w) ? { REACTOR_DEFAULT_BRANCH: defaultBranch(w)! } : {}), ...(owner?.() ? { REACTOR_OWNER: owner()! } : {}), ...(ownPr && w.key.includes('#') ? { REACTOR_OWN_PR: '1' } : {}), ...(untrusted ? { REACTOR_UNTRUSTED_PR: '1' } : {}) }, ...(untrusted ? { untrusted: true } : {}), work: w, ...(hook ? { settings: hook } : {}), ...(own && !only && !r.ownFolder && wt?.dir && ownPr ? { bypass: true } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
           ctx.phase?.('run');
           handle = await r.launch(spec);
         } catch (e) {

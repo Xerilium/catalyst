@@ -149,6 +149,30 @@ export function checkCommand(input: string, script: (name: string) => string | u
       const method = /(?:-X|--method)[\s=]*([A-Za-z]+)/.exec(args)?.[1]?.toUpperCase() ?? (/(?:^|\s)(?:-[fF]|--(?:raw-)?field|--input)/.test(args) ? 'POST' : 'GET');
       if (method !== 'GET' && (method === 'DELETE' || !/\/(?:comments|replies|reviews|reactions)(?:\/[\w-]+)*(?:\s|$|\?)/.test(args))) return no;
     }
+    // A tool pattern cannot name a flag, so the write forms of the read tools are refused here. @req FR:reactor/sweep-driver/switch.untrusted.tools
+    if (untrusted) {
+      const at = '(?:^|[;&|(\\n`{]|\\$\\()\\s*(?:[A-Za-z_]\\w*=\\S*\\s+)*';
+      const only = 'A run on a PR the owner did not write MUST only read with git and find.';
+      if (new RegExp(at + 'git(?:\\s+(?:-C\\s*\\S+|--no-pager|-P))*\\s+(?!-C|--no-pager|-P\\b|(?:status|log|diff|show)(?![\\w-]))[^\\s;&|]').test(code)) return only;
+      if (/\bgit\b[^;&|\n]*\s--(?:outp|ext-|textc)/.test(code) || /\bfind\b[^;&|\n]*\s-(?:delete|exec|execdir|ok|okdir|fls|fprint\w*)(?![\w-])/.test(code)) return only;
+      // The path of a write is the endpoint itself, never a word of a field.
+      for (const m of code.matchAll(/\bgh\s+api\b([^;&|\n]*)/g)) {
+        const words = m[1]!.trim().split(/\s+/);
+        let path = '';
+        const methods: string[] = [];
+        let fields = false;
+        for (let i = 0; i < words.length; i++) {
+          const w = words[i]!;
+          const method = /^(?:-X|--method=?)(.*)$/.exec(w);
+          if (method) methods.push((method[1]!.replace(/^=/, '') || words[++i] || '').toUpperCase());
+          else if (/^(?:-[fF]|--(?:raw-)?field|--input)/.test(w)) { fields = true; if (/^(?:-[fF]|--(?:raw-)?field|--input)$/.test(w)) i++; }
+          else if (/^(?:-[Hqtp]|--(?:header|jq|template|preview|hostname|cache))$/.test(w)) i++;
+          else if (!w.startsWith('-') && !path) path = w;
+        }
+        const writes = methods.length ? methods.some((x) => x !== 'GET') : fields;
+        if (path !== 'graphql' && writes && (methods.includes('DELETE') || !/^\/?repos\/[^/]+\/[^/]+\/(?:(?:pulls|issues)(?:\/[^/]+)?|commits\/[^/]+)\/(?:comments|replies|reviews|reactions)(?:\/[\w-]+)*\/?(?:\?.*)?$/.test(path))) return 'A run on a PR the owner did not write MUST only comment, review, reply, or react with gh api.';
+      }
+    }
     // @req FR:reactor/sweep-driver/switch.untrusted.catalyst
     if (untrusted && /(?:^|[\s\/;&|(])catalyst(?:\.js)?\s+(?:-\S+\s+)*(?:run|pr-loop|pr(?!\s+report\b))\b/.test(code)) return 'A run on a PR the owner did not write MUST NOT run catalyst, because it reads the playbooks of that PR.';
   }

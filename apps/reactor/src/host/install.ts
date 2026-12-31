@@ -86,6 +86,8 @@ const REPO = /^[\w.-]+\/[\w.-]+$/;
 export { gitCause };
 
 /** The answer of npm, pnpm, and yarn when the registry has no such version. */
+/** What a package tool prints when the registry refuses the sign-in. */
+const AUTH_DENIED = /\b(?:E401|E403|ENEEDAUTH|ERR_PNPM_FETCH_40[13]|YN0041)\b|\b40[13] (?:Unauthorized|Forbidden)\b|Unable to authenticate|need auth|authentication (?:token )?(?:not provided|required)/i;
 const NO_VERSION = /No matching version|ETARGET|NO_MATCHING_VERSION|notarget|Couldn't find any versions/i;
 
 /** How each package manager adds a dev package and runs a package tool. @req FR:reactor/app/host.install.pm */
@@ -235,8 +237,8 @@ export function createInstall({ env, names, proc = real, token: tokenFn = () => 
       let pkg = await run(add[0], add[1]);
       // A workspace marker the check missed: the tool says the flag needs a workspace, so the second try drops it.
       if (pkg.code !== 0 && /may only be used inside a workspace|ERR_PNPM_NOT_IN_WORKSPACE/i.test(pkg.out)) { add = tool.add(o.spec, { berry, root: false }); pkg = await run(add[0], add[1]); }
-      // The package registry may need the sign-in token. @req FR:reactor/app/host.install.token
-      if (pkg.code !== 0) pkg = await run(add[0], add[1], { NODE_AUTH_TOKEN: token });
+      // Only a denied sign-in gets the token, and no script of a package runs while it is there. @req FR:reactor/app/host.install.token
+      if (pkg.code !== 0 && AUTH_DENIED.test(pkg.out)) pkg = await run(add[0], berry && pm === 'yarn' ? add[1] : [...add[1], '--ignore-scripts'], { NODE_AUTH_TOKEN: token, npm_config_ignore_scripts: 'true', YARN_ENABLE_SCRIPTS: 'false' });
       if (pkg.code !== 0) {
         const version = /@(\d+\.\d+\.\d+)$/.exec(o.spec)?.[1];
         // The cause only when the output shows it, else a plain sentence; never a guess. @req FR:reactor/sweep-driver/cause

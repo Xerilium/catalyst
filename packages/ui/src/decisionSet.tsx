@@ -39,7 +39,7 @@ function Brief({ text, open }: { text: string; open: Open }) {
 }
 const host = (url: string) => { try { return new URL(url).host; } catch { return url; } };
 
-export function DecisionSet({ set, prKey, open, onDone, onHold, sendRef, extra, onRestate, preselect = true, sendText, otherLabel, notice, onEscape, onKey, stale = set.state === 'stale' }: {
+export function DecisionSet({ set, prKey, open, onDone, onHold, sendRef, extra, onRestate, sendText, otherLabel, notice, onEscape, onKey, stale = set.state === 'stale' }: {
   set: QuestionSet;
   prKey: string;
   open: Open;
@@ -52,8 +52,6 @@ export function DecisionSet({ set, prKey, open, onDone, onHold, sendRef, extra, 
   extra?: ReactNode;
   /** Asks the AI to restate a question the reader was not sure of. */
   onRestate?: () => void;
-  /** The recommended option is chosen at first, unless the reader was not sure. @req FR:reactor/decisions/interview.steps */
-  preselect?: boolean;
   /** The text of the Send button. */
   sendText?: string;
   otherLabel?: string;
@@ -68,8 +66,8 @@ export function DecisionSet({ set, prKey, open, onDone, onHold, sendRef, extra, 
   const value: CardAnswer[] | undefined = saved && set.questions.map((q) => {
     const a = saved.find((x) => x.question === q.id);
     if (a?.options.length || a?.other?.trim() || a?.note?.trim()) return { options: a.options, other: a.other ?? '', note: a.note ?? '' };
-    const rec = preselect && !q.unsure ? q.options.filter((o) => o.recommended).map((o) => o.label) : [];
-    return { options: q.multiSelect ? rec : rec.slice(0, 1), other: '', note: '' };
+    // No option is taken for the owner, not even the recommended one. @req FR:reactor/decisions/card.where
+    return { options: [], other: '', note: '' };
   });
   return (
     <div className="rx-ds" role="group" aria-label={S.ivTitle}>

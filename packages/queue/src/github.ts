@@ -8,7 +8,7 @@ import { FLAG_KINDS, flagOfLabel, type FlagKind, type PrCheck, type PrComment, t
 
 /**
  */
-export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; headers?: { get(name: string): string | null }; json(): Promise<unknown> }>;
+export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; headers?: { get(name: string): string | null }; json(): Promise<unknown> }>;
 
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 /**
@@ -20,6 +20,8 @@ export interface RateLimitInfo { kind: 'primary' | 'secondary'; resource?: strin
 export class RateLimitError extends Error {
   constructor(readonly resetAt: Date, readonly info: RateLimitInfo = { kind: 'primary' }) { super(`GitHub rate limit reached. Retry at ${hhmm(resetAt)}.`); }
 }
+/** A request that gets no answer in this time ends, so no read hangs for good. @req FR:reactor/github-connection/read.timeout */
+export const FETCH_TIMEOUT_MS = 30_000;
 export type RunGh = (args: string[]) => Promise<string>;
 
 export const runGh: RunGh = (args) => new Promise((ok, fail) => {
@@ -318,6 +320,7 @@ export class GitHub {
         method: body ? 'POST' : 'GET',
         headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'catalyst-queue', ...(body ? { 'Content-Type': 'application/json' } : {}), ...(known ? { 'If-None-Match': known.etag } : {}) },
         ...(body ? { body: JSON.stringify(body) } : {}),
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       }));
       this.settle(res.ok || !RETRY_STATUS.has(res.status));
       if (res.ok || !RETRY_STATUS.has(res.status) || attempt >= 2) break;

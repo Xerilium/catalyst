@@ -16,6 +16,19 @@ export function shouldOffer(current: string, available: string): boolean {
 }
 
 /**
+ * Restart now quits through the same check as a quit, so no window closes first. The update installs when the check lets the app go; a stay forgets it.
+ * @req FR:reactor/app/install.update.restart
+ */
+export function createRestart(o: { quit: () => void; install: () => void }) {
+  let pending = false;
+  return {
+    now: () => { pending = true; o.quit(); },
+    finish: () => { const install = pending; pending = false; if (install) o.install(); else o.quit(); },
+    stayed: () => { pending = false; },
+  };
+}
+
+/**
  * True once Reactor publishes to a release feed of its own. The updater reads the latest GitHub release of the repo, which is a Catalyst CLI release, so it stays off until then.
  * @req FR:reactor/app/install.update.feed
  */

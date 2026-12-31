@@ -37,6 +37,7 @@ describe('the answer of a question card in Focus', () => {
   // @req FR:reactor/focus/undo.hold.answer
   it('posts nothing after Undo', async () => {
     const { user, post, setAction } = await focus([asked(1, 's1')]);
+    await user.click(screen.getByRole('radio', { name: /right/ }));
     await user.click(screen.getByTestId('focus-submit'));
     await user.click(screen.getByTestId('focus-held-undo'));
     await act(async () => { fireEvent(window, new Event('pagehide')); });
@@ -54,6 +55,7 @@ describe('the answer of a question card in Focus', () => {
   it('starts the next question card at its first question', async () => {
     const { user } = await focus([asked(1, 's1', 2, false), asked(2, 's2', 2, false)]);
     await user.click(screen.getByRole('radio', { name: 'left' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByText('Question 2 of 2')).toBeInTheDocument();
     await user.click(screen.getByTestId('focus-skip'));
     expect(screen.getByText('Question 1 of 2')).toBeInTheDocument();

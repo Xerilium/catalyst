@@ -17,6 +17,7 @@ describe('decisions with an action go through the interview', () => {
     await user.click(screen.getByRole('button', { name: 'Answer' }));
     const dlg = screen.getByRole('group', { name: 'Answer' });
     expect(within(dlg).getByText(/An AI session fixes the build/)).toBeInTheDocument();
+    await user.click(within(dlg).getAllByRole('radio')[0]!);
     await user.click(within(dlg).getByRole('button', { name: 'Submit' }));
     // Focus holds the answer; a closing window sends it. @req FR:reactor/focus/undo.hold.answer
     fireEvent(window, new Event('pagehide'));

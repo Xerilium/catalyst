@@ -21,6 +21,7 @@ describe('the report gaps', () => {
   // @req FR:reactor/focus/progress.summary.answer
   it('shows the answer given to a decision', async () => {
     const { user } = await go([mk(1, 'decision', { ask: 'Pick', tag: 'Decide', question: q }, { action: 'decide', minutes: 1 })]);
+    await user.click(screen.getByRole('radio', { name: /Keep the cache/ }));
     await user.click(screen.getByRole('button', { name: /Submit/ }));
     expect(within(box()).getByRole('region', { name: /Moved forward/ })).toHaveTextContent('Answered: Keep the cache');
   });

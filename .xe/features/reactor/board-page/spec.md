@@ -776,6 +776,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:guide.you** (P3): The guide MUST mark each group where the owner acts next with a `You act` tag in the brand color that the board uses for those counts
   - **FR:guide.count** (P3): The guide MUST show, for each group, the number of PRs the board shows in it now
 - **FR:look.region** (P1): Page MUST render inside a Genesis theme region
+- **FR:look.icons** (P2): A row MUST draw named Fluent icons, never emoji, for an action, a note, and an agent
   - **FR:look.region.theme** (P1): Page MUST follow the `ui.theme` setting, with `auto` as the default
 - **FR:look.values** (P1): Page MUST take every color, font, space, radius, and motion value from the Genesis `--gen-` values
   - **FR:error.flyout** (P1): Every flyout that shows an error MUST be built from one shared component, so none can leave out `Report bug`: the failed run, the failed History step, the AI check error, and a notice's details

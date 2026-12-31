@@ -457,6 +457,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       driver.poke();
     },
     ...(web && !mock ? { web } : {}),
+    decision: (id) => decisionsOfChat.byId(id)?.set.questions.map((q) => ({ id: q.id, question: q.question })),
     terse: () => terseOn(values()),
     sdk: mock ? mockSdk() : realSdk(),
     // The mock shell gives every PR a session with a history, so its chat opens as a real one would. PR 1 is a cloud run (Offline) and PR 2 has no session (empty history), and PR 3 has 640 messages (paging), to see those states.

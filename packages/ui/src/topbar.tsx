@@ -167,7 +167,7 @@ export function TopBar(p: Props) {
         {p.focus?.on && !p.back && <Button appearance="subtle" className="rx-cb rx-cbleave" data-testid="focus-leave" icon={<Dismiss16Regular />} aria-label={S.focusLeave} onClick={p.focus.onLeave}>{S.focusLeave}</Button>}
         {p.focus && !p.focus.on && !p.back && (
           <span className="rx-split2 rx-fsplit" role="group" aria-label={S.focusSplit} data-testid="focus-split">
-            <Button appearance="primary" className="rx-cb rx-cbp" data-testid="focus-start" icon={<Play24Regular />} disabled={p.focus.count === 0} title={p.focus.count === 0 ? S.focusNothing : undefined} aria-keyshortcuts="f" onClick={p.focus.onView}>{t('focusLabel', { n: p.focus.count })}</Button>
+            <Button appearance="primary" className="rx-cb rx-cbp" data-testid="focus-start" icon={<Play24Regular />} disabled={p.focus.count === 0} title={p.focus.count === 0 ? S.focusNothing : undefined} onClick={p.focus.onView}>{t('focusLabel', { n: p.focus.count })}</Button>
             {p.focus.items.length > 0 && (
               <Menu>
                 <MenuTrigger disableButtonEnhancement><Button appearance="primary" className="rx-cb rx-cbm rx-cbp" data-testid="focus-menu" icon={<ChevronDown16Regular />} aria-label={S.focusMenuMore} title={S.focusMenuMore} /></MenuTrigger>

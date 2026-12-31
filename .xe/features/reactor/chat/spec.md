@@ -82,6 +82,7 @@ Project Maintainer needs the chat to behave as the Code tab of Claude Desktop so
   - **FR:tori.act** (P1): Tori, in every context, MUST have action tools that run in the host through the paths of the buttons, so each guard, limit, and History entry applies: `request_sweep`, `request_review`, `assign_to_ai`, `refresh`, `message_agent` (into the Reactor chat of the PR, queued while it works, shown as from Tori), `answer_decision` (only with the words of the owner), `resolve_review_threads`, and `start_anyway`; each action MUST write one History row such as `Tori: Requested a sweep on FH API #36` and one line in her chat, and Tori MUST never merge, change a label, mark ready, push to the default branch, change a permission mode, or delete
   - **FR:tori.parity** (P1): Tori MUST have a path for each action of the page that the owner may take, or a plain reason it has none: pin, snooze, done, sweep, review, assign to the AI, refresh, start anyway, and message the agent run at once through the paths of the buttons; approve and request changes (PRs of others only), Autopilot, Loop, and Loop then Autopilot (PRs of the owner only) are proposals, and so are ready, the four flags, assign to me, hand off, assign back, and a new review request; each runs on the owner's Confirm; a proposal that does not fit the author MUST be refused when it is raised, and each path MUST run through the host guard
   - **FR:tori.sessions** (P1): Each session of Tori MUST carry the name `Catalyst-Reactor-Tori`, one turn MUST be capped at 30 steps and 2 dollars, her calls MUST run one at a time, an open Tori with no turn and no page MUST free her session after 30 minutes, and no chat may change the permission mode or any setting of a session
+  - **FR:tori.consent** (P0): A step that needs consent MUST run only on a click of the owner on a card that shows the exact text; no input of an agent counts as consent
   - **FR:tori.propose** (P1): `propose_action` for approve, request changes, a comment as the owner, close, and a setting MUST run nothing: it raises one decision of the PR, with the source `tori`, that names the exact action and text with Confirm and Skip, and Host MUST run it through the normal path only on Confirm, with the History row `Tori proposed, owner confirmed`; merge, labels, ready, push, permission mode, and delete MUST be refused with `Blocked:`
   - **FR:guard.notice** (P1): A step the host refuses MUST reach the page as a message with `blocked: { kind: 'blocked', reason, hint }`, so the page shows it as a Reactor notice
   - **FR:gone.draft** (P2): When a PR leaves the board or its worktree is cleaned, Host MUST send each chat of that PR a `gone` event with the key and the reason, then close the chat, so the page can drop its saved draft
@@ -236,9 +237,9 @@ Project Maintainer needs to tell what they typed from what automation sent.
   - **FR:who.automation.source** (P1): A line that no person typed MUST NOT show as a person: a task that Reactor wrote shows as Reactor, a helper report shows as one closed step, and a system line of the agent tool does not show
 - **FR:who.command** (P1): The line of a Catalyst action that Reactor ran MUST show the exact command, such as `/catalyst:pr-sweep 2508 autonomous`, with the full name and the PR number, and never the alias of the repo
 - **FR:who.agents** (P2): Chat MUST name the AI that wrote a prompt, with its icon, for Claude, Gemini, Copilot, and Codex, and a generic robot icon for any other agent
+
+
 ### FR:tori: Talk to Tori, the agent of Reactor
-
-
 Project Maintainer needs one agent that knows Reactor and every PR, apart from the agent of each PR.
 
 - **FR:tori.agent** (P1): Reactor MUST name its manager agent Tori, and the label of the entry MUST say Chat; Tori MUST know Reactor, its state, and all PRs, and MUST NOT be the agent of one PR
@@ -268,7 +269,7 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
 - **FR:tori.persona.model** (P1): Tori MUST NOT state a model name or version as a fact about herself; the model shows only in the model menu.
 - **FR:tori.persona.sessions** (P1): Tori MUST be able to list and message other sessions, start sessions in other repos, and hand work off, with no approval prompt, and MUST say in one sentence what she did and link the session; the chat MUST record the ids that its start_session calls return, from their results in the transcript so the list survives a restart, MUST allow stop_session only for those, and the guard MUST deny stop, archive, and delete of any other session, and every hard rule on outward writes stays.
 - **FR:tori.issue** (P1): Tori MUST have a tool that files an issue in `Xerilium/catalyst` for something she lacks, saying what is needed and why, fully anonymous: no PR, repo, file, person, or content from the repos of the owner
-  - **FR:tori.issue.confirm** (P1): The tool MUST refuse until the owner confirmed in the chat while the confirm flag is on, which is the default; the refusal MUST be a plain sentence for the agent, never a prompt
+  - **FR:tori.issue.confirm** (P1): While the confirm flag is on, which is the default, the tool MUST file only after the owner clicks on a card that shows the exact title and body (`FR:tori.consent`)
 - **FR:tori.web** (P1): Tori and the chats MUST have a read-only tool that opens one page and returns its text, only when the owner turned on Let agents read sites (setting `queue.agent.web`, default off) and only for a host in Sites agents may read (setting `queue.agent.webSites`, default empty). The tool MUST NOT click, type, fill a form, download, or run script of an agent.
   - **FR:tori.web.allow** (P1): The tool MUST refuse a page whose host is not in the list, and a page that redirects to a host that is not in the list, each with a plain reason that names the host. It MUST accept only `https` addresses with no user name or port.
   - **FR:tori.web.view** (P1): The page MUST load in a hidden view in the signed-in partition of the PR pane, and the view MUST NOT take the visible tab. The request filter MUST be for each web contents: the hidden view MAY load hosts of the list, and the PR pane MUST keep its GitHub-only lock, so it refuses a listed host that is not GitHub. The tool MUST return only text, never a cookie, storage, or token, and MUST NOT sign in or handle a password.
@@ -317,6 +318,7 @@ Project Maintainer needs every state of the chat to look finished.
   - **FR:tail.robust** (P1): The reader of a session transcript MUST never throw and never hold the loop: a file over 4 MB reads only its end in async slices, a corrupt or half-written line is skipped, and a missing file, a folder, or binary bytes read as no messages
   - **FR:tail.session** (P1): The host MUST read the transcript of every idle open session again at a short interval, whether or not a view is open, so a line written from Claude Desktop, a terminal, or another agent shows in the next view and in the reply note without a refresh
   - **FR:head.tile** (P1): The agent icon MUST be a white mark on a dark gradient tile that keeps its contrast in the light and the dark theme, at the header and post sizes: Reactor deep indigo to teal, Catalyst teal to indigo
+    - **FR:tail.session.cheap** (P2): The host MUST NOT read an unchanged transcript again, or start a read while the last one runs
 - **FR:kinds.agent** (P1): The chat MUST open with any agent of the owner as its own kind, an agent chat: Page MUST send each message to the agent itself and never through Tori; MUST show the role, the presence, the permission mode (read only), and the latest report; MUST queue a message while the agent works; MUST show a message the agent holds for approval as a notice in the thread; MUST NOT offer a way to change the model, the mode, or the session of the agent; and MUST offer Open in Claude Desktop only when the host can open it
 - **FR:kinds.agent.picker** (P1): A shared Chat with agent control MUST open the chat of the one agent in scope, or ask which one when several are, from the release view, the sessions switcher, and the Agents list
 - **FR:attention.unread** (P1): The Chat icon MUST show one badge with the unread agent messages and the unread messages of Tori; the badge MUST use the accent when any needs the owner, else a muted color; opening a chat MUST clear its unread messages
@@ -369,7 +371,6 @@ Project Maintainer needs plain errors with a next action so that no failure is a
   - `canDesktop` (boolean) — whether the session can open in Claude Desktop
   - `error` (object?) — the plain sentence and the next action
 
-## Architecture Constraints
 ## Later (not built)
 
 These requirements have no code yet, or no proof. Priorities stay as written. This list records state and decides nothing.
@@ -379,6 +380,7 @@ These requirements have no code yet, or no proof. Priorities stay as written. Th
 - `FR:tori.kb`
 
 
+## Architecture Constraints
 - Host MUST build the chat on the Claude Agent SDK and resume the saved session by id; it MUST NOT use another protocol
 - Host MUST answer each permission request of the SDK from the rules at once, and MUST NOT send one to the page
 - Host MUST keep chat code behind injected edges, so no test starts a real agent

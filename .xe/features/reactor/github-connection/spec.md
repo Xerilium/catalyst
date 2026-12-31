@@ -57,6 +57,7 @@ Project Maintainer needs to see when GitHub stops reads so that a missing queue 
 Project Maintainer needs every open PR in scope read to the end so that no PR is missing or half-read.
 
 - **FR:read.output** (P1): Facts — one set per PR
+- **FR:read.timeout** (P1): Each request to GitHub MUST end with an error when no answer arrives in 30 seconds
   - **FR:read.bot-login** (P1): Reader MUST give the login of a bot author, reviewer, and commenter with the `[bot]` suffix whichever API answered, and MUST carry whether the PR branch is in a fork
   > - @req FR:reactor/queue/$queue-facts
 - **FR:read.sources** (P2): Reader MUST gather these facts for each PR:

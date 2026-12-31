@@ -13,11 +13,13 @@ const view = { chatId: 'c1', kind: 'pr', title: 'acme/app#7', prNumber: 7, repo:
 
 // @req FR:reactor/decisions/card.where
 describe('the question of a PR in its chat', () => {
-  it('shows the same card and answers it in one click', async () => {
+  it('shows the same card and answers it with its Send button', async () => {
     const post = vi.fn(async () => ({}));
     const host = { open: vi.fn(async () => view), stream: vi.fn(() => () => undefined) } as never;
     render(<DecisionsProvider post={post}><ChatPanel host={host} target={{ kind: 'pr', repo: 'acme/app', prNumber: 7 }} title="App 7" open={() => undefined} onClose={() => undefined} question={set} /></DecisionsProvider>);
-    await userEvent.setup().click(await screen.findByRole('radio', { name: /Release/ }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('radio', { name: /Release/ }));
+    await user.click(document.querySelector<HTMLElement>('.rx-qc [data-primary]')!);
     await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/api/decisions/q1/answer', { answers: [{ question: 'a', options: ['Release'] }] }));
   });
 });

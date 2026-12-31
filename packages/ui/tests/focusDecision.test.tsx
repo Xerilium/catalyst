@@ -54,8 +54,11 @@ describe('the Focus card of a decision', () => {
     expect(within(card).getAllByRole('heading', { level: 3 })).toHaveLength(1);
     expect(within(card).getByText('Question 1 of 3')).toBeInTheDocument();
     await user.click(within(card).getByRole('radio', { name: 'Main' }));
+    await user.click(within(card).getByRole('button', { name: 'Next' }));
     await user.click(within(card).getByRole('radio', { name: 'Keep' }));
+    await user.click(within(card).getByRole('button', { name: 'Next' }));
     await user.click(within(card).getByRole('radio', { name: 'Chore' }));
+    await user.click(card.querySelector<HTMLElement>('[data-primary]')!);
     expect(await screen.findByTestId('focus-held-undo')).toBeInTheDocument();
   });
   // @req FR:reactor/focus/review.facts
@@ -81,6 +84,7 @@ describe('the Focus card of a decision', () => {
     const setComment = vi.fn(async () => undefined);
     const user = await go([decide(1)], { setComment });
     await user.click(within(screen.getByTestId('focus-card')).getByRole('radio', { name: 'Rebase onto release' }));
+    await user.click(screen.getByTestId('focus-card').querySelector<HTMLElement>('[data-primary]')!);
     expect(await screen.findByTestId('focus-held-undo')).toBeInTheDocument();
     expect(setComment).not.toHaveBeenCalled();
     await user.click(screen.getByTestId('focus-send-now'));
@@ -91,6 +95,7 @@ describe('the Focus card of a decision', () => {
     const setComment = vi.fn(async () => undefined);
     const user = await go([decide(1)], { setComment });
     await user.click(within(screen.getByTestId('focus-card')).getByRole('radio', { name: 'Rebase onto main' }));
+    await user.click(screen.getByTestId('focus-card').querySelector<HTMLElement>('[data-primary]')!);
     await user.click(await screen.findByTestId('focus-held-undo'));
     expect(setComment).not.toHaveBeenCalled();
   });

@@ -3,7 +3,7 @@
  */
 import { createContext, memo, useMemo, useRef, type KeyboardEvent, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { Labels } from './Label';
-import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail, type Milestone, type BlockWay } from '@xerilium/catalyst-queue/schema';
+import { ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail, type Milestone, type BlockWay } from '@xerilium/catalyst-queue/schema';
 import { BranchFork16Regular, BranchRequest16Regular, ArrowRepeatAll16Regular, Play16Regular, ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, ThumbDislike16Regular, Pin16Regular, Pin16Filled, CheckmarkCircle16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, MoreHorizontal24Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea, Chat16Regular, PersonAdd16Regular, PersonArrowRight16Regular, ArrowUndo16Regular } from './genesis';
 import type { OpenOptions } from './pane';
 import { extraOf } from './focus/extra';
@@ -181,8 +181,9 @@ function Extras({ row, group, now, open, saved, held }: { row: QueueRow; group: 
       {group === 'decision' && d.question && (d.question.state === 'open' || d.question.state === 'stale') && interview
         ? <Button size="small" appearance="subtle" className="rx-answer" disabled={held} onClick={(e) => { e.stopPropagation(); interview.start([`${row.repo}#${row.number}`]); }}>{d.question.questions.length > 1 ? t('ivAnswerN', { n: d.question.questions.length }) : S.ivTitle}</Button>
         : group === 'decision' && d.ask && <Tag className="rx-ask" title={d.ask}>{d.tag || d.ask.split(/\s+/).slice(0, 3).join(' ')}</Tag>}
-      {action && <Tag title={actionText(action.kind)}>{ACTION_ICON[action.kind] ?? '⚡'} {age(now, action.at)}</Tag>}
-      {comment && !action && <Tag title={comment.text}>💬 {age(now, comment.at)}</Tag>}
+      {/* @req FR:reactor/board-page/look.icons */}
+      {action && <Tag title={actionText(action.kind)}><span role="img" aria-label={actionText(action.kind)}><KindIcon kind={action.kind} /></span> {age(now, action.at)}</Tag>}
+      {comment && !action && <Tag title={comment.text}><span role="img" aria-label={S.queuedComment}><Chat16Regular aria-hidden /></span> {age(now, comment.at)}</Tag>}
       {saved.error && <Tag className="rx-ask" title={saved.error}>{S.dFailed}</Tag>}
     </>
   );
@@ -316,7 +317,7 @@ function CommentArea({ draft, saved, onDraft, onSave, onClear, onCancel, autoFoc
   }
   if (!saved) return null;
   return (
-    <div className="rx-cm"><span className="rx-cm-text">💬 {saved}</span>
+    <div className="rx-cm"><span className="rx-cm-text"><span role="img" aria-label={S.queuedComment}><Chat16Regular aria-hidden /></span> {saved}</span>
       <Button size="small" appearance="subtle" onClick={() => onDraft(saved)}>{S.edit}</Button>
       <Button size="small" appearance="subtle" onClick={onClear}>{S.clear}</Button>
     </div>
@@ -565,7 +566,7 @@ function BoardRowView({ why, row, group, now, open, active, tabbable, viewed, ex
           <span data-cell="extras" className="rx-ex">{/* @req FR:reactor/board-page/open.list.ranked.why */}{why && <span className="rx-rankwhy" title={why}>{why}</span>}<Extras row={row} group={group} now={now} open={open} saved={saved} held={!!select?.held} /></span>
         </span>
         <span data-cell="chips" className="rx-rpin"><Pinned row={row} group={group} /></span>
-        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} bot={!!d?.bot} own={d?.mine ?? !d?.author} {...(extraOf(row).validActions ? { valid: extraOf(row).validActions } : {})} applied={appliedOf(row)} canRequest={group === 'review'} pinned={!!d?.pinned} draft={!!d?.draft} runNow={d?.queued?.sub === 'review' || d?.queued?.sub === 'update'} />}</span>
+        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}><Bot16Regular aria-hidden /></Link>}{select && <ActionMenu {...select} bot={!!d?.bot} own={d?.mine ?? !d?.author} {...(extraOf(row).validActions ? { valid: extraOf(row).validActions } : {})} applied={appliedOf(row)} canRequest={group === 'review'} pinned={!!d?.pinned} draft={!!d?.draft} runNow={d?.queued?.sub === 'review' || d?.queued?.sub === 'update'} />}</span>
       </div>
       {/* The host handled a comment or request of the owner: a quiet line, for any PR. @req FR:reactor/board-page/row.ack */}
       {d?.ack && (

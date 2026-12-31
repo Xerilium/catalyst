@@ -16,7 +16,7 @@ import { FEED } from './release';
 import { claimSchema } from '../src/host/userdir';
 import { inProcessLink, isolatedLink, type HostLink } from './host-link';
 import { refusal } from '../src/host/webread';
-import { shouldOffer, updateSkip } from './update';
+import { createRestart, shouldOffer, updateSkip } from './update';
 import { allowedAgent, allowedNavigation, badgeOf, allowedPermission, trustedSender, windowPrefs } from './policy';
 import { openRoute, parsePaneCommand } from './pane';
 import { createPane } from './paneview';
@@ -118,11 +118,14 @@ function offerUpdates(win: BrowserWindow, log: (event: string, fields: Record<st
   });
   autoUpdater.on('update-downloaded', async () => {
     const { response } = await dialog.showMessageBox(win, { type: 'info', message: 'The update is ready.', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1 });
-    if (response === 0) { windowMayClose = true; autoUpdater.quitAndInstall(); }
+    if (response === 0) restart.now();
   });
   autoUpdater.on('error', (e) => console.error('update check failed', e));
   void autoUpdater.checkForUpdates().catch(console.error);
 }
+
+// @req FR:reactor/app/install.update.restart
+const restart = createRestart({ quit: () => app.quit(), install: () => autoUpdater.quitAndInstall() });
 
 /** True once the app really quits: only then may the window close. */
 let windowMayClose = false;
@@ -186,7 +189,8 @@ const kindOf = (pid: number): 'board' | 'pane' | undefined => { const wc = webCo
 async function open() {
   // Before anything writes to the data. @req FR:reactor/release/keep.newer
   const start = await guardNewerData({
-    claim: () => claimSchema({ app: CATALYST_VERSION }),
+    // The owner hears of a damaged file and where the copy is. @req FR:reactor/release/keep.version.damaged
+    claim: () => claimSchema({ app: CATALYST_VERSION, damaged: (copy) => { void dialog.showMessageBox({ type: 'warning', message: 'Reactor could not read its version file.', detail: `It kept a copy at ${copy} and started a new file.` }); } }),
     ask: (o) => dialog.showMessageBox(o),
     open: () => shell.openExternal(`https://github.com/${FEED.owner}/${FEED.repo}/releases`),
   });
@@ -252,7 +256,7 @@ async function open() {
   const busy = () => active() + (link.sweeping() ? 1 : 0);
   // After the runs, the app quits only when the owner is idle, and never with a field of unsent input. @req FR:reactor/sweep-driver/run.stop.quit.settle
   const guard = quitGuard({
-    stop: () => link.stop(), close: () => link.close(), quit: () => app.quit(), active, ask, busy, drain: (on) => link.drain(on),
+    stop: () => link.stop(), close: () => link.close(), quit: () => restart.finish(), stayed: () => restart.stayed(), active, ask, busy, drain: (on) => link.drain(on),
     mark: (step) => log.write('app.quit', { step, at: Date.now() }),
     idleMs: () => Date.now() - lastInputAt,
     typing: () => (board && !board.isDestroyed() ? (board.webContents.executeJavaScript(TYPING_SCRIPT) as Promise<boolean>) : Promise.resolve(false)),

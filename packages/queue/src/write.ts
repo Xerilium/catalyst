@@ -4,7 +4,7 @@
  */
 import { REPO_COMMANDS_KEY, otherCommand, parseRepoCommands, type PrCommands } from './commands';
 import { addDependsOn, nativeBlockers, removeDependsOn, type BlockedBy } from './blocked';
-import type { Fetch } from './github';
+import { FETCH_TIMEOUT_MS, type Fetch } from './github';
 import type { FlagKind, Milestone } from './schema';
 import { prRef } from './prRef';
 
@@ -101,6 +101,7 @@ export class GitHubWriter {
       method,
       headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'catalyst-reactor', 'X-GitHub-Api-Version': '2022-11-28', ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     const json = await res.json().catch(() => ({}));
     return { status: res.status, json: res.ok ? json : refuse(res.status, json) };
@@ -113,7 +114,7 @@ export class GitHubWriter {
     let info: RepoInfo = { catalyst: false, labels: {} };
     let sure = true;
     try {
-      const r = await this.fetchFn(`${API}/repos/${repo}/contents/.xe/config/catalyst.json`, { method: 'GET', headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'catalyst-reactor' } });
+      const r = await this.fetchFn(`${API}/repos/${repo}/contents/.xe/config/catalyst.json`, { method: 'GET', headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'catalyst-reactor' }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       if (!r.ok && r.status !== 404) sure = false;
       if (r.ok) {
         info = { catalyst: true, labels: {} };

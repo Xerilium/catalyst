@@ -65,13 +65,24 @@ export function readLists(values: Record<string, string>): { allow: string[]; de
 }
 
 const STRIP = new Set(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GITHUB_PAT', 'NODE_AUTH_TOKEN', 'NPM_TOKEN']);
-/** The environment of a run: no token of GitHub or of the registry. @req NFR:reactor/sweep-driver/safe */
+/** A name that holds a secret of a cloud or a service. */
+const SECRET = /^(?:AWS|AZURE|ARM|GOOGLE|GCLOUD|GCP|CLOUDSDK|VAULT|CLOUDFLARE|DIGITALOCEAN|HEROKU|VERCEL|NETLIFY|FLY)_|KUBECONFIG|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CONNECTION_?STRING|DATABASE_URL|_DSN$|_PAT$/;
+/** The names each cloud needs when it serves the model to Claude Code. */
+const MODEL_CLOUDS: [string, RegExp][] = [['CLAUDE_CODE_USE_BEDROCK', /^AWS_/], ['CLAUDE_CODE_USE_VERTEX', /^(?:GOOGLE|GCLOUD|CLOUDSDK)_/], ['CLAUDE_CODE_USE_FOUNDRY', /^AZURE_/]];
+/** True when a run on a PR of another must not get the variable; the sign-in of the agent stays. */
+const cloudSecret = (name: string, env: NodeJS.ProcessEnv): boolean => SECRET.test(name) && !/^(?:ANTHROPIC|CLAUDE)_/.test(name) && !MODEL_CLOUDS.some(([on, own]) => !!env[on] && own.test(name));
+
 // @req FR:reactor/sweep-driver/run.trailer
 export const WORKERS_NOTE = 'Other agents share this machine. Run tests with at most 2 workers, for example `jest --maxWorkers=2`. Never start test runs in parallel.';
 
-export function runEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+/**
+ * The environment of a run: no token of GitHub or of the registry, and on a PR of another no cloud or service secret.
+ * @req NFR:reactor/sweep-driver/safe
+ * @req NFR:reactor/sweep-driver/safe.cloud
+ */
+export function runEnv(env: NodeJS.ProcessEnv, o: { untrusted?: boolean } = {}): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {};
-  for (const [k, v] of Object.entries(env)) if (!STRIP.has(k.toUpperCase()) && v !== undefined) out[k] = v;
+  for (const [k, v] of Object.entries(env)) if (!STRIP.has(k.toUpperCase()) && !(o.untrusted && cloudSecret(k.toUpperCase(), env)) && v !== undefined) out[k] = v;
   // Every run Reactor starts names Reactor as its driver, so the context comment of pr-update carries `[Reactor]`. @req FR:reactor/sweep-driver/context.comment.driver
   // @req FR:reactor/sweep-driver/run.workers
   for (const k of ['VITEST_MAX_WORKERS', 'VITEST_MAX_FORKS', 'VITEST_MAX_THREADS']) out[k] ??= '2';

@@ -115,6 +115,7 @@ describe('decision panel', () => {
     const { user } = setup(s);
     expect(screen.getByText('Question 1 of 2')).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: /Collapse/ }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByText('Question 2 of 2')).toBeInTheDocument();
     // The answered question folds into a summary with its answer.
     expect(within(screen.getByRole('list', { name: 'Answered questions' })).getByText('Collapse', { exact: false })).toBeInTheDocument();

@@ -553,7 +553,7 @@ function QueuedFlyout({ q, row, runs, now, onCancel, onClose }: { q: Queued | nu
  */
 function QueuedSection({ items, rows, runs, now, waiting = 0, queue, totals, onCancel }: { /** The totals of the nav and the flyout. */ totals: { running: number; queued: number; parked: number }; /** The queue of the host: the reason each item waits, and the counts. */ queue?: DriverView['queue']; items: Queued[]; rows: QueueRow[]; runs: Run[]; now: number; /** The Auto-sweep worklist items that wait to start. */ waiting?: number; onCancel: (q: Queued) => void }) {
   const [open, setOpen] = useState<Queued | null>(null);
-  // Only queued work shows here; running work lives in Sessions. @req FR:reactor/sweep-driver/monitor.queued.only
+  // Only queued work shows here; running work lives in Sessions. @req FR:reactor/sweep-driver/monitor.queued.total
   // A PR no run will act on is not queued; the PR list shows its state. @req FR:reactor/sweep-driver/queue.held
   const mine = (key: string) => (queue?.items ?? []).filter((x) => x.key.toLowerCase() === key.toLowerCase());
   const queued = items.filter((q) => !mine(q.key).some((x) => x.held) || mine(q.key).some((x) => x.sub));
@@ -562,7 +562,7 @@ function QueuedSection({ items, rows, runs, now, waiting = 0, queue, totals, onC
   return (
     <section aria-labelledby="rx-queued">
       {/* The worklist of Auto-sweep is a count, not rows: it starts by itself. @req FR:reactor/sweep-driver/monitor.queued.auto */}
-      <Lab id="rx-queued" title={S.queuedTitle}><span className="rx-qauto">{[waiting > 0 ? t(waiting === 1 ? 'queuedAutoOne' : 'queuedAuto', { n: waiting }) : '', t('queueCounts', { queued: queued.length + waiting })].filter(Boolean).join(' · ')}</span></Lab>
+      <Lab id="rx-queued" title={S.queuedTitle}><span className="rx-qauto">{[waiting > 0 ? t(waiting === 1 ? 'queuedAutoOne' : 'queuedAuto', { n: waiting }) : '', t('queueCounts', { queued: queue?.totals ? totals.queued : queued.length + waiting })].filter(Boolean).join(' · ')}</span></Lab>
       <div className="rx-card rx-tbl rx-mtbl">
         <table>
           <thead><tr>{[S.queuedColItem, S.queuedColTitle, S.queuedColKind, S.queuedColAge, ...(queue ? [S.queuedColWhy] : [])].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>

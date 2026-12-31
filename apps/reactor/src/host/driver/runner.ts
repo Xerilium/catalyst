@@ -2,7 +2,7 @@
  * The runners: the only code that starts an agent process. A test replaces every one of them.
  */
 import { execFileSync, spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
-import { closeSync, openSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
 import { randomUUID } from 'node:crypto';
 import { spawnTool } from '../proc';
@@ -346,7 +346,15 @@ export const MAX_REFUSALS = 8;
 export const REFUSED_ERROR = 'A step needs permission Reactor does not give. Open the log.';
 
 /** Reads the new bytes of a file from an offset; empty when there are none. */
-export const readFrom = (file: string, at: number): Buffer => { try { return statSync(file).size > at ? readFileSync(file).subarray(at) : Buffer.alloc(0); } catch { return Buffer.alloc(0); } };
+// @req NFR:reactor/sweep-driver/perf.output
+export const readFrom = (file: string, at: number): Buffer => {
+  let fd: number | undefined;
+  try {
+    fd = openSync(file, 'r');
+    const out = Buffer.alloc(Math.max(0, fstatSync(fd).size - at));
+    return out.length ? out.subarray(0, readSync(fd, out, 0, out.length, at)) : out;
+  } catch { return Buffer.alloc(0); } finally { if (fd !== undefined) closeSync(fd); }
+};
 
 /** What Claude Code says when the session to resume is gone. @req FR:reactor/sweep-driver/context.resume.lost */
 const LOST_SESSION = /No conversation found with session ID/i;
