@@ -1360,7 +1360,9 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/sweep.wip.start */
     it(
       "should add WIP when it starts sweeping a PR",
-      matches(/\*\*Start:\*\* add the WIP label when you start sweeping a PR/),
+      matches(
+        /\*\*Start:\*\* add the WIP label when you start a pass that changes a PR, .*Never add it to a PR you only review\./,
+      ),
     );
 
     /** @req FR:pull-request-workflow/sweep.wip.finish */
