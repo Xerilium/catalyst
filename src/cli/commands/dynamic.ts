@@ -78,6 +78,16 @@ function collect(value: string, previous: string[]): string[] {
 /** Option names the command itself owns; a playbook input can't shadow one. */
 const RESERVED_OPTIONS = new Set(['input', 'quiet', 'what-if', 'json', 'verbose', 'debug', 'diagnostics', 'help']);
 
+/** Read a command playbook's description; empty when absent or unparsable. */
+function readDescription(playbookPath: string): string {
+  try {
+    const doc = yaml.load(fs.readFileSync(playbookPath, 'utf8')) as { description?: unknown };
+    return typeof doc?.description === 'string' ? doc.description.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Read a command playbook's declared inputs.
  *
@@ -118,7 +128,8 @@ function registerInputOptions(command: Command, inputs: InputParameter[]): Input
   for (const input of inputs) {
     if (RESERVED_OPTIONS.has(input.name) || !/^[a-z][a-z0-9-]*$/.test(input.name)) { continue; }
     const allowed = input.allowed?.length ? ` (${input.allowed.join(', ')})` : '';
-    const describe = `${input.description ?? `Playbook input: ${input.name}`}${allowed}`;
+    const required = input.required ? ' (required)' : '';
+    const describe = `${input.description ?? `Playbook input: ${input.name}`}${allowed}${required}`;
     command.option(input.type === 'boolean' ? `--${input.name}` : `--${input.name} <value>`, describe);
     registered.push(input);
   }
@@ -136,74 +147,132 @@ function inputsFromOptions(options: Record<string, unknown>, declared: InputPara
 }
 
 /**
- * Register dynamic commands with the CLI program
+ * Give a command the options, arguments, and action of its playbook
+ * @req FR:cli.dynamic
+ */
+function bindPlaybook(
+  command: Command,
+  cmd: DynamicCommand,
+  program: Command,
+  logLevel?: LogLevel,
+  playbookLogger?: Logger,
+): void {
+  command
+    .description(`Execute ${cmd.name} playbook`)
+    .option('-i, --input <key=value>', 'Playbook input (repeatable)', collect, [])
+    .option('-q, --quiet', 'Suppress all output except errors')
+    .addOption(new Option('--what-if', 'Deprecated alias of --dry-run').hideHelp());
+
+  const declared = registerInputOptions(command, readInputs(cmd.path));
+
+  // A playbook that declares its own `dry-run` input owns the flag
+  // @req FR:cli-engine/cli.dynamic.dry-run
+  const ownsDryRun = declared.some((input) => input.name === 'dry-run');
+  if (!ownsDryRun) {
+    command.option('--dry-run', 'Preview playbook steps without executing');
+  }
+
+  // Like PowerShell, each declared input is positional in declaration order;
+  // booleans stay flags, like switch parameters
+  // @req FR:cli-engine/cli.dynamic.positional
+  const positional = declared.filter((input) => input.type !== 'boolean');
+  for (const input of positional) {
+    command.argument(`[${input.name}]`, input.description);
+  }
+
+  command
+    .action(async (...args: unknown[]) => {
+      // Commander passes the positional arguments first, then options, then the command
+      const options = args[positional.length] as RunOptions;
+      const given = positional.flatMap((input, i) =>
+        typeof args[i] === 'string' ? [`${input.name}=${args[i]}`] : [],
+      );
+
+      // Later entries win: the positional argument first, then -i, then the named flag
+      // @req FR:cli-engine/cli.dynamic.positional.precedence
+      const named = inputsFromOptions(options as unknown as Record<string, unknown>, declared);
+      options.input = [
+        ...given.filter((g) => !named.some((n) => n.startsWith(g.slice(0, g.indexOf('=') + 1)))),
+        ...(options.input ?? []),
+        ...named,
+      ];
+
+      if (ownsDryRun) {
+        // The flag became the playbook's input above; it is not the engine mode
+        delete options.dryRun;
+      }
+
+      // Inherit global options from parent
+      const parentOpts = program.opts();
+      if (parentOpts.quiet) {
+        options.quiet = true;
+      }
+      if (parentOpts.json) {
+        options.json = true;
+      }
+      if (logLevel !== undefined && logLevel >= LogLevel.debug) {
+        options.debug = true;
+      }
+
+      // Run command with full path to playbook file
+      await runCommand(cmd.path, options, playbookLogger);
+    });
+}
+
+/**
+ * Turn `command` into a group: the named subcommands, plus its own playbook as a
+ * hidden default. The group declares no options, so it can't take a
+ * subcommand's flag (Commander gives a shared flag to the parent).
+ *
+ * @req FR:cli-engine/cli.dynamic.subcommands
+ */
+function registerGroup(
+  command: Command,
+  cmd: DynamicCommand,
+  subcommands: DynamicCommand[],
+  program: Command,
+  logLevel?: LogLevel,
+  playbookLogger?: Logger,
+): void {
+  command
+    .summary(`Execute ${cmd.name} playbook`)
+    .description(readDescription(cmd.path))
+    .usage('[pr-number] [options] | [command]');
+
+  // @req FR:cli-engine/cli.dynamic.subcommands.bare
+  const bare = command.command('(default)', { isDefault: true, hidden: true });
+  bindPlaybook(bare, cmd, program, logLevel, playbookLogger);
+  bare
+    .description(readDescription(cmd.path))
+    .configureHelp({ commandUsage: (c) => `${program.name()} ${cmd.name} ${c.usage()}` });
+
+  for (const sub of subcommands) {
+    const child = command.command(sub.name);
+    bindPlaybook(child, sub, program, logLevel, playbookLogger);
+    const description = readDescription(sub.path);
+    child.summary(description.split(/\.\s/)[0].replace(/\s+/g, ' ')).description(description);
+  }
+
+  // Read at help time, so subcommands added later are listed too
+  // @req FR:cli-engine/cli.dynamic.subcommands.help
+  command.addHelpText('after', () => command.commands.map((c) => `\n${c.helpInformation()}`).join(''));
+}
+
+/**
+ * Register dynamic commands with the CLI program. A directory named after a
+ * command holds its subcommands.
  * @req FR:cli.dynamic
  */
 export function registerDynamicCommands(program: Command, logLevel?: LogLevel, playbookLogger?: Logger): void {
   const commandsDir = resolveCommandsDir();
-  const commands = discoverCommands(commandsDir);
 
-  for (const cmd of commands) {
-    const command = program
-      .command(cmd.name)
-      .description(`Execute ${cmd.name} playbook`)
-      .option('-i, --input <key=value>', 'Playbook input (repeatable)', collect, [])
-      .option('-q, --quiet', 'Suppress all output except errors')
-      .addOption(new Option('--what-if', 'Deprecated alias of --dry-run').hideHelp());
-
-    const declared = registerInputOptions(command, readInputs(cmd.path));
-
-    // A playbook that declares its own `dry-run` input owns the flag
-    // @req FR:cli-engine/cli.dynamic.dry-run
-    const ownsDryRun = declared.some((input) => input.name === 'dry-run');
-    if (!ownsDryRun) {
-      command.option('--dry-run', 'Preview playbook steps without executing');
+  for (const cmd of discoverCommands(commandsDir)) {
+    const command = program.command(cmd.name);
+    const subDir = path.join(commandsDir, cmd.name);
+    if (fs.statSync(subDir, { throwIfNoEntry: false })?.isDirectory()) {
+      registerGroup(command, cmd, discoverCommands(subDir), program, logLevel, playbookLogger);
+    } else {
+      bindPlaybook(command, cmd, program, logLevel, playbookLogger);
     }
-
-    // Like PowerShell, each declared input is positional in declaration order;
-    // booleans stay flags, like switch parameters
-    // @req FR:cli-engine/cli.dynamic.positional
-    const positional = declared.filter((input) => input.type !== 'boolean');
-    for (const input of positional) {
-      command.argument(`[${input.name}]`, input.description);
-    }
-
-    command
-      .action(async (...args: unknown[]) => {
-        // Commander passes the positional arguments first, then options, then the command
-        const options = args[positional.length] as RunOptions;
-        const given = positional.flatMap((input, i) =>
-          typeof args[i] === 'string' ? [`${input.name}=${args[i]}`] : [],
-        );
-
-        // Later entries win: the positional argument first, then -i, then the named flag
-        // @req FR:cli-engine/cli.dynamic.positional.precedence
-        const named = inputsFromOptions(options as unknown as Record<string, unknown>, declared);
-        options.input = [
-          ...given.filter((g) => !named.some((n) => n.startsWith(g.slice(0, g.indexOf('=') + 1)))),
-          ...(options.input ?? []),
-          ...named,
-        ];
-
-        if (ownsDryRun) {
-          // The flag became the playbook's input above; it is not the engine mode
-          delete options.dryRun;
-        }
-
-        // Inherit global options from parent
-        const parentOpts = program.opts();
-        if (parentOpts.quiet) {
-          options.quiet = true;
-        }
-        if (parentOpts.json) {
-          options.json = true;
-        }
-        if (logLevel !== undefined && logLevel >= LogLevel.debug) {
-          options.debug = true;
-        }
-
-        // Run command with full path to playbook file
-        await runCommand(cmd.path, options, playbookLogger);
-      });
   }
 }

@@ -159,24 +159,24 @@ describe('Catalyst comment posters in playbooks', () => {
   );
 
   // @req FR:pull-request-workflow/review.post.marker
-  it('review-pull-request builds markers with the pr-marker command, never by hand', () => {
+  it('review-pull-request builds markers with the pr marker command, never by hand', () => {
     const text = read('review-pull-request.md');
-    expect(text).toContain('npx catalyst pr-marker');
+    expect(text).toContain('npx catalyst pr marker');
     expect(text).not.toContain('<!-- catalyst:comment');
   });
 
   // @req FR:pull-request-workflow/update.execute.reply.marker
-  it('update-pull-request builds markers with pr-marker or pr-comment, never by hand', () => {
+  it('update-pull-request builds markers with pr marker or pr comment, never by hand', () => {
     const text = read('update-pull-request.md');
-    expect(text).toContain('npx catalyst pr-marker');
-    expect(text).toContain('npx catalyst pr-comment');
+    expect(text).toContain('npx catalyst pr marker');
+    expect(text).toContain('npx catalyst pr comment');
     expect(text).not.toContain('<!-- catalyst:comment');
   });
 
   // @req FR:pull-request-workflow/loop.pass.post
-  it('loop-pull-request posts the pass comment with pr-comment under the Catalyst prefix', () => {
+  it('loop-pull-request posts the pass comment with pr comment under the Catalyst prefix', () => {
     const text = read('loop-pull-request.md');
-    expect(text).toContain('npx catalyst pr-comment {pr-number} --type loop');
+    expect(text).toContain('npx catalyst pr comment {pr-number} --type loop');
     expect(text).toContain('⚛️ [Catalyst] pr-loop passed');
     expect(text).not.toContain('<!-- catalyst:comment');
   });
@@ -198,16 +198,16 @@ describe('PR dependency playbooks', () => {
   });
 
   // @req FR:cli-pr/block.@playbook
-  it('pr-block wraps block-pull-request with the PR number once', () => {
-    const text = read('cli-commands/pr-block.yaml');
+  it('pr block wraps block-pull-request with the PR number once', () => {
+    const text = read('cli-commands/pr/block.yaml');
     expect(text).toContain('playbook: block-pull-request');
     expect((text.match(/- number: pr-number/g) ?? []).length).toBe(1);
   });
 
   // @req FR:cli-pr/comment.@playbook
   // @req FR:cli-pr/comment.post
-  it('pr-comment posts through github-pr-comment with a marker type', () => {
-    const text = read('cli-commands/pr-comment.yaml');
+  it('pr comment posts through github-pr-comment with a marker type', () => {
+    const text = read('cli-commands/pr/comment.yaml');
     expect(text).toContain('github-pr-comment:');
     expect(text).toMatch(/type: .*Status/);
   });
@@ -215,14 +215,14 @@ describe('PR dependency playbooks', () => {
   // @req FR:pull-request-workflow/review.post.dependency
   it('review-pull-request sets a dependency only when a blocker is found', () => {
     const text = read('playbooks/review-pull-request.md');
-    expect(text).toContain('npx catalyst pr-block');
+    expect(text).toContain('npx catalyst pr block');
     expect(text).toMatch(/Never set it speculatively/);
   });
 
   // @req FR:pull-request-workflow/update.execute.reply.dependency
   it('update-pull-request sets a dependency only when a blocker is found', () => {
     const text = read('playbooks/update-pull-request.md');
-    expect(text).toContain('npx catalyst pr-block');
+    expect(text).toContain('npx catalyst pr block');
     expect(text).toMatch(/Never set it speculatively/);
   });
 });

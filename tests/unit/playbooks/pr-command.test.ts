@@ -1647,7 +1647,7 @@ describe("pr command: finops-hubs parity", () => {
     it.each(["review-pull-request.md", "update-pull-request.md", "loop-pull-request.md"])(
       "%s never runs catalyst pr without --skip-merge",
       (name) => {
-        const calls = pb(name).match(/npx catalyst pr(?:\s[^\n`]*)?(?=\n|`|$)/g) ?? [];
+        const calls = pb(name).match(/npx catalyst pr(?!\s+(?:comment|block|marker)\b)(?:\s[^\n`]*)?(?=\n|`|$)/g) ?? [];
         const run = calls.filter((c) => /\{pr-number\}/.test(c));
         expect(run.length).toBeGreaterThan(0);
         for (const c of run) { expect(c).toContain("--skip-merge"); }

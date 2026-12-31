@@ -20,6 +20,16 @@
 
 **Rejected**: Hardcoded command registration — requires code changes for every new command
 
+## Command groups
+
+**Decision**: A `cli-commands/{command}/` directory holds the subcommands of `{command}`; the command's own playbook runs as a hidden default subcommand
+
+**Date**: 2026-12-31
+
+**Why**: Commander gives a flag to the parent when parent and subcommand both declare it, so a parent with options would take `--dry-run` from a subcommand, which would then run for real. A group with no options avoids that.
+
+**Rejected**: `enablePositionalOptions` — needed on the program too, which stops global flags such as `--json` after any command
+
 ## Command security model
 
 **Decision**: Load command definitions only from package paths (`dist/resources/cli-commands/`), never from project-local directories

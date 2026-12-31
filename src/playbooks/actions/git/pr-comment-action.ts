@@ -142,8 +142,8 @@ export class GitHubPRCommentAction extends GitHubActionBase<GitHubPRCommentConfi
       ...((config.comments as Array<{ path: string; line: number; body: string; type?: string; severity?: string }> | undefined) ?? []),
     ].map((c) => ({ path: c.path, line: c.line, side: 'RIGHT', body: this.mark(c.body, { ...config, type: ('type' in c && c.type) || config.type, severity: ('severity' in c && c.severity) || config.severity }) }));
     const payload: Record<string, unknown> = { event: 'COMMENT', comments };
-    if (config.commit) payload.commit_id = config.commit;
-    if (config.path === undefined && config.body?.trim()) payload.body = this.mark(config.body, config);
+    if (config.commit) {payload.commit_id = config.commit;}
+    if (config.path === undefined && config.body?.trim()) {payload.body = this.mark(config.body, config);}
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'catalyst-review-'));
     const file = path.join(dir, 'review.json');
     try {
@@ -159,8 +159,8 @@ export class GitHubPRCommentAction extends GitHubActionBase<GitHubPRCommentConfi
   protected async executeGitHubOperation(
     config: GitHubPRCommentConfig,
   ): Promise<CommentData> {
-    if (config.thread) return this.threadOperation(config);
-    if (config.path !== undefined || config.comments?.length) return this.lineOperation(config);
+    if (config.thread) {return this.threadOperation(config);}
+    if (config.path !== undefined || config.comments?.length) {return this.lineOperation(config);}
     const repoFlag = await this.getRepoFlag(config.repository);
     const body = this.mark(config.body, config);
     const command = `gh pr comment ${config.pr} ${repoFlag} --body ${this.escapeShellArg(body)}`;
@@ -195,9 +195,9 @@ export class GitHubPRCommentAction extends GitHubActionBase<GitHubPRCommentConfi
   async execute(config: GitHubPRCommentConfig) {
     // Playbook inputs arrive as empty strings when unset
     const c = config as any;
-    for (const k of ['thread', 'threadState', 'path', 'line', 'type', 'severity', 'aiPlatform']) if (c[k] === '') delete c[k];
-    if (typeof c.line === 'string') c.line = Number(c.line);
-    if (Array.isArray(c.comments) && c.comments.length === 0) delete c.comments;
+    for (const k of ['thread', 'threadState', 'path', 'line', 'type', 'severity', 'aiPlatform']) {if (c[k] === '') {delete c[k];}}
+    if (typeof c.line === 'string') {c.line = Number(c.line);}
+    if (Array.isArray(c.comments) && c.comments.length === 0) {delete c.comments;}
     const result = await super.execute(config);
     if (result.code === 'Success') {
       result.message = `Added comment to PR #${config.pr}`;

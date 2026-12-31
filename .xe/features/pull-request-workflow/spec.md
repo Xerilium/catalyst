@@ -85,9 +85,9 @@ AI Agent needs to review a pull request for quality, correctness, and project al
   - **FR:review.post.suggestion** (P1): Line-level comments MUST include a GitHub-formatted `suggestion` code block when suggesting specific code changes
   - **FR:review.post.suggestion-span** (P2): Suggestion comments MUST span all relevant lines when a suggestion is provided
   - **FR:review.post.prefix** (P1): Every comment (body and line-level) MUST be prefixed with the AI identifier
-  - **FR:review.post.marker** (P1): AI skill MUST start every comment, review body and thread it posts with the marker from `npx catalyst pr-marker` and use no other source for it
+  - **FR:review.post.marker** (P1): AI skill MUST start every comment, review body and thread it posts with the marker from `npx catalyst pr marker` and use no other source for it
     > - @req FR:cli-pr/marker.@cli
-  - **FR:review.post.dependency** (P2): AI skill MUST set a native blocked-by dependency with `npx catalyst pr-block`, and say so in the review body, when it finds the PR waits on another PR or issue, and MUST NOT set one speculatively
+  - **FR:review.post.dependency** (P2): AI skill MUST set a native blocked-by dependency with `npx catalyst pr block`, and say so in the review body, when it finds the PR waits on another PR or issue, and MUST NOT set one speculatively
     > - @req FR:cli-pr/block.@cli
   - **FR:review.post.clean-marker** (P2): AI skill MUST post a body-only `COMMENT` review of prefix plus `Clean at {head-sha}` when it has no findings
   - **FR:review.post.clean-marker.head** (P2): AI skill MUST pin the clean marker to the head SHA captured at the start of the review
@@ -178,10 +178,10 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.execute.autonomous** (P2): Discussion and question responses MAY be posted autonomously without user approval
   - **FR:update.execute.action** (P1): Every response MUST result in action — implement, push back, or ask for clarification; never acknowledge without acting
   - **FR:update.execute.reply** (P1): Post threaded replies via `npx catalyst-github pr reply`
-    - **FR:update.execute.reply.marker** (P1): AI Agent MUST start every reply and summary comment it posts with a marker from `npx catalyst pr-marker` or `npx catalyst pr-comment`, never one written by hand
+    - **FR:update.execute.reply.marker** (P1): AI Agent MUST start every reply and summary comment it posts with a marker from `npx catalyst pr marker` or `npx catalyst pr comment`, never one written by hand
       > - @req FR:cli-pr/marker.@cli
       > - @req FR:cli-pr/comment.@cli
-    - **FR:update.execute.reply.dependency** (P2): AI Agent MUST set a native blocked-by dependency with `npx catalyst pr-block`, and say so in the summary, when it finds the PR waits on another PR or issue, and MUST NOT set one speculatively
+    - **FR:update.execute.reply.dependency** (P2): AI Agent MUST set a native blocked-by dependency with `npx catalyst pr block`, and say so in the summary, when it finds the PR waits on another PR or issue, and MUST NOT set one speculatively
       > - @req FR:cli-pr/block.@cli
     - **FR:update.execute.reply.annotations** (P2): MUST address check-run annotations by fixing the code (or implementing the agreed change) and MUST NOT attempt a threaded reply — annotations have no comment thread or `databaseId`; MUST confirm each fixed annotation in the PR summary comment
     - **FR:update.execute.reply.fallback** (P2): AI Agent MUST post all responses in one general comment when the user chooses to continue past a pending review, or a reply fails because of one
@@ -257,7 +257,7 @@ AI Agent needs to iterate review and update cycles without supervision so that a
   - **FR:loop.pass.clean** (P2): Command MUST treat the loop as clean only when every finding is resolved, or the loop stopped on diminishing returns, with nothing flagged
   - **FR:loop.pass.scope** (P2): Command MUST post the pass comment only when a clean pr-loop is required
   - **FR:loop.pass.order** (P2): Command MUST post the pass comment before it reconciles the PR
-  - **FR:loop.pass.post** (P2): Command MUST post the pass comment with `npx catalyst pr-comment --type loop`, so it starts with the marker
+  - **FR:loop.pass.post** (P2): Command MUST post the pass comment with `npx catalyst pr comment --type loop`, so it starts with the marker
     > - @req FR:cli-pr/comment.@cli
 - **FR:loop.lifecycle** (P1): Command MUST reconcile the PR's labels and assignees before the summary
   > - @req FR:reconcile

@@ -21,16 +21,18 @@ Give AI agents and scripts one reliable command per pull request chore, so comme
 
 AI Agent needs the Catalyst comment marker as text so that a comment it builds by hand, such as a line comment in a review, starts with the same marker as every other.
 
-- **FR:marker.@cli** (P2): Interface: `catalyst pr-marker --type {type} [--severity {severity}] [--platform {ai-platform}]`
+- **FR:marker.@cli** (P2): Interface: `catalyst pr marker --type {type} [--severity {severity}] [--platform {ai-platform}]`
+  > - @req FR:cli-engine/cli.dynamic.subcommands
 - **FR:marker.print** (P2): Command MUST print the marker line that the marker builder produces for the given type, severity and platform
 
 ### FR:comment: Post a pull request comment
 
 AI Agent needs to post a top-level comment on a pull request so that every Catalyst comment starts with the marker and the visible prefix.
 
-- **FR:comment.@cli** (P2): Interface: `catalyst pr-comment <pr-number> [--body <text>] [--thread {node-id}] [--thread-state resolve|discuss] [--path {file} --line {n}] [--comments {json}] [--type {type}] [--severity {severity}] [--platform {ai-platform}]`
+- **FR:comment.@cli** (P2): Interface: `catalyst pr comment <pr-number> [--body <text>] [--thread {node-id}] [--thread-state resolve|discuss] [--path {file} --line {n}] [--comments {json}] [--type {type}] [--severity {severity}] [--platform {ai-platform}]`
   > - @req FR:cli-engine/cli.dynamic.positional
-- **FR:comment.@playbook** (P2): Interface: `src/resources/cli-commands/pr-comment.yaml`
+  > - @req FR:cli-engine/cli.dynamic.subcommands
+- **FR:comment.@playbook** (P2): Interface: `src/resources/cli-commands/pr/comment.yaml`
 - **FR:comment.post** (P2): Command MUST post the body as a top-level comment that starts with the marker for the given type, `Status` when none is given
   > - @req FR:playbook-actions-git/github-pr-comment.marker
 - **FR:comment.thread** (P2): Command MUST reply in an existing review thread when given the thread
@@ -46,8 +48,9 @@ AI Agent needs to post a top-level comment on a pull request so that every Catal
 
 AI Agent needs to record that a pull request waits on other pull requests or issues so that GitHub shows it as blocked until they land.
 
-- **FR:block.@cli** (P2): Interface: `catalyst pr-block <pr-number> --blocked-by {blocker}[,{blocker}] [--platform {ai-platform}]`, where a blocker is a PR or an issue as `owner/repo#N`, `#N` or `N`
-- **FR:block.@playbook** (P2): Interface: `src/resources/cli-commands/pr-block.yaml`
+- **FR:block.@cli** (P2): Interface: `catalyst pr block <pr-number> --blocked-by {blocker}[,{blocker}] [--platform {ai-platform}]`, where a blocker is a PR or an issue as `owner/repo#N`, `#N` or `N`
+  > - @req FR:cli-engine/cli.dynamic.subcommands
+- **FR:block.@playbook** (P2): Interface: `src/resources/cli-commands/pr/block.yaml`
 - **FR:block.set** (P2): Command MUST set each blocker as a native GitHub blocked-by dependency on the PR, skipping any it already has
   > - @req FR:playbook-actions-git/github-pr-edit.blocked-by
 - **FR:block.comment** (P2): Command MUST post a comment on the PR that names each blocker

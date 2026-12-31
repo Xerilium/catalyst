@@ -57,7 +57,7 @@ function getVersion(): string {
  * @req FR:cli.help
  * @req FR:cli.version
  */
-function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
+export function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
   const program = new Command();
 
   program
@@ -147,18 +147,6 @@ function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
       await indexCommand(options);
     });
 
-  // Comment-marker command
-  // @req FR:cli-pr/marker.@cli
-  program
-    .command('pr-marker')
-    .description('Print the hidden marker line for a Catalyst-posted PR comment')
-    .requiredOption('--type <type>', 'Comment type: Review, Reply, Status, CI, Loop')
-    .option('--severity <severity>', 'Finding severity (Review only): Blocker, ShouldFix, Suggestion')
-    .option('--platform <ai-platform>', 'AI platform that posts the comment')
-    .action((options: CommentMarkerOptions) => {
-      commentMarkerCommand(options);
-    });
-
   // Check command
   // @req FR:cli-check/check.@cli
   program
@@ -178,6 +166,21 @@ function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
   // Register dynamic commands from cli-commands directory
   // @req FR:cli.dynamic
   registerDynamicCommands(program, logLevel, playbookLogger);
+
+  // @req FR:cli-pr/marker.@cli
+  const pr = program.commands.find((c) => c.name() === 'pr') ?? program.command('pr');
+  pr.command('marker')
+    .summary('Print the hidden marker line for a PR comment you build by hand')
+    .description(
+      'Print the hidden first line of a Catalyst-posted PR comment. Use it only for a body you post ' +
+        'yourself, such as a pending-review thread; `catalyst pr comment` adds the marker for you.',
+    )
+    .requiredOption('--type <type>', 'Comment type: Review, Reply, Status, CI, Loop (required)')
+    .option('--severity <severity>', 'Finding severity (Review only): Blocker, ShouldFix, Suggestion')
+    .option('--platform <ai-platform>', 'AI platform that posts the comment, such as Claude; AI when omitted')
+    .action((options: CommentMarkerOptions) => {
+      commentMarkerCommand(options);
+    });
 
   // Show help if no command provided
   program.action(() => {

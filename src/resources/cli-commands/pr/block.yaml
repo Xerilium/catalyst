@@ -11,7 +11,7 @@ inputs:
     description: GitHub PR number that waits
     required: true
   - string: blocked-by
-    description: Comma-separated PRs or issues it waits on, as owner/repo#N, #N or N
+    description: "Comma-separated PRs or issues it waits on, as owner/repo#N, #N or N"
     required: true
   - string: platform
     description: AI platform that posts the comment, such as Claude; AI when omitted

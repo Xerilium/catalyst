@@ -54,8 +54,12 @@ Developer needs to interact with Catalyst from the terminal so that playbooks ca
   - CLI uses `Engine.run()` for execution (via existing `runCommand()`)
   - Commands appear in `catalyst --help` output
 
+- **FR:cli.dynamic.subcommands** (P2): CLI MUST expose each playbook in `cli-commands/{command}/` as `catalyst {command} {subcommand}`
+  - **FR:cli.dynamic.subcommands.bare** (P2): CLI MUST run the `{command}` playbook when no subcommand is named
+  - **FR:cli.dynamic.subcommands.help** (P2): CLI MUST show the usage, description, and options of the bare command and every subcommand in `catalyst {command} --help`
+
 - **FR:cli.dynamic.input-flags** (P2): CLI MUST expose each declared playbook input as a `--<input>` option alongside `-i <input>=<value>`
-  - Option description comes from the input's `description`, with any `allowed` values listed
+  - Option description comes from the input's `description`, with any `allowed` values listed and required inputs marked
   - The named option takes precedence when both set the same input
     > - @req FR:cli.dynamic.positional.precedence
   - Inputs whose names collide with a command's own options are skipped
