@@ -33,5 +33,6 @@ const ICONS: Record<AiTool, ComponentType<{ className?: string; linked?: boolean
  */
 export function AiToolIcon({ tool, className, linked }: { tool: AiTool; className?: string; linked?: boolean }) {
   const Icon = ICONS[tool];
-  return <Icon className={className} linked={linked} />;
+  // Only the marks of this file take `linked`; a Fluent icon would pass it on to the DOM.
+  return <Icon className={className} {...(Icon === ClaudeMark ? { linked } : {})} />;
 }
