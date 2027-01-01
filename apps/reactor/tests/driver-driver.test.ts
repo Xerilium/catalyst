@@ -1481,10 +1481,10 @@ describe('PR context and status in the driver', () => {
     expect(decisions.open('o/r#7')).toBeUndefined();
   });
   // @req FR:reactor/sweep-driver/run.limit.repeat
-  it('holds a PR after 4 runs of one kind in an hour, whatever asks for more, and starts again later', async () => {
+  it('holds a PR after 4 runs of one kind in an hour, and an ask of the owner runs it anyway', async () => {
     const r = rig();
     r.driver.start();
-    const ask = async () => { r.dispatcher.dispatch({ key: 'o/r#9', kind: 'sweep', repoClass: 'other', command: '/c sweep', origin: 'owner' }); await r.driver.tick(); await flush(); };
+    const ask = async (origin = 'tori') => { r.dispatcher.dispatch({ key: 'o/r#9', kind: 'sweep', repoClass: 'other', command: '/c sweep', origin: origin as 'tori' }); await r.driver.tick(); await flush(); };
     for (let i = 0; i < 6; i++) {
       await ask();
       r.fx.started.at(-1)?.finish({ status: 'done' });
@@ -1492,10 +1492,15 @@ describe('PR context and status in the driver', () => {
       await flush();
     }
     expect(r.fx.started).toHaveLength(4);
-    r.clock.fire(3_600_001);
-    await r.driver.tick();
-    await flush();
+    // The owner is the override.
+    await ask('owner');
     expect(r.fx.started).toHaveLength(5);
+    r.fx.started.at(-1)!.finish({ status: 'done' });
+    await r.driver.idle();
+    await flush();
+    r.clock.fire(3_600_001);
+    await ask();
+    expect(r.fx.started).toHaveLength(6);
   });
   // @req FR:reactor/sweep-driver/status.enobufs
   it('says which release is needed in a notice, with no card, when the status update overflows the output buffer', async () => {

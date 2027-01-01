@@ -453,9 +453,10 @@ export function createDriver(d: DriverDeps): Driver {
   const runsLately = (w: { key: string; kind: string }): number[] => (startedRuns.get(`${w.kind} ${w.key.toLowerCase()}`) ?? []).filter((t) => clock.now() - t < HOUR_MS);
   const repeatGate = (w: Work): string | undefined => {
     if (w.kind === 'update-status' || runsLately(w).length < RUNS_PER_HOUR) { toldLimit.delete(`${w.kind} ${w.key.toLowerCase()}`); return undefined; }
-    const why = `${RUNS_PER_HOUR} ${w.kind} runs in the last hour. Reactor waits, in case something is repeating`;
+    const [many, again] = w.kind === 'sweep' ? ['sweeps', 'Choose Sweep'] : w.kind === 'review' ? ['reviews', 'Choose Review'] : w.kind === 'loop' ? ['loops', 'Choose Loop'] : ['AI runs', 'Ask again'];
+    const why = `Paused after ${RUNS_PER_HOUR} ${many} in the last hour. ${again} to run it now`;
     const id = `${w.kind} ${w.key.toLowerCase()}`;
-    if (!toldLimit.has(id)) { toldLimit.add(id); log('driver.repeat', { key: w.key, kind: w.kind }); addNote({ key: w.key, kind: 'check', level: 'warning', text: `Held ${prLabel(w.key, d.values()['queue.names'])}: ${why}.` }); }
+    if (!toldLimit.has(id)) { toldLimit.add(id); log('driver.repeat', { key: w.key, kind: w.kind }); addNote({ key: w.key, kind: 'check', level: 'warning', text: `${prLabel(w.key, d.values()['queue.names'])}: ${why}.` }); }
     return why;
   };
   /** What holds the other work of a PR, in words that say what to do. @req FR:reactor/sweep-driver/release.unheld */
@@ -477,6 +478,8 @@ export function createDriver(d: DriverDeps): Driver {
       const prev = asks.get(r.id);
       asks.set(r.id, n);
       if (first || (prev !== undefined && n <= prev)) continue;
+      // The owner overrides the hourly run limit. @req FR:reactor/sweep-driver/run.limit.repeat
+      if (r.origin === 'owner' || r.origin === 'run-now') startedRuns.delete(`${r.kind} ${r.key.toLowerCase()}`);
       tries.delete(r.id); failedAt.delete(r.id); cancelledAt.delete(r.id); noted.delete(r.id);
       gaveUp.delete(r.key.toLowerCase());
       const park = `${r.key}|${r.kind}`.toLowerCase();
