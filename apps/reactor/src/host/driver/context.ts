@@ -59,6 +59,8 @@ export function renderContext(c: PrContext): string {
     ...(json === '{}' ? [] : ['', `<!-- reactor-data ${json} -->`]),
   ].join('\n');
 }
+/** What a reader of the comment sees. */
+const visibleOf = (body: string): string => body.replace(/<!-- reactor-data .*? -->/g, '').replace(/\r/g, '').trim();
 const dataOf = (body: string): { lastReport?: string; sessionId?: string } => {
   try { return JSON.parse(DATA.exec(body)?.[1] ?? '{}') as { lastReport?: string; sessionId?: string }; } catch { return {}; }
 };
@@ -194,6 +196,9 @@ export function createContextStore({
     // A PR of another author gets no new notes; extra ones from before are still hidden.
     if (!mine(key)) { await w.tidyComments?.(`${p.owner}/${p.repo}`, p.n, CONTEXT_MARKER); return; }
     if (!hasVisible(c) && !cloud && !(await w.findComment(`${p.owner}/${p.repo}`, p.n, CONTEXT_MARKER))) return;
+    // A hidden report is new text after every run, and each edit made a repo bot act. A cloud run reads the hidden part, so it is always written. @req FR:reactor/sweep-driver/context.write.visible
+    const held = cloud ? undefined : (await w.findComment(`${p.owner}/${p.repo}`, p.n, CONTEXT_MARKER))?.body;
+    if (held !== undefined && visibleOf(held) === visibleOf(body)) { await w.tidyComments?.(`${p.owner}/${p.repo}`, p.n, CONTEXT_MARKER); return; }
     await w.putComment(`${p.owner}/${p.repo}`, p.n, CONTEXT_MARKER, body);
   };
   return {

@@ -105,6 +105,17 @@ describe('PR context', () => {
     expect((await x.store.load('o/r#5'))!.lastReport).toBe('from GitHub');
     expect(x.files.has(x.cache)).toBe(true);
   });
+  // @req FR:reactor/sweep-driver/context.write.visible
+  it('leaves the comment alone when only the hidden report and session would change', async () => {
+    const x = rig();
+    await x.store.save('o/r#5', { report: REPORT, sessionId: 'sess-1234567' });
+    await x.store.save('o/r#5', { report: `Reworded result.\n\n${REPORT}`, sessionId: 'sess-7654321' });
+    expect(x.gh.puts).toHaveLength(1);
+    // The cache keeps the newest report for the next run.
+    expect((await x.store.load('o/r#5'))!.sessionId).toBe('sess-7654321');
+    await x.store.save('o/r#5', { report: 'Done.\n\n## Decisions\n- A new one' });
+    expect(x.gh.puts).toHaveLength(2);
+  });
   // @req FR:reactor/sweep-driver/cloud.track
   it('keeps the run line of a cloud run last when it writes the comment again', async () => {
     const x = rig(`${renderContext(EMPTY_CONTEXT)}\n\nreactor-run:r9`);
