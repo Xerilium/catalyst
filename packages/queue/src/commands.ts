@@ -16,12 +16,16 @@ export const LOOP_ROUNDS = 5;
  * Source: the review and update steps of a PR sweep worker for a non-Catalyst repo.
  * @req FR:reactor/actions/dispatch.command.fallback
  */
+/** How a run without Catalyst marks its comments and closes threads, so it acts like one with it. */
+const TAG = 'start each GitHub comment with ⚛️ [Catalyst][your AI tool]';
+const THREADS = 'push a fix before you resolve its thread, resolve each thread your reply settles, and leave open only a question or a hold';
+
 export const FALLBACK = {
   source: 'The review and update steps of a PR sweep worker',
-  review: '/pr-review autonomous, escalate anything that changes UX/API or product quality',
-  update: "/pr-update autonomous, validate feedback, don't guess; research-analyze-act unbiased in best interest of {repo} users; escalate anything that changes UX/API or risks negative impact to product quality for human review",
+  review: `/pr-review autonomous, escalate anything that changes UX/API or product quality; ${TAG}`,
+  update: "/pr-update autonomous, validate feedback, don't guess; research-analyze-act unbiased in best interest of {repo} users; escalate anything that changes UX/API or risks negative impact to product quality for human review; " + TAG + '; ' + THREADS,
   /** What Reactor changed so the guidance fits any repo and names the PR. */
-  adapted: ['"own PR" is read as a PR the signed-in owner authored', '{pr} is added after the command name'],
+  adapted: ['"own PR" is read as a PR the signed-in owner authored', '{pr} is added after the command name', 'the comment tag and the thread rule are added at the end'],
 };
 
 /** The PR commands a repo has, as the name to run for each step: its own setting, else an installed one such as `/pr-review`. Absent means the agent does the step. */
@@ -35,12 +39,12 @@ export interface PrCommands { review?: string; update?: string }
  */
 const STEP = {
   review: (cmd?: string) => (cmd ? `Review it with ${cmd}` : 'Review the diff yourself for correctness, tests, and UX or API impact'),
-  update: (cmd?: string) => (cmd ? `Fix the real findings, and answer and resolve the review threads, with ${cmd}` : 'Fix the real findings yourself: Edit, commit, and push to the PR branch, then answer and resolve the review threads'),
+  update: (cmd?: string) => (cmd ? `Fix the real findings, and answer the review threads, with ${cmd}` : 'Fix the real findings yourself: Edit, commit, and push to the PR branch, then answer the review threads'),
 };
 export function fallbackLoop(own?: RepoCommands, has?: PrCommands): string {
   const review = own?.review || has?.review;
   const update = own?.update || has?.update;
-  return `Run rounds on PR {pr} of {repo} until clean, at most ${LOOP_ROUNDS} rounds. Each round: 1) ${STEP.review(review)}. 2) ${STEP.update(update)}. 3) Wait for the checks and fix each failure. Stop when a round finds nothing new, the checks pass, and no thread is open. Never merge and never add or remove a label. Escalate anything that changes UX or API or product quality with a REACTOR-QUESTION line. End with one final line: REACTOR-LOOP: clean | dirty | escalated.`;
+  return `Run rounds on PR {pr} of {repo} until clean, at most ${LOOP_ROUNDS} rounds. Each round: 1) ${STEP.review(review)}. 2) ${STEP.update(update)}. 3) Wait for the checks and fix each failure. Stop when a round finds nothing new, the checks pass, and no thread is open. In each round, ${THREADS}; ${TAG}. Never merge and never add or remove a label. Escalate anything that changes UX or API or product quality with a REACTOR-QUESTION line. End with one final line: REACTOR-LOOP: clean | dirty | escalated.`;
 }
 
 /** The default command of a step, with `{pr}` and `{repo}` left in, for a placeholder. */

@@ -129,9 +129,13 @@ describe('repo class and commands', () => {
   });
   // @req FR:reactor/actions/dispatch.command.fallback
   it('falls back to the bundled guidance, word for word, for the repo', () => {
-    expect(commandFor('review', 'other', 'o/r', 5, {})).toBe('/pr-review 5 autonomous, escalate anything that changes UX/API or product quality');
-    expect(commandFor('sweep', 'other', 'o/r', 5, {}, true)).toBe("/pr-update 5 autonomous, validate feedback, don't guess; research-analyze-act unbiased in best interest of o/r users; escalate anything that changes UX/API or risks negative impact to product quality for human review");
+    expect(commandFor('review', 'other', 'o/r', 5, {})).toBe('/pr-review 5 autonomous, escalate anything that changes UX/API or product quality; start each GitHub comment with ⚛️ [Catalyst][your AI tool]');
+    expect(commandFor('sweep', 'other', 'o/r', 5, {}, true)).toBe("/pr-update 5 autonomous, validate feedback, don't guess; research-analyze-act unbiased in best interest of o/r users; escalate anything that changes UX/API or risks negative impact to product quality for human review; start each GitHub comment with ⚛️ [Catalyst][your AI tool]; push a fix before you resolve its thread, resolve each thread your reply settles, and leave open only a question or a hold");
     expect(fallbackCommand('update')).toContain('{repo} users');
+    // Without Catalyst the run must still tag its comments and close the threads it settles.
+    for (const s of ['review', 'update', 'loop'] as const) expect(fallbackCommand(s)).toContain('⚛️ [Catalyst]');
+    expect(fallbackCommand('update')).toContain('resolve each thread your reply settles');
+    expect(fallbackCommand('loop')).toContain('resolve each thread your reply settles');
     expect(FALLBACK.source).toContain('PR sweep worker');
   });
   it('reads bad command text as no commands', () => {
