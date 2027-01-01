@@ -35,7 +35,8 @@ describe('the read-only rule', () => {
     }
   });
   it('allows the read tools and the page and issue tools, and nothing is refused with no PR attached', () => {
-    for (const tool of ['Read', 'Glob', 'Grep', 'LS', 'TodoWrite', 'AskUserQuestion', 'mcp__reactor__read_web_page', 'mcp__reactor__file_catalyst_issue']) expect(contextRefusal(tool, {}, a), tool).toBeUndefined();
+    // ToolSearch only loads a tool: without it Tori cannot reach message_agent, the handoff.
+    for (const tool of ['ToolSearch', 'Read', 'Glob', 'Grep', 'LS', 'TodoWrite', 'AskUserQuestion', 'mcp__reactor__read_web_page', 'mcp__reactor__file_catalyst_issue']) expect(contextRefusal(tool, {}, a), tool).toBeUndefined();
     expect(contextRefusal('Bash', { command: 'ls' }, undefined)).toBeUndefined();
   });
 });
@@ -59,7 +60,7 @@ describe('read-only investigation with a PR attached', () => {
     for (const command of ok) expect(contextRefusal('Bash', { command }, a), command).toBeUndefined();
   });
   it('refuses writes, merges, labels, pushes, redirects and chained or nested writes, and says what to do instead', () => {
-    for (const command of no) expect(contextRefusal('Bash', { command }, a), command).toMatch(/cannot do that.*help and fix/);
+    for (const command of no) expect(contextRefusal('Bash', { command }, a), command).toMatch(/cannot do that.*message_agent/);
   });
 });
 
