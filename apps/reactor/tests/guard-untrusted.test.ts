@@ -142,7 +142,8 @@ describe('a run on a PR', () => {
     expect(await prOwned(gh('me', false), 'o/r#5')).toBe(true);
     expect(await prOwned(gh('me', true), 'o/r#5')).toBe(false);
     expect(await prOwned(gh('them', false), 'o/r#5')).toBe(false);
-    expect(await prOwned(gh('them', false), 'o/r#5', () => true)).toBe(false);
+    expect(await prOwned(gh('them', false), 'o/r#5', () => true)).toBe(true);
+    expect(await prOwned(gh('them', true), 'o/r#5', () => true)).toBe(false);
     expect(await prOwned(async () => { throw new Error('offline'); }, 'o/r#5')).toBe(false);
   });
 });

@@ -357,8 +357,8 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
     // A failed login read is not kept, so the next run reads it again.
     const known = /^[\w-]+(?:\[bot\])?$/.test(me);
     if (!known) memo.delete('me');
-    // A bot PR the owner took over is theirs as well. @req FR:reactor/sweep-driver/prep.push.takeover
-    const mine = (!!me && j.author?.login?.toLowerCase() === me.toLowerCase()) || (j.author?.is_bot === true && KNOWN_BOT.test(j.author.login ?? '') && takenOver(w.key));
+    // A PR the owner took over is theirs as well. @req FR:reactor/sweep-driver/prep.push.takeover
+    const mine = (!!me && j.author?.login?.toLowerCase() === me.toLowerCase()) || takenOver(w.key);
     if (!known && !mine && !j.isCrossRepository) return undefined;
     if (!j.headRefName || !j.baseRefName) return undefined;
     const def = await once(`default ${repo.toLowerCase()}`, async () => (await run('gh', ['repo', 'view', '-R', repo, '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'], { cwd: dir })).out.trim());

@@ -1085,7 +1085,9 @@ describe('PR prep in the ui executor', () => {
     // A bot PR the owner took over is theirs to push to. @req FR:reactor/sweep-driver/prep.push.takeover
     expect(await bypassFor('app/dependabot', false, true, true)).toBe(true);
     expect(await bypassFor('app/dependabot', false, true)).toBeUndefined();
-    expect(await bypassFor('someone', false, false, true)).toBeUndefined();
+    // A PR of a person the owner took over is trusted too, and a fork never is. @req FR:reactor/sweep-driver/switch.untrusted.takeover
+    expect(await bypassFor('someone', false, false, true)).toBe(true);
+    expect(await bypassFor('someone', true, false, true)).toBeUndefined();
   });
   // @req FR:reactor/sweep-driver/prep.order
   it('rebases a branch with an old Catalyst before the session starts, and stops the run with the conflict files when the rebase conflicts', async () => {

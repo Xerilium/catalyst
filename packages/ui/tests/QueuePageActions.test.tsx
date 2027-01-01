@@ -94,7 +94,7 @@ describe('actions', () => {
     expect(top[2]).toHaveAttribute('title', expect.not.stringContaining('(c)'));
     const menuEl = screen.getByRole('menu');
     const list = [...menuEl.children].filter((c) => c !== bar).map((c) => (c.getAttribute('role') === 'separator' || c.className.includes('Divider') ? '|' : c.textContent)).filter((x) => x !== '');
-    expect(list.join(',')).toBe('|,Approve,Live test,Assist,AI can only read and comment. It cannot change the code.,Importance,Assign…,Snooze');
+    expect(list.join(',')).toBe('|,Approve,Live test,Assist,Importance,Assign…,Snooze');
     expect(screen.queryByRole('menuitem', { name: 'Done' })).toBeNull();
     const rel = screen.getByRole('menuitem', { name: 'Importance' });
     expect(rel).toHaveAttribute('aria-haspopup', 'menu');

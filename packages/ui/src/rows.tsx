@@ -408,7 +408,7 @@ export function ActionMenu({ held = false, runNow = false, chat, kind, labels, f
     }
     if (k === 'live' && flags.includes('live')) return <MenuItem key={k} icon={<Dismiss16Regular />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{S.act_unlive}</MenuItem>;
     if (k === 'loop' || k === 'loop-autopilot') return <MenuItem key={k} icon={<KindIcon kind={k} />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{actionName(k)}</MenuItem>;
-    return <MenuItem key={k} icon={<KindIcon kind={k} />} title={k === 'autopilot' && draft ? S.autopilotDraftHint : actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{bot && k === 'approve' ? S.act_approveOnly : actionName(k)}</MenuItem>;
+    return <MenuItem key={k} icon={<KindIcon kind={k} />} title={(k === 'assist' || k === 'sweep') && !own && !adopted ? S.aiReadOnly : k === 'autopilot' && draft ? S.autopilotDraftHint : actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{bot && k === 'approve' ? S.act_approveOnly : actionName(k)}</MenuItem>;
   };
   // Left and Right move along the bar, Down leaves it for the list, and Up from the first list item comes back. @req FR:reactor/board-page/act.select.bar.keys
   const onBarKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -447,9 +447,6 @@ export function ActionMenu({ held = false, runNow = false, chat, kind, labels, f
                 </MenuPopover>
               </Menu>
             )
-            : k === 'assist' && !own && !adopted
-            // @req FR:reactor/sweep-driver/switch.untrusted.tools.note
-            ? <Fragment key={k}>{listItem(k)}<div role="presentation" className="rx-mi-note">{S.aiReadOnly}</div></Fragment>
             : listItem(k)))}
           {loadMilestones && onMilestone && <MilestoneMenu current={milestoneName} disabled={!!busy || !!milestoneBusy} load={loadMilestones} column={column} onPick={(p) => { setMenuOpen(false); onMilestone(p); }} />}
           {onBlocks && <MenuItem key="blocked-by" icon={<BranchRequest16Regular aria-hidden />} title={S.blockedByHint} disabled={!!busy} onClick={() => onBlocks('blockedBy')}>{S.blockedByItem}</MenuItem>}

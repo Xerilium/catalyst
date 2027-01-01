@@ -269,7 +269,7 @@ export async function prOwned(gh: (cmd: string, args: string[]) => Promise<strin
   try {
     const j = JSON.parse(await read(['pr', 'view', n, '--repo', repo, '--json', 'author,isCrossRepository'])) as { author?: { login?: string; is_bot?: boolean }; isCrossRepository?: boolean };
     if (j.isCrossRepository !== false || !j.author?.login) return false;
-    if (j.author.is_bot === true && KNOWN_BOT.test(j.author.login) && takenOver(key)) return true;
+    if (takenOver(key)) return true;
     const me = (await read(['api', 'user', '--jq', '.login'])).trim();
     return !!me && j.author.login.toLowerCase() === me.toLowerCase();
   } catch { return false; }

@@ -141,8 +141,10 @@ describe('the Catalyst of a PR the owner did not write', () => {
     ['app/renovate', true, false, true, true],
     ['app/dependabot', true, true, true, false],
     ['app/dependabot', true, false, false, false],
-    ['app/some-app', true, false, true, false],
-    ['teammate', false, false, true, false],
+    ['app/some-app', true, false, true, true],
+    ['teammate', false, false, true, true],
+    ['teammate', false, true, true, false],
+    ['teammate', false, false, false, false],
   ])('trusts %s (bot %s, fork %s, taken over %s): %s', async (login, is_bot, fork, taken, owned) => {
     const gh = async (_c: string, a: string[]) => (a[0] === 'api' ? 'me' : JSON.stringify({ isCrossRepository: fork, author: { login, is_bot } }));
     expect(await prOwned(gh, 'o/r#5', () => taken)).toBe(owned);

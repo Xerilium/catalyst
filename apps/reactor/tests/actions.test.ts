@@ -496,9 +496,9 @@ describe('act', () => {
     await expect(person.a.act('o/r#5', { kind: 'assign-me' })).rejects.toMatchObject({ status: 409 });
     expect(adopt).toHaveBeenCalledTimes(1);
   });
-  // @req FR:reactor/sweep-driver/switch.untrusted.bots
-  it('records a takeover when GitHub assigns a bot PR, and none for the PR of a person', async () => {
-    for (const [bot, times] of [[true, 1], [false, 0]] as const) {
+  // @req FR:reactor/sweep-driver/switch.untrusted.takeover
+  it('records a takeover when GitHub assigns the PR of a bot or a person', async () => {
+    for (const [bot, times] of [[true, 1], [false, 1]] as const) {
       const adopt = vi.fn();
       const x = make({ writer: async () => stubWriter({ assign: vi.fn(async () => undefined), me: vi.fn(async () => 'me'), authoredBy: vi.fn(async () => ({ login: bot ? 'dependabot[bot]' : 'dev', bot })) }), adopted: { adopt, handOff: vi.fn() } });
       await x.a.act('o/r#5', { kind: 'assign-me' });

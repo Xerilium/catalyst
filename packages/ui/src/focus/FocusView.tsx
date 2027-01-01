@@ -430,6 +430,8 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     setDone(nd);
     advance({ done: nd });
   };
+  /** @req FR:reactor/sweep-driver/switch.untrusted.tools.note */
+  const readHint = (a: CardAction) => (row && aiReadsOnly(row) && (a.kind === 'assist' || a.kind === 'sweep') ? S.aiReadOnly : undefined);
   const run = (a: CardAction) => {
     if (!row) return;
     if (a.run === 'review') { open(row.url, { external: true }); return; }
@@ -818,12 +820,11 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
                   )}
                   {!preparing && concernsMore > 0 && <p className="rx-fo-cmore" data-testid="focus-concerns-more">{t('focusConcernsMore', { n: concernsMore })}</p>}
                   {preparing ? <div className="rx-fo-skel" aria-hidden data-testid="focus-skel"><span /><span /></div> : <div className="rx-fo-acts" role="group" aria-label={S.focusActions}>
-                    {primary && <Button appearance="primary" size="large" data-primary data-testid="focus-primary" onClick={() => run(primary)}>{primary.label}</Button>}
-                    {secondary && <Button appearance="secondary" size="small" data-testid={`focus-alt-${secondary.id}`} onClick={() => run(secondary)}>{secondary.label}</Button>}
+                    {primary && <Button appearance="primary" size="large" data-primary data-testid="focus-primary" title={readHint(primary)} onClick={() => run(primary)}>{primary.label}</Button>}
+                    {secondary && <Button appearance="secondary" size="small" data-testid={`focus-alt-${secondary.id}`} title={readHint(secondary)} onClick={() => run(secondary)}>{secondary.label}</Button>}
                     {overflowMenu}
                   </div>}
                   {/* @req FR:reactor/sweep-driver/switch.untrusted.tools.note */}
-                  {!preparing && row && aiReadsOnly(row) && [primary, secondary].some((a) => a?.kind === 'assist' || a?.kind === 'sweep') && <p className="rx-fo-why" data-testid="focus-readonly">{S.aiReadOnly}</p>}
                 </>
             )}
           </section>

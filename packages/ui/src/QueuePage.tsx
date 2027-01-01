@@ -71,7 +71,7 @@ import { FollowupsContext, useFollowups } from './followups';
 import { FollowupRowItem, followupRows, isFollowupRow } from './FollowupsGroup';
 import { SuggestionRowItem, isSuggestionRow, suggestionRows, useSuggestions } from './SuggestionsGroup';
 import { scopeRows, type ScopeCounts, type ScopeKind } from './noticeScope';
-import { choseFirst, replyText, aiReadsOnly } from './actionSets';
+import { choseFirst, replyText } from './actionSets';
 import { CloudSetupDialog } from './CloudSetup';
 import { SetupDialog } from './SetupDialog';
 import { createNoticeGate } from './noticeGate';
@@ -495,8 +495,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   loadRef.current = load;
 
   // While the host works on intents, the page asks again until they end. @req FR:reactor/board-page/act.optimistic.journal
-  const pendingActs = useRef(new Map<string, { label: string; pr: string; note: string }>());
-  useEffect(() => { for (const [k, v] of [...pendingActs.current]) if (!intents[k]) { pendingActs.current.delete(k); gate.speak({ action: v.label, rowKey: k, input: { text: `${t('actDone', { action: v.label, pr: v.pr })}${v.note}`, kind: 'done', key: prNoticeKey(k) } }); } }, [intents]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pendingActs = useRef(new Map<string, { label: string; pr: string }>());
+  useEffect(() => { for (const [k, v] of [...pendingActs.current]) if (!intents[k]) { pendingActs.current.delete(k); gate.speak({ action: v.label, rowKey: k, input: { text: `${t('actDone', { action: v.label, pr: v.pr })}`, kind: 'done', key: prNoticeKey(k) } }); } }, [intents]); // eslint-disable-line react-hooks/exhaustive-deps
   const pendingN = Object.keys(intents).length;
   const pendingRef = useRef(0);
   pendingRef.current = pendingN;
@@ -1004,10 +1004,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       else {
         // The one builder: the PR, the label of the action, and the state; a pending intent ends as done when the host drops it. @req FR:reactor/board-page/notify.pr.replace
         const pr = prName(row.repo, row.number); const label = progressAction(kind);
-        // @req FR:reactor/sweep-driver/switch.untrusted.tools.note
-        const note = kind === 'assign-me' && aiReadsOnly(row) && !row.detail?.bot ? ` ${S.aiReadOnly}` : '';
-        if (r?.pending) pendingActs.current.set(key, { label, pr, note });
-        gate.speak({ action: label, rowKey: key, input: { text: `${r?.pending || r?.message ? prSentence(pr, label, r.message) : t('actDone', { action: label, pr })}${note}`, kind: r?.pending ? 'info' : 'done', ...(r?.pending ? { state: 'working' as const } : {}), key: prNoticeKey(key), ...(undo ? { undo } : {}) } });
+        if (r?.pending) pendingActs.current.set(key, { label, pr });
+        gate.speak({ action: label, rowKey: key, input: { text: `${r?.pending || r?.message ? prSentence(pr, label, r.message) : t('actDone', { action: label, pr })}`, kind: r?.pending ? 'info' : 'done', ...(r?.pending ? { state: 'working' as const } : {}), key: prNoticeKey(key), ...(undo ? { undo } : {}) } });
       }
     } catch (e) {
       const message = errorText(e);
