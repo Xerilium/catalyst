@@ -1,6 +1,8 @@
 /** What a run or a chat publishes on GitHub: each comment, review, and reply is marked as AI, and none asks the owner. */
 
 export interface PublishContext {
+  /** The owner asked for a verdict in this chat. */
+  asked?: boolean;
   /** The text of a file of the working folder, or undefined. */
   read(file: string): string | undefined;
   /** The login of the signed-in owner. */
@@ -167,7 +169,7 @@ export function checkPublish(source: string, ctx: PublishContext, depth = 0): st
         const a = args[k]!.v;
         if (/^(?:-b|-F|-R|--body|--body-file|--repo)$/.test(a)) { k++; continue; }
         // Short flags may be joined, up to the first one that takes a value.
-        if (/^--(?:approve|request-changes)(?:=|$)/.test(a) || (/^-[a-zA-Z]/.test(a) && /[ar]/.test(a.slice(1).split(/[bFR=]/)[0]!))) return verdict;
+        if (!ctx.asked && (/^--(?:approve|request-changes)(?:=|$)/.test(a) || (/^-[a-zA-Z]/.test(a) && /[ar]/.test(a.slice(1).split(/[bFR=]/)[0]!)))) return verdict;
       }
     }
     if ((sub === 'pr' || sub === 'issue') && (verb === 'comment' || verb === 'review')) {
@@ -187,13 +189,13 @@ export function checkPublish(source: string, ctx: PublishContext, depth = 0): st
       const method = (values('X', 'method')[0]?.v ?? (fields.size || input ? 'POST' : 'GET')).toUpperCase();
       if (args.some((a) => a.v === 'graphql')) {
         const query = fields.get('query')?.() ?? '';
-        for (const [key, value] of fields) if ((key === 'event' || key.endsWith('[event]')) && decides(value())) return verdict;
+        for (const [key, value] of fields) if (!ctx.asked && ((key === 'event' || key.endsWith('[event]')) && decides(value()))) return verdict;
         if (/\bmutation\b/.test(query) && /addPullRequestReview\b|submitPullRequestReview\b/.test(query)) {
           // An input that arrives whole in a variable cannot be read.
-          if (/\binput\s*:\s*\$/.test(query)) return verdict;
+          if (!ctx.asked && (/\binput\s*:\s*\$/.test(query))) return verdict;
           for (const m of query.matchAll(/\bevent\s*:\s*(?:\$(\w+)|(\w+))/g)) {
             const event = m[1] ? fields.get(m[1])?.() : m[2];
-            if (!/^(?:COMMENT|PENDING)$/i.test((event ?? '').trim())) return verdict;
+            if (!ctx.asked && (!/^(?:COMMENT|PENDING)$/i.test((event ?? '').trim()))) return verdict;
           }
         }
         if (!/\bmutation\b/.test(query) || !/addComment\b|addPullRequestReview\w*|submitPullRequestReview|updatePullRequestReview\w*|updateIssueComment/.test(query)) continue;
@@ -204,8 +206,8 @@ export function checkPublish(source: string, ctx: PublishContext, depth = 0): st
           const find = (x: unknown): void => { if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) { if (k === 'event' && typeof v === 'string') events.push(v); else find(v); } };
           if (input !== undefined) try { find(JSON.parse(file(input) ?? '')); } catch { /* the body check below refuses what it cannot read */ }
           const review = args.some((a) => /\/reviews(?:\/|$|\?)/.test(a.v));
-          if (events.some((e) => decides(e) || (review && /[$`]/.test(e ?? '')))) return verdict;
-          if (args.some((a) => /[?&]event=(?:APPROVE|REQUEST_CHANGES)/i.test(a.v))) return verdict;
+          if (!ctx.asked && (events.some((e) => decides(e) || (review && /[$`]/.test(e ?? ''))))) return verdict;
+          if (!ctx.asked && (args.some((a) => /[?&]event=(?:APPROVE|REQUEST_CHANGES)/i.test(a.v)))) return verdict;
         }
         if (method === 'GET' || method === 'DELETE' || !args.some((a) => /\/(?:comments|replies|reviews)(?:\/|$|\?)/.test(a.v))) continue;
         for (const [key, value] of fields) if (key === 'body' || key.endsWith('[body]')) bodies.push(value());

@@ -142,8 +142,8 @@ export function checkCommand(input: string, script: (name: string) => string | u
     if (untrusted) {
       const at = '(?:^|[;&|(\\n`{]|\\$\\()\\s*(?:[A-Za-z_]\\w*=\\S*\\s+)*';
       const only = 'A run on a PR the owner did not write MUST only read with git and find.';
-      if (new RegExp(at + 'git(?:\\s+(?:-C\\s*\\S+|--no-pager|-P))*\\s+(?!-C|--no-pager|-P\\b|(?:status|log|diff|show)(?![\\w-]))[^\\s;&|]').test(code)) return only;
-      if (/\bgit\b[^;&|\n]*\s--(?:outp|ext|textc)/.test(code) || /\bfind\b[^;&|\n]*\s-(?:delete|exec|execdir|ok|okdir|fls|fprint\w*)(?![\w-])/.test(code)) return only;
+      if (new RegExp(at + 'git(?:\\s+(?:-C\\s*\\S+|--no-pager|-P))*\\s+(?!-C|--no-pager|-P\\b|(?:status|log|diff|show|blame|grep|ls-files|ls-tree|cat-file|rev-parse|rev-list|merge-base|shortlog|describe)(?![\\w-]))[^\\s;&|]').test(code)) return only;
+      if (/\bgit\b[^;&|\n]*\s--(?:outp|ext|textc|filt|open)/.test(code) || /\bgit\b[^;&|\n]*\sgrep\b[^;&|\n]*\s-[a-zA-Z]*O/.test(code) || /\bfind\b[^;&|\n]*\s-(?:delete|exec|execdir|ok|okdir|fls|fprint\w*)(?![\w-])/.test(code)) return only;
     }
     // @req FR:reactor/sweep-driver/switch.untrusted.catalyst
     if (untrusted && /(?:^|[\s\/;&|(])catalyst(?:\.js)?\s+(?:-\S+\s+)*(?:run|pr-loop|pr(?!\s+report\b))\b/.test(code)) return 'A run on a PR the owner did not write MUST NOT run catalyst, because it reads the playbooks of that PR.';
@@ -341,7 +341,7 @@ export function lexShell(text: string): { commands: ShellCommand[]; comments: [n
  * @req FR:reactor/sweep-driver/switch.untrusted.tools
  */
 export function checkReadOnly(input: string): string | undefined {
-  const NO = 'A run on a PR the owner did not write MUST only read and report.';
+  const NO = 'This PR is by another person, so AI must not run scripts or the code of the PR. Reading, commenting, reviewing, approving, and publishing your pending review are allowed.';
   const GIT = 'A run on a PR the owner did not write MUST only read with git and find.';
   const API = 'A run on a PR the owner did not write MUST only comment, review, reply, or react with gh api.';
   const unknown = /^[$\u0002\u0003]/;
@@ -460,7 +460,7 @@ export function checkReadOnly(input: string): string | undefined {
     else if (name === 'git') {
       let k = 1;
       while (words[k] === '-C' || words[k] === '--no-pager' || words[k] === '-P') k += words[k] === '-C' ? 2 : 1;
-      why = /^(?:status|log|diff|show)$/.test(words[k] ?? '') && !loose.length && !words.some((w) => unknown.test(w) || /^--(?:outp|ext|textc)/.test(w)) ? undefined : GIT;
+      why = /^(?:status|log|diff|show|blame|grep|ls-files|ls-tree|cat-file|rev-parse|rev-list|merge-base|shortlog|describe)$/.test(words[k] ?? '') && !loose.length && !words.some((w) => unknown.test(w) || /^--(?:outp|ext|textc|filt|open)/.test(w) || (words[k] === 'grep' && /^-[a-zA-Z]*O/.test(w))) ? undefined : GIT;
     } else if (name === 'gh') {
       if (a === 'api') why = api(words, loose);
       else if (a === 'pr' && (b === 'comment' || b === 'review')) why = post(words, loose);

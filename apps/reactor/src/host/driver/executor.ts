@@ -305,7 +305,7 @@ export const RESOLVE_TOOLS: readonly string[] = ['Bash(git rebase:*)', 'Bash(git
 export const PERMISSION_COMPLAINT = /(?:\b(?:allow|grant|permit|enable)\b[^.\n]{0,40}\b(?:gh|git|npx|bash|command|tool|permission)|(?:is|are|was|were)\s+(?:blocked|denied)\b[^.\n]{0,30}\bhere\b|(?:blocked|denied|refused)\s+by\s+(?:the\s+)?permission|\bpermission\s+(?:was\s+)?denied)/i;
 export const WORKTREE_TOOLS: readonly string[] = ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 /** All a run on a PR of another gets: read it, and report on it. The guard narrows `gh api` writes. @req FR:reactor/sweep-driver/switch.untrusted.tools */
-export const UNTRUSTED_TOOLS: readonly string[] = ['Read', 'Glob', 'Grep', 'Skill', 'Task', 'TodoWrite', ...['gh pr view', 'gh pr diff', 'gh pr checks', 'gh pr list', 'gh pr comment', 'gh pr review', 'gh issue view', 'gh api', 'git status', 'git log', 'git diff', 'git show', 'ls', 'cat', 'head', 'tail', 'wc', 'catalyst pr report'].map((c) => `Bash(${c}:*)`)];
+export const UNTRUSTED_TOOLS: readonly string[] = ['Read', 'Glob', 'Grep', 'Skill', 'Task', 'TodoWrite', ...['gh pr view', 'gh pr diff', 'gh pr checks', 'gh pr list', 'gh pr comment', 'gh pr review', 'gh issue view', 'gh api', 'git status', 'git log', 'git diff', 'git show', 'git blame', 'git grep', 'git ls-files', 'git ls-tree', 'git cat-file', 'git rev-parse', 'git rev-list', 'git merge-base', 'git shortlog', 'git describe', 'ls', 'cat', 'head', 'tail', 'wc', 'catalyst pr report'].map((c) => `Bash(${c}:*)`)];
 
 /** A `catalyst` whose `gh` output overflows its buffer. */
 const ENOBUFS = /ENOBUFS|ERR_CHILD_PROCESS_STDIO_MAXBUFFER/;

@@ -52,7 +52,7 @@ describe('chat routes', () => {
     const chat = { send: vi.fn(async () => ({ ok: true })), interrupt: vi.fn(async () => undefined), reset: vi.fn(async () => ({ ok: true as const })), settings: vi.fn(() => view({ plan: true })), view: () => view(), close: vi.fn(async () => undefined) };
     const { post, base } = await start(chat);
     expect(await (await post('/api/chat/c1/messages', { text: 'hi', interruptRun: true })).json()).toEqual({ ok: true });
-    expect(chat.send).toHaveBeenCalledWith('c1', { text: 'hi', interruptRun: true });
+    expect(chat.send).toHaveBeenCalledWith('c1', { text: 'hi', typed: true, interruptRun: true });
     expect((await post('/api/chat/c1/messages', { text: '' })).status).toBe(400);
     expect((await post('/api/chat/c1/interrupt', {})).status).toBe(200);
     expect(chat.interrupt).toHaveBeenCalledWith('c1');

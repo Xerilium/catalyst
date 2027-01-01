@@ -189,6 +189,8 @@ export interface ChatDeps {
   ownPr?: (key: string) => boolean;
   /** True when the owner wrote the PR in the repo itself; absent or any doubt, the chat is untrusted. @req FR:reactor/chat/guard.untrusted */
   trusted?: (key: string) => Promise<boolean>;
+  /** The review steps of Reactor's own Catalyst, which no PR can change. */
+  reviewGuide?: () => string | undefined;
   /** The agents of the owner; absent, the chat opens none. */
   agents?: AgentPort;
   sdk: AgentSdk;

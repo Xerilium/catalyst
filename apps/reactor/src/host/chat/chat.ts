@@ -27,7 +27,7 @@ import { CHAT_AGENT_POLL_MS, TORI_IDLE_MS } from '../limits';
 
 export type ChatResult = { ok: true; /** How a send-now ended when no step was interrupted: sent as a normal message, or gone out already. */ state?: 'sent' | 'already-sent' } | { ok: false; status: number; message: string; next?: ChatError['next'] };
 export interface Attachment { mediaType: string; data: string }
-export interface SendInput { /** Who wrote it; the owner when absent. Tori writes as reactor. */ from?: ChatSender; /** True once the thread shows the message, so the outbox never lists it twice. */ shown?: boolean; text: string; attachments?: Attachment[]; interruptRun?: boolean; /** Stop the step of the run that works, then deliver. */ now?: boolean }
+export interface SendInput { /** The owner typed this message in the chat. */ typed?: boolean; /** Who wrote it; the owner when absent. Tori writes as reactor. */ from?: ChatSender; /** True once the thread shows the message, so the outbox never lists it twice. */ shown?: boolean; text: string; attachments?: Attachment[]; interruptRun?: boolean; /** Stop the step of the run that works, then deliver. */ now?: boolean }
 
 const IMAGES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 /** The most base64 text of one image: about 5 MB of picture. */
@@ -55,6 +55,8 @@ interface Chat {
   commands: string[]; notice?: string; error?: ChatError;
   /** The PR is not of the owner, as read before the last query. */
   untrusted?: boolean;
+  /** The owner typed an ask to approve or request changes. */
+  asked?: boolean;
   busyBy?: { runId: string; action: string };
   /** When a message last went into the run that holds the session. */
   told?: number;
@@ -112,6 +114,9 @@ const askQuestions = (input: Record<string, unknown>): AskQuestion[] => {
 };
 
 const sentence = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+const VERDICT = /\b(?:approv(?:e|al)|request(?:ing)? (?:the )?changes)\b/i;
+const NOT_VERDICT = /\b(?:don['’]?t|do not|never|not|without|hold off on)\b[^.!?\n]{0,30}\b(?:approv|request)/i;
 
 export function createChat(d: ChatDeps): ChatApi {
   const chats = new Map<string, Chat>();
@@ -303,8 +308,14 @@ export function createChat(d: ChatDeps): ChatApi {
       // @req FR:reactor/sweep-driver/merge.asked
       'Never merge on your own, and never merge with gh, git, or the API. When the owner asks for `npx catalyst pr` on an Autopilot PR, run it as typed, with no added flag: It merges only when every gate is green, and that is allowed. If you do not run it, say why. Do not ask or tell the owner to merge: a green Autopilot PR merges with no help.',
     ];
+    // @req FR:reactor/chat/guard.untrusted.tools.told
+    if (c.untrusted) {
+      const guide = d.reviewGuide?.();
+      lines.push('Another person wrote this PR. You may read it, comment, review it, approve it, and publish the pending review of the owner: Do that with gh when the owner asks. Approve or request changes only then. Do not change files or run scripts or code of the PR.');
+      lines.push(guide ? `To review, read ${guide} and follow it. Skip each step that runs a script, and do not use the review skill.` : 'To review, read the diff. Do not use the review skill: It runs a script.');
+    }
     // A PR with no session loads through the Catalyst action of a sweep run, with the same context. @req FR:reactor/chat/open.session.fresh
-    if (fresh && c.kind === 'pr') lines.push(`Before you answer, load this PR the way a Reactor sweep run does: Use the Skill tool to run the Catalyst action catalyst:pr-update (catalyst:pr-review when the PR is by another author), read-only, with the PR number ${c.key.slice(c.key.indexOf('#') + 1)} as the only argument: No repo name, no alias, no owner. Do not push or comment until the owner asks.`);
+    if (fresh && c.kind === 'pr' && !c.untrusted) lines.push(`Before you answer, load this PR the way a Reactor sweep run does: Use the Skill tool to run the Catalyst action catalyst:pr-update (catalyst:pr-review when the PR is by another author), read-only, with the PR number ${c.key.slice(c.key.indexOf('#') + 1)} as the only argument: No repo name, no alias, no owner. Do not push or comment until the owner asks.`);
     if (fresh && c.seed) lines.push('The context of this PR:', c.seed);
     if (c.kind === 'reactor' && c.context) lines.push(contextBlock(c.context));
     if (d.terse?.() !== false) lines.push(TERSE_PROMPT);
@@ -319,7 +330,7 @@ export function createChat(d: ChatDeps): ChatApi {
    */
   const judge = (c: Chat, tool: string, input: Record<string, unknown>): { message: string; interrupt: boolean } | undefined => {
     const issue = /file_catalyst_issue$/.test(tool);
-    let why = (c.kind === 'reactor' ? contextRefusal(tool, input, c.context) : undefined) ?? decide(tool, input, { ...(c.cwd ? { cwd: c.cwd } : {}), plan: c.plan, ...(c.untrusted ? { untrusted: true } : {}), ...(d.owner?.() ? { owner: d.owner()! } : {}), ...(c.kind === 'pr' && d.ownPr?.(c.key) ? { ownPr: true } : {}), scripts: (n) => (c.cwd ? d.scripts?.(c.cwd)?.[n] : undefined), started: startedSessions(c.messages) });
+    let why = (c.kind === 'reactor' ? contextRefusal(tool, input, c.context) : undefined) ?? decide(tool, input, { ...(c.cwd ? { cwd: c.cwd } : {}), plan: c.plan, ...(c.untrusted ? { untrusted: true } : {}), ...(c.asked ? { asked: true } : {}), ...(d.owner?.() ? { owner: d.owner()! } : {}), ...(c.kind === 'pr' && d.ownPr?.(c.key) ? { ownPr: true } : {}), scripts: (n) => (c.cwd ? d.scripts?.(c.cwd)?.[n] : undefined), started: startedSessions(c.messages) });
     if (!why) return undefined;
     const message = denial(why);
     // Each refusal is one line of the app log, so a refusal that looks wrong can be traced. @req FR:reactor/chat/guard.refused
@@ -856,6 +867,8 @@ export function createChat(d: ChatDeps): ChatApi {
       if (!c) return { ok: false, status: 404, message: 'This chat is closed.' };
       const text = input.text.trim();
       if (!text && !input.attachments?.length) return { ok: false, status: 400, message: 'Write a message first.' };
+      // Only the owner's own words open a verdict, never an agent or a PR. @req FR:reactor/sweep-driver/switch.never.review
+      if (input.typed && VERDICT.test(text)) c.asked = !NOT_VERDICT.test(text);
       for (const a of input.attachments ?? []) {
         // @req FR:reactor/chat/parity.attach
         if (!IMAGES.has(a.mediaType) || typeof a.data !== 'string' || !a.data) return { ok: false, status: 400, message: 'Attach a PNG, JPEG, GIF, or WebP image.' };

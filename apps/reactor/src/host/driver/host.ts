@@ -49,7 +49,7 @@ import { pinStore } from '../pins';
 import { createLive, liveHandle, type ServerProc } from '../live';
 import { createSteps } from './steps';
 import { prLabel } from '@xerilium/catalyst-queue/settings';
-import { bundledCatalyst, createDeps, installOf } from './deps';
+import { bundledCatalyst, createDeps, installOf, bundledPlaybook } from './deps';
 import { readGate } from '../read-gate';
 import { causeOf, detailLine } from './errors';
 import { join } from 'node:path';
@@ -473,6 +473,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     instructions: instructionsFor,
     owner: () => board?.user,
     trusted: (k: string) => trustedPr(k),
+    reviewGuide: () => bundledPlaybook(appDir, 'review-pull-request.md'),
     ownPr: (k: string) => !!board?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k.toLowerCase())?.detail?.mine,
     repoFolder: (repo) => { const root = checkouts(); const dir = root ? join(root, repo.split('/')[1] ?? '') : ''; return dir && existsSync(dir) ? dir : undefined; },
     reactorFolder: () => reactorPath(),

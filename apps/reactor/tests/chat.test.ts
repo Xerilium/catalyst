@@ -58,6 +58,7 @@ function rig(o: { idleMs?: number; act?: import('../src/host/chat/types').ToriAc
     folder: { exists: (dir: string) => (dir === '/checkouts/other' ? true : o.exists ?? true), make: async (k, n) => { made.push(`${k}:${n ?? ''}`); return '/work/new'; }, root: () => '/work' },
     ...(o.terse === false ? { terse: () => false } : {}),
     context: async () => 'Context: the PR fixes login.',
+    reviewGuide: () => '/reactor/playbooks/review-pull-request.md',
     repos: () => ['acme/app', 'acme/other', 'acme/nofolder'],
     repoFolder: (r) => (r === 'acme/other' ? '/checkouts/other' : undefined),
     reactorFolder: () => '/home/.xe/reactor',
@@ -1518,6 +1519,43 @@ describe('a chat on a PR the owner did not write', () => {
       expect(o.untrusted ?? false).toBe(!trusted);
       expect(!!(await o.preToolUse('Bash', { command: 'npm install' }))).toBe(!trusted);
     }
+  });
+});
+
+describe('what a chat on a PR of another is told', () => {
+  // @req FR:reactor/chat/guard.untrusted.tools.told
+  it('says it may review, approve, and publish, and reads the review steps of Reactor in place of the skill', async () => {
+    const r = rig({ trusted: false });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'approve it' });
+    await settle(r, v.chatId);
+    const o = r.calls[0]!.o;
+    expect(o.appendSystemPrompt).toContain('approve it, and publish the pending review');
+    expect(o.appendSystemPrompt).toContain('/reactor/playbooks/review-pull-request.md');
+    expect(o.appendSystemPrompt).not.toContain('Use the Skill tool');
+    const why = await o.preToolUse('Bash', { command: 'node bootstrap.js' });
+    expect(JSON.stringify(why)).toContain('approving, and publishing your pending review are allowed');
+    for (const ok of ['git ls-files | grep -i pdf', 'git grep -n redirect', 'git blame a.ts']) expect(await o.preToolUse('Bash', { command: ok })).toBeFalsy();
+    for (const no of ['git grep -Ovim x', 'git cat-file --filters HEAD:a', 'git checkout .', 'npx vitest run']) expect(await o.preToolUse('Bash', { command: no })).toBeTruthy();
+  });
+});
+
+describe('an approval from a chat', () => {
+  const approve = { command: "gh pr review 7 -R acme/app --approve --body '🤖 [AI] ok'" };
+  // @req FR:reactor/sweep-driver/switch.never.review
+  it('runs only when the owner typed the ask in this chat, and stops when the owner takes it back', async () => {
+    const r = rig({ trusted: false });
+    const v = await open(r);
+    const after = async (text: string, typed: boolean) => {
+      await r.chat.send(v.chatId, { text, ...(typed ? { typed: true } : {}) });
+      await settle(r, v.chatId);
+      return r.calls.at(-1)!.o.preToolUse('Bash', approve);
+    };
+    expect(await after('Review this', true)).toBeTruthy();
+    expect(await after('Approve when done', false)).toBeTruthy();
+    expect(await after('Approve when done if no major blocking issues', true)).toBeFalsy();
+    expect(await after('Do the review, fully', true)).toBeFalsy();
+    expect(await after('Do not approve it yet', true)).toBeTruthy();
   });
 });
 

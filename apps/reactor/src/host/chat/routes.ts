@@ -100,7 +100,7 @@ export function createChatRoutes(chat: ChatApi): ChatRoutes {
         const text = typeof b.text === 'string' ? b.text : '';
         const attachments = Array.isArray(b.attachments) ? (b.attachments as { mediaType?: unknown; data?: unknown }[]).map((a) => ({ mediaType: String(a.mediaType), data: String(a.data) })) : undefined;
         if (!text.trim() && !attachments?.length) { json(res, 400, { message: 'Write a message first.' }); return true; }
-        const r = await chat.send(id, { text, ...(attachments ? { attachments } : {}), ...(b.interruptRun === true ? { interruptRun: true } : {}), ...(b.now === true ? { now: true } : {}) });
+        const r = await chat.send(id, { text, typed: true, ...(attachments ? { attachments } : {}), ...(b.interruptRun === true ? { interruptRun: true } : {}), ...(b.now === true ? { now: true } : {}) });
         if (r.ok) json(res, 200, r); else json(res, r.status, { message: r.message, ...(r.next ? { next: r.next } : {}) });
         return true;
       }

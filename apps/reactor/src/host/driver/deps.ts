@@ -299,3 +299,14 @@ export function createDeps({ own = ownCatalyst, exists = existsSync, platform = 
     },
   };
 }
+
+/** The playbook in Reactor's own Catalyst, which no PR can change. @req FR:reactor/chat/guard.untrusted.tools.told */
+export function bundledPlaybook(appDir: string, name: string): string | undefined {
+  const own = bundledCatalyst(appDir);
+  if (!own || !('bin' in own)) return undefined;
+  for (let d = dirname(own.bin); d !== dirname(d); d = dirname(d)) {
+    const found = [join(d, 'playbooks', name), join(d, 'src', 'resources', 'playbooks', name)].find((f) => existsSync(f));
+    if (found) return found;
+  }
+  return undefined;
+}

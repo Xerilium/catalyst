@@ -184,12 +184,12 @@ export function startedSessions(messages: { tool?: { name: string }; result?: st
 
 // @req FR:reactor/chat/guard.ordinary
 // @req FR:reactor/chat/guard.push
-export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: string; plan?: boolean; scripts?: (name: string) => string | undefined; started?: Set<string>; owner?: string; ownPr?: boolean; /** The PR is not of the owner. @req FR:reactor/chat/guard.untrusted */ untrusted?: boolean }): string | undefined {
+export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: string; plan?: boolean; scripts?: (name: string) => string | undefined; started?: Set<string>; owner?: string; ownPr?: boolean; /** The owner asked for an approval or a change request here. */ asked?: boolean; /** The PR is not of the owner. @req FR:reactor/chat/guard.untrusted */ untrusted?: boolean }): string | undefined {
   const scripts = o.scripts ?? (() => undefined);
   // The whole command, so a heredoc stays with the command that reads it. @req FR:reactor/sweep-driver/switch.publish
   if (tool === 'Bash' && typeof input.command === 'string') {
-    const published = checkPublish(input.command, { ...(o.owner ? { owner: o.owner } : {}), ...(o.ownPr ? { ownPr: true } : {}), script: scripts, read: (f) => { try { return readFileSync(resolve(o.cwd ?? '.', f), 'utf8'); } catch { return undefined; } } });
-    if (published) return published.replace(/^A run MUST/, 'A chat MUST');
+    const published = checkPublish(input.command, { ...(o.owner ? { owner: o.owner } : {}), ...(o.ownPr ? { ownPr: true } : {}), ...(o.asked ? { asked: true } : {}), script: scripts, read: (f) => { try { return readFileSync(resolve(o.cwd ?? '.', f), 'utf8'); } catch { return undefined; } } });
+    if (published) return /approve a PR/.test(published) ? 'A chat MUST NOT approve a PR or request changes until the owner asks for it here.' : published.replace(/^A run MUST/, 'A chat MUST');
   }
   if (SESSION_STOP.test(tool) && Object.values(input).some((v) => typeof v === 'string' && !!o.started?.has(v))) return undefined;
   if (SESSION_SET.test(tool)) return 'A chat MUST NOT change the settings of a session, such as its permission mode.';
