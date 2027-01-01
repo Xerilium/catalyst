@@ -51,6 +51,17 @@ describe('the suggested task rows of Needs decision', () => {
   });
 });
 
+describe('the counts with suggested tasks in the list', () => {
+  /** @req FR:reactor/board-page/open.shown.count @req FR:reactor/board-page/open.shown.total @req FR:reactor/board-page/filter.counts.same */
+  it('counts the suggested tasks in the header as the Needs me tile does', async () => {
+    const r = rig([mk(1, 'approval'), mk(2, 'waiting')], {}, {}, { followups: vi.fn(async () => [fu()]), onRuns: () => () => undefined });
+    await show(r);
+    expect(await screen.findByText('3 of 3 open')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: /Needs me/ }));
+    expect(await screen.findByText('2 of 3 open')).toBeInTheDocument();
+  });
+});
+
 describe('the Suggested tasks field of a row', () => {
   const rows = [mk(1, 'approval')];
   const items = [fu({ state: 'failed', reason: 'No access to acme/app' }), fu({ id: 'dddddddddddd', title: 'Open already', state: 'already-open', reason: 'https://github.com/acme/app/pull/9', url: 'https://github.com/acme/app/pull/9', sources: [{ pr: 'acme/app#1', origin: 'owner' }] })];

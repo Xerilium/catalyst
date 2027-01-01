@@ -130,8 +130,8 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.rows.extras.draft** (P3): Row MUST show a `Draft` chip on a draft PR in Waiting on others
   - **FR:open.rows.extras.milestone** (P3): Row MUST show the milestone at no more than 9 characters, with `{repo name} · {milestone}` on hover
 - **FR:open.shown** (P2): Page MUST show `n of N open PRs shown.` in the subtitle, with the filters applied to n
-  - **FR:open.shown.total** (P3): N MUST count every in-scope PR
-  - **FR:open.shown.count** (P3): n MUST count the rows the list shows under the filters, the view, and the search, and MUST NOT count a pinned or snoozed row
+  - **FR:open.shown.total** (P3): N MUST count every in-scope PR and suggested task
+  - **FR:open.shown.count** (P3): n MUST count the rows the list shows, suggested tasks included, under the filters, the view, and the search, and MUST NOT count a pinned or snoozed row
 - **FR:open.empty** (P2): Page MUST say nothing waits on the owner when the queue has no rows
   - **FR:open.empty.first** (P2): When no account and no repo is set, Page MUST show the first-run title alone with one `Add repos` button that opens Settings
 - **FR:open.none** (P3): Page MUST say `No PRs match.` when the filters hide every row and no search match exists outside the view (@req FR:filter.search.outside)

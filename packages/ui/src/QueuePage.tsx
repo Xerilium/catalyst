@@ -1225,13 +1225,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   const all = marked;
   /** @req FR:reactor/board-page/open.shown.total */
-  const total = countOf(marked);
+  const total = countOf(boardRows);
   /**
    * @req FR:reactor/board-page/open.shown.count
    * @req FR:reactor/board-page/open.none
    * @req FR:reactor/board-page/open.groups.none
    */
-  const shownCount = countOf(counted(marked, sel));
+  const shownCount = countOf(counted(boardRows, sel));
   const clearAll = () => { setSearch(''); patch({ act: false, repos: [], milestones: [] }); };
   const ageMs = list ? now() - Math.max(Date.parse(list.at), readAt ?? 0) : 0;
   const refreshPanel = { lines: last ? [t('refreshLast', { time: timeText(last.at) }), last.text] : [t('refreshNone', { age: ageText(ageMs) })], error: !!last?.error, onOpenLog: host.openLog && (() => void host.openLog?.()), onRevealLog: host.revealLog && (() => void host.revealLog?.()) };
