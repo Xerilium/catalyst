@@ -11,7 +11,17 @@ describe('what counts as a change', () => {
     const m = { end: 1, fp: activityOf(base)! };
     expect(changedSince(m, row({ labelKey: 'status: autopilot' }), 2).changed).toBe(false);
     expect(changedSince(m, row({ labelKey: '' }), 2).changed).toBe(true);
-    expect(changedSince(m, row({ labelKey: 'needs: attention|status: autopilot' }), 2).changed).toBe(true);
+    expect(changedSince(m, row({ labelKey: 'needs: design|status: autopilot' }), 2).changed).toBe(true);
+  });
+
+  // @req FR:reactor/sweep-driver/auto.handled.labels.managed
+  it('should stay unchanged when Needs: Attention or Needs: Review comes or goes', () => {
+    // A bot removed the label after the baseline was read: this ran a PR again every hour.
+    const flagged = changedSince({ end: 1 }, row({ labelKey: 'needs: attention|status: autopilot' }), 2).mark!;
+    expect(changedSince(flagged, row({ labelKey: 'status: autopilot' }), 3).changed).toBe(false);
+    expect(changedSince(flagged, row({ labelKey: 'needs: review|status: autopilot' }), 3).changed).toBe(false);
+    const pre = changedSince({ end: 1 }, row({ labelKey: 'status: autopilot' }), 2).mark!.fp!;
+    expect(changedSince({ end: 1, pre }, row({ labelKey: 'needs: attention|status: autopilot' }), 2).mark!.noop).toBe(true);
   });
   // @req FR:reactor/sweep-driver/auto.handled.upgrade
   it('gives a mark with no activity the activity of the first row that has some, and counts a later change from there', () => {

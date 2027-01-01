@@ -19,13 +19,17 @@ export function activityOf(r: QueueRow): string | undefined {
   return JSON.stringify([x.head ?? '', x.talk ?? 0, x.blockers ?? {}, x.labelKey ?? '']);
 }
 
+/** The labels Catalyst sets from the PR state. A change to one alone is no change: a repo bot that removes it ran the PR again every hour. @req FR:reactor/sweep-driver/auto.handled.labels.managed */
+const MANAGED = /^needs: (attention|review)\b/;
+const unmanaged = (a: unknown[]): string => JSON.stringify(a.length < 4 ? a : [...a.slice(0, 3), String(a[3]).split('|').filter((l) => !MANAGED.test(l)).join('|')]);
+
 /** Two fingerprints are the same; a mark saved before labels counted has no label part, and compares on the other three. @req FR:reactor/sweep-driver/auto.handled.labels */
 const sameFp = (saved: string, now: string): boolean => {
   if (saved === now) return true;
   try {
     const a = JSON.parse(saved) as unknown[];
     const b = JSON.parse(now) as unknown[];
-    return a.length === 3 && JSON.stringify(a) === JSON.stringify(b.slice(0, 3));
+    return a.length === 3 ? JSON.stringify(a) === JSON.stringify(b.slice(0, 3)) : unmanaged(a) === unmanaged(b);
   } catch { return false; }
 };
 
