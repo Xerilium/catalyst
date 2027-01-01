@@ -912,6 +912,8 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 
 /* The chip of the view a notice link opens. @req FR:reactor/board-page/notify.scope.back */
 .rx-scope { display: flex; justify-content: flex-start; padding: var(--gen-space-s) var(--gen-space-l); }
-/* A PR opened from a link that the view hides: one tinted line over its row. The line starts where the rows start, so the chevrons keep one column. @req FR:reactor/app/link.show.hidden */
-.rx-linked { margin-bottom: var(--gen-space-l); }
-.rx-linkedbar { display: flex; align-items: center; justify-content: space-between; margin: 0; margin-inline-start: calc(var(--gen-space-l) + var(--gen-space-xxs)); padding-inline-start: var(--gen-space-s); background: var(--rx-sel); font-size: var(--gen-type-caption1-size); }
+/* A PR opened from a link that the view hides: one box, a tinted bar over its row. The box starts at xl + xs, so its row chevron sits in the column of the second-level chevrons. @req FR:reactor/app/link.show.hidden */
+.rx-linked { margin-block-end: var(--gen-space-l); margin-inline-start: calc(var(--gen-space-xl) + var(--gen-space-xs)); border-radius: var(--gen-radius-m); overflow: hidden; background: var(--rx-hov); }
+.rx-linkedbar { display: flex; align-items: center; justify-content: space-between; margin: 0; padding-inline-start: var(--gen-space-s); background: var(--rx-sel); color: var(--rx-link); font-size: var(--gen-type-caption1-size); }
+.rx-linked .rx-rows { margin-inline-start: 0; }
+.rx-linked .rx-row { border-radius: 0; }
