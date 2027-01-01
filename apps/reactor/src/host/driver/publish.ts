@@ -99,7 +99,7 @@ export function checkPublish(source: string, ctx: PublishContext, depth = 0): st
   const judge = (body: string): string | undefined => {
     const text = body.replace(/<!--[\s\S]*?-->/g, '').trim();
     if (!text) return undefined;
-    if (!/^(?:\u{1F916} \[AI\]|\u269B\uFE0F? \[Catalyst\])/u.test(text)) return 'A run MUST start with "\u{1F916} [AI]" each comment, review, and reply it publishes. Send it again with that prefix.';
+    if (!/^(?:\u{1F916} \[AI\]|\u269B\uFE0F? \[Catalyst\])/u.test(text)) return 'A run MUST start with "\u269B\uFE0F [Catalyst]" or "\u{1F916} [AI]" each comment, review, and reply it publishes. Send it again with that prefix.';
     if (ctx.owner && new RegExp('@' + ctx.owner.replace(/[^\w-]/g, '') + '(?![\\w-])', 'i').test(text)) return 'A run MUST NOT mention the owner in what it publishes. Take the mention out, or put the point in your report.';
     if (ctx.ownPr && /\bready for (?:a |your )?(?:re-?)?review\b|\bre-?request(?:ing|ed)? (?:a |your )?review\b|\bplease (?:take another look|re-?review)\b/i.test(text)) return 'A run MUST NOT post a re-review status on a PR of the owner, because there is nobody to ask. Put it in your report.';
     return undefined;

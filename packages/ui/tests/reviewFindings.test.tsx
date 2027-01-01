@@ -88,10 +88,10 @@ describe('the empty Focus', () => {
 describe('counts', () => {
   // @req FR:reactor/board-page/open.shown.total
   // @req FR:reactor/board-page/open.brand.window
-  it('counts PRs only in the subtitle, and the title counts the rows of the Needs me tile', () => {
+  it('counts the rows of the list in the subtitle, and the title counts the rows of the Needs me tile', () => {
     const page = src('QueuePage.tsx');
-    expect(page).toContain('const total = countOf(marked);');
-    expect(page).toContain('countOf(counted(marked, sel))');
+    expect(page).toContain('const total = countOf(boardRows);');
+    expect(page).toContain('countOf(counted(boardRows, sel))');
     expect(page).toContain('needsMeCount(boardRows)');
   });
   // @req FR:reactor/sweep-driver/monitor.queued.total

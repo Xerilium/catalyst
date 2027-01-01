@@ -30,7 +30,7 @@ describe('what a run publishes on GitHub', () => {
     'gh api graphql -f query=\'mutation($t:ID!,$b:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$t,body:$b}){comment{id}}}\' -f t=x -f b="Done."',
     'bash -c "gh pr comment 4 --body Done"',
   ])('is refused with no AI prefix: %s', (c) => {
-    expect(check(c)).toMatch(/MUST start with "🤖 \[AI\]"|cannot read/);
+    expect(check(c)).toMatch(/MUST start with "⚛️ \[Catalyst\]" or "🤖 \[AI\]"|cannot read/);
   });
 
   // @req FR:reactor/sweep-driver/switch.publish
