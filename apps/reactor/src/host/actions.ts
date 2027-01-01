@@ -299,7 +299,8 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
         if (k === 'done' || k === 'refresh') {
           await refresh(key).catch((e: unknown) => { throw new ActionError(502, e instanceof Error ? e.message : 'The read failed.'); });
           // A PR of the owner with open threads is work: Refresh queues it. @req FR:reactor/actions/refresh.threads
-          if (k === 'refresh' && (await Promise.resolve(dep.needsSweep(key)).catch(() => false))) {
+          // Only the owner's click: Reactor refreshes a PR after each of its own runs, and that must never start another.
+          if (k === 'refresh' && obj(body) && body.clicked === true && (await Promise.resolve(dep.needsSweep(key)).catch(() => false))) {
             // The sweep is its own action, so the refresh lets the PR go first.
             busy.delete(key);
             const swept = await this.act(key, { kind: 'sweep' }).then(() => true, () => false);

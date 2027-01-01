@@ -478,7 +478,8 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
         // An action acts before the host answers; the answer says what happened. @req FR:reactor/actions/set.result
         const refreshed = kind === 'actions' && (body as { kind?: unknown } | undefined)?.kind === 'refresh';
         const before = refreshed ? extras.rowPrint?.(key) : undefined;
-        const done = kind === 'actions' ? await actions.act(key, body) : actions.setComment(key, body);
+        // A request of the page is a click of the owner; Reactor's own reads call the action directly. @req FR:reactor/actions/refresh.threads
+        const done = kind === 'actions' ? await actions.act(key, refreshed ? { kind: 'refresh', clicked: true } : body) : actions.setComment(key, body);
         await store.relist();
         if (refreshed) extras.retryMerge?.(key, before);
         json(res, 200, done);

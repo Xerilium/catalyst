@@ -219,7 +219,10 @@ describe('act', () => {
   it("queues a sweep on Refresh of a PR of the owner with open threads", async () => {
     const { a } = make();
     a.bind({ needsSweep: (key) => key === 'o/r#3' });
-    expect((await a.act('o/r#3', { kind: 'refresh' })).message).toBe('Refreshed o / r 3 and queued a sweep for its open threads.');
+    // A read of Reactor itself starts nothing, or each run would start the next.
+    expect((await a.act('o/r#3', { kind: 'refresh' })).message).toBe('Refreshed o / r 3.');
+    expect(a.get().actions).toEqual([]);
+    expect((await a.act('o/r#3', { kind: 'refresh', clicked: true })).message).toBe('Refreshed o / r 3 and queued a sweep for its open threads.');
     expect(a.get().actions.map((x) => x.kind)).toEqual(['sweep']);
   });
   // @req FR:reactor/actions/refresh.one
