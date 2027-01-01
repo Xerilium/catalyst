@@ -206,7 +206,14 @@ export function Rail({ pinnedView, tray, disabled, pins = [], onPins, settingsOn
     const glyph = <>{repos[0] ? <RepoIcon value={repos[0].emoji} className="rx-pf" /> : <Flag20Regular className="rx-pf" aria-hidden />}<span className="rx-pg">{pinGlyph(k)}</span></>;
     return { key: `m:${k}`, label: k, count: n, glyph, on: sel.milestones.includes(k), zero: n === 0, tip: [t('pinTip', { name: k, open: n }), ...(repos.length ? [repos.map((r) => repoName(r.repo)).join(', ')] : [])].join('\n'), onClick: (e) => milestone(k, e), only: () => onMilestones([k]), pin: { remove: () => unpin(k) } };
   });
-  const msItems = tight ? pinItems : [latestItem, ...pinItems];
+  // A selected milestone with no pin is listed too, or the nav looks as if nothing is selected. @req FR:reactor/board-page/filter.milestone.picked
+  const chosen: Item[] = sel.milestones.filter((k) => k !== LATEST && !pinned.includes(k)).map((k) => {
+    const chip = chips.find((c) => c.key === k);
+    const name = k === NONE ? S.noMilestone : k;
+    const n = chip?.count ?? 0;
+    return { key: `m:${k}`, label: name, count: n, glyph: <><Flag20Regular className="rx-pf" aria-hidden /><span className="rx-pg">{k === NONE ? S.noMilestoneGlyph : pinGlyph(k)}</span></>, on: true, zero: n === 0, tip: t('pinTip', { name, open: n }), onClick: (e) => milestone(k, e), only: () => onMilestones([k]) };
+  });
+  const msItems = tight ? [...pinItems, ...chosen] : [latestItem, ...pinItems, ...chosen];
   const top = [...lensItem, ...(tight ? [] : pinnedItem), ...focusItem];
   const hiddenRows = pinnedItem.length + 1;
   useLayoutEffect(() => {

@@ -265,6 +265,7 @@ export const EN = {
   latestTip: 'Latest milestone per repo',
   milestones: 'Milestone',
   milestoneMenu: 'More milestones',
+  noMilestoneGlyph: 'None',
   noMilestone: 'None',
   noMilestoneTip: 'No milestone',
   ln: '{{n}} ln',

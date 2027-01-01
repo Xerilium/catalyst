@@ -42,6 +42,7 @@ Project Maintainer needs to pick an action on a PR so that it happens now, with 
   - **FR:set.kinds.autopilot** (P2): Host MUST refuse `autopilot` with status 409 and `Autopilot isn't available in this repo.` for a PR whose repo does not have the Autopilot label
     > - @req FR:reactor/queue/groups.autopilot.repo
   - **FR:set.kinds.text** (P3): Host MUST give each kind a one-line description, such as `Done: I did it, refresh the row`
+- **FR:set.ended** (P1): An ask for the AI MUST stop holding its PR once it has no open request
 - **FR:set.result** (P1): Host MUST answer an action with a result: `message` (one plain line), and when they apply, `label`, `added`, `request`, and `until`
 - **FR:intent** (P1): Host MUST write the intent of each action to a durable journal under `~/.xe/reactor/` before it does anything else, answer at once with `pending` and the intent id, and run the action from the journal
   - **FR:intent.journal** (P1): A local action, a snooze, MUST run before the answer; a request that is no action MUST fail as before with nothing journaled

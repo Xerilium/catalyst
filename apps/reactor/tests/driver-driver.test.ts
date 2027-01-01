@@ -1480,6 +1480,23 @@ describe('PR context and status in the driver', () => {
     await flush();
     expect(decisions.open('o/r#7')).toBeUndefined();
   });
+  // @req FR:reactor/sweep-driver/run.limit.repeat
+  it('holds a PR after 4 runs of one kind in an hour, whatever asks for more, and starts again later', async () => {
+    const r = rig();
+    r.driver.start();
+    const ask = async () => { r.dispatcher.dispatch({ key: 'o/r#9', kind: 'sweep', repoClass: 'other', command: '/c sweep', origin: 'owner' }); await r.driver.tick(); await flush(); };
+    for (let i = 0; i < 6; i++) {
+      await ask();
+      r.fx.started.at(-1)?.finish({ status: 'done' });
+      await r.driver.idle();
+      await flush();
+    }
+    expect(r.fx.started).toHaveLength(4);
+    r.clock.fire(3_600_001);
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(5);
+  });
   // @req FR:reactor/sweep-driver/status.enobufs
   it('says which release is needed in a notice, with no card, when the status update overflows the output buffer', async () => {
     const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });

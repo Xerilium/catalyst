@@ -250,6 +250,9 @@ export function createDriver(d: DriverDeps): Driver {
 
   /** The longest run of work in one pass before the loop is given back. */
   const SLICE_MS = 15;
+  /** The most AI runs of one kind on one PR in an hour. */
+  const RUNS_PER_HOUR = 4;
+  const HOUR_MS = 3_600_000;
   const emit = () => { snap = undefined; settleSweep(); for (const fn of subs) fn(); };
   // Only the runs of Reactor count; the servers and sessions it did not start never do. @req FR:reactor/sweep-driver/governor.census.limit
   // A cloud run uses nothing of this Mac. @req FR:reactor/sweep-driver/cloud.capacity
@@ -444,6 +447,17 @@ export function createDriver(d: DriverDeps): Driver {
   const headOf = (key: string): string | undefined => d.board?.()?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === key.toLowerCase())?.detail?.head;
   /** False once the PR has a newer commit than the question of a sweep or review was asked on: a run then looks again. @req FR:reactor/decisions/card.stale */
   const current = (x: { key: string; head?: string; loop?: unknown; files?: unknown }): boolean => !!x.loop || !!x.files || !x.head || (headOf(x.key) ?? x.head) === x.head;
+  // The AI runs of each PR and kind in the last hour, so no fault can start one after another. @req FR:reactor/sweep-driver/run.limit.repeat
+  const startedRuns = new Map<string, number[]>();
+  const toldLimit = new Set<string>();
+  const runsLately = (w: { key: string; kind: string }): number[] => (startedRuns.get(`${w.kind} ${w.key.toLowerCase()}`) ?? []).filter((t) => clock.now() - t < HOUR_MS);
+  const repeatGate = (w: Work): string | undefined => {
+    if (w.kind === 'update-status' || runsLately(w).length < RUNS_PER_HOUR) { toldLimit.delete(`${w.kind} ${w.key.toLowerCase()}`); return undefined; }
+    const why = `${RUNS_PER_HOUR} ${w.kind} runs in the last hour. Reactor waits, in case something is repeating`;
+    const id = `${w.kind} ${w.key.toLowerCase()}`;
+    if (!toldLimit.has(id)) { toldLimit.add(id); log('driver.repeat', { key: w.key, kind: w.kind }); addNote({ key: w.key, kind: 'check', level: 'warning', text: `Held ${prLabel(w.key, d.values()['queue.names'])}: ${why}.` }); }
+    return why;
+  };
   /** What holds the other work of a PR, in words that say what to do. @req FR:reactor/sweep-driver/release.unheld */
   const holdWhy = (key: string): string => {
     const k = key.toLowerCase();
@@ -1749,11 +1763,12 @@ export function createDriver(d: DriverDeps): Driver {
       // Actions with no AI wait for a free place of three, and for room in the GitHub quota. @req FR:reactor/sweep-driver/quick.cap
       const quick = w.kind === 'update-status' && ex.place !== 'cloud';
       const quickGate = quick ? ([...inflight.values()].filter((e) => e.runKind === 'update-status').length >= quickSlots() ? `${quickSlots()} status updates run at once` : d.rateLow?.()) : undefined;
-      const gate = quickGate ?? (ex.place === 'cloud' ? ex.admit?.() || (usage().sessions >= (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) && !overridden() ? 'the session limit is reached' : undefined) : (() => { const a = d.governor.admit(usage(), { ai: w.kind !== 'update-status', requested: !isAuto(w.id) && !/^(status|rerun|resolve|comment|steps):/.test(w.id) }); return a.ok || overridden() ? undefined : a.reason; })());
+      const gate = repeatGate(w) ?? quickGate ?? (ex.place === 'cloud' ? ex.admit?.() || (usage().sessions >= (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) && !overridden() ? 'the session limit is reached' : undefined) : (() => { const a = d.governor.admit(usage(), { ai: w.kind !== 'update-status', requested: !isAuto(w.id) && !/^(status|rerun|resolve|comment|steps):/.test(w.id) }); return a.ok || overridden() ? undefined : a.reason; })());
       if (gate) { held.add(w.id); why.set(w.id, gate); trail(w.id, 'held', gate); continue; }
       lastWait = '';
       const before = inflight.size;
       begin(w, ex);
+      if (w.kind !== 'update-status' && inflight.size > before) startedRuns.set(`${w.kind} ${w.key.toLowerCase()}`, [...runsLately(w), clock.now()]);
       // A claim another process won leaves nothing started; stop the loop rather than spin.
       if (inflight.size === before) return;
       all = pending();

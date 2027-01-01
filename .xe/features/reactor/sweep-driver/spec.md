@@ -208,6 +208,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:run.order.score.unblock** (P1): Host MUST give a PR that others wait on a place just above the best PR it blocks, also for a dependency only the Host knows
 - **FR:run.order.starve** (P0): Auto-sweep work that waited more than 4 hours MUST go before all other Auto-sweep work, so no PR starves behind newer work
 - **FR:run.timeout.status** (P1): A status update MUST stop after 10 minutes (or the local limit, when shorter), so a hung one never holds one of the few status places
+- **FR:run.limit.repeat** (P1): Host MUST NOT start more than 4 AI runs of one kind on one PR in an hour, and MUST say why it holds the PR
 - **FR:run.claim** (P1): Host MUST claim a request before it starts a run
   - **FR:run.claim.once** (P1): Host MUST NOT start two runs for one PR at once, of any kind
   - **FR:run.claim.reconcile** (P2): Host MUST return a claimed request that has no live run to queued at start

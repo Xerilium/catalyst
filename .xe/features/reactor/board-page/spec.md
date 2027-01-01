@@ -229,6 +229,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
     - Removing a pin MUST also clear its selection
     - Collapsed pinned tile MUST show a short form of the milestone name as its icon
   - **FR:filter.milestone.multi** (P1): Page MUST combine selected milestones with OR
+  - **FR:filter.milestone.picked** (P2): The nav MUST list every selected milestone, pinned or not
   - **FR:filter.milestone.sort** (P2): Page MUST sort milestones in the one order of `FR:filter.milestone.menu.sort` in the rail, the menu, and the pins
   - **FR:filter.milestone.latest** (P2): The `Latest` chip MUST select the rows marked `latest`
     > - @req FR:reactor/queue/rows.milestone.latest

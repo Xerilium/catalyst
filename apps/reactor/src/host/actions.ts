@@ -176,7 +176,9 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
     } catch { return { actions: [], comments: [] }; }
   };
   const live = (a: PrAction) => !(a.kind === 'snooze' && a.until && Date.parse(a.until) <= now().getTime());
-  const get = (): SavedActions => { const s = load(); return { actions: s.actions.filter(live), comments: s.comments }; };
+  /** An ask for the AI holds its PR only while its request is open: after the run ends, ends badly, or never started, it does not. @req FR:reactor/actions/set.ended */
+  const asked = (a: PrAction): boolean => !dispatcher || !DISPATCH.has(a.kind) || dispatcher.list().some((r) => (r.status === 'queued' || r.status === 'claimed') && r.key.toLowerCase() === a.key.toLowerCase());
+  const get = (): SavedActions => { const s = load(); return { actions: s.actions.filter(live).filter(asked), comments: s.comments }; };
   const save = (s: SavedActions) => { writeAtomic(file, s); for (const fn of subs) fn(); };
   const keyed = (key: string) => { if (!KEY.test(key)) throw new ActionError(400, 'That is not a PR.'); return key; };
 
