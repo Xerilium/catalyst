@@ -123,7 +123,7 @@ export function QuestionCard({ questions, sendRef, onSend, onSkip, sendLabel, te
   const checked = (v: string) => (v === ELSE ? elseHere : a.options.includes(v));
   const typedBox = q.allowText && (elseHere || !real.length || q.textWithOption) && (
     real.length
-      ? <Input className="rx-qelse" data-other aria-label={q.textWithOption ? S.dqOther : `${otherLabel}: ${q.question}`} placeholder={q.textWithOption ? S.dqOther : otherLabel} value={a.other} maxLength={4000} onChange={(_, d) => update(step, { other: d.value })} />
+      ? <Input className="rx-qelse" data-other aria-label={q.textWithOption ? S.dqOther : `${otherLabel}: ${q.question}`} placeholder={S.qElseHint} value={a.other} maxLength={4000} onChange={(_, d) => update(step, { other: d.value })} />
       : <Textarea className="rx-qelse" data-other aria-label={textLabel(step + 1, q.question)} placeholder={S.focusReplyHint} value={a.other} onChange={(_, d) => update(step, { other: d.value })} resize="vertical" />
   );
   // A note is a comment on the choice: it sits under the picked option, and an answer of the owner's own needs none. @req FR:reactor/decisions/card.note
@@ -168,15 +168,21 @@ export function QuestionCard({ questions, sendRef, onSend, onSkip, sendLabel, te
           ))}
         </ol>
       )}
-      {many && <p className="rx-qprogress" aria-live="polite">{t('qProgress', { n: step + 1, m: questions.length })}</p>}
+      {many && (
+        /* One segment for each question: filled when answered, and a click goes there. @req FR:reactor/decisions/card.layout.steps */
+        <div className="rx-qsteps">
+          {questions.map((x, i) => <button key={i} type="button" className="rx-qstep" aria-label={t('qProgress', { n: i + 1, m: questions.length })} title={x.question} aria-current={i === step ? 'step' : undefined} data-done={done[i] || undefined} onClick={() => setStep(i)} />)}
+          <p className="rx-qprogress" aria-live="polite">{t('qProgress', { n: step + 1, m: questions.length })}</p>
+        </div>
+      )}
       {q.header && <span className="rx-askchip">{q.header}</span>}
       <h3 className={testIds?.ask ? 'rx-qh rx-fo-h3' : 'rx-qh'} title={q.question} {...(step === 0 && testIds?.ask ? { 'data-testid': testIds.ask } : {})}>{q.question}</h3>
       {q.context && <div className="rx-qctx" {...(step === 0 && testIds?.context ? { 'data-testid': testIds.context } : {})}>{q.context}</div>}
       {rows.length > 0 && (q.multi
-        ? <div role="group" aria-label={name} className="rx-qopts">{rows.map((r) => <Checkbox key={r.value} label={r.node} checked={checked(r.value)} onChange={(_, d) => (r.value === ELSE ? pickElse(!!d.checked) : choose(d.checked ? [...a.options, r.value] : a.options.filter((x) => x !== r.value)))} />)}</div>
+        ? <div role="group" aria-label={name} className="rx-qopts">{rows.map((r) => <Fragment key={r.value}><Checkbox label={r.node} checked={checked(r.value)} onChange={(_, d) => (r.value === ELSE ? pickElse(!!d.checked) : choose(d.checked ? [...a.options, r.value] : a.options.filter((x) => x !== r.value)))} />{r.value === ELSE && elseHere && <div className="rx-qsub">{typedBox}</div>}</Fragment>)}</div>
         /* A click only selects; the one button sends. @req FR:reactor/decisions/card.select @req FR:reactor/decisions/use.keys.safe */
-        : <RadioGroup aria-label={name} className="rx-qopts" value={a.options[0] ?? (elseHere ? ELSE : '')} onChange={(_, d) => (d.value === ELSE ? pickElse(true) : choose([d.value]))}>{rows.map((r) => <Fragment key={r.value}><Radio key={r.value} value={r.value} label={r.node} />{a.options[0] === r.value && noteBox}</Fragment>)}</RadioGroup>)}
-      {typedBox}
+        : <RadioGroup aria-label={name} className="rx-qopts" value={a.options[0] ?? (elseHere ? ELSE : '')} onChange={(_, d) => (d.value === ELSE ? pickElse(true) : choose([d.value]))}>{rows.map((r) => <Fragment key={r.value}><Radio value={r.value} label={r.node} />{a.options[0] === r.value && noteBox && <div className="rx-qsub">{noteBox}</div>}{r.value === ELSE && elseHere && <div className="rx-qsub">{typedBox}</div>}</Fragment>)}</RadioGroup>)}
+      {!elseHere && typedBox}
       {(q.multi || !rows.length || !a.options.length) && noteBox}
       <div className="rx-qact">
         {last || missing.length === 0

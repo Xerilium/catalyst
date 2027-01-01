@@ -106,7 +106,6 @@ describe('the scheme', () => {
 });
 
 describe('a link to one review', () => {
-  // @req FR:reactor/followups/facts.review.open
   it('moves the pane that already shows the PR', () => {
     const pr = 'https://github.com/acme/app/pull/1';
     expect(jumpsToReview(pr, `${pr}#pullrequestreview-9`)).toBe(true);

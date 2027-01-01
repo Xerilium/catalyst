@@ -2,11 +2,11 @@
  * The suggestions from GitHub facts, and the dismissals of the owner. They stay apart from the suggested tasks of AI sessions,
  * so none reaches a PR context, an agent, a chat, or a notice. Nothing here writes to GitHub.
  * @req FR:reactor/followups/facts.readonly
- * @req FR:reactor/followups/facts.review.private
+ * @req FR:reactor/followups/facts.review.none
  */
 import { existsSync } from 'node:fs';
 import type { QueueFacts } from '@xerilium/catalyst-queue/schema';
-import { milestoneSuggestions, reviewSuggestions, type MilestoneFacts, type Suggestion } from '@xerilium/catalyst-queue/suggestions';
+import { milestoneSuggestions, type MilestoneFacts, type Suggestion } from '@xerilium/catalyst-queue/suggestions';
 import { writeAtomic } from './actions';
 import { readJsonFile } from './atomic';
 import type { DriverRoutes } from './driver/routes';
@@ -58,7 +58,7 @@ export function createSuggestions(d: SuggestionDeps): Suggestions {
       await reading;
       const date = new Date(now());
       const today = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-      listed = [...reviewSuggestions(d.facts()), ...[...milestones].flatMap(([repo, list]) => milestoneSuggestions(repo, list, today))];
+      listed = [...milestones].flatMap(([repo, list]) => milestoneSuggestions(repo, list, today));
       // @req FR:reactor/followups/facts.dismiss
       return listed.filter((s) => dismissed.get(s.id) !== s.facts);
     },

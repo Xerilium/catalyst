@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GitHub } from '../src/github';
-import { milestoneSuggestions, reviewSuggestions, type MilestoneFacts } from '../src/suggestions';
+import { milestoneSuggestions, type MilestoneFacts } from '../src/suggestions';
 import type { QueueFacts } from '../src/schema';
 
 const ms = (number: number, title: string, dueOn?: string, openPrs = 1): MilestoneFacts => ({ number, title, openPrs, ...(dueOn ? { dueOn: `${dueOn}T07:00:00Z` } : {}) });
@@ -29,18 +29,6 @@ describe('milestone suggestions', () => {
   it('compares versions of one name only, and reads no other number as a version', () => {
     expect(of([ms(1, 'Reactor 2.0', '2027-01-01'), ms(2, 'Catalyst 1.0', '2027-06-01'), ms(3, 'Sprint 9', '2027-01-01'), ms(4, 'Sprint 3', '2027-09-01')])).toEqual([]);
     expect(of([ms(1, 'Reactor v2', '2027-01-01'), ms(2, 'Reactor v1', '2027-06-01')])).toHaveLength(1);
-  });
-});
-
-describe('review suggestions', () => {
-  const pr = (number: number, comments?: number) => ({ repo: 'acme/app', number, ...(comments === undefined ? {} : { pendingReview: { url: `https://github.com/acme/app/pull/${number}#pullrequestreview-9`, body: 'secret', comments: Array.from({ length: comments }, () => ({ path: 'a', body: 'secret' })) } }) }) as unknown as QueueFacts;
-
-  // @req FR:reactor/followups/facts.review
-  // @req FR:reactor/followups/facts.review.private
-  it('is one for each PR with a pending review, and carries no text of it', () => {
-    const got = reviewSuggestions([pr(1, 2), pr(1, 2), pr(2)]);
-    expect(got).toEqual([{ id: 'review:acme/app#1', type: 'review', repo: 'acme/app', number: 1, url: 'https://github.com/acme/app/pull/1#pullrequestreview-9', facts: 'https://github.com/acme/app/pull/1#pullrequestreview-9|2' }]);
-    expect(JSON.stringify(got)).not.toContain('secret');
   });
 });
 

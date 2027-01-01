@@ -141,16 +141,14 @@ Project Maintainer needs a restart, a rerun, or a second report to never start t
 
 ### FR:facts: Suggest cleanup from GitHub facts
 
-Project Maintainer needs the loose ends that GitHub already shows listed with the suggested tasks so that a milestone or a review is not forgotten.
+Project Maintainer needs the loose ends that GitHub already shows listed with the suggested tasks so that a milestone is not forgotten.
 
 - **FR:facts.rules** (P1): Host MUST make each of these suggestions from GitHub facts alone, with no AI
 - **FR:facts.milestone.overdue** (P1): Host MUST suggest cleanup of each open milestone that is past its due date and has open PRs
 - **FR:facts.milestone.order** (P2): Host MUST suggest a date fix for each open milestone that is due before a lower version of the same name
 - **FR:facts.milestone.undated** (P2): Host MUST suggest a due date for each open milestone that has open PRs and none
 - **FR:facts.milestone.read** (P2): Host MUST read the open milestones of each known repo at most once an hour
-- **FR:facts.review** (P1): Host MUST suggest `Submit or discard your review` once for each PR the queue reads on which the owner has a pending review
-  - **FR:facts.review.open** (P2): Page MUST open the PR at the pending review
-  - **FR:facts.review.private** (P0): Reactor MUST NOT post a review suggestion, or send it to an agent or a chat
+- **FR:facts.review.none** (P1): Host MUST NOT suggest a task for a pending review: the PR row says it, and the owner can be in the middle of it
 - **FR:facts.readonly** (P0): Reactor MUST NOT change anything on GitHub for a suggestion, and MUST NOT submit or discard a review
 - **FR:facts.show** (P1): Page MUST show each suggestion under the `Suggested tasks` sub-group of `Needs decision`, with its repo, names, dates, a GitHub link, and `Dismiss`
   - **FR:facts.show.focus** (P2): Focus MUST NOT walk these suggestions

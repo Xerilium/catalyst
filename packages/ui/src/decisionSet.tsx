@@ -39,6 +39,9 @@ function Brief({ text, open }: { text: string; open: Open }) {
 }
 const host = (url: string) => { try { return new URL(url).host; } catch { return url; } };
 
+/** A part of a description, ended, so two parts never run together. @req FR:reactor/decisions/card.layout */
+const sentence = (text?: string) => { const x = text?.trim() ?? ''; return !x || /[.!?:…]$/.test(x) ? x : `${x}.`; };
+
 export function DecisionSet({ set, prKey, open, onDone, onHold, sendRef, extra, onRestate, sendText, otherLabel, notice, onEscape, onKey, stale = set.state === 'stale' }: {
   set: QuestionSet;
   prKey: string;
@@ -89,7 +92,7 @@ export function DecisionSet({ set, prKey, open, onDone, onHold, sendRef, extra, 
               {q.links?.length ? <p className="rx-dq-links">{q.links.map((l) => <span key={l.url}><Link href={l.url} {...linkOpen(l.url, open)}>{l.label}</Link> <span className="rx-dq-host">({host(l.url)})</span> </span>)}</p> : null}
             </>
           ) : undefined,
-          options: q.options.map((o) => ({ label: o.label, recommended: o.recommended === true, description: [o.description, o.consequence, o.why ? t('dqWhy', { text: o.why }) : ''].filter(Boolean).join(' ') })),
+          options: q.options.map((o) => ({ label: o.label, recommended: o.recommended === true, description: [o.description, o.consequence, o.why ? t('dqWhy', { text: o.why }) : ''].map(sentence).filter(Boolean).join(' ') })),
           multi: q.multiSelect === true,
           allowText: q.allowOther === true,
           // A reply to the AI is a text that goes with its option. @req FR:reactor/decisions/structured.actions.reply

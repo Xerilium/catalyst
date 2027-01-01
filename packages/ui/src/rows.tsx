@@ -257,7 +257,7 @@ export function Details({ row, group, now, saved, open }: { row: QueueRow; group
     <div className="rx-dt" id={detailId(row)}><div className="rx-dti">
       {saved.error && <Kv label={S.dFailed}><Text value={saved.error} open={open} /></Kv>}
       {/* @req FR:reactor/board-page/details.parked */}
-      {parked && <Kv label={S.dParked}>{[t('dParkedText', { when: retry && retry > 0 ? t('dParkedIn', { age: sinceText(retry) }) : S.dParkedSoon }), parked.error].filter(Boolean).join(' ')}</Kv>}
+      {parked && d.question?.state !== 'open' && d.question?.state !== 'stale' && <Kv label={S.dParked}>{[t('dParkedText', { when: retry && retry > 0 ? t('dParkedIn', { age: sinceText(retry) }) : S.dParkedSoon }), parked.error].filter(Boolean).join(' ')}</Kv>}
       {action && <Kv label={S.dAction}>{t('dActionText', { text: actionText(action.kind), age: age(now, action.at) })}</Kv>}
       {saved.comment && <Kv label={S.dComment}><span className="rx-pre">{saved.comment.text}</span></Kv>}
       {/* A question of the AI replaces the context, problem, and proposal fields. @req FR:reactor/decisions/panel.where.row */}

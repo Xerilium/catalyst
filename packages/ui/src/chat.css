@@ -386,7 +386,33 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-qctx { font-size: 13px; line-height: var(--gen-type-body1-line-height); color: var(--gen-color-text-secondary); overflow-wrap: anywhere; }
 .rx-qplain { white-space: pre-wrap; }
 .rx-qc .rx-askchip { align-self: flex-start; }
-.rx-qopts { display: flex; flex-direction: column; gap: var(--gen-space-xxs); }
+.rx-qopts { display: flex; flex-direction: column; gap: var(--gen-space-xs); }
+/* One bordered row for each option, and the picked one tinted. @req FR:reactor/decisions/card.layout */
+.rx-qc { max-width: 760px; }
+.rx-qc .rx-qopts > :is(.fui-Radio, .fui-Checkbox) { align-self: stretch; margin: 0; border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); }
+.rx-qc .rx-qopts > :is(.fui-Radio, .fui-Checkbox):hover { background: var(--rx-hov); }
+.rx-qc .rx-qopts > :is(.fui-Radio, .fui-Checkbox):has(input:checked) { border-color: var(--gen-color-brand-50); background: var(--rx-sel); }
+.rx-qc .rx-qopts label, .rx-qc .rx-qopts .rx-qname { color: var(--gen-color-text-primary); }
+.rx-qc + * { margin-block-start: var(--gen-space-m); }
+/* The tag over a question is a quiet label on the left edge of the text, not a chip. */
+.rx-qc .rx-askchip { padding: 0; border: 0; border-radius: 0; font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); text-transform: uppercase; letter-spacing: 0.04em; }
+.rx-qsteps { display: flex; align-items: center; gap: var(--gen-space-xs); }
+.rx-qstep { width: 28px; height: 12px; padding: 0; border: 0; background: linear-gradient(var(--gen-color-surface-stroke) 0 0) center / 100% 4px no-repeat; cursor: pointer; }
+.rx-qstep[data-done] { background-image: linear-gradient(var(--gen-color-brand-50) 0 0); }
+.rx-qstep[aria-current] { background-image: linear-gradient(var(--gen-color-text-primary) 0 0); }
+.rx-qstep:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
+.rx-qsteps .rx-qprogress { margin-inline-start: var(--gen-space-s); }
+/* More context starts on the text edge, and what it holds is nested under its label. */
+.rx-qc .rx-disc-b.fui-Button { min-width: 0; padding-inline: 0; justify-content: flex-start; }
+.rx-qc .rx-disc-r { padding-inline-start: var(--gen-space-xl); }
+/* What belongs to the picked option continues its block. */
+.rx-qc .rx-qopts > :is(.fui-Radio, .fui-Checkbox):has(+ .rx-qsub) { border-end-start-radius: 0; border-end-end-radius: 0; border-block-end: 0; }
+.rx-qc .rx-qsub { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; margin-block-start: calc(-1 * var(--gen-space-xs)); padding: 0 var(--gen-space-m) var(--gen-space-s) var(--gen-space-xxl); border: 1px solid var(--gen-color-brand-50); border-block-start: 0; border-radius: 0 0 var(--gen-radius-m) var(--gen-radius-m); background: var(--rx-sel); }
+.rx-qc .rx-qsub .rx-qnote { padding-inline: 0; }
+.rx-qc .rx-qsub .rx-qelse { align-self: stretch; margin: 0; }
+/* In the row details, the question has its own surface, apart from the facts of the PR. */
+.rx-dt .rx-qc { padding: var(--gen-space-l); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-l); background: var(--gen-color-surface-1); margin-block-end: var(--gen-space-m); }
+.rx-qrec { margin-inline-start: var(--gen-space-xs); padding: 0 var(--gen-space-s); border-radius: var(--gen-radius-pill); border: 1px solid var(--gen-color-brand-50); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); white-space: nowrap; }
 .rx-qlabel { display: flex; flex-direction: column; min-width: 0; }
 .rx-qname { line-height: var(--gen-type-body1-line-height); }
 .rx-qdesc { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }

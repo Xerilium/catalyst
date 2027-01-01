@@ -1,20 +1,16 @@
 /**
- * Suggestions that GitHub facts alone give: milestones to clean up, and reviews the owner has not submitted. Pure, with no AI.
+ * Suggestions that GitHub facts alone give: milestones to clean up. Pure, with no AI.
  * A suggestion only points at GitHub. `facts` is what a dismissal remembers.
  * @req FR:reactor/followups/facts.rules
  */
-import type { QueueFacts } from './schema';
-
 export interface MilestoneFacts { number: number; title: string; dueOn?: string; openPrs: number }
 
 export interface Suggestion {
   id: string;
-  type: 'overdue' | 'order' | 'undated' | 'review';
+  type: 'overdue' | 'order' | 'undated';
   repo: string;
   url: string;
   facts: string;
-  /** The PR of a review. */
-  number?: number;
   milestone?: string;
   /** `yyyy-mm-dd`. */
   dueOn?: string;
@@ -57,19 +53,4 @@ export function milestoneSuggestions(repo: string, list: readonly MilestoneFacts
     if (late) out.push(at(high.m, 'order', { dueOn: high.due, other: late.m.title, otherDueOn: late.due }, [high.m.title, high.due, late.m.title, late.due]));
   }
   return out;
-}
-
-/**
- * One suggestion for each PR with a pending review of the owner. It holds no text of the review.
- * @req FR:reactor/followups/facts.review
- * @req FR:reactor/followups/facts.review.private
- */
-export function reviewSuggestions(prs: readonly QueueFacts[]): Suggestion[] {
-  const out = new Map<string, Suggestion>();
-  for (const f of prs) {
-    if (!f.pendingReview) continue;
-    const id = `review:${f.repo.toLowerCase()}#${f.number}`;
-    out.set(id, { id, type: 'review', repo: f.repo, number: f.number, url: f.pendingReview.url, facts: `${f.pendingReview.url}|${f.pendingReview.comments.length}` });
-  }
-  return [...out.values()];
 }

@@ -29,6 +29,10 @@ Project Maintainer needs to select an option on the card and then `Send` it, so 
 - **FR:card.shape** (P0): Every card MUST have one question shown in full, one short context line, two to four options with the recommended one first and its reason, and free text; a set of another shape MUST NOT show
   - **FR:card.shape.one** (P1): Several questions MUST show one at a time
 - ~~**FR:card.click**~~: [deprecated: FR:card.select] One pointer click on an option of a single-choice question answered it
+- **FR:card.layout** (P2): Each option MUST read as one bordered row with full-strength text and a `Recommended` badge; each part of its description MUST end as a sentence; the box for an own answer MUST NOT repeat the label of its option
+  - **FR:card.layout.steps** (P1): A card of more than one question MUST show one segment for each, filled when answered, and a click on a segment MUST go to its question
+  - **FR:card.layout.nest** (P2): A note or an own answer MUST continue the block of its option, and the context MUST nest under its label
+  - **FR:card.layout.apart** (P2): In the row details, the card MUST have its own surface, apart from the facts of the PR
 - **FR:card.select** (P0): A click or a key on an option MUST only select it, and one `Send` button MUST send the answer
 - **FR:card.note** (P2): A note on an answer MUST sit under the option it comments on, and an answer in the owner's own words takes none
 - **FR:card.where** (P0): The expanded PR row, Focus, and the chat of the PR MUST show the same card and answer it the same way

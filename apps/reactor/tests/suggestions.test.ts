@@ -10,13 +10,14 @@ import { createSuggestionRoutes, createSuggestions } from '../src/host/suggestio
 
 const HOUR = 3_600_000;
 const pending = (comments = 1) => [{ repo: 'acme/app', number: 1, pendingReview: { url: 'https://github.com/acme/app/pull/1#pullrequestreview-9', body: '', comments: Array(comments).fill({ path: 'a', body: 'secret' }) } }] as unknown as QueueFacts[];
+const undated: MilestoneFacts = { number: 3, title: 'Later', openPrs: 1 };
 const late: MilestoneFacts = { number: 2, title: 'v1', dueOn: '2026-01-01T07:00:00Z', openPrs: 1 };
 
 const setup = (over: Partial<Parameters<typeof createSuggestions>[0]> = {}) => {
   const file = join(mkdtempSync(join(tmpdir(), 'reactor-sugg-')), 'suggestions.json');
   let time = Date.parse('2026-12-30T12:00:00Z');
   let facts = pending();
-  let milestones = new Map([['acme/app', [late]]]);
+  let milestones = new Map([['acme/app', [late, undated]]]);
   const read = vi.fn(async () => milestones);
   const make = () => createSuggestions({ file, now: () => time, repos: () => ['acme/app'], facts: () => facts, milestones: read, ...over });
   return { file, read, make, s: make(), tick: (ms: number) => { time += ms; }, setFacts: (f: QueueFacts[]) => { facts = f; }, setMilestones: (m: Map<string, MilestoneFacts[]>) => { milestones = m; } };
@@ -25,8 +26,8 @@ const ids = async (s: ReturnType<typeof createSuggestions>) => (await s.list()).
 
 describe('the suggestions of the host', () => {
   // @req FR:reactor/followups/facts.rules
-  it('lists the reviews and the milestones', async () => {
-    expect(await ids(setup().s)).toEqual(['review:acme/app#1', 'milestone-overdue:acme/app:2']);
+  it('lists the milestones, and no task for a pending review', async () => {
+    expect(await ids(setup().s)).toEqual(['milestone-overdue:acme/app:2', 'milestone-undated:acme/app:3']);
   });
 
   // @req FR:reactor/followups/facts.milestone.read
@@ -41,37 +42,36 @@ describe('the suggestions of the host', () => {
   });
 
   // @req FR:reactor/followups/facts.milestone.read
-  it('keeps the reviews and the last read when GitHub fails', async () => {
+  it('keeps the last read when GitHub fails', async () => {
     const t = setup();
     await t.s.list();
     t.read.mockRejectedValue(new Error('offline'));
     t.tick(HOUR + 1);
     await t.s.list();
     expect(await ids(t.s)).toHaveLength(2);
-    expect(await ids(setup({ milestones: async () => { throw new Error('offline'); } }).s)).toEqual(['review:acme/app#1']);
+    expect(await ids(setup({ milestones: async () => { throw new Error('offline'); } }).s)).toEqual([]);
   });
 
   // @req FR:reactor/followups/facts.dismiss
   it('keeps a dismissal over a restart, until the facts change', async () => {
     const t = setup();
     await t.s.list();
-    expect(t.s.dismiss('review:acme/app#1')).toBe(true);
+    expect(t.s.dismiss('milestone-undated:acme/app:3')).toBe(true);
     expect(t.s.dismiss('milestone-overdue:acme/app:2')).toBe(true);
     expect(t.s.dismiss('nothing')).toBe(false);
     const again = t.make();
     expect(await ids(again)).toEqual([]);
-    t.setFacts(pending(2));
-    t.setMilestones(new Map([['acme/app', [{ ...late, dueOn: '2026-02-01T07:00:00Z' }]]]));
+    t.setMilestones(new Map([['acme/app', [{ ...late, dueOn: '2026-02-01T07:00:00Z' }, { ...undated, title: 'Next' }]]]));
     t.tick(HOUR + 1);
     await again.list();
-    expect(await ids(again)).toEqual(['review:acme/app#1', 'milestone-overdue:acme/app:2']);
+    expect(await ids(again)).toEqual(['milestone-overdue:acme/app:2', 'milestone-undated:acme/app:3']);
   });
 
-  // @req FR:reactor/followups/facts.review.private
+  // @req FR:reactor/followups/facts.review.none
   it('saves no text of a review', async () => {
     const t = setup();
     await t.s.list();
-    t.s.dismiss('review:acme/app#1');
+    t.s.dismiss('milestone-overdue:acme/app:2');
     expect(readFileSync(t.file, 'utf8')).not.toContain('secret');
   });
 
@@ -86,7 +86,7 @@ describe('the suggestions of the host', () => {
       expect(((await (await fetch(base)).json()) as { items: unknown[] }).items).toHaveLength(2);
       expect((await fetch(`${base}/dismiss`)).status).toBe(405);
       expect((await fetch(`${base}/dismiss`, { method: 'POST', body: JSON.stringify({ id: 'none' }) })).status).toBe(404);
-      expect((await fetch(`${base}/dismiss`, { method: 'POST', body: JSON.stringify({ id: 'review:acme/app#1' }) })).status).toBe(200);
+      expect((await fetch(`${base}/dismiss`, { method: 'POST', body: JSON.stringify({ id: 'milestone-undated:acme/app:3' }) })).status).toBe(200);
       expect(((await (await fetch(base)).json()) as { items: unknown[] }).items).toHaveLength(1);
     } finally { server.close(); }
   });

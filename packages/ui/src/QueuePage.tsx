@@ -1339,7 +1339,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
               select={host.setAction ? selectOf(r, key) : undefined}
               comment={host.setComment ? { draft: drafts[key], saved: saved.comments[key]?.text, focus: commentFocus === key, onDraft: (text) => setDraft(key, text, true), onSave: (text) => setComment(key, text.trim() || null, r), onClear: () => setComment(key, null), onCancel: () => setDraft(key, undefined) } : undefined} />
           );
-        })}{all.filter(isFollowupRow).map((r) => <FollowupRowItem key={r.followup.id} row={r} open={open} />)}{all.filter(isSuggestionRow).map((r) => <SuggestionRowItem key={r.suggestion.id} row={r} open={open} listed={marked.some((m) => m.repo.toLowerCase() === r.repo.toLowerCase() && m.number === r.suggestion.number)} onDismiss={suggestions.dismiss} />)}</>;
+        })}{all.filter(isFollowupRow).map((r) => <FollowupRowItem key={r.followup.id} row={r} open={open} />)}{all.filter(isSuggestionRow).map((r) => <SuggestionRowItem key={r.suggestion.id} row={r} open={open} onDismiss={suggestions.dismiss} />)}</>;
   // Queued for AI holds real subgroups, each collapsible like the others. @req FR:reactor/board-page/open.groups.pending.subs
   /** The Focus icon of a group header: the count of cards it walks, for the tooltip. @req FR:reactor/focus/enter.group.tip */
   // @req FR:reactor/focus/enter.group.other

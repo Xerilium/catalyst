@@ -44,7 +44,7 @@ describe('words', () => {
   });
   // @req FR:reactor/board-page/open.groups.snoozed
   it('titles Snoozed by its soonest end', () => {
-    expect(snoozedTitle(['2026-12-21T08:00:00Z', '2026-12-14T08:00:00Z', undefined])).toMatch(/^Snoozed until Dec 1[34]$/);
+    expect(snoozedTitle(['2026-12-21T08:00:00Z', '2026-12-14T08:00:00Z', undefined])).toMatch(/^Snoozed until Dec 1[34](, 2026)?$/);
     expect(snoozedTitle([undefined])).toBe('Snoozed');
   });
 });

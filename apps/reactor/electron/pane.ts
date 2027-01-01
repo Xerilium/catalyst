@@ -97,7 +97,7 @@ export const sameAddress = (a: string, b: string): boolean => { const x = bare(a
 
 /**
  * A link to one review moves the pane to it, even on the PR it already shows.
- * @req FR:reactor/followups/facts.review.open
+ * @req FR:reactor/app/link.show
  */
 export const jumpsToReview = (from: string, to: string): boolean => /#pullrequestreview-\d+$/.test(to) && from !== to;
 
