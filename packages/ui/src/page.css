@@ -914,6 +914,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-scope { display: flex; justify-content: flex-start; padding: var(--gen-space-s) var(--gen-space-l); }
 /* A PR opened from a link that the view hides: one box, a tinted bar over its row. The box starts at xl + xs, so its row chevron sits in the column of the second-level chevrons. @req FR:reactor/app/link.show.hidden */
 .rx-linked { margin-block-end: var(--gen-space-l); margin-inline-start: calc(var(--gen-space-xl) + var(--gen-space-xs)); border-radius: var(--gen-radius-m); overflow: hidden; background: var(--rx-hov); }
-.rx-linkedbar { display: flex; align-items: center; justify-content: space-between; margin: 0; padding-inline-start: var(--gen-space-s); background: var(--rx-sel); color: var(--rx-link); font-size: var(--gen-type-caption1-size); }
+.rx-linkedbar { display: flex; align-items: center; justify-content: space-between; margin: 0; padding-inline-start: var(--gen-space-s); background: var(--rx-sel); color: var(--gen-color-text-primary); font-size: var(--gen-type-caption1-size); }
 .rx-linked .rx-rows { margin-inline-start: 0; }
 .rx-linked .rx-row { border-radius: 0; }
