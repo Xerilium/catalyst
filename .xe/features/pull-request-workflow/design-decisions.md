@@ -89,3 +89,18 @@
 **Rejected**:
 
 - **Count it as failed**: A runner hiccup would hold every PR it touched until someone re-ran it.
+
+## Read an app author from its `app/` login in the reconcile playbook
+
+**Decision**: The `assignees` expression treats an author that starts with `app/` as an app: pending code owners, or no assignee change when none is pending.
+
+**Date**: 2027-01-01
+
+**Why**: `gh` names an app author `app/{name}`, and a person's login can't hold a `/`. The rule stays with the other assignment rules and needs no new PR fact.
+
+**Rejected**:
+
+- **Drop app logins in `github-pr-edit`**: The exact assignee list would lose the author and could remove everyone when no code owner is pending.
+- **Add a bot flag to `github-pr-get`**: A new output for a fact the login already gives.
+
+**Evidence**: allytehq/allyte-api Actions run 53167035505 failed to assign `app/github-actions`.
