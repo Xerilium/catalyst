@@ -392,7 +392,7 @@ export function checkReadOnly(input: string, chat = false): string | undefined {
         // A comment or a comma may stand between a name and its input.
         const bare = query.replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"/g, '""').replace(/#[^\n\r]*/g, ' ').replace(/,/g, ' ');
         const names = [...bare.matchAll(/(\w+)\s*\(\s*input\s*:/g)].map((x) => x[1]!);
-        if (!names.length || names.some((n) => !/^(?:addPullRequestReview\w*|submitPullRequestReview|updatePullRequestReview\w*|addComment|updateIssueComment|addReaction|resolveReviewThread|unresolveReviewThread|minimizeComment)$/.test(n) && !(chat && n === 'deletePullRequestReviewComment'))) return API;
+        if (!names.length || names.some((n) => !/^(?:addPullRequestReview\w*|submitPullRequestReview|updatePullRequestReview\w*|addComment|updateIssueComment|addReaction|resolveReviewThread|unresolveReviewThread|minimizeComment)$/.test(n) && !(chat && /^deletePullRequestReview(?:Comment)?$/.test(n)))) return API;
       }
       return undefined;
     }

@@ -365,14 +365,15 @@ describe('permissions and the hard rules', () => {
     for (const [c, re] of cases) expect(await ask(r, 'Bash', { command: c }), c).toMatchObject({ behavior: 'deny', message: expect.stringMatching(re) });
     for (const c of ['gh api graphql -f query=\'{ repository(owner:"o",name:"r") { pullRequest(number:7) { reviewThreads(first:50) { nodes { id isResolved } } } } }\'', 'gh api graphql -f query=\'mutation { resolveReviewThread(input:{threadId:"T1"}) { thread { id } } }\'', 'gh api repos/o/r/pulls/7/comments --jq \'.[].body\'', 'gh api -X POST repos/o/r/issues/comments/9/reactions -f content=+1', 'frobnicate --all', 'cat <<EOF > notes.txt\nhello\nEOF', 'FOO=1 BAR=2 node -e "1" && rm -rf node_modules', 'ls > /dev/null 2>&1']) expect(await ask(r, 'Bash', { command: c }), c).toMatchObject({ behavior: 'allow' });
   });
-  // @req FR:reactor/chat/guard.untrusted.tools.comment-delete
-  it('lets a chat on a PR of another delete a review comment, and no run', () => {
+  // @req FR:reactor/chat/guard.untrusted.tools.draft
+  it('lets a chat on a PR of another edit and discard a draft review, and no run', () => {
     const del = 'gh api graphql -f query=\'mutation{deletePullRequestReviewComment(input:{id:"C1"}){clientMutationId}}\'';
     expect(checkCommand(del, () => undefined, 0, undefined, undefined, 'chat')).toBeUndefined();
     expect(checkCommand(del, () => undefined, 0, undefined, undefined, true)).toMatch(/only comment, review/);
     expect(decide('Bash', { command: del }, { untrusted: true })).toBeUndefined();
     const discard = 'gh api graphql -f query=\'mutation{deletePullRequestReview(input:{pullRequestReviewId:"R1"}){clientMutationId}}\'';
-    expect(decide('Bash', { command: discard }, { untrusted: true })).toMatch(/only comment, review/);
+    expect(decide('Bash', { command: discard }, { untrusted: true })).toBeUndefined();
+    expect(checkCommand(discard, () => undefined, 0, undefined, undefined, true)).toMatch(/only comment, review/);
   });
   // @req NFR:reactor/chat/no-prompt
   it('runs in Auto mode as a PR run does, with the hook as the one gate, and in Plan mode only when the owner picks it', async () => {
