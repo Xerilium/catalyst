@@ -161,6 +161,8 @@ export interface DriverDeps {
 }
 
 export interface Driver {
+  /** Why the merge step of a PR last did not merge. @req FR:reactor/chat/tori.why */
+  mergeWhy(key: string): string | undefined;
   /** The seam of the in-app chat. @req FR:reactor/chat/own.one */
   chat: ChatSeam;
   /** Reconciles, then starts the tick and the sampling. */

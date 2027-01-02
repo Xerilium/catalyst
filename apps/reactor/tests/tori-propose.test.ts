@@ -10,6 +10,12 @@ const deps = () => {
 };
 const key = 'acme/app#36';
 
+// @req FR:reactor/chat/tori.why
+it('says why a PR waits when it reads the PR again', async () => {
+  const acts = createToriActs({ refreshPr: async () => ({}), rebuild: async () => ({}), why: () => 'A comment waits for AI to read it.', decisions: { open: () => undefined, raise: () => undefined }, label: (k: string) => k, id: () => 'x' } as never);
+  expect((await acts.refresh('acme/app#36')).message).toBe('Read the PR again. Merge waits: A comment waits for AI to read it.');
+});
+
 // @req FR:reactor/chat/tori.propose
 describe('a proposal of Tori', () => {
   it('raises one card that names the exact action and text, and runs nothing', async () => {

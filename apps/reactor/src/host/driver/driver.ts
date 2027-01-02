@@ -2484,6 +2484,8 @@ export function createDriver(d: DriverDeps): Driver {
     canSaveStop: (runId) => !!entries.get(runId)?.live?.open(),
     clearFailed: () => d.registry.clearFailed(),
     snapshot() { return logQueue(true); },
+    /** Why the merge step of a PR last did not merge. @req FR:reactor/chat/tori.why */
+    mergeWhy(key: string) { return merges.get(key.toLowerCase())?.why; },
     /** The work Reactor does or will do, by PR, for Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
     work() { return queueNow().items.filter((i) => i.sub || i.place || i.held).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), ...(i.place ? { place: i.place } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.since ? { since: i.since } : {}), ...(i.nextReason ? { nextReason: i.nextReason } : {}), ...(i.merge ? { merge: true } : {}), ...(i.gate ? { gate: i.gate } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}) })); },
     async desktop(runId) {

@@ -70,6 +70,8 @@ export interface ToriHostDeps {
   act: (key: string, body: unknown) => Promise<unknown>;
   setComment: (key: string, body: unknown) => unknown;
   refreshPr: (key: string) => Promise<unknown>;
+  /** Why a PR waits, said with its refresh so Tori can answer it. @req FR:reactor/chat/tori.why */
+  why?: (key: string) => string | undefined;
   rebuild: () => Promise<unknown>;
   answer: (id: string, answers: import('@xerilium/catalyst-queue/question').Answer[]) => Promise<{ status: number; message?: string }>;
   resolveThreads: (repo: string, n: number, id: string) => Promise<void>;
@@ -105,7 +107,11 @@ export function createToriActs(d: ToriHostDeps) {
     pin: (key: string) => run(() => d.act(key, { kind: 'pin', source: 'tori' }), 'Pinned the PR, or unpinned it if it was pinned.'),
     done: (key: string) => run(() => d.act(key, { kind: 'done', source: 'tori' }), 'Marked the PR done.'),
     snooze: (key: string) => run(() => d.act(key, { kind: 'snooze', source: 'tori' }), 'Snoozed the PR until Monday.'),
-    refresh: (key?: string) => run(() => (key ? d.refreshPr(key) : d.rebuild()), key ? 'Read the PR again.' : 'Read the board again.'),
+    async refresh(key?: string) {
+      const r = await run(() => (key ? d.refreshPr(key) : d.rebuild()), key ? 'Read the PR again.' : 'Read the board again.');
+      const why = r.ok && key ? d.why?.(key) : undefined;
+      return why ? { ...r, message: `${r.message} Merge waits: ${why}` } : r;
+    },
     async answer(id: string, answers: Record<string, string>) {
       const r = await d.answer(id, Object.entries(answers).map(([question, option]) => ({ question, options: [option] })));
       return r.status === 200 ? { ok: true, message: 'Answered the decision.' } : { ok: false, message: r.message ?? 'The decision did not take the answer.' };
