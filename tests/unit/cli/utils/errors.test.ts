@@ -14,8 +14,8 @@ import {
   createPlaybookExecutionFailedError,
   formatError,
   getExitCode
-} from '../../../../src/cli/utils/errors';
-import { CatalystError } from '../../../../src/core/errors';
+} from '../../../../src/cli/utils/errors.js';
+import { CatalystError } from '../../../../src/core/errors.js';
 
 describe('CLI errors', () => {
   describe('error factory functions', () => {

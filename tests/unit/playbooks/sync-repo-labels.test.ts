@@ -5,13 +5,16 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as yaml from "js-yaml";
+import * as vm from 'vm';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 type Step = Record<string, any>;
 
 const playbook = yaml.load(
   fs.readFileSync(
     path.join(
-      __dirname,
+      TEST_DIR,
       "../../../src/resources/playbooks/sync-repo-labels.yaml",
     ),
     "utf8",
@@ -106,7 +109,6 @@ describe("sync-repo-labels playbook", () => {
 });
 
 describe("sync-repo-labels analysis", () => {
-  const vm = require("vm") as typeof import("vm");
   const code = playbook.steps.find((s) => s.name === "analysis")!
     .script as string;
   const analyze = async (
@@ -249,7 +251,7 @@ describe("sync-repo-labels analysis", () => {
   // @req FR:repo-labels/sync.progress.fast
   it("does not use a per-change repository lookup", () => {
     const base = fs.readFileSync(
-      path.join(__dirname, "../../../src/playbooks/actions/git/base.ts"),
+      path.join(TEST_DIR, "../../../src/playbooks/actions/git/base.ts"),
       "utf8",
     );
     expect(base).toMatch(/static .*repositoryCache/);

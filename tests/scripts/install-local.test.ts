@@ -7,8 +7,10 @@ import { execFileSync, spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const script = path.resolve(__dirname, '../../scripts/install-local.cjs');
+const script = path.resolve(TEST_DIR, '../../scripts/install-local.js');
 
 function run(cwd: string, ...args: string[]) {
   return spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8' });

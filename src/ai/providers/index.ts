@@ -17,12 +17,12 @@ export type {
   AIProviderRequest,
   AIProviderResponse,
   AIUsageStats
-} from '../types';
+} from '../types.js';
 
 // Mock provider
 // @req FR:ai-provider/mock.provider
 // @req FR:ai-provider/mock.testing
-export { MockAIProvider } from './mock-provider';
+export { MockAIProvider } from './mock-provider.js';
 
 // Factory functions
 // @req FR:ai-provider/factory.create
@@ -34,9 +34,9 @@ export {
   getHeadlessProviders,
   getMockProvider,
   resetMockProvider
-} from './factory';
+} from './factory.js';
 
 // Errors (re-exported from parent)
 // @req FR:ai-provider/errors.not-found
 // @req FR:ai-provider/errors.unavailable
-export { AIProviderErrors } from '../errors';
+export { AIProviderErrors } from '../errors.js';

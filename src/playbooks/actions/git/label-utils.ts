@@ -3,7 +3,7 @@
  * @module playbooks/actions/git/label-utils
  */
 
-import { CatalystError } from '@core/errors';
+import { CatalystError } from '@core/errors.js';
 
 /** Throw `{code}` unless `name` is a non-empty string. */
 // @req FR:playbook-actions-git/common.validation

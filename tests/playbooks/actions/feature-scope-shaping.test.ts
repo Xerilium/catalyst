@@ -1,9 +1,11 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe('feature-scope action shaping step', () => {
   const content = fs.readFileSync(
-    path.join(__dirname, '../../../src/resources/playbooks/actions/feature-scope.md'),
+    path.join(TEST_DIR, '../../../src/resources/playbooks/actions/feature-scope.md'),
     'utf-8'
   );
 

@@ -2,8 +2,8 @@
  * Tests for rollout check rules.
  */
 
-import { getRule, RULES } from '../../../src/check/registry';
-import type { Document } from '../../../src/check/types';
+import { getRule, RULES } from '../../../src/check/registry.js';
+import type { Document } from '../../../src/check/types.js';
 
 const rule = getRule('rollout.merge');
 const keepRule = getRule('rollout.keep-until');

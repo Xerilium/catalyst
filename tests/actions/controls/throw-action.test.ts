@@ -4,8 +4,8 @@
  * These tests MUST fail initially (no implementation yet) following TDD principles.
  */
 
-import { ThrowAction } from '@playbooks/actions/controls/throw-action';
-import type { ThrowConfig } from '@playbooks/actions/controls/types';
+import { ThrowAction } from '@playbooks/actions/controls/throw-action.js';
+import type { ThrowConfig } from '@playbooks/actions/controls/types.js';
 
 /**
  * @req FR:playbook-actions-controls/error-handling.throw-action
@@ -137,7 +137,7 @@ describe('ThrowAction', () => {
 
       try {
         await action.execute(config);
-        fail('Should have thrown error');
+        expect.fail('Should have thrown error');
       } catch (error: any) {
         expect(error.code).toBe('InsufficientBalance');
         expect(error.metadata).toEqual({
@@ -163,7 +163,7 @@ describe('ThrowAction', () => {
 
   describe('PascalCase warning', () => {
     it('should warn when code is not PascalCase but still throw', async () => {
-      const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation();
+      const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const action = new ThrowAction();
       const config: ThrowConfig = {
         code: 'invalid_code',
@@ -182,7 +182,7 @@ describe('ThrowAction', () => {
     });
 
     it('should not warn for valid PascalCase codes', async () => {
-      const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation();
+      const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const action = new ThrowAction();
       const config: ThrowConfig = {
         code: 'ValidationFailed'

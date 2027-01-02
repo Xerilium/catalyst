@@ -3,11 +3,11 @@
  * @module playbooks/actions/git/pr-merge-action
  */
 
-import { GitHubActionBase } from './base';
-import { LOCAL_CI_CHECK, checkNames, readPullRequest } from './pr-get-action';
-import type { GitHubPRMergeConfig, PRMergeResult, PRSnapshot } from './types';
-import { CatalystError } from '@core/errors';
-import { LOCAL_CI_PREFIX } from './merge-policy';
+import { GitHubActionBase } from './base.js';
+import { LOCAL_CI_CHECK, checkNames, readPullRequest } from './pr-get-action.js';
+import type { GitHubPRMergeConfig, PRMergeResult, PRSnapshot } from './types.js';
+import { CatalystError } from '@core/errors.js';
+import { LOCAL_CI_PREFIX } from './merge-policy.js';
 
 const METHODS = ['squash', 'merge', 'rebase'];
 /** Merge states GitHub treats as safe to merge (UNSTABLE: only non-required checks fail) */

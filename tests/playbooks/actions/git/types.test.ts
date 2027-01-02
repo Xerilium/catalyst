@@ -13,7 +13,7 @@ import type {
   GitHubIssueResult,
   GitHubPRResult,
   GitHubRepoResult,
-} from '@playbooks/actions/git/types';
+} from '@playbooks/actions/git/types.js';
 
 describe('Type definitions', () => {
   it('should compile IssueData with required properties', () => {

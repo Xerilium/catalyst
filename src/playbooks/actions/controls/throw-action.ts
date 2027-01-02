@@ -1,7 +1,7 @@
-import type { PlaybookAction, PlaybookActionResult } from '../../types';
-import { CatalystError } from '@core/errors';
-import type { ThrowConfig } from './types';
-import { ThrowErrors } from './errors';
+import type { PlaybookAction, PlaybookActionResult } from '../../types/index.js';
+import { CatalystError } from '@core/errors.js';
+import type { ThrowConfig } from './types.js';
+import { ThrowErrors } from './errors.js';
 
 /**
  * Throw action - terminates playbook execution with custom error

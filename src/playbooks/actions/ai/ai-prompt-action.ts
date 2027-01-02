@@ -8,19 +8,19 @@
 import type {
   PlaybookAction,
   PlaybookActionResult
-} from '../../types/action';
-import type { AIPromptConfig } from './types';
-import type { AIProviderRequest } from '@ai/types';
-import { AIPromptErrors } from './errors';
-import { LogManager } from '@core/logging';
-import { resolveSystemPrompt } from './roles';
+} from '../../types/action.js';
+import type { AIPromptConfig } from './types.js';
+import type { AIProviderRequest } from '@ai/types.js';
+import { AIPromptErrors } from './errors.js';
+import { LogManager } from '@core/logging/index.js';
+import { resolveSystemPrompt } from './roles.js';
 import {
   assembleContext,
   assembleReturnInstruction,
   cleanupTempFiles,
   readOutputFile
-} from './context';
-import { createAIProvider } from '../../../ai/providers/factory';
+} from './context.js';
+import { createAIProvider } from '../../../ai/providers/factory.js';
 
 // @req FR:playbook-actions-ai/ai-prompt.timeout.default
 const DEFAULT_INACTIVITY_TIMEOUT = 300000;

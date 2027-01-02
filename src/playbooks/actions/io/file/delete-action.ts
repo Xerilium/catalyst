@@ -6,11 +6,11 @@
 // @req NFR:playbook-actions-io/maintainability.single-responsibility
 
 import * as fs from 'fs/promises';
-import type { PlaybookAction, PlaybookActionResult } from '../../../types';
-import { CatalystError } from '@core/errors';
-import { LogManager } from '@core/logging';
-import type { FileDeleteConfig } from '../types';
-import { validatePath } from '../utils/path-validation';
+import type { PlaybookAction, PlaybookActionResult } from '../../../types/index.js';
+import { CatalystError } from '@core/errors.js';
+import { LogManager } from '@core/logging/index.js';
+import type { FileDeleteConfig } from '../types.js';
+import { validatePath } from '../utils/path-validation.js';
 
 /**
  * File delete action

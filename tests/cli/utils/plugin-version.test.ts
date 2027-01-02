@@ -7,7 +7,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { getStalePluginWarning } from '../../../src/cli/utils/plugin-version';
+import { getStalePluginWarning } from '../../../src/cli/utils/plugin-version.js';
 
 function writeRecord(dir: string, entries: unknown, key = 'catalyst@xerilium'): void {
   fs.mkdirSync(path.join(dir, 'plugins'), { recursive: true });

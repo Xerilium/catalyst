@@ -12,7 +12,7 @@ import {
   buildLogPrefix,
   getColorCode,
   getMaxTextLength,
-} from '@core/logging/config';
+} from '@core/logging/config.js';
 
 describe('Logging Configuration', () => {
   describe('FR:config.levels - LOG_LEVEL_CONFIG', () => {

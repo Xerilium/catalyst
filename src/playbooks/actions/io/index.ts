@@ -26,22 +26,22 @@ export type {
   LogResult,
   DisplayConfig,
   DisplayResult
-} from './types';
+} from './types.js';
 
 // HTTP action exports
-export { HttpActionBase } from './http/base-http-action';
-export { HttpGetAction } from './http/get-action';
-export { HttpPostAction } from './http/post-action';
-export { HttpPutAction } from './http/put-action';
-export { HttpPatchAction } from './http/patch-action';
+export { HttpActionBase } from './http/base-http-action.js';
+export { HttpGetAction } from './http/get-action.js';
+export { HttpPostAction } from './http/post-action.js';
+export { HttpPutAction } from './http/put-action.js';
+export { HttpPatchAction } from './http/patch-action.js';
 
 // File action exports
-export { FileReadAction } from './file/read-action';
-export { FileWriteAction } from './file/write-action';
-export { FileDeleteAction } from './file/delete-action';
-export { FileExistsAction } from './file/exists-action';
-export { FileListAction } from './file/list-action';
-export { DirRemoveAction } from './file/dir-remove-action';
+export { FileReadAction } from './file/read-action.js';
+export { FileWriteAction } from './file/write-action.js';
+export { FileDeleteAction } from './file/delete-action.js';
+export { FileExistsAction } from './file/exists-action.js';
+export { FileListAction } from './file/list-action.js';
+export { DirRemoveAction } from './file/dir-remove-action.js';
 
 // Console action exports
 export {
@@ -54,26 +54,26 @@ export {
   LogDebugAction,
   LogTraceAction,
   DisplayAction
-} from './console';
+} from './console/index.js';
 
 // Utility exports
 export {
   executeWithRetry,
   isRetryableHttpError
-} from './utils/retry';
-export { withTimeout } from './utils/timeout';
+} from './utils/retry.js';
+export { withTimeout } from './utils/timeout.js';
 export {
   isSensitiveHeader,
   maskSensitiveHeaders,
   maskSensitiveUrlParams
-} from './utils/masking';
+} from './utils/masking.js';
 export {
   defaultStatusValidator,
   validateResponseStatus
-} from './utils/validation';
+} from './utils/validation.js';
 export {
   validatePath,
   isSafePath
-} from './utils/path-validation';
-export { atomicWrite } from './utils/atomic-write';
-export { addFrontMatter } from './utils/front-matter';
+} from './utils/path-validation.js';
+export { atomicWrite } from './utils/atomic-write.js';
+export { addFrontMatter } from './utils/front-matter.js';

@@ -1,7 +1,7 @@
 // @req FR:playbook-engine/error - Error handling with policies and retry logic
 
-import { CatalystError } from '@core/errors';
-import type { ErrorPolicy, ErrorAction, ErrorPolicyAction } from '@core/errors';
+import { CatalystError } from '@core/errors.js';
+import type { ErrorPolicy, ErrorAction, ErrorPolicyAction } from '@core/errors.js';
 
 /**
  * Error handler for playbook execution

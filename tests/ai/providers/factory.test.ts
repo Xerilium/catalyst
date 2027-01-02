@@ -6,9 +6,9 @@ import {
   createAIProvider,
   getAvailableAIProviders,
   getHeadlessProviders
-} from '@ai/providers/factory';
-import { MockAIProvider } from '@ai/providers/mock-provider';
-import { CatalystError } from '@core/errors';
+} from '@ai/providers/factory.js';
+import { MockAIProvider } from '@ai/providers/mock-provider.js';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * @req FR:ai-provider/factory
@@ -42,7 +42,7 @@ describe('createAIProvider', () => {
     it('should throw with code AIProviderNotFound', () => {
       try {
         createAIProvider('not-a-provider');
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         expect((err as CatalystError).code).toBe('AIProviderNotFound');
@@ -53,7 +53,7 @@ describe('createAIProvider', () => {
     it('should list available providers in error message', () => {
       try {
         createAIProvider('invalid');
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -65,7 +65,7 @@ describe('createAIProvider', () => {
     it('should include provider name in error message', () => {
       try {
         createAIProvider('my-fake-provider');
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect((err as CatalystError).message).toContain('my-fake-provider');
       }

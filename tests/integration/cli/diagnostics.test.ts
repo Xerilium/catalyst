@@ -7,9 +7,11 @@
 import { execSync } from 'child_process';
 import * as path from 'path';
 import * as fs from 'fs';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const CLI_PATH = path.join(__dirname, '../../../launchers/catalyst.js');
-const ROOT_DIR = path.join(__dirname, '../../..');
+const CLI_PATH = path.join(TEST_DIR, '../../../launchers/catalyst.js');
+const ROOT_DIR = path.join(TEST_DIR, '../../..');
 
 function runCLI(
   args: string[],

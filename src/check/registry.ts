@@ -5,11 +5,11 @@
  * @req FR:cli-check/check.rules
  */
 
-import { CODE_RULES } from './rules/code';
-import { PR_RULES } from './rules/pr';
-import { ROLLOUT_RULES } from './rules/rollout';
-import { SPEC_RULES } from './rules/spec';
-import type { Rule } from './types';
+import { CODE_RULES } from './rules/code.js';
+import { PR_RULES } from './rules/pr.js';
+import { ROLLOUT_RULES } from './rules/rollout.js';
+import { SPEC_RULES } from './rules/spec.js';
+import type { Rule } from './types.js';
 
 /** Namespaces no registry rule may use. `catalyst traceability` keeps its own command. */
 export const RESERVED_NAMESPACES = ['traceability'];

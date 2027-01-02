@@ -2,7 +2,7 @@
  * Tests for role mapping
  */
 
-import { resolveSystemPrompt, getKnownRoles } from '@playbooks/actions/ai/roles';
+import { resolveSystemPrompt, getKnownRoles } from '@playbooks/actions/ai/roles.js';
 
 /**
  * @req FR:playbook-actions-ai/ai-prompt.role

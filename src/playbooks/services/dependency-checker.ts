@@ -1,5 +1,5 @@
 import { exec, type ChildProcess } from 'child_process';
-import type { CliDependency, EnvDependency, CheckResult } from '../types';
+import type { CliDependency, EnvDependency, CheckResult } from '../types/index.js';
 
 /**
  * Service for validating playbook action dependencies

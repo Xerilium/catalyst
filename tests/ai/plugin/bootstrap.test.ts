@@ -23,7 +23,10 @@ import {
   resolveStartDir,
   type Runner,
   type RunResult,
-} from '../../../src/ai/plugin/bootstrap';
+} from '../../../src/ai/plugin/bootstrap.js';
+import type { MockInstance } from 'vitest';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 interface Call {
   command: string;
@@ -513,10 +516,10 @@ describe('bootstrap', () => {
 });
 
 describe('main', () => {
-  let log: jest.SpyInstance;
+  let log: MockInstance;
 
   beforeEach(() => {
-    log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
   });
 
   afterEach(() => {
@@ -569,7 +572,7 @@ describe('non-functional requirements', () => {
   // @req NFR:ai-plugin/portability.zero-deps
   it('imports only Node.js built-in modules', () => {
     const source = fs.readFileSync(
-      path.join(__dirname, '../../../src/ai/plugin/bootstrap.ts'),
+      path.join(TEST_DIR, '../../../src/ai/plugin/bootstrap.ts'),
       'utf8',
     );
     const specifiers = [...source.matchAll(/(?:from\s+|require\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
@@ -863,7 +866,7 @@ describe('plugin pin check', () => {
   it('fails from main() with the message on stdout', () => {
     pin('0.4.1');
     pluginAt('0.3.0');
-    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     // main derives the manifest from its own directory, so use CLAUDE_PLUGIN_ROOT here
     write('root/.claude-plugin/plugin.json', JSON.stringify({ version: '0.3.0' }));
     const code = main([], { CLAUDE_PROJECT_DIR: tmp, CLAUDE_CONFIG_DIR: cfg, CLAUDE_PLUGIN_ROOT: path.join(tmp, 'root') }, fakeRunner());

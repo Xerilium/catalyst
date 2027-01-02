@@ -2,8 +2,9 @@
  * Security tests for Template Engine
  */
 
-import { TemplateEngine } from '@playbooks/template/engine';
-import { SecretManager } from '@playbooks/template/secret-manager';
+import { TemplateEngine } from '@playbooks/template/engine.js';
+import { SecretManager } from '@playbooks/template/secret-manager.js';
+import * as childProcess from 'child_process';
 
 describe('TemplateEngine Security', () => {
   let engine: TemplateEngine;
@@ -20,7 +21,7 @@ describe('TemplateEngine Security', () => {
      */
     test('should reject function objects in context', async () => {
       const maliciousContext = {
-        evilFunc: () => require('child_process').execSync('rm -rf /'),
+        evilFunc: () => childProcess.execSync('rm -rf /'),
         normalValue: 'safe'
       };
 
@@ -352,7 +353,7 @@ describe('TemplateEngine Security', () => {
 
   describe('Expression Timeout', () => {
     afterEach(() => {
-      jest.useRealTimers();
+      vi.useRealTimers();
     });
 
     /**
@@ -360,7 +361,7 @@ describe('TemplateEngine Security', () => {
      * @req NFR:playbook-template-engine/reliability.timeout
      */
     test('should throw ExpressionTimeout after 10 seconds', async () => {
-      jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+      vi.useFakeTimers({ toNotFake: ['setImmediate', 'nextTick'] });
       let called = false;
       engine.registerFunction('hang', () => {
         called = true;
@@ -377,10 +378,10 @@ describe('TemplateEngine Security', () => {
       }
       expect(called).toBe(true);
 
-      await jest.advanceTimersByTimeAsync(9_999);
+      await vi.advanceTimersByTimeAsync(9_999);
       expect(settled).toBe(false);
 
-      await jest.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(1);
       await expect(promise).rejects.toMatchObject({ code: 'ExpressionTimeout' });
     });
   });

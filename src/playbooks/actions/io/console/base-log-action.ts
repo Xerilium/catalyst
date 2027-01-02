@@ -1,8 +1,8 @@
-import { PlaybookActionWithSteps, type PlaybookActionResult, type StepExecutor } from '../../../types';
-import { CatalystError } from '@core/errors';
-import { LogManager } from '@core/logging';
-import type { Logger } from '@core/logging/types';
-import type { LogConfig, LogResult } from '../types';
+import { PlaybookActionWithSteps, type PlaybookActionResult, type StepExecutor } from '../../../types/index.js';
+import { CatalystError } from '@core/errors.js';
+import { LogManager } from '@core/logging/index.js';
+import type { Logger } from '@core/logging/types.js';
+import type { LogConfig, LogResult } from '../types.js';
 
 /**
  * Log level type

@@ -1,17 +1,19 @@
 import { execFileSync } from 'child_process';
-import { GitHubPRGetAction, codeOwnersFor as ownersOf, fileOwners, hashCommands, ownerRules, workflowRunsOnPR } from '@playbooks/actions/git/pr-get-action';
+import { GitHubPRGetAction, codeOwnersFor as ownersOf, fileOwners, hashCommands, ownerRules, workflowRunsOnPR } from '@playbooks/actions/git/pr-get-action.js';
 
 const codeOwnersFor = (codeowners: string, files: string[], author = 'me') => ownersOf(fileOwners(codeowners, files), author);
-import { GitHubPREditAction } from '@playbooks/actions/git/pr-edit-action';
-import { GitHubPRMergeAction, mergeBody, mergeRefusal } from '@playbooks/actions/git/pr-merge-action';
-import type { PRSnapshot } from '@playbooks/actions/git/types';
-import { GitHubNotFoundError } from '@playbooks/actions/git/errors';
+import { GitHubPREditAction } from '@playbooks/actions/git/pr-edit-action.js';
+import { GitHubPRMergeAction, mergeBody, mergeRefusal } from '@playbooks/actions/git/pr-merge-action.js';
+import type { PRSnapshot } from '@playbooks/actions/git/types.js';
+import { GitHubNotFoundError } from '@playbooks/actions/git/errors.js';
+import type { MockedFunction } from 'vitest';
+import * as childProcess from 'child_process';
 
-jest.mock('child_process', () => ({ execSync: jest.fn(), execFileSync: jest.fn() }));
-const gh = execFileSync as jest.MockedFunction<typeof execFileSync>;
+vi.mock('child_process', () => ({ execSync: vi.fn(), execFileSync: vi.fn() }));
+const gh = execFileSync as MockedFunction<typeof execFileSync>;
 const calls = () => gh.mock.calls.map((c) => (c[1] as string[]).join(' '));
 
-beforeEach(() => gh.mockReset().mockReturnValue('' as any));
+beforeEach(() => { gh.mockReset().mockReturnValue('' as any); });
 
 /** The error execFileSync throws when `gh api` gets a 404, as captured from a real run */
 const gh404 = (args: string[]) => Object.assign(
@@ -695,7 +697,7 @@ describe('GitHubPRGetAction', () => {
     github();
     await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' });
     expect(gh).toHaveBeenCalled();
-    expect(require('child_process').execSync).not.toHaveBeenCalled();
+    expect(childProcess.execSync).not.toHaveBeenCalled();
   });
 
   // @req FR:playbook-actions-git/common.validation
@@ -716,7 +718,7 @@ const current = ({ labels = [] as string[], assignees = [] as string[] }) => {
 const edits = () => calls().filter((c) => c.startsWith('pr edit'));
 
 describe('GitHubPREditAction', () => {
-  beforeEach(() => current({}));
+  beforeEach(() => { current({}); });
 
   // @req FR:playbook-actions-git/github-pr-edit.@action
   it('is the github-pr-edit action, taking the PR number first', () => {
@@ -1026,7 +1028,7 @@ describe('GitHubPRMergeAction', () => {
 describe('merge policy additions', () => {
   // @req FR:playbook-actions-git/github-pr-get.output
   it('reports code owners configured only when a CODEOWNERS rule names an owner', async () => {
-    const { hasOwnerRules } = await import('@playbooks/actions/git/pr-get-action');
+    const { hasOwnerRules } = await import('@playbooks/actions/git/pr-get-action.js');
     expect(hasOwnerRules('* @a')).toBe(true);
     expect(hasOwnerRules('# only a comment\n\n')).toBe(false);
     expect(hasOwnerRules('lonely-pattern')).toBe(false);
@@ -1045,7 +1047,7 @@ describe('github-pr-gates waiver', () => {
   // @req FR:playbook-actions-git/github-pr-gates.waiver.output
   // @req FR:playbook-actions-git/github-pr-gates.code-owners
   it('passes an inactive PR without code-owner approval, and says the waiver applied', async () => {
-    const { GitHubPRGatesAction } = await import('@playbooks/actions/git/pr-gates-action');
+    const { GitHubPRGatesAction } = await import('@playbooks/actions/git/pr-gates-action.js');
     github({ codeowners: '* @owner' });
     const base = gh.getMockImplementation()!;
     gh.mockImplementation(((file: string, args: string[]) => {
@@ -1063,7 +1065,7 @@ describe('github-pr-gates waiver', () => {
 
   // @req FR:playbook-actions-git/github-pr-gates.input.snapshot
   it('uses the snapshot it is given instead of reading the PR again', async () => {
-    const { GitHubPRGatesAction } = await import('@playbooks/actions/git/pr-gates-action');
+    const { GitHubPRGatesAction } = await import('@playbooks/actions/git/pr-gates-action.js');
     github({ codeowners: '* @owner' });
     const snapshot = (await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value as PRSnapshot;
     gh.mockClear();
@@ -1147,7 +1149,7 @@ describe('local CI mode', () => {
 
   // @req FR:playbook-actions-git/github-pr-gates.required-checks.local
   it('skips the required-checks gate in local mode, and applies it in remote-local mode', async () => {
-    const { GitHubPRGatesAction } = await import('@playbooks/actions/git/pr-gates-action');
+    const { GitHubPRGatesAction } = await import('@playbooks/actions/git/pr-gates-action.js');
     github({ view: rollup, config: LOCAL });
     const base = gh.getMockImplementation()!;
     gh.mockImplementation(((file: string, args: string[]) => {

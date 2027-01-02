@@ -2,10 +2,10 @@
  * Built-in `env` variable through script get()
  */
 
-import { Engine } from '../../../../src/playbooks/engine/engine';
-import { PlaybookProvider } from '../../../../src/playbooks/registry/playbook-provider';
-import type { Playbook } from '../../../../src/playbooks/types';
-import { StatePersistence } from '../../../../src/playbooks/persistence/state-persistence';
+import { Engine } from '../../../../src/playbooks/engine/engine.js';
+import { PlaybookProvider } from '../../../../src/playbooks/registry/playbook-provider.js';
+import type { Playbook } from '../../../../src/playbooks/types/index.js';
+import { StatePersistence } from '../../../../src/playbooks/persistence/state-persistence.js';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';

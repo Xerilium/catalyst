@@ -6,6 +6,6 @@
  * actions; this module owns the parse/serialize layer.
  */
 
-export type { JsonReadConfig, JsonWriteConfig, JsonWriteResult, JsonEncoding } from './types';
-export { JsonReadAction } from './json-read-action';
-export { JsonWriteAction } from './json-write-action';
+export type { JsonReadConfig, JsonWriteConfig, JsonWriteResult, JsonEncoding } from './types.js';
+export { JsonReadAction } from './json-read-action.js';
+export { JsonWriteAction } from './json-write-action.js';

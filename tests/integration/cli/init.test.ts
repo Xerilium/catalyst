@@ -10,8 +10,10 @@ import { execSync } from "child_process";
 import * as path from "path";
 import * as fs from "fs";
 import * as os from "os";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const ROOT_DIR = path.join(__dirname, "../../..");
+const ROOT_DIR = path.join(TEST_DIR, "../../..");
 const DIST_DIR = path.join(ROOT_DIR, "dist");
 // Use the built bin/ shim so the CLI loads from dist/cli/ (compiled JS),
 // not src/cli/ (TS with @core/... path aliases that tsx can't resolve

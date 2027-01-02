@@ -9,10 +9,10 @@
  * @req FR:playbook-engine/actions.builtin.function.validation - Configuration validation
  */
 
-import { describe, it, expect, beforeEach, jest } from '@jest/globals';
-import type { PlaybookContext } from '@playbooks/types';
-import { FunctionAction } from '@playbooks/engine/actions/function-action';
-import type { FunctionConfig } from '@playbooks/engine/actions/function-action';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import type { PlaybookContext } from '@playbooks/types/index.js';
+import { FunctionAction } from '@playbooks/engine/actions/function-action.js';
+import type { FunctionConfig } from '@playbooks/engine/actions/function-action.js';
 
 // Helper to create mock context
 function createMockContext(overrides?: Partial<PlaybookContext>): PlaybookContext {

@@ -5,7 +5,8 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { checkCommand } from '../../../src/cli/commands/check';
+import { checkCommand } from '../../../src/cli/commands/check.js';
+import type { MockInstance } from 'vitest';
 
 const BAD_SPEC = [
   '---',
@@ -34,7 +35,7 @@ describe('checkCommand', () => {
   let root: string;
   let cwd: string;
   let out: string[];
-  let exit: jest.SpyInstance;
+  let exit: MockInstance;
 
   const makeFeature = (id: string, content: string) => {
     const dir = path.join(root, '.xe', 'features', ...id.split('/'));
@@ -52,14 +53,14 @@ describe('checkCommand', () => {
     root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'check-cmd-')));
     process.chdir(root);
     out = [];
-    jest.spyOn(console, 'log').mockImplementation((...a) => void out.push(a.join(' ')));
-    exit = jest.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    vi.spyOn(console, 'log').mockImplementation((...a) => void out.push(a.join(' ')));
+    exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
     makeFeature('bad', BAD_SPEC);
     makeFeature('nested/good', GOOD_SPEC);
   });
   afterEach(() => {
     process.chdir(cwd);
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
     fs.rmSync(root, { recursive: true, force: true });
   });
 

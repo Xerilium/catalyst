@@ -1,8 +1,10 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe('feature-context dogfoods its own scenario conventions', () => {
-  const specPath = path.join(__dirname, '../../.xe/features/feature-context/spec.md');
+  const specPath = path.join(TEST_DIR, '../../.xe/features/feature-context/spec.md');
   let content: string;
 
   beforeAll(() => {

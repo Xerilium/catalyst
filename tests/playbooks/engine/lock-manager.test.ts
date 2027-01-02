@@ -1,8 +1,8 @@
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { LockManager, type ResourceLock } from '@playbooks/engine/lock-manager';
-import { CatalystError } from '@core/errors';
+import { LockManager, type ResourceLock } from '@playbooks/engine/lock-manager.js';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * @req FR:playbook-engine/locking - Test resource lock management
@@ -270,7 +270,7 @@ describe('LockManager', () => {
 
       try {
         await lockManager.acquire('run-2', { paths: ['src/api'] }, 'another@example.com');
-        fail('Expected error to be thrown');
+        expect.fail('Expected error to be thrown');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         const catalystError = error as CatalystError;

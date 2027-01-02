@@ -7,10 +7,10 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
-import { AIPromptAction } from '@playbooks/actions/ai/ai-prompt-action';
-import { MockAIProvider } from '@ai/providers/mock-provider';
-import { getMockProvider, resetMockProvider } from '@ai/providers/factory';
-import { CatalystError } from '@core/errors';
+import { AIPromptAction } from '@playbooks/actions/ai/ai-prompt-action.js';
+import { MockAIProvider } from '@ai/providers/mock-provider.js';
+import { getMockProvider, resetMockProvider } from '@ai/providers/factory.js';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * @req FR:playbook-actions-ai/ai-prompt.config

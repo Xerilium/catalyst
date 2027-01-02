@@ -32,13 +32,13 @@
  */
 
 import { spawn } from 'child_process';
-import { CatalystError } from '@core/errors';
+import { CatalystError } from '@core/errors.js';
 import type {
   AIProvider,
   AIProviderCapability,
   AIProviderRequest,
   AIProviderResponse
-} from '../types';
+} from '../types.js';
 
 /**
  * Cursor AI provider implementation

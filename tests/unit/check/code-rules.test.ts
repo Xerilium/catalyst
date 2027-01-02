@@ -2,7 +2,7 @@
  * Tests for the code.* check rules.
  */
 
-import { getRule } from '../../../src/check/registry';
+import { getRule } from '../../../src/check/registry.js';
 
 const run = (id: string, path: string, content: string) => {
   const rule = getRule(id);

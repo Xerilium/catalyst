@@ -4,7 +4,7 @@
  * Provider errors are in ai-provider feature (src/ai/providers/errors.ts)
  */
 
-import { CatalystError } from '@core/errors';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * Error factories for AIPromptAction

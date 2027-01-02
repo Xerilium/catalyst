@@ -6,9 +6,9 @@
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { Document } from './types';
+import type { Document } from './types.js';
 import { glob } from 'glob';
-import { MAX_OUTPUT_BYTES } from '../core/limits';
+import { MAX_OUTPUT_BYTES } from '../core/limits.js';
 
 /** Match a feature ID against an exact ID or a `*` / `?` glob. */
 export function featureMatcher(pattern: string | undefined): (id: string) => boolean {

@@ -13,11 +13,11 @@
  */
 
 import pc from 'picocolors';
-import type { CheckOptions } from '../types';
-import type { Finding } from '../../check/types';
-import { runChecks } from '../../check/runner';
-import { CatalystError } from '../../core/errors';
-import { parseFeatureArgument } from './traceability';
+import type { CheckOptions } from '../types.js';
+import type { Finding } from '../../check/types.js';
+import { runChecks } from '../../check/runner.js';
+import { CatalystError } from '../../core/errors.js';
+import { parseFeatureArgument } from './traceability.js';
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 

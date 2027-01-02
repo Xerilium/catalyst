@@ -1,12 +1,13 @@
 // @req FR:playbook-actions-git/github-pr-get.large-pr.timeout
 // @req NFR:playbook-actions-git/performance.timeouts
 
-import { GitHubActionBase } from '@playbooks/actions/git/base';
+import { GitHubActionBase } from '@playbooks/actions/git/base.js';
 import { execFileSync, execSync } from 'child_process';
+import type { MockedFunction } from 'vitest';
 
-jest.mock('child_process', () => ({
-  execSync: jest.fn(),
-  execFileSync: jest.fn(),
+vi.mock('child_process', () => ({
+  execSync: vi.fn(),
+  execFileSync: vi.fn(),
 }));
 
 /** Exposes the protected command runners */
@@ -22,8 +23,8 @@ class Probe extends GitHubActionBase<Record<string, never>, string> {
 }
 
 describe('gh call time limits', () => {
-  const mockExecFile = execFileSync as jest.MockedFunction<typeof execFileSync>;
-  const mockExec = execSync as jest.MockedFunction<typeof execSync>;
+  const mockExecFile = execFileSync as MockedFunction<typeof execFileSync>;
+  const mockExec = execSync as MockedFunction<typeof execSync>;
   const ghTimeout = () => (mockExecFile.mock.calls[0][2] as { timeout: number }).timeout;
   const commandTimeout = () => (mockExec.mock.calls[0][1] as { timeout: number }).timeout;
 

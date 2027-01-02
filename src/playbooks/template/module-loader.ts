@@ -7,6 +7,7 @@
 
 import * as path from 'path';
 import * as fs from 'fs';
+import { createRequire } from 'module';
 
 /**
  * Loads custom JavaScript modules for template functions.
@@ -54,8 +55,8 @@ export class ModuleLoader {
         return {};
       }
 
-      // Dynamically import the module
-      const module = await import(modulePath);
+      // require, not import(): it keeps named functions of CommonJS `module.exports`
+      const module = createRequire(import.meta.url)(modulePath);
 
       // Validate exports are functions
       const functions: Record<string, Function> = {};

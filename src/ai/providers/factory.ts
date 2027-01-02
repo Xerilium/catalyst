@@ -4,10 +4,10 @@
  * Creates AI provider instances by name from a build-time generated catalog.
  */
 
-import { AIProviderErrors } from '../errors';
-import { MockAIProvider } from './mock-provider';
-import { PROVIDER_CATALOG } from './provider-catalog';
-import type { AIProvider } from '../types';
+import { AIProviderErrors } from '../errors.js';
+import { MockAIProvider } from './mock-provider.js';
+import { PROVIDER_CATALOG } from './provider-catalog.js';
+import type { AIProvider } from '../types.js';
 
 /**
  * Singleton mock provider instance for testing

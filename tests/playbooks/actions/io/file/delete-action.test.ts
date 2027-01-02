@@ -10,10 +10,10 @@
  * Unit tests for FileDeleteAction
  */
 
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { FileDeleteAction } from '@playbooks/actions/io/file/delete-action';
+import { FileDeleteAction } from '@playbooks/actions/io/file/delete-action.js';
 
 describe('FileDeleteAction', () => {
   const testDir = path.join(process.cwd(), '.tmp-test-file-delete');

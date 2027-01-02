@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
-import { ErrorHandler } from '@playbooks/engine/error-handler';
-import { CatalystError, ErrorAction, type ErrorPolicy } from '@core/errors';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { ErrorHandler } from '@playbooks/engine/error-handler.js';
+import { CatalystError, ErrorAction, type ErrorPolicy } from '@core/errors.js';
 
 /**
  * @req FR:playbook-engine/error - Test error handling with policies and retry
@@ -98,11 +98,11 @@ describe('ErrorHandler', () => {
     // Fake timers: the real backoff is 1s + 4s, which made these tests slow
     // and flaky under load. Delays are asserted, never waited for.
     beforeEach(() => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
     });
 
     afterEach(() => {
-      jest.useRealTimers();
+      vi.useRealTimers();
     });
 
     /** Runs the retry to completion, advancing fake time past every backoff. */
@@ -111,12 +111,12 @@ describe('ErrorHandler', () => {
         (value): PromiseSettledResult<T> => ({ status: 'fulfilled', value }),
         (reason): PromiseSettledResult<T> => ({ status: 'rejected', reason })
       );
-      await jest.runAllTimersAsync();
+      await vi.runAllTimersAsync();
       return outcome;
     }
 
     it('should succeed on first attempt', async () => {
-      const operation = jest.fn<() => Promise<string>>().mockResolvedValue('success');
+      const operation = vi.fn<() => Promise<string>>().mockResolvedValue('success');
 
       const result = await handler.retryWithBackoff(operation, 3);
 
@@ -125,7 +125,7 @@ describe('ErrorHandler', () => {
     });
 
     it('should retry on failure and succeed', async () => {
-      const operation = jest.fn<() => Promise<string>>()
+      const operation = vi.fn<() => Promise<string>>()
         .mockRejectedValueOnce(new Error('Attempt 1 failed'))
         .mockResolvedValueOnce('success');
 
@@ -136,7 +136,7 @@ describe('ErrorHandler', () => {
     });
 
     it('should throw error after all retries exhausted', async () => {
-      const operation = jest.fn<() => Promise<string>>().mockRejectedValue(new Error('Always fails'));
+      const operation = vi.fn<() => Promise<string>>().mockRejectedValue(new Error('Always fails'));
 
       const outcome = await settle(handler.retryWithBackoff(operation, 2));
 
@@ -146,8 +146,8 @@ describe('ErrorHandler', () => {
     });
 
     it('should apply exponential backoff', async () => {
-      const setTimeoutSpy = jest.spyOn(globalThis, 'setTimeout');
-      const operation = jest.fn<() => Promise<string>>()
+      const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+      const operation = vi.fn<() => Promise<string>>()
         .mockRejectedValueOnce(new Error('Fail 1'))
         .mockRejectedValueOnce(new Error('Fail 2'))
         .mockResolvedValueOnce('success');

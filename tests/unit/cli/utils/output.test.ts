@@ -4,7 +4,7 @@
  * @req NFR:ux.colors
  */
 
-import { generateBanner, shouldUseColors, formatSuccess, formatInfo } from '../../../../src/cli/utils/output';
+import { generateBanner, shouldUseColors, formatSuccess, formatInfo } from '../../../../src/cli/utils/output.js';
 
 describe('CLI output', () => {
   const originalEnv = process.env;

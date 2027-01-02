@@ -8,13 +8,13 @@
 // @req NFR:playbook-actions-io/maintainability.single-responsibility
 // @req NFR:playbook-actions-io/reliability.error-guidance
 
-import type { PlaybookAction, PlaybookActionResult } from '../../../types';
-import { CatalystError } from '@core/errors';
-import { LogManager } from '@core/logging';
-import type { FileWriteConfig, FileWriteResult } from '../types';
-import { validatePath } from '../utils/path-validation';
-import { atomicWrite } from '../utils/atomic-write';
-import { addFrontMatter } from '../utils/front-matter';
+import type { PlaybookAction, PlaybookActionResult } from '../../../types/index.js';
+import { CatalystError } from '@core/errors.js';
+import { LogManager } from '@core/logging/index.js';
+import type { FileWriteConfig, FileWriteResult } from '../types.js';
+import { validatePath } from '../utils/path-validation.js';
+import { atomicWrite } from '../utils/atomic-write.js';
+import { addFrontMatter } from '../utils/front-matter.js';
 
 /**
  * File write action

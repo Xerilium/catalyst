@@ -1,8 +1,10 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe('blueprint command validation', () => {
-  const commandPath = path.join(__dirname, '../../src/resources/ai-plugin/skills/blueprint.md');
+  const commandPath = path.join(TEST_DIR, '../../src/resources/ai-plugin/skills/blueprint.md');
   let content: string;
 
   beforeAll(() => {

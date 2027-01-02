@@ -12,9 +12,9 @@
 //
 // Plain Node (no dependencies), like build-preflight.cjs.
 
-const fs = require('fs');
-const path = require('path');
-const { execFileSync } = require('child_process');
+import fs from 'fs';
+import path from 'path';
+import { execFileSync } from 'child_process';
 
 const root = process.cwd();
 const tarball = path.resolve(root, process.argv[2] || 'dist/catalyst-latest.tgz');

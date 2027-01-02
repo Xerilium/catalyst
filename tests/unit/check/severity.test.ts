@@ -5,7 +5,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { loadSeverityConfig, resolveSeverity } from '../../../src/check/severity';
+import { loadSeverityConfig, resolveSeverity } from '../../../src/check/severity.js';
 
 describe('resolveSeverity', () => {
   // @req FR:cli-check/severity.default

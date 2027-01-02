@@ -6,8 +6,8 @@
  * Unit tests for front matter utility
  */
 
-import { describe, it, expect } from '@jest/globals';
-import { addFrontMatter } from '@playbooks/actions/io/utils/front-matter';
+import { describe, it, expect } from 'vitest';
+import { addFrontMatter } from '@playbooks/actions/io/utils/front-matter.js';
 
 describe('Front Matter Utility', () => {
   describe('addFrontMatter', () => {

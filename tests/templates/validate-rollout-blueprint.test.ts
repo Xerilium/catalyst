@@ -1,9 +1,11 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe('rollout-blueprint.md template validation', () => {
   const templatePath = path.join(
-    __dirname,
+    TEST_DIR,
     '../../src/resources/templates/specs/rollout-blueprint.md',
   );
   let content: string;

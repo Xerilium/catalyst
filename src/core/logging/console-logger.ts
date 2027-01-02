@@ -9,14 +9,14 @@
  * @req FR:console.streams
  */
 
-import { LogLevel, Logger } from './types';
+import { LogLevel, Logger } from './types.js';
 import {
   ANSI_COLORS,
   LOG_OUTPUT_CONFIG,
   LogOutputConfig,
   buildLogPrefix,
   getColorCode,
-} from './config';
+} from './config.js';
 
 /** Interface for secret masking - matches SecretManager from template engine */
 interface SecretMasker {

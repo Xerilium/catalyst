@@ -7,12 +7,14 @@ import * as fs from "fs";
 import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import * as path from "path";
-import { Engine } from "../../../src/playbooks/engine/engine";
-import { PlaybookProvider } from "../../../src/playbooks/registry/playbook-provider";
-import { StatePersistence } from "../../../src/playbooks/persistence/state-persistence";
-import type { CheckpointPrompter, CheckpointPromptConfig, CheckpointResponse } from "../../../src/playbooks/engine/checkpoint-prompter";
+import { Engine } from "../../../src/playbooks/engine/engine.js";
+import { PlaybookProvider } from "../../../src/playbooks/registry/playbook-provider.js";
+import { StatePersistence } from "../../../src/playbooks/persistence/state-persistence.js";
+import type { CheckpointPrompter, CheckpointPromptConfig, CheckpointResponse } from "../../../src/playbooks/engine/checkpoint-prompter.js";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const ROOT = path.resolve(__dirname, "../../..");
+const ROOT = path.resolve(TEST_DIR, "../../..");
 const SETUP = path.join(ROOT, "src/resources/playbooks/setup-github-workflows.yaml");
 const WF = ".github/workflows/catalyst-pr.yml";
 const RT = ".github/workflows/catalyst-pr-retarget.yml";
@@ -64,7 +66,7 @@ afterEach(() => {
 
 async function setup(inputs: Record<string, unknown> = {}, answers: (string | string[])[] = []) {
   const prompter = new Prompter(answers);
-  const log = jest.spyOn(console, "log").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
   try {
     const playbook = await PlaybookProvider.getInstance().loadPlaybook(SETUP);
     const result = await new Engine(undefined, new StatePersistence(path.join(dir, ".xe/runs")), undefined, undefined, prompter).run(playbook, inputs);

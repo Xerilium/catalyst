@@ -355,7 +355,7 @@ AI Agent needs an at-a-glance listing of every feature so that it can orient its
   - **NFR:reliability.structure**: Templates MUST be structured consistently (instruction blocks, placeholders, clear hierarchy)
 
 - **NFR:testability** (P3): Testability
-  - **NFR:testability.validation**: Templates MUST have automated validation tests (Jest) verifying structure and completeness
+  - **NFR:testability.validation**: Templates MUST have automated validation tests verifying structure and completeness
 
 ## Data Model
 

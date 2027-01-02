@@ -5,16 +5,18 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { YamlPlaybookLoader, registerYamlLoader } from '@playbooks/yaml/loader';
-import { PlaybookProvider } from '@playbooks/registry/playbook-provider';
-import type { Playbook } from '@playbooks/types/playbook';
+import { YamlPlaybookLoader, registerYamlLoader } from '@playbooks/yaml/loader.js';
+import { PlaybookProvider } from '@playbooks/registry/playbook-provider.js';
+import type { Playbook } from '@playbooks/types/playbook.js';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe('YamlPlaybookLoader', () => {
   let loader: YamlPlaybookLoader;
   let testFixturesDir: string;
 
   beforeAll(() => {
-    testFixturesDir = path.join(__dirname, '../../../fixtures/playbooks');
+    testFixturesDir = path.join(TEST_DIR, '../../../fixtures/playbooks');
   });
 
   beforeEach(() => {
@@ -146,7 +148,7 @@ describe('registerYamlLoader', () => {
   it('loader is usable after registration', async () => {
     registerYamlLoader();
 
-    const testPath = path.join(__dirname, '../../../fixtures/playbooks/valid-minimal.yaml');
+    const testPath = path.join(TEST_DIR, '../../../fixtures/playbooks/valid-minimal.yaml');
     const playbook = await providerInstance.load(testPath);
 
     expect(playbook).toBeDefined();

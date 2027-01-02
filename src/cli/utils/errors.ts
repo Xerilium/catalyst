@@ -7,7 +7,7 @@
  * @req FR:exit.codes
  */
 
-import { CatalystError } from '../../core/errors';
+import { CatalystError } from '../../core/errors.js';
 
 /**
  * Exit codes mapping for CLI errors

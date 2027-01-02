@@ -13,9 +13,11 @@ import {
   buildTrigger,
   injectFeedback,
   insertPreamble,
-} from '../../scripts/inject-feedback';
+} from '../../scripts/inject-feedback.js';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const ROOT = path.join(__dirname, '../..');
+const ROOT = path.join(TEST_DIR, '../..');
 
 const skill = [
   '---',

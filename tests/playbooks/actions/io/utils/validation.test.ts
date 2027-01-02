@@ -6,12 +6,12 @@
  * Unit tests for validation utility
  */
 
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect } from 'vitest';
 import {
   defaultStatusValidator,
   validateResponseStatus
-} from '@playbooks/actions/io/utils/validation';
-import { CatalystError } from '@core/errors';
+} from '@playbooks/actions/io/utils/validation.js';
+import { CatalystError } from '@core/errors.js';
 
 describe('Validation Utility', () => {
   describe('defaultStatusValidator', () => {
@@ -72,7 +72,7 @@ describe('Validation Utility', () => {
     it('should include status code in error message', () => {
       try {
         validateResponseStatus(404);
-        fail('Should have thrown error');
+        expect.fail('Should have thrown error');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         const catalystError = error as CatalystError;
@@ -83,7 +83,7 @@ describe('Validation Utility', () => {
     it('should use default error code if not specified', () => {
       try {
         validateResponseStatus(500);
-        fail('Should have thrown error');
+        expect.fail('Should have thrown error');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         const catalystError = error as CatalystError;
@@ -94,7 +94,7 @@ describe('Validation Utility', () => {
     it('should use custom error code when provided', () => {
       try {
         validateResponseStatus(500, defaultStatusValidator, 'CustomErrorCode');
-        fail('Should have thrown error');
+        expect.fail('Should have thrown error');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         const catalystError = error as CatalystError;
@@ -116,7 +116,7 @@ describe('Validation Utility', () => {
     it('should provide helpful guidance in error', () => {
       try {
         validateResponseStatus(403);
-        fail('Should have thrown error');
+        expect.fail('Should have thrown error');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         const catalystError = error as CatalystError;
@@ -162,7 +162,7 @@ describe('Validation Utility', () => {
     it('should include error context in thrown error', () => {
       try {
         validateResponseStatus(503);
-        fail('Should have thrown error');
+        expect.fail('Should have thrown error');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         const catalystError = error as CatalystError;

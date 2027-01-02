@@ -5,7 +5,7 @@
 
 import * as os from 'os';
 import * as path from 'path';
-import { applicablePluginInstalls } from '../../ai/plugin/bootstrap';
+import { applicablePluginInstalls } from '../../ai/plugin/bootstrap.js';
 
 const PLUGIN_KEY = 'catalyst@xerilium';
 

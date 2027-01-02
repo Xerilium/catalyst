@@ -1,4 +1,4 @@
-import { LogLevel } from '@core/logging/types';
+import { LogLevel } from '@core/logging/types.js';
 
 describe('LogLevel', () => {
   describe('FR:level.values - numeric values', () => {

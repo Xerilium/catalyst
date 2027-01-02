@@ -10,10 +10,10 @@
  * Unit tests for FileExistsAction
  */
 
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { FileExistsAction } from '@playbooks/actions/io/file/exists-action';
+import { FileExistsAction } from '@playbooks/actions/io/file/exists-action.js';
 
 describe('FileExistsAction', () => {
   const testDir = path.join(process.cwd(), '.tmp-test-file-exists');

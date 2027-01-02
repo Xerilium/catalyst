@@ -1,6 +1,6 @@
 // @req FR:playbook-actions-io/log.verbose-action
 
-import { LogActionBase, type LogLevel } from './base-log-action';
+import { LogActionBase, type LogLevel } from './base-log-action.js';
 
 /**
  * Log verbose action

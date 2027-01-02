@@ -3,9 +3,9 @@
  * @module playbooks/actions/git/label-delete-action
  */
 
-import { GitHubActionBase } from './base';
-import type { GitHubLabelDeleteConfig, GitHubLabelResult } from './types';
-import { requireName } from './label-utils';
+import { GitHubActionBase } from './base.js';
+import type { GitHubLabelDeleteConfig, GitHubLabelResult } from './types.js';
+import { requireName } from './label-utils.js';
 
 const INVALID = 'GitHubLabelDeleteConfigInvalid';
 

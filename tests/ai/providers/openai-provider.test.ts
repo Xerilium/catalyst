@@ -2,16 +2,17 @@
  * Tests for OpenAIProvider
  */
 
-import { OpenAIProvider } from '@ai/providers/openai-provider';
-import { CatalystError } from '@core/errors';
-import type { AIProviderRequest } from '@ai/types';
+import { OpenAIProvider } from '@ai/providers/openai-provider.js';
+import { CatalystError } from '@core/errors.js';
+import type { AIProviderRequest } from '@ai/types.js';
+import type { Mock } from 'vitest';
 
 /**
  * @req FR:ai-provider-openai/openai
  */
 describe('OpenAIProvider', () => {
   let provider: OpenAIProvider;
-  let mockCreate: jest.Mock;
+  let mockCreate: Mock;
   let originalEnv: NodeJS.ProcessEnv;
 
   const createRequest = (overrides?: Partial<AIProviderRequest>): AIProviderRequest => ({
@@ -26,7 +27,7 @@ describe('OpenAIProvider', () => {
     originalEnv = { ...process.env };
 
     // Create mock create function
-    mockCreate = jest.fn();
+    mockCreate = vi.fn();
 
     // Create mock OpenAI client
     const mockClient = {
@@ -50,7 +51,7 @@ describe('OpenAIProvider', () => {
   afterEach(() => {
     // Restore original environment
     process.env = originalEnv;
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('name property', () => {
@@ -121,7 +122,7 @@ describe('OpenAIProvider', () => {
     it('should throw AIProviderUnavailable', async () => {
       try {
         await provider.signIn();
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         expect((err as CatalystError).code).toBe('AIProviderUnavailable');
@@ -134,7 +135,7 @@ describe('OpenAIProvider', () => {
     it('should include guidance for obtaining API key', async () => {
       try {
         await provider.signIn();
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -148,7 +149,7 @@ describe('OpenAIProvider', () => {
     it('should mention API key in error message', async () => {
       try {
         await provider.signIn();
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -604,7 +605,7 @@ describe('OpenAIProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -623,7 +624,7 @@ describe('OpenAIProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -642,7 +643,7 @@ describe('OpenAIProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -660,7 +661,7 @@ describe('OpenAIProvider', () => {
 
       try {
         await provider.execute(createRequest({ model: 'unknown-model' }));
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -691,7 +692,7 @@ describe('OpenAIProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -715,7 +716,7 @@ describe('OpenAIProvider', () => {
 
       try {
         await provider.execute(createRequest({ abortSignal: controller.signal }));
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;

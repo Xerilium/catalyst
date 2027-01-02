@@ -4,10 +4,12 @@
  */
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe('run skill', () => {
   const content = readFileSync(
-    join(__dirname, '../../../src/resources/ai-plugin/skills/run.md'),
+    join(TEST_DIR, '../../../src/resources/ai-plugin/skills/run.md'),
     'utf-8'
   );
 

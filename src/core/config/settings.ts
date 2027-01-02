@@ -6,7 +6,7 @@
 
 import * as fs from "fs";
 import * as path from "path";
-import { CatalystError } from "../errors";
+import { CatalystError } from "../errors.js";
 
 /** Repo config file, relative to the project root */
 // @req FR:config-settings/config.@json

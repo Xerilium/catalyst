@@ -4,10 +4,10 @@
 // @req FR:playbook-actions-io/dir-remove.output
 // @req FR:playbook-actions-io/dir-remove.errors
 
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { DirRemoveAction } from '@playbooks/actions/io/file/dir-remove-action';
+import { DirRemoveAction } from '@playbooks/actions/io/file/dir-remove-action.js';
 
 describe('DirRemoveAction', () => {
   const root = path.join(process.cwd(), '.tmp-test-dir-remove');

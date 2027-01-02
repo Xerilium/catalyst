@@ -20,12 +20,12 @@ export type {
   AIProviderRequest,
   AIProviderResponse,
   AIUsageStats
-} from './types';
+} from './types.js';
 
 // Errors (defined at this level)
 // @req FR:ai-provider/errors.not-found
 // @req FR:ai-provider/errors.unavailable
-export { AIProviderErrors } from './errors';
+export { AIProviderErrors } from './errors.js';
 
 // Provider implementations and factory (from providers/)
 // @req FR:ai-provider/factory.create
@@ -40,4 +40,4 @@ export {
   getHeadlessProviders,
   getMockProvider,
   resetMockProvider
-} from './providers';
+} from './providers/index.js';

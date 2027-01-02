@@ -16,7 +16,9 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { fileURLToPath } from 'url';
 
+const MODULE_DIR = fileURLToPath(new URL('.', import.meta.url));
 /** Skills of the self-hosted plugin, relative to the project root */
 export const SELF_HOSTED_SKILLS_DIR = '.claude/skills/catalyst/skills';
 
@@ -89,8 +91,8 @@ export function injectFeedback(projectRoot: string): string[] {
 }
 
 // Execute when run directly
-if (require.main === module) {
-  const projectRoot = path.resolve(__dirname, '..');
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const projectRoot = path.resolve(MODULE_DIR, '..');
   console.log('Injecting feedback into self-hosted plugin skills...');
   const files = injectFeedback(projectRoot);
   console.log(`Feedback injected into ${files.length} skills.`);

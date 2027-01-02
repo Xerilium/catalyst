@@ -8,7 +8,7 @@
 
 import * as fs from "fs";
 import pc from "picocolors";
-import type { TraceabilityOptions } from "../types";
+import type { TraceabilityOptions } from "../types.js";
 import type { RequirementPriority } from "../../traceability/types/index.js";
 import type {
   TraceabilityReport,
@@ -17,8 +17,8 @@ import type {
 import {
   createInvalidPriorityError,
   createTraceabilityAnalysisFailedError,
-} from "../utils/errors";
-import { LogManager } from "../../core/logging";
+} from "../utils/errors.js";
+import { LogManager } from "../../core/logging/index.js";
 import {
   runTraceabilityAnalysis,
   generateJsonReport,

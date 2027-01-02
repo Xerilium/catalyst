@@ -1,6 +1,6 @@
-import { StatePersistence } from '@playbooks/persistence';
-import { atomicWrite } from '@playbooks/persistence/atomic-write';
-import type { PlaybookState } from '@playbooks/types/state';
+import { StatePersistence } from '@playbooks/persistence/index.js';
+import { atomicWrite } from '@playbooks/persistence/atomic-write.js';
+import type { PlaybookState } from '@playbooks/types/state.js';
 import { unlink, rm } from 'fs/promises';
 import { join } from 'path';
 

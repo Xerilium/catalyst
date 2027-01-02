@@ -3,12 +3,13 @@
 // @req FR:playbook-actions-git/common.result-structure
 // @req FR:playbook-actions-git/errors.graceful-failure
 
-import { GitHubLabelListAction } from '@playbooks/actions/git/label-list-action';
+import { GitHubLabelListAction } from '@playbooks/actions/git/label-list-action.js';
 import { execFileSync, execSync } from 'child_process';
+import type { MockedFunction } from 'vitest';
 
-jest.mock('child_process', () => ({
-  execSync: jest.fn(),
-  execFileSync: jest.fn(),
+vi.mock('child_process', () => ({
+  execSync: vi.fn(),
+  execFileSync: vi.fn(),
 }));
 
 const page = (nodes: object[], endCursor: string | null, hasNextPage: boolean) =>
@@ -25,8 +26,8 @@ const node = (name: string, issues: number, prs: number, color = 'ededed', descr
 });
 
 describe('GitHubLabelListAction', () => {
-  const mockExecFile = execFileSync as jest.MockedFunction<typeof execFileSync>;
-  const mockExec = execSync as jest.MockedFunction<typeof execSync>;
+  const mockExecFile = execFileSync as MockedFunction<typeof execFileSync>;
+  const mockExec = execSync as MockedFunction<typeof execSync>;
   let action: GitHubLabelListAction;
 
   beforeEach(() => {

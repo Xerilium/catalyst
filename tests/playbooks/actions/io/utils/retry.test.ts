@@ -7,13 +7,13 @@
  * Unit tests for retry utility
  */
 
-import { describe, it, expect, jest } from '@jest/globals';
-import { executeWithRetry, isRetryableHttpError } from '@playbooks/actions/io/utils/retry';
+import { describe, it, expect, vi } from 'vitest';
+import { executeWithRetry, isRetryableHttpError } from '@playbooks/actions/io/utils/retry.js';
 
 describe('Retry Utility', () => {
   describe('executeWithRetry', () => {
     it('should return result on successful operation', async () => {
-      const operation = jest.fn(async () => 'success');
+      const operation = vi.fn(async () => 'success');
 
       const result = await executeWithRetry(operation, 3);
 
@@ -23,7 +23,7 @@ describe('Retry Utility', () => {
 
     it('should retry on failure and eventually succeed', async () => {
       let attempts = 0;
-      const operation = jest.fn(async () => {
+      const operation = vi.fn(async () => {
         attempts++;
         if (attempts < 3) {
           throw new Error('Temporary failure');
@@ -38,7 +38,7 @@ describe('Retry Utility', () => {
     }, 10000); // 10 second timeout (1s + 4s delays)
 
     it('should throw error after exhausting retries', async () => {
-      const operation = jest.fn(async () => {
+      const operation = vi.fn(async () => {
         throw new Error('Persistent failure');
       });
 
@@ -47,14 +47,14 @@ describe('Retry Utility', () => {
     }, 40000); // 40 second timeout (1s + 4s + 9s + 16s delays)
 
     it('should use exponential backoff delays', async () => {
-      const operation = jest.fn(async () => {
+      const operation = vi.fn(async () => {
         throw new Error('Failure');
       });
 
       // Record the requested delays and fire at once: a wall-clock check
       // flakes on a loaded machine.
       const delays: number[] = [];
-      const spy = jest.spyOn(global, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
+      const spy = vi.spyOn(global, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
         delays.push(ms ?? 0);
         fn();
         return 0 as unknown as NodeJS.Timeout;
@@ -71,11 +71,11 @@ describe('Retry Utility', () => {
     });
 
     it('should respect shouldRetry function', async () => {
-      const operation = jest.fn(async () => {
+      const operation = vi.fn(async () => {
         throw new Error('Non-retryable error');
       });
 
-      const shouldRetry = jest.fn(() => false);
+      const shouldRetry = vi.fn(() => false);
 
       await expect(executeWithRetry(operation, 3, shouldRetry)).rejects.toThrow('Non-retryable error');
 
@@ -84,9 +84,9 @@ describe('Retry Utility', () => {
     });
 
     it('should cap backoff delay at 30 seconds', async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
 
-      const operation = jest.fn(async () => {
+      const operation = vi.fn(async () => {
         throw new Error('Failure');
       });
 
@@ -97,12 +97,12 @@ describe('Retry Utility', () => {
       // which properly processes the microtask queue between each timer
       // Delays: 1s, 4s, 9s, 16s, 25s, 30s (capped from 36s)
       for (let i = 0; i < 6; i++) {
-        await jest.advanceTimersToNextTimerAsync();
+        await vi.advanceTimersToNextTimerAsync();
       }
 
       await retryPromise;
 
-      jest.useRealTimers();
+      vi.useRealTimers();
 
       // Verify all 7 attempts (initial + 6 retries)
       expect(operation).toHaveBeenCalledTimes(7);

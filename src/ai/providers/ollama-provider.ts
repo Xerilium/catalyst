@@ -6,15 +6,15 @@
  */
 
 import { Ollama } from 'ollama';
-import { CatalystError } from '@core/errors';
-import { AIProviderErrors } from '../errors';
+import { CatalystError } from '@core/errors.js';
+import { AIProviderErrors } from '../errors.js';
 import type {
   AIProvider,
   AIProviderCapability,
   AIProviderRequest,
   AIProviderResponse,
   AIUsageStats
-} from '../types';
+} from '../types.js';
 
 /**
  * Ollama AI provider

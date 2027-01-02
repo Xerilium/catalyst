@@ -9,10 +9,10 @@
  * variables replaced.
  */
 
-import type { PowerShellConfig } from './types';
-import type { PlaybookActionDependencies } from '../../types';
-import { ShellActionBase } from './shell-action-base';
-import { PowerShellErrors } from './errors';
+import type { PowerShellConfig } from './types.js';
+import type { PlaybookActionDependencies } from '../../types/index.js';
+import { ShellActionBase } from './shell-action-base.js';
+import { PowerShellErrors } from './errors.js';
 
 /**
  * PowerShell script execution action

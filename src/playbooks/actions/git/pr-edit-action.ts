@@ -3,10 +3,10 @@
  * @module playbooks/actions/git/pr-edit-action
  */
 
-import { GitHubActionBase } from './base';
-import type { GitHubPREditConfig, PRSnapshot } from './types';
-import { readPullRequest } from './pr-get-action';
-import { CatalystError } from '@core/errors';
+import { GitHubActionBase } from './base.js';
+import type { GitHubPREditConfig, PRSnapshot } from './types.js';
+import { readPullRequest } from './pr-get-action.js';
+import { CatalystError } from '@core/errors.js';
 
 type Edits = Omit<GitHubPREditConfig, 'pr' | 'repository' | 'assignees'>;
 

@@ -17,10 +17,10 @@
  * @req FR:playbook-engine/actions.builtin.function.return - Return values via return action
  */
 
-import type { PlaybookActionResult, StepExecutor } from '../../types';
-import { PlaybookActionWithSteps, outputsWithReturned } from '../../types';
-import type { FunctionDefinition } from './function-action';
-import { CatalystError } from '@core/errors';
+import type { PlaybookActionResult, StepExecutor } from '../../types/index.js';
+import { PlaybookActionWithSteps, outputsWithReturned } from '../../types/index.js';
+import type { FunctionDefinition } from './function-action.js';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * FunctionInvocationAction - Dynamic action for calling registered functions

@@ -10,12 +10,12 @@
  * @group e2e
  */
 
-import { describe, it, expect } from '@jest/globals';
-import { PlaybookProvider } from '@playbooks/registry/playbook-provider';
-import { ACTION_CATALOG } from '@playbooks/registry/action-catalog';
-import { Engine } from '../../src/playbooks/engine/engine';
-import type { Playbook, PlaybookStep } from '@playbooks/types';
-import type { CheckpointPrompter, CheckpointPromptConfig, CheckpointResponse } from '../../src/playbooks/engine/checkpoint-prompter';
+import { describe, it, expect } from 'vitest';
+import { PlaybookProvider } from '@playbooks/registry/playbook-provider.js';
+import { ACTION_CATALOG } from '@playbooks/registry/action-catalog.js';
+import { Engine } from '../../src/playbooks/engine/engine.js';
+import type { Playbook, PlaybookStep } from '@playbooks/types/index.js';
+import type { CheckpointPrompter, CheckpointPromptConfig, CheckpointResponse } from '../../src/playbooks/engine/checkpoint-prompter.js';
 import * as fs from 'fs';
 import * as path from 'path';
 

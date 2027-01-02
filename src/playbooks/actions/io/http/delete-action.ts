@@ -1,5 +1,5 @@
-import { HttpActionBase } from './base-http-action';
-import type { HttpDeleteConfig } from '../types';
+import { HttpActionBase } from './base-http-action.js';
+import type { HttpDeleteConfig } from '../types.js';
 
 /**
  * HTTP DELETE action

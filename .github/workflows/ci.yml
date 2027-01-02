@@ -38,7 +38,7 @@ jobs:
   # npm package built into dist/, so nothing generated is committed and
   # there is no drift to detect. tests/integration/build/plugin-package.test.ts
   # asserts the built payload's shape, and the test job builds before running
-  # jest, so that coverage arrives through `pnpm test`.
+  # Vitest, so that coverage arrives through `pnpm test`.
   # @req FR:devops-build/ci.verify
   verify:
     name: Verify
@@ -99,7 +99,7 @@ jobs:
       # `"@xerilium/catalyst": "file:dist/catalyst-latest.tgz"` into package.json
       # and make the package depend on itself, which breaks the frozen-lockfile
       # install on every fresh checkout. pnpm has no `--no-save` install, so
-      # scripts/install-local.cjs unpacks the tarball into node_modules and
+      # scripts/install-local.js unpacks the tarball into node_modules and
       # links its bins, leaving package.json and pnpm-lock.yaml alone.
       #
       # Installing just the tarball also avoids `pnpm run build`'s own install
@@ -110,12 +110,16 @@ jobs:
 
       # continue-on-error so the baseline check below always gets to run and
       # is the step that decides the job.
-      - name: Jest
+      - name: Vitest
+        id: vitest
         continue-on-error: true
-        run: pnpm exec jest --ci --json --outputFile=jest-results.json
+        run: pnpm exec vitest run --reporter=default --reporter=json --outputFile=vitest-results.json
 
+      # TEST_OUTCOME catches a failed run that names no test, such as an unhandled error.
       - name: No new test failures
-        run: node .github/scripts/check-test-baseline.mjs jest-results.json
+        env:
+          TEST_OUTCOME: ${{ steps.vitest.outcome }}
+        run: node .github/scripts/check-test-baseline.mjs vitest-results.json
 
   # Advisory. main currently has 114 eslint errors and 162 warnings, none of
   # them introduced here, so failing on them would make this workflow red on

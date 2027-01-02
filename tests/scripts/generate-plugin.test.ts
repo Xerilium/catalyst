@@ -8,7 +8,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import Ajv2020 from 'ajv/dist/2020';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import * as yaml from 'js-yaml';
 import {
   AGENT_FRONTMATTER,
@@ -33,9 +33,11 @@ import {
   readPackageMeta,
   selfHost,
   type PackageMeta,
-} from '../../scripts/generate-plugin';
+} from '../../scripts/generate-plugin.js';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const ROOT = path.join(__dirname, '../..');
+const ROOT = path.join(TEST_DIR, '../..');
 const SOURCE_DIR = path.join(ROOT, 'src/resources/ai-plugin');
 const TEMPLATES_DIR = path.join(SOURCE_DIR, 'skills');
 const PACKAGE_JSON = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));

@@ -14,14 +14,15 @@
  */
 
 import * as fs from 'fs';
+// @ts-expect-error jse-eval's "exports" map hides its type declarations from NodeNext
 import { compile } from 'jse-eval';
-import { CatalystError } from '@core/errors';
-import { LogManager, getLogPrefixWidth } from '@core/logging';
-import { sanitizeContext } from './sanitizer';
-import { SecretManager } from './secret-manager';
-import { PathProtocolResolver } from './path-resolver';
-import { ModuleLoader } from './module-loader';
-import { BUILTIN_NAME, getBuiltins } from './builtins';
+import { CatalystError } from '@core/errors.js';
+import { LogManager, getLogPrefixWidth } from '@core/logging/index.js';
+import { sanitizeContext } from './sanitizer.js';
+import { SecretManager } from './secret-manager.js';
+import { PathProtocolResolver } from './path-resolver.js';
+import { ModuleLoader } from './module-loader.js';
+import { BUILTIN_NAME, getBuiltins } from './builtins.js';
 
 const PROTOCOL_PREFIX_RE = /^(xe|catalyst|temp):\/\//;
 

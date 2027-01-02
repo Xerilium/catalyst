@@ -1,7 +1,7 @@
-import type { Playbook } from "./playbook";
-import type { ExecutionOptions } from "../engine/execution-context";
-import type { CheckpointResponse } from "../engine/checkpoint-prompter";
-import { CatalystError } from "@core/errors";
+import type { Playbook } from "./playbook.js";
+import type { ExecutionOptions } from "../engine/execution-context.js";
+import type { CheckpointResponse } from "../engine/checkpoint-prompter.js";
+import { CatalystError } from "@core/errors.js";
 
 /**
  * A structured log entry captured during playbook execution

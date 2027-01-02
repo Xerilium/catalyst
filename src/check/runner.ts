@@ -5,11 +5,11 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { loadPullRequest as loadPullRequestDocument, loadSpecs, loadTrackedCode, loadTrackedRollouts } from './documents';
-import { loadConfig } from '../core/config';
-import { selectRules } from './registry';
-import { loadSeverityConfig, resolveSeverity } from './severity';
-import type { Document, Finding, Rule, Severity } from './types';
+import { loadPullRequest as loadPullRequestDocument, loadSpecs, loadTrackedCode, loadTrackedRollouts } from './documents.js';
+import { loadConfig } from '../core/config/index.js';
+import { selectRules } from './registry.js';
+import { loadSeverityConfig, resolveSeverity } from './severity.js';
+import type { Document, Finding, Rule, Severity } from './types.js';
 
 export interface CheckRequest {
   root: string;

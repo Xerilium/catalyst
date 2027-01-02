@@ -2,16 +2,17 @@
  * Tests for CopilotProvider
  */
 
-import { CopilotProvider } from '@ai/providers/copilot-provider';
-import { CatalystError } from '@core/errors';
-import type { AIProviderRequest, AIProviderResponse } from '@ai/types';
+import { CopilotProvider } from '@ai/providers/copilot-provider.js';
+import { CatalystError } from '@core/errors.js';
+import type { AIProviderRequest, AIProviderResponse } from '@ai/types.js';
 import { spawn } from 'child_process';
 import { EventEmitter } from 'events';
+import type { MockedFunction } from 'vitest';
 
 // Mock child_process
-jest.mock('child_process');
+vi.mock('child_process');
 
-const mockSpawn = spawn as jest.MockedFunction<typeof spawn>;
+const mockSpawn = spawn as MockedFunction<typeof spawn>;
 
 /**
  * @req FR:ai-provider-copilot/copilot
@@ -39,10 +40,10 @@ describe('CopilotProvider', () => {
     mockProcess.stdout = new EventEmitter();
     mockProcess.stderr = new EventEmitter();
     mockProcess.stdin = {
-      write: jest.fn(),
-      end: jest.fn()
+      write: vi.fn(),
+      end: vi.fn()
     };
-    mockProcess.kill = jest.fn();
+    mockProcess.kill = vi.fn();
 
     // Simulate process execution - use setImmediate to ensure listeners are attached
     setImmediate(() => {
@@ -69,7 +70,7 @@ describe('CopilotProvider', () => {
 
   beforeEach(() => {
     provider = new CopilotProvider();
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   /**
@@ -198,7 +199,7 @@ describe('CopilotProvider', () => {
 
       try {
         await provider.signIn();
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         expect((err as CatalystError).message).toContain('GitHub CLI not found');
@@ -220,7 +221,7 @@ describe('CopilotProvider', () => {
 
       try {
         await provider.signIn();
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         expect((err as CatalystError).message).toContain('Not authenticated');
@@ -244,7 +245,7 @@ describe('CopilotProvider', () => {
 
       try {
         await provider.signIn();
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         expect((err as CatalystError).message).toContain('Copilot extension not installed');
@@ -270,7 +271,7 @@ describe('CopilotProvider', () => {
 
       try {
         await provider.signIn();
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         expect((err as CatalystError).message).toContain('No Copilot subscription');
@@ -443,7 +444,7 @@ describe('CopilotProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         expect((err as CatalystError).message).toContain('GitHub CLI not found');
@@ -465,7 +466,7 @@ describe('CopilotProvider', () => {
 
       try {
         await provider.signIn();
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -489,7 +490,7 @@ describe('CopilotProvider', () => {
 
       try {
         await provider.signIn();
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -511,7 +512,7 @@ describe('CopilotProvider', () => {
 
       try {
         await provider.signIn();
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -537,7 +538,7 @@ describe('CopilotProvider', () => {
 
       try {
         await provider.signIn();
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;

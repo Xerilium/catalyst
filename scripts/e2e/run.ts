@@ -24,8 +24,10 @@ import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { fileURLToPath } from 'url';
 
-const ROOT = path.resolve(__dirname, '../..');
+const MODULE_DIR = fileURLToPath(new URL('.', import.meta.url));
+const ROOT = path.resolve(MODULE_DIR, '../..');
 const argv = process.argv.slice(2);
 const opt = (n: string, d?: string) => {
   const i = argv.indexOf(`--${n}`);

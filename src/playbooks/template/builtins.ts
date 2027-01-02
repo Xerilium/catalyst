@@ -13,7 +13,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { findUp, isCatalystPackage } from './catalyst-package';
+import { findUp, isCatalystPackage } from './catalyst-package.js';
+import { fileURLToPath } from 'url';
+
+const MODULE_DIR = fileURLToPath(new URL('.', import.meta.url));
 
 /** Name of the built-in variable */
 export const BUILTIN_NAME = 'env';
@@ -37,7 +40,7 @@ let catalystRootCache = '';
 
 function roots(cwd: string): Roots {
   if (!catalystRootCache) {
-    catalystRootCache = findUp(__dirname, isCatalystPackage);
+    catalystRootCache = findUp(MODULE_DIR, isCatalystPackage);
   }
   return {
     packageRoot: findUp(cwd, (d) => fs.existsSync(path.join(d, 'package.json'))),

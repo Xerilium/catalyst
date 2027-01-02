@@ -3,10 +3,10 @@
  * @module playbooks/actions/git/check-run-action
  */
 
-import { GitHubActionBase } from './base';
-import type { GitHubCheckRunConfig } from './types';
-import { CatalystError } from '@core/errors';
-import { Config } from '@core/config';
+import { GitHubActionBase } from './base.js';
+import type { GitHubCheckRunConfig } from './types.js';
+import { CatalystError } from '@core/errors.js';
+import { Config } from '@core/config/index.js';
 
 const CONCLUSIONS = ['success', 'failure', 'neutral'];
 

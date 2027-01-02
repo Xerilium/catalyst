@@ -6,10 +6,12 @@
 
 import * as fs from "fs";
 import * as path from "path";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe("workflow-state action", () => {
   const actionPath = path.join(
-    __dirname,
+    TEST_DIR,
     "../../../src/resources/playbooks/actions/workflow-state.md",
   );
   let content: string;

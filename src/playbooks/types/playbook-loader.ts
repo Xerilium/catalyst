@@ -1,4 +1,4 @@
-import type { Playbook } from './playbook';
+import type { Playbook } from './playbook.js';
 
 /**
  * Interface for loading playbooks from various sources

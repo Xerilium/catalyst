@@ -4,9 +4,10 @@
  * @req FR:cli-engine/traceability.priority
  */
 
-import { parseFeatureArgument, validatePriority, resolveFeatureFilters } from '../../../../src/cli/commands/traceability';
-import { CatalystError } from '../../../../src/core/errors';
+import { parseFeatureArgument, validatePriority, resolveFeatureFilters } from '../../../../src/cli/commands/traceability.js';
+import { CatalystError } from '../../../../src/core/errors.js';
 import * as fs from 'fs';
+import * as os from 'os';
 
 describe('traceability command', () => {
   describe('parseFeatureArgument', () => {
@@ -91,7 +92,7 @@ describe('traceability command', () => {
     it('should throw with InvalidPriority error code', () => {
       try {
         validatePriority('P0');
-        fail('Expected to throw');
+        expect.fail('Expected to throw');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         expect((error as CatalystError).code).toBe('InvalidPriority');
@@ -135,7 +136,7 @@ describe('traceability command', () => {
       expect(() => resolveFeatureFilters('nonexistent*', '.xe/features')).toThrow(CatalystError);
       try {
         resolveFeatureFilters('nonexistent*', '.xe/features');
-        fail('Expected to throw');
+        expect.fail('Expected to throw');
       } catch (error) {
         expect((error as CatalystError).code).toBe('TraceabilityAnalysisFailed');
         expect((error as CatalystError).message).toContain('No features matching pattern');
@@ -150,7 +151,7 @@ describe('traceability command', () => {
 
     // @req FR:feature-context/spec.@file.nesting
     it('should match nested feature IDs via wildcard', () => {
-      const tmpDir = fs.mkdtempSync(require('os').tmpdir() + '/cat-trace-resolve-');
+      const tmpDir = fs.mkdtempSync(os.tmpdir() + '/cat-trace-resolve-');
       try {
         fs.mkdirSync(`${tmpDir}/client/activity`, { recursive: true });
         fs.writeFileSync(`${tmpDir}/client/activity/spec.md`, '');

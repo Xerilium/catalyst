@@ -8,15 +8,15 @@
 import { spawn as nodeSpawn } from 'child_process';
 import { accessSync, constants } from 'fs';
 import * as path from 'path';
-import { CatalystError } from '@core/errors';
-import { Config } from '@core/config';
-import { AIProviderErrors } from '../errors';
+import { CatalystError } from '@core/errors.js';
+import { Config } from '@core/config/index.js';
+import { AIProviderErrors } from '../errors.js';
 import type {
   AIProvider,
   AIProviderCapability,
   AIProviderRequest,
   AIProviderResponse
-} from '../types';
+} from '../types.js';
 
 type SpawnFn = typeof nodeSpawn;
 type Json = Record<string, any>;

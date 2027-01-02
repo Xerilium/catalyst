@@ -36,13 +36,13 @@
  * ```
  */
 
-import type { PlaybookActionResult, StepExecutor } from "../../types";
-import { PlaybookActionWithSteps, outputsWithReturned } from "../../types";
-import type { Playbook } from "../../types/playbook";
-import type { PlaybookRunConfig } from "./types";
-import { PlaybookRunErrors } from "./errors";
-import { PlaybookProvider } from "../../registry/playbook-provider";
-import { LogManager } from "@core/logging";
+import type { PlaybookActionResult, StepExecutor } from "../../types/index.js";
+import { PlaybookActionWithSteps, outputsWithReturned } from "../../types/index.js";
+import type { Playbook } from "../../types/playbook.js";
+import type { PlaybookRunConfig } from "./types.js";
+import { PlaybookRunErrors } from "./errors.js";
+import { PlaybookProvider } from "../../registry/playbook-provider.js";
+import { LogManager } from "@core/logging/index.js";
 
 export class PlaybookRunAction extends PlaybookActionWithSteps<PlaybookRunConfig> {
   /**

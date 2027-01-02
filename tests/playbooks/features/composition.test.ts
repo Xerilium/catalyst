@@ -1,13 +1,15 @@
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect } from 'vitest';
 import { existsSync } from 'fs';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 /**
  * Tests for playbook composition structure validation
  */
 describe('Playbook Composition', () => {
-  const PLAYBOOKS_DIR = join(__dirname, '../../../src/resources/playbooks');
+  const PLAYBOOKS_DIR = join(TEST_DIR, '../../../src/resources/playbooks');
   const ACTIONS_DIR = join(PLAYBOOKS_DIR, 'actions');
 
   describe('Orchestrator Files', () => {

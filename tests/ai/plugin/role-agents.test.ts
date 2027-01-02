@@ -7,9 +7,11 @@
 
 import { readFileSync } from "fs";
 import { join } from "path";
-import { parseFrontmatter } from "../../../scripts/generate-plugin";
+import { parseFrontmatter } from "../../../scripts/generate-plugin.js";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const AGENTS_DIR = join(__dirname, "../../../src/resources/ai-plugin/agents");
+const AGENTS_DIR = join(TEST_DIR, "../../../src/resources/ai-plugin/agents");
 const load = (name: string) =>
   parseFrontmatter(readFileSync(join(AGENTS_DIR, `${name}.md`), "utf8"));
 const tools = (name: string) =>

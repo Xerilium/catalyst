@@ -2,7 +2,7 @@
  * Configuration loading for traceability scanner.
  */
 
-import { createConfig, loadConfig as loadCatalystConfig, type CatalystConfig } from '../../core/config';
+import { createConfig, loadConfig as loadCatalystConfig, type CatalystConfig } from '../../core/config/index.js';
 import {
   type ScanOptions,
   type TraceabilityMode,

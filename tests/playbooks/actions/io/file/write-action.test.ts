@@ -10,10 +10,10 @@
  * Unit tests for FileWriteAction
  */
 
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { FileWriteAction } from '@playbooks/actions/io/file/write-action';
+import { FileWriteAction } from '@playbooks/actions/io/file/write-action.js';
 
 describe('FileWriteAction', () => {
   const testDir = path.join(process.cwd(), '.tmp-test-file-write');

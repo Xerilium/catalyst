@@ -5,10 +5,10 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { loadFeatureIds, loadPullRequest } from '../../../src/check/documents';
-import { getRule } from '../../../src/check/registry';
-import { runChecks } from '../../../src/check/runner';
-import type { Document } from '../../../src/check/types';
+import { loadFeatureIds, loadPullRequest } from '../../../src/check/documents.js';
+import { getRule } from '../../../src/check/registry.js';
+import { runChecks } from '../../../src/check/runner.js';
+import type { Document } from '../../../src/check/types.js';
 
 const FEATURES = ['cli-check', 'feature-context', 'group/nested'];
 
@@ -203,7 +203,7 @@ describe('runChecks with a pull request', () => {
 
   // @req FR:cli-check/pr-title.filter
   it('leaves the pull request out of scope under a feature filter', async () => {
-    const load = jest.fn(() => pr);
+    const load = vi.fn(() => pr);
     const { findings } = await runChecks({ root: dir, feature: 'cli-check', patterns: ['pr.*'], loadPullRequest: load });
     expect(findings).toEqual([]);
     expect(load).not.toHaveBeenCalled();
@@ -211,7 +211,7 @@ describe('runChecks with a pull request', () => {
 
   // @req FR:cli-check/severity.disable
   it('does not look up the pull request when no pr rule is selected or enabled', async () => {
-    const load = jest.fn(() => pr);
+    const load = vi.fn(() => pr);
     await runChecks({ root: dir, patterns: ['spec.*'], loadPullRequest: load });
     fs.mkdirSync(path.join(dir, '.xe', 'config'), { recursive: true });
     fs.writeFileSync(path.join(dir, '.xe', 'config', 'catalyst.json'), JSON.stringify({ check: { rules: { 'pr.*': 'disable' } } }));

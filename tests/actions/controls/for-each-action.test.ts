@@ -4,10 +4,11 @@
  * These tests MUST fail initially (no implementation yet) following TDD principles.
  */
 
-import { ForEachAction } from '@playbooks/actions/controls/for-each-action';
-import type { StepExecutor } from '@playbooks/types/action';
-import type { PlaybookActionResult, PlaybookStep } from '@playbooks/types';
-import type { ForEachConfig } from '@playbooks/actions/controls/types';
+import { ForEachAction } from '@playbooks/actions/controls/for-each-action.js';
+import type { StepExecutor } from '@playbooks/types/action.js';
+import type { PlaybookActionResult, PlaybookStep } from '@playbooks/types/index.js';
+import type { ForEachConfig } from '@playbooks/actions/controls/types.js';
+import type { Mocked } from 'vitest';
 
 /**
  * @req FR:playbook-actions-controls/iteration.for-each-action
@@ -24,14 +25,14 @@ import type { ForEachConfig } from '@playbooks/actions/controls/types';
  * @req NFR:playbook-actions-controls/reliability.variable-scoping
  */
 describe('ForEachAction', () => {
-  let mockStepExecutor: jest.Mocked<StepExecutor>;
+  let mockStepExecutor: Mocked<StepExecutor>;
 
   beforeEach(() => {
     mockStepExecutor = {
-      executeSteps: jest.fn(),
-      getCallStack: jest.fn(),
-      getVariable: jest.fn(),
-      setVariable: jest.fn()
+      executeSteps: vi.fn(),
+      getCallStack: vi.fn(),
+      getVariable: vi.fn(),
+      setVariable: vi.fn()
     };
   });
 

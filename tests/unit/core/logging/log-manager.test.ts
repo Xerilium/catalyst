@@ -1,14 +1,14 @@
-import { LogManager } from '@core/logging/log-manager';
-import type { Logger } from '@core/logging/types';
+import { LogManager } from '@core/logging/log-manager.js';
+import type { Logger } from '@core/logging/types.js';
 
 function mockLogger(): Logger {
   return {
-    error: jest.fn(),
-    warning: jest.fn(),
-    info: jest.fn(),
-    verbose: jest.fn(),
-    debug: jest.fn(),
-    trace: jest.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    info: vi.fn(),
+    verbose: vi.fn(),
+    debug: vi.fn(),
+    trace: vi.fn(),
   };
 }
 

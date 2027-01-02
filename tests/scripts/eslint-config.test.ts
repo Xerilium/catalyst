@@ -1,8 +1,10 @@
 import { join } from "path";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const config: Array<{ ignores?: string[]; files?: string[] }> = require(
-  join(__dirname, "..", "..", "eslint.config.js"),
-);
+const config: Array<{ ignores?: string[]; files?: string[] }> = (
+  await import(join(TEST_DIR, "..", "..", "eslint.config.js"))
+).default;
 
 describe("eslint config", () => {
   it("ignores gitignored build output emitted into src/", () => {

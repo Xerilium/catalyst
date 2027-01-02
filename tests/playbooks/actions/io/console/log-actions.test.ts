@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   LogErrorAction,
   LogWarningAction,
@@ -6,40 +6,41 @@ import {
   LogVerboseAction,
   LogDebugAction,
   LogTraceAction
-} from '@playbooks/actions/io/console';
-import type { LogResult } from '@playbooks/actions/io/types';
-import type { StepExecutor } from '@playbooks/types/action';
-import { LogManager } from '@core/logging';
-import type { Logger } from '@core/logging/types';
+} from '@playbooks/actions/io/console/index.js';
+import type { LogResult } from '@playbooks/actions/io/types.js';
+import type { StepExecutor } from '@playbooks/types/action.js';
+import { LogManager } from '@core/logging/index.js';
+import type { Logger } from '@core/logging/types.js';
+import type { Mock } from 'vitest';
 
 /**
  * Create a mock StepExecutor for testing
  */
 function createMockStepExecutor(playbookName?: string): StepExecutor {
   return {
-    executeSteps: jest.fn<StepExecutor['executeSteps']>().mockResolvedValue([]),
-    getCallStack: jest.fn<StepExecutor['getCallStack']>().mockReturnValue([]),
-    getVariable: jest.fn<StepExecutor['getVariable']>().mockImplementation((name: string) => {
+    executeSteps: vi.fn<StepExecutor['executeSteps']>().mockResolvedValue([]),
+    getCallStack: vi.fn<StepExecutor['getCallStack']>().mockReturnValue([]),
+    getVariable: vi.fn<StepExecutor['getVariable']>().mockImplementation((name: string) => {
       if (name === 'playbook.name') {
         return playbookName;
       }
       return undefined;
     }),
-    setVariable: jest.fn<StepExecutor['setVariable']>()
+    setVariable: vi.fn<StepExecutor['setVariable']>()
   };
 }
 
 /**
  * Create a mock Logger
  */
-function createMockLogger(): Logger & Record<string, jest.Mock> {
+function createMockLogger(): Logger & Record<string, Mock> {
   return {
-    error: jest.fn(),
-    warning: jest.fn(),
-    info: jest.fn(),
-    verbose: jest.fn(),
-    debug: jest.fn(),
-    trace: jest.fn()
+    error: vi.fn(),
+    warning: vi.fn(),
+    info: vi.fn(),
+    verbose: vi.fn(),
+    debug: vi.fn(),
+    trace: vi.fn()
   };
 }
 

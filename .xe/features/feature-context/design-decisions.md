@@ -6,7 +6,7 @@
 
 **Date**: 2026-04-22 (reversed from earlier same-day decision; see "Rejected — earlier YAML playbook direction" below)
 
-**Why**: Ship Run 4 fast. The YAML playbook direction needed 2-3 new primitives (`frontmatter-read`, `dir-list`, `var-append`) built on spec for one consumer, and we build primitives once 2-3 consumers need them. The TS CLI is ~60 lines of straight-line code using Node stdlib + `js-yaml` (already a dependency), ships today with zero ecosystem changes, and is well-tested via standard Jest. The long-term graph work ([explore-feature-graph.md](../../rollouts/explore-feature-graph.md)) will eventually subsume this generator as a trivial projection of the graph's node list — making the TS implementation intentionally disposable rather than foundational. Speculative playbook plumbing would be thrown away either way; better to not build it.
+**Why**: Ship Run 4 fast. The YAML playbook direction needed 2-3 new primitives (`frontmatter-read`, `dir-list`, `var-append`) built on spec for one consumer, and we build primitives once 2-3 consumers need them. The TS CLI is ~60 lines of straight-line code using Node stdlib + `js-yaml` (already a dependency), ships today with zero ecosystem changes, and is well-tested by the standard test suite. The long-term graph work ([explore-feature-graph.md](../../rollouts/explore-feature-graph.md)) will eventually subsume this generator as a trivial projection of the graph's node list — making the TS implementation intentionally disposable rather than foundational. Speculative playbook plumbing would be thrown away either way; better to not build it.
 
 **Rejected**:
 

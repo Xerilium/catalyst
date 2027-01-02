@@ -1,12 +1,14 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { execSync } from 'child_process';
-import Ajv from 'ajv';
-import { PlaybookProvider } from '@playbooks/registry/playbook-provider';
-import type { ActionMetadata } from '@playbooks/types/action-metadata';
+import { Ajv } from 'ajv';
+import { PlaybookProvider } from '@playbooks/registry/playbook-provider.js';
+import type { ActionMetadata } from '@playbooks/types/action-metadata.js';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe('Playbook Schema Generation', () => {
-  const schemaPath = path.join(__dirname, '../../../dist/playbooks/schema.json');
+  const schemaPath = path.join(TEST_DIR, '../../../dist/playbooks/schema.json');
   let schema: any;
   let ACTION_REGISTRY: Record<string, ActionMetadata>;
 
@@ -14,7 +16,7 @@ describe('Playbook Schema Generation', () => {
     // Generate schema (also regenerates action-catalog.ts)
     console.log('Generating schema for tests...');
     execSync('tsx scripts/generate-playbook-schema.ts', {
-      cwd: path.join(__dirname, '../../..'),
+      cwd: path.join(TEST_DIR, '../../..'),
       stdio: 'inherit'
     });
 
@@ -105,7 +107,7 @@ describe('Playbook Schema Generation', () => {
       expect(customVariant).toBeDefined();
 
       // Action variants should match ACTION_REGISTRY entries with configSchema
-      // Note: Due to Jest module caching, ACTION_REGISTRY may be stale after regeneration.
+      // Note: Due to module caching, ACTION_REGISTRY may be stale after regeneration.
       // The test verifies the relationship is correct (actions + 1 = total variants)
       const actionsWithSchema = Object.entries(ACTION_REGISTRY)
         .filter(([_, meta]) => meta.configSchema).length;
@@ -306,13 +308,13 @@ describe('Playbook Schema Generation', () => {
       const startTime = Date.now();
 
       execSync('tsx scripts/generate-playbook-schema.ts', {
-        cwd: path.join(__dirname, '../../..'),
+        cwd: path.join(TEST_DIR, '../../..'),
         stdio: 'pipe'
       });
 
       const duration = Date.now() - startTime;
       expect(duration).toBeLessThan(5000);
-    }, 10000); // Give Jest 10s timeout to be safe
+    }, 10000); // Give Vitest 10s timeout to be safe
   });
 
   describe('Input and validation definitions', () => {

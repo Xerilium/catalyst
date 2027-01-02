@@ -3,8 +3,8 @@ import type {
   PlaybookStep,
   InputParameter,
   InputValidationRule,
-} from '../types';
-import { ACTION_CATALOG } from '../registry/action-catalog';
+} from '../types/index.js';
+import { ACTION_CATALOG } from '../registry/action-catalog.js';
 
 /**
  * Transform YAML playbook object to TypeScript Playbook interface

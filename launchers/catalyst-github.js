@@ -6,25 +6,29 @@
  * This shim loads and executes the CLI parser from the TypeScript build output.
  */
 
-const path = require('path');
-const fs = require('fs');
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath, pathToFileURL } from 'url';
+
+const here = fileURLToPath(new URL('.', import.meta.url));
 
 // Check if running from built dist/ or source src/
-const distPath = path.join(__dirname, '..', 'dist', 'playbooks', 'scripts', 'github', 'cli.js');
-const srcPath = path.join(__dirname, '..', 'src', 'playbooks', 'scripts', 'github', 'cli.ts');
+const distPath = path.join(here, '..', 'dist', 'playbooks', 'scripts', 'github', 'cli.js');
+const srcPath = path.join(here, '..', 'src', 'playbooks', 'scripts', 'github', 'cli.ts');
 
 let cliPath;
 if (fs.existsSync(distPath)) {
   // Production: use compiled JavaScript
   cliPath = distPath;
 } else if (fs.existsSync(srcPath)) {
-  // Development: use ts-node if available
+  // Development: use tsx if available
   try {
-    require('ts-node/register');
+    const { register } = await import('tsx/esm/api');
+    register();
     cliPath = srcPath;
   } catch {
-    console.error('Error: TypeScript source found but ts-node not available.');
-    console.error('Run: pnpm run build or pnpm add ts-node');
+    console.error('Error: TypeScript source found but tsx not available.');
+    console.error('Run: pnpm run build or pnpm add tsx');
     process.exit(1);
   }
 } else {
@@ -33,5 +37,5 @@ if (fs.existsSync(distPath)) {
 }
 
 // Load and execute CLI
-const cli = require(cliPath);
+const cli = await import(pathToFileURL(cliPath).href);
 cli.main(process.argv.slice(2));

@@ -8,11 +8,11 @@
  * and are tested in tests/actions/controls/
  */
 
-import { describe, it, expect, beforeEach } from '@jest/globals';
-import type { PlaybookContext } from '@playbooks/types';
-import { CatalystError } from '@core/errors';
-import { VarAction } from '@playbooks/engine/actions/var-action';
-import { ReturnAction } from '@playbooks/engine/actions/return-action';
+import { describe, it, expect, beforeEach } from 'vitest';
+import type { PlaybookContext } from '@playbooks/types/index.js';
+import { CatalystError } from '@core/errors.js';
+import { VarAction } from '@playbooks/engine/actions/var-action.js';
+import { ReturnAction } from '@playbooks/engine/actions/return-action.js';
 
 // Helper to create mock context
 function createMockContext(overrides?: Partial<PlaybookContext>): PlaybookContext {
@@ -86,7 +86,7 @@ describe('VarAction', () => {
     });
 
     it('should warn when name is not kebab-case but still succeed', async () => {
-      const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation();
+      const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       const result = await varAction.execute({ name: 'camelCase', value: 42 });
 
@@ -245,7 +245,7 @@ describe('ReturnAction', () => {
 
   describe('output validation', () => {
     it('should warn when required output is missing', async () => {
-      const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation();
+      const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       await returnAction.execute({
         outputs: { result: 'done' } // missing 'count'
@@ -259,7 +259,7 @@ describe('ReturnAction', () => {
     });
 
     it('should warn when output type mismatches', async () => {
-      const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation();
+      const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       await returnAction.execute({
         outputs: {
@@ -308,7 +308,7 @@ describe('ReturnAction', () => {
       (action as any).__context = playbookWithoutOutputs;
 
       // Should not warn when no outputs are defined
-      const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation();
+      const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       await action.execute({ outputs: { anything: 'goes' } });
 

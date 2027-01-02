@@ -3,7 +3,7 @@
  * One rule per defect. Strict by default: a scope is a feature ID unless the repo allows more.
  */
 
-import type { Document, RawFinding, Rule } from '../types';
+import type { Document, RawFinding, Rule } from '../types.js';
 
 /** @req FR:cli-check/pr-title.format */
 export const TYPES = ['feat', 'fix', 'docs', 'style', 'refactor', 'perf', 'test', 'build', 'ci', 'chore', 'revert'];

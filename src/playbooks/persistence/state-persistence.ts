@@ -1,8 +1,8 @@
 import { readFile, readdir, unlink, stat, mkdir, writeFile, rm } from 'fs/promises';
 import { join } from 'path';
-import type { PlaybookState } from '../types/state';
-import { StateError } from '../types/state';
-import { atomicWrite } from './atomic-write';
+import type { PlaybookState } from '../types/state.js';
+import { StateError } from '../types/state.js';
+import { atomicWrite } from './atomic-write.js';
 
 /**
  * State persistence class

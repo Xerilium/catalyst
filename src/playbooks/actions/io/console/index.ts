@@ -5,11 +5,11 @@
  * logging actions (with level/source prefix) and display action (plain output).
  */
 
-export { LogActionBase, type LogLevel } from './base-log-action';
-export { LogErrorAction } from './log-error-action';
-export { LogWarningAction } from './log-warning-action';
-export { LogInfoAction } from './log-info-action';
-export { LogVerboseAction } from './log-verbose-action';
-export { LogDebugAction } from './log-debug-action';
-export { LogTraceAction } from './log-trace-action';
-export { DisplayAction } from './display-action';
+export { LogActionBase, type LogLevel } from './base-log-action.js';
+export { LogErrorAction } from './log-error-action.js';
+export { LogWarningAction } from './log-warning-action.js';
+export { LogInfoAction } from './log-info-action.js';
+export { LogVerboseAction } from './log-verbose-action.js';
+export { LogDebugAction } from './log-debug-action.js';
+export { LogTraceAction } from './log-trace-action.js';
+export { DisplayAction } from './display-action.js';

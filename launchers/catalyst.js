@@ -7,8 +7,11 @@
  * This shim loads and executes the CLI from the TypeScript build output.
  */
 
-const path = require('path');
-const fs = require('fs');
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath, pathToFileURL } from 'url';
+
+const here = fileURLToPath(new URL('.', import.meta.url));
 
 // Check possible CLI locations in order of priority:
 // 1. Installed package: ../cli/index.js (when in node_modules/@xerilium/catalyst/bin/)
@@ -18,9 +21,9 @@ const fs = require('fs');
 // Priority 2 is critical: without it, pnpm run cli falls back to tsx/src, which resolves
 // cli-commands from src/resources/ but the playbook provider searches
 // node_modules/@xerilium/catalyst/playbooks/ — a path mismatch causing PlaybookNotFound.
-const installedPath = path.join(__dirname, '..', 'cli', 'index.js');
-const distPath = path.join(__dirname, '..', 'dist', 'cli', 'index.js');
-const srcPath = path.join(__dirname, '..', 'src', 'cli', 'index.ts');
+const installedPath = path.join(here, '..', 'cli', 'index.js');
+const distPath = path.join(here, '..', 'dist', 'cli', 'index.js');
+const srcPath = path.join(here, '..', 'src', 'cli', 'index.ts');
 
 let cliPath;
 if (fs.existsSync(installedPath)) {
@@ -32,7 +35,8 @@ if (fs.existsSync(installedPath)) {
 } else if (fs.existsSync(srcPath)) {
   // Development: use tsx if available
   try {
-    require('tsx/cjs');
+    const { register } = await import('tsx/esm/api');
+    register();
     cliPath = srcPath;
   } catch {
     console.error('Error: TypeScript source found but tsx not available.');
@@ -45,11 +49,9 @@ if (fs.existsSync(installedPath)) {
 }
 
 // Load and execute CLI
-const cli = require(cliPath);
+const cli = await import(pathToFileURL(cliPath).href);
 if (cli.main) {
   cli.main(process.argv.slice(2));
 } else if (cli.default) {
   cli.default(process.argv.slice(2));
-} else {
-  cli(process.argv.slice(2));
 }

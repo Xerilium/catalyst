@@ -2,13 +2,13 @@
  * Unit tests for error handling
  */
 
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect } from 'vitest';
 import {
   CatalystError,
   ErrorAction,
   type ErrorPolicyAction,
   type ErrorPolicy
-} from '@core/errors';
+} from '@core/errors.js';
 
 /**
  * @req FR:error-handling/catalyst-error

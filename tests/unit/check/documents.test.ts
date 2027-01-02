@@ -6,7 +6,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { loadSpecs, loadTrackedCode, loadTrackedRollouts } from '../../../src/check/documents';
+import { loadSpecs, loadTrackedCode, loadTrackedRollouts } from '../../../src/check/documents.js';
 
 describe('loadSpecs', () => {
   let root: string;
@@ -83,7 +83,7 @@ describe('loadTrackedRollouts', () => {
   // @req FR:cli-check/rollout.merge.severity
   // @req FR:cli-check/severity.default.declared
   it('fails each tracked rollout with error severity when the pull request is ready', async () => {
-    const { runChecks } = await import('../../../src/check/runner');
+    const { runChecks } = await import('../../../src/check/runner.js');
     const result = await runChecks({ root, patterns: ['rollout.*'], loadPullRequest: () => ready, today: '2026-12-17' });
     expect(result.findings).toEqual([
       { file: '.xe/rollouts/rollout-tracked.md', line: 1, rule: 'rollout.merge', severity: 'error', text: 'Remove the rollout file before merging' },
@@ -92,7 +92,7 @@ describe('loadTrackedRollouts', () => {
 
   // @req FR:cli-check/rollout.merge.draft
   it('passes tracked rollouts on a draft pull request or with no pull request', async () => {
-    const { runChecks } = await import('../../../src/check/runner');
+    const { runChecks } = await import('../../../src/check/runner.js');
     expect((await runChecks({ root, patterns: ['rollout.*'], loadPullRequest: () => draft })).findings).toEqual([]);
     expect((await runChecks({ root, patterns: ['rollout.*'], loadPullRequest: () => undefined })).findings).toEqual([]);
   });
@@ -100,7 +100,7 @@ describe('loadTrackedRollouts', () => {
   // @req FR:cli-check/rollout.merge.keep
   // @req FR:cli-check/rollout.input
   it('passes a rollout kept through today, using the injected date', async () => {
-    const { runChecks } = await import('../../../src/check/runner');
+    const { runChecks } = await import('../../../src/check/runner.js');
     fs.writeFileSync(path.join(root, '.xe/rollouts/rollout-tracked.md'), '---\nkeep_until: 2026-12-17\n---\n# t\n- [ ] open\n');
     const run = (today: string) => runChecks({ root, patterns: ['rollout.*'], loadPullRequest: () => ready, today });
     expect((await run('2026-12-17')).findings).toEqual([]);
@@ -109,9 +109,9 @@ describe('loadTrackedRollouts', () => {
 
   // @req FR:cli-check/rollout.input
   it('does not look up the pull request when no rollout is tracked', async () => {
-    const { runChecks } = await import('../../../src/check/runner');
+    const { runChecks } = await import('../../../src/check/runner.js');
     git('rm', '-q', '--cached', '.xe/rollouts/rollout-tracked.md');
-    const load = jest.fn(() => ready);
+    const load = vi.fn(() => ready);
     expect((await runChecks({ root, patterns: ['rollout.*'], loadPullRequest: load })).findings).toEqual([]);
     expect(load).not.toHaveBeenCalled();
   });
@@ -165,7 +165,7 @@ describe('loadTrackedCode', () => {
 
   // @req FR:cli-check/code.output
   it('reports file-top links through runChecks and ignores links lower in a file', async () => {
-    const { runChecks } = await import('../../../src/check/runner');
+    const { runChecks } = await import('../../../src/check/runner.js');
     write('src/c.ts', 'import x from "x";\n\n// @req FR:a/b\nexport const c = 1;\n');
     git('add', 'src/c.ts');
     const result = await runChecks({ root, patterns: ['code.*'] });
@@ -180,7 +180,7 @@ describe('loadTrackedCode', () => {
 
   // @req FR:cli-check/code.filter
   it('leaves code files out of scope under a feature filter', async () => {
-    const { runChecks } = await import('../../../src/check/runner');
+    const { runChecks } = await import('../../../src/check/runner.js');
     write('.xe/features/a/spec.md', '# a');
     const result = await runChecks({ root, feature: 'a', patterns: ['code.*'] });
     expect(result.findings).toEqual([]);

@@ -12,10 +12,10 @@
  * Unit tests for FileListAction
  */
 
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { FileListAction } from '@playbooks/actions/io/file/list-action';
+import { FileListAction } from '@playbooks/actions/io/file/list-action.js';
 
 describe('FileListAction', () => {
   const testDir = path.join(process.cwd(), '.tmp-test-file-list');

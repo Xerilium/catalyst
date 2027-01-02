@@ -7,9 +7,9 @@
 // @req FR:playbook-actions-git/common.validation
 // @req FR:playbook-actions-git/common.result-structure
 
-import { GitHubActionBase } from './base';
-import type { GitHubIssueCommentConfig, CommentData } from './types';
-import { CatalystError } from '@core/errors';
+import { GitHubActionBase } from './base.js';
+import type { GitHubIssueCommentConfig, CommentData } from './types.js';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * Result type for issue comment action (simplified to id and url)

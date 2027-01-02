@@ -8,18 +8,18 @@
  * @req FR:playbook-engine/actions.builtin.function.return - Return values via return action
  */
 
-import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import type { PlaybookActionResult, StepExecutor, PlaybookStep, InputParameter } from '@playbooks/types';
-import { FunctionInvocationAction } from '@playbooks/engine/actions/function-invocation-action';
-import type { FunctionDefinition } from '@playbooks/engine/actions/function-action';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { PlaybookActionResult, StepExecutor, PlaybookStep, InputParameter } from '@playbooks/types/index.js';
+import { FunctionInvocationAction } from '@playbooks/engine/actions/function-invocation-action.js';
+import type { FunctionDefinition } from '@playbooks/engine/actions/function-action.js';
 
 // Mock StepExecutor
 function createMockStepExecutor(results?: PlaybookActionResult[]): StepExecutor {
   return {
-    executeSteps: jest.fn<StepExecutor['executeSteps']>().mockResolvedValue(results ?? []),
-    getCallStack: jest.fn<StepExecutor['getCallStack']>().mockReturnValue([]),
-    getVariable: jest.fn<StepExecutor['getVariable']>().mockReturnValue(undefined),
-    setVariable: jest.fn<StepExecutor['setVariable']>()
+    executeSteps: vi.fn<StepExecutor['executeSteps']>().mockResolvedValue(results ?? []),
+    getCallStack: vi.fn<StepExecutor['getCallStack']>().mockReturnValue([]),
+    getVariable: vi.fn<StepExecutor['getVariable']>().mockReturnValue(undefined),
+    setVariable: vi.fn<StepExecutor['setVariable']>()
   };
 }
 

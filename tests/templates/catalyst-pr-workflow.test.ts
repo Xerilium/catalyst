@@ -7,8 +7,10 @@ import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { execFileSync, spawnSync } from 'child_process';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const FILE = path.join(__dirname, '../../src/resources/templates/workflows/catalyst-pr.yml');
+const FILE = path.join(TEST_DIR, '../../src/resources/templates/workflows/catalyst-pr.yml');
 const text = fs.readFileSync(FILE, 'utf8');
 const wf = yaml.load(text) as any;
 const job = Object.values(wf.jobs)[0] as any;

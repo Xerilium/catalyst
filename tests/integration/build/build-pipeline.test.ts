@@ -7,8 +7,10 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as yaml from "js-yaml";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const ROOT = path.join(__dirname, "../../..");
+const ROOT = path.join(TEST_DIR, "../../..");
 const BUILD = fs.readFileSync(path.join(ROOT, "scripts/build.ts"), "utf8");
 const CI_TEXT = fs.readFileSync(path.join(ROOT, ".github/workflows/ci.yml"), "utf8");
 const VALIDATE_TEXT = fs.readFileSync(path.join(ROOT, ".github/workflows/validate-release.yml"), "utf8");
@@ -79,7 +81,7 @@ describe("build script", () => {
   it("installs locally, runs init, self-hosts, and injects feedback unless told to skip", () => {
     const install = at("if (!skipInstall)");
     expect(install).toBeGreaterThan(-1);
-    for (const step of ["scripts/install-local.cjs", "launchers/catalyst.js init", "--self-host", "inject-feedback"]) {
+    for (const step of ["scripts/install-local.js", "launchers/catalyst.js init", "--self-host", "inject-feedback"]) {
       expect(at(step)).toBeGreaterThan(install);
     }
   });
@@ -124,11 +126,11 @@ describe("CI workflow", () => {
   it("installs the fresh build, runs the suite, and fails on new failures", () => {
     const runs = CI.jobs.test.steps.map((s) => s.run ?? "");
     const install = runs.findIndex((r) => /pnpm run install:local/.test(r));
-    const jest = runs.findIndex((r) => /pnpm exec jest/.test(r));
+    const suite = runs.findIndex((r) => /pnpm exec vitest run/.test(r));
     const baseline = runs.findIndex((r) => /check-test-baseline/.test(r));
     expect(install).toBeGreaterThanOrEqual(0);
-    expect(jest).toBeGreaterThan(install);
-    expect(baseline).toBeGreaterThan(jest);
+    expect(suite).toBeGreaterThan(install);
+    expect(baseline).toBeGreaterThan(suite);
     expect(CI.jobs.test.steps[baseline]["continue-on-error"]).toBeUndefined();
   });
 

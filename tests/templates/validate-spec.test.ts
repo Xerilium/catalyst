@@ -1,8 +1,10 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe('spec.md template validation', () => {
-  const templatePath = path.join(__dirname, '../../src/resources/templates/specs/spec.md');
+  const templatePath = path.join(TEST_DIR, '../../src/resources/templates/specs/spec.md');
   let content: string;
 
   beforeAll(() => {
@@ -502,14 +504,12 @@ describe('spec.md template validation', () => {
   // and spec migration (feature-format.md). Tests below verify each rule is mentioned in the
   // action files that need it.
   describe('FR:spec.data-model.format.* sub-rules referenced in action files', () => {
-    const fs = require('fs');
-    const path = require('path');
     const featureSpecAction = fs.readFileSync(
-      path.join(__dirname, '../../src/resources/playbooks/actions/feature-spec.md'),
+      path.join(TEST_DIR, '../../src/resources/playbooks/actions/feature-spec.md'),
       'utf-8'
     );
     const featureFormatAction = fs.readFileSync(
-      path.join(__dirname, '../../src/resources/playbooks/actions/feature-format.md'),
+      path.join(TEST_DIR, '../../src/resources/playbooks/actions/feature-format.md'),
       'utf-8'
     );
 
@@ -551,13 +551,11 @@ describe('spec.md template validation', () => {
 
   // @req FR:feature-context/spec.examples
   describe('FR:spec.examples: bad → good examples for every spec check rule', () => {
-    const fs = require('fs');
-    const path = require('path');
     const featureSpecAction = fs.readFileSync(
-      path.join(__dirname, '../../src/resources/playbooks/actions/feature-spec.md'),
+      path.join(TEST_DIR, '../../src/resources/playbooks/actions/feature-spec.md'),
       'utf-8'
     );
-    const { SPEC_RULES } = require('../../src/check/rules/spec');
+    const { SPEC_RULES } = require('../../src/check/rules/spec.js');
 
     for (const id of SPEC_RULES.map((r: { id: string }) => r.id) as string[]) {
       it(`feature-spec.md shows a ✗ and ✓ example for ${id}`, () => {
@@ -570,10 +568,8 @@ describe('spec.md template validation', () => {
   });
 
   describe('FR:spec.examples: review-only examples and Plain Language pointer', () => {
-    const fs = require('fs');
-    const path = require('path');
     const action = fs.readFileSync(
-      path.join(__dirname, '../../src/resources/playbooks/actions/feature-spec.md'),
+      path.join(TEST_DIR, '../../src/resources/playbooks/actions/feature-spec.md'),
       'utf-8'
     );
     const lineWith = (text: string) => action.split('\n').find((l: string) => l.includes(text));
@@ -677,7 +673,7 @@ describe('spec.md template validation', () => {
     // @req FR:feature-context/spec.constraints.not-behavior
     // @req FR:feature-context/spec.dependencies.direct
     it('feature-spec.md verifies each scope rule', () => {
-      const action = fs.readFileSync(path.join(__dirname, '../../src/resources/playbooks/actions/feature-spec.md'), 'utf8');
+      const action = fs.readFileSync(path.join(TEST_DIR, '../../src/resources/playbooks/actions/feature-spec.md'), 'utf8');
       for (const label of ['Interface scope', 'Interface order', 'Relied-on only', 'Scenario vs FR', 'Constraint vs FR', 'Direct deps only']) {
         expect(action).toContain(`**${label}**`);
       }
@@ -853,7 +849,7 @@ describe('spec.md template validation', () => {
   describe('NFR:testability.validation: Automated validation tests', () => {
     it('should be validated by this test suite (self-referential)', () => {
       // This test suite itself fulfills the testability NFR —
-      // its existence proves templates have automated Jest validation
+      // its existence proves templates have automated validation
       expect(true).toBe(true);
     });
   });

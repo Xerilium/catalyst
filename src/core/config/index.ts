@@ -3,4 +3,4 @@
  * @module core/config
  */
 
-export * from './settings';
+export * from './settings.js';

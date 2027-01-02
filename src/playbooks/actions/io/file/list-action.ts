@@ -9,10 +9,10 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { glob } from 'glob';
-import { CatalystError } from '@core/errors';
-import type { PlaybookAction, PlaybookActionResult } from '../../../types';
-import type { FileListConfig, FileListRelativeTo } from '../types';
-import { validatePath } from '../utils/path-validation';
+import { CatalystError } from '@core/errors.js';
+import type { PlaybookAction, PlaybookActionResult } from '../../../types/index.js';
+import type { FileListConfig, FileListRelativeTo } from '../types.js';
+import { validatePath } from '../utils/path-validation.js';
 
 const VALID_RELATIVE_TO: readonly FileListRelativeTo[] = ['root', 'cwd', 'absolute'];
 

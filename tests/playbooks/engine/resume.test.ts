@@ -1,15 +1,15 @@
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type {
   Playbook,
   PlaybookAction,
   PlaybookActionResult,
   PlaybookState
-} from '@playbooks/types';
-import { PlaybookProvider } from '@playbooks/registry/playbook-provider';
-import { Engine } from '@playbooks/engine/engine';
-import { ReturnAction } from '@playbooks/engine/actions/return-action';
-import { TemplateEngine } from '@playbooks/template/engine';
-import { StatePersistence } from '@playbooks/persistence/state-persistence';
+} from '@playbooks/types/index.js';
+import { PlaybookProvider } from '@playbooks/registry/playbook-provider.js';
+import { Engine } from '@playbooks/engine/engine.js';
+import { ReturnAction } from '@playbooks/engine/actions/return-action.js';
+import { TemplateEngine } from '@playbooks/template/engine.js';
+import { StatePersistence } from '@playbooks/persistence/state-persistence.js';
 
 /**
  * Mock action configuration

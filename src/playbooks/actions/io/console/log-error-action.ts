@@ -1,6 +1,6 @@
 // @req FR:playbook-actions-io/log.error-action
 
-import { LogActionBase, type LogLevel } from './base-log-action';
+import { LogActionBase, type LogLevel } from './base-log-action.js';
 
 /**
  * Log error action

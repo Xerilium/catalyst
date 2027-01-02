@@ -3,9 +3,9 @@
  * @module playbooks/actions/git/label-create-action
  */
 
-import { GitHubActionBase } from './base';
-import type { GitHubLabelCreateConfig, GitHubLabelResult } from './types';
-import { normalizeColor, requireName, styleArgs } from './label-utils';
+import { GitHubActionBase } from './base.js';
+import type { GitHubLabelCreateConfig, GitHubLabelResult } from './types.js';
+import { normalizeColor, requireName, styleArgs } from './label-utils.js';
 
 const INVALID = 'GitHubLabelCreateConfigInvalid';
 

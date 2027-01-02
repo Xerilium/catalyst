@@ -40,12 +40,12 @@
  */
 
 // Export types
-export type { ScriptConfig, BashConfig, PowerShellConfig, ShellResult } from './types';
+export type { ScriptConfig, BashConfig, PowerShellConfig, ShellResult } from './types.js';
 
 // Export error codes
-export { ScriptErrorCodes, BashErrorCodes, PowerShellErrorCodes } from './errors';
+export { ScriptErrorCodes, BashErrorCodes, PowerShellErrorCodes } from './errors.js';
 
 // Export actions
-export { ScriptAction } from './script-action';
-export { BashAction } from './bash-action';
-export { PowerShellAction } from './powershell-action';
+export { ScriptAction } from './script-action.js';
+export { BashAction } from './bash-action.js';
+export { PowerShellAction } from './powershell-action.js';

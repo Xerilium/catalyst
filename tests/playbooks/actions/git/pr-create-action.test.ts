@@ -3,17 +3,18 @@
 // @req FR:playbook-actions-git/common.result-structure
 // @req FR:playbook-actions-git/errors.graceful-failure
 
-import { GitHubPRCreateAction } from '@playbooks/actions/git/pr-create-action';
-import type { GitHubPRCreateConfig } from '@playbooks/actions/git/types';
+import { GitHubPRCreateAction } from '@playbooks/actions/git/pr-create-action.js';
+import type { GitHubPRCreateConfig } from '@playbooks/actions/git/types.js';
 import { execSync } from 'child_process';
+import type { MockedFunction } from 'vitest';
 
-jest.mock('child_process', () => ({
-  execSync: jest.fn(),
+vi.mock('child_process', () => ({
+  execSync: vi.fn(),
 }));
 
 describe('GitHubPRCreateAction', () => {
   let action: GitHubPRCreateAction;
-  const mockExecSync = execSync as jest.MockedFunction<typeof execSync>;
+  const mockExecSync = execSync as MockedFunction<typeof execSync>;
 
   beforeEach(() => {
     action = new GitHubPRCreateAction();

@@ -6,8 +6,11 @@ import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
 
-import { TemplateEngine } from '@playbooks/template/engine';
-import { getBuiltins } from '@playbooks/template/builtins';
+import { TemplateEngine } from '@playbooks/template/engine.js';
+import { getBuiltins } from '@playbooks/template/builtins.js';
+
+// Wraps every fs export so a test can read the calls: ESM namespaces cannot be spied on in place
+vi.mock('fs', { spy: true });
 
 /**
  * @req FR:playbook-template-engine/context.builtins
@@ -103,14 +106,11 @@ describe('built-in env variable', () => {
 
   // @req FR:playbook-template-engine/context.builtins.lazy
   it('does not touch the filesystem for templates that do not read env', async () => {
-    const spy = jest.spyOn(require('fs'), 'existsSync');
-    try {
-      await engine.interpolate('{{x}}', { x: 1 });
-      const probes = spy.mock.calls.filter(([p]) => /package\.json$|\.git$/.test(String(p)));
-      expect(probes).toHaveLength(0);
-    } finally {
-      spy.mockRestore();
-    }
+    const spy = vi.mocked(fs.existsSync);
+    spy.mockClear();
+    await engine.interpolate('{{x}}', { x: 1 });
+    const probes = spy.mock.calls.filter(([p]) => /package\.json$|\.git$/.test(String(p)));
+    expect(probes).toHaveLength(0);
   });
 
   // @req FR:playbook-template-engine/context.builtins.fresh

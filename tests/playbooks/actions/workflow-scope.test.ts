@@ -6,10 +6,12 @@
 
 import * as fs from "fs";
 import * as path from "path";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe("workflow-scope action", () => {
   const actionPath = path.join(
-    __dirname,
+    TEST_DIR,
     "../../../src/resources/playbooks/actions/workflow-scope.md",
   );
   let content: string;
@@ -107,7 +109,7 @@ describe("workflow-scope action", () => {
   it("should keep feature-scope setup in sync with workflow-scope", () => {
     const featureScope = fs.readFileSync(
       path.join(
-        __dirname,
+        TEST_DIR,
         "../../../src/resources/playbooks/actions/feature-scope.md",
       ),
       "utf-8",
@@ -156,7 +158,7 @@ describe("workflow-scope action", () => {
 });
 
 describe("rollout plan tracking", () => {
-  const root = path.join(__dirname, "../../..");
+  const root = path.join(TEST_DIR, "../../..");
 
   // @req FR:feature-context/rollout.ephemeral.commit
   it("should not ignore rollout plans, so they can be committed on a pull request branch", () => {

@@ -25,28 +25,28 @@ import type {
   PlaybookStep,
   StepExecutor,
   LogEntry
-} from '../types';
-import { CatalystError, ErrorAction } from '@core/errors';
-import { LogManager, ConsoleLogger, LogLevel } from '@core/logging';
-import type { Logger } from '@core/logging';
-import { TemplateEngine } from '../template/engine';
-import { withBuiltin } from '../template/builtins';
-import { ACTION_CATALOG } from '../registry/action-catalog';
-import { StatePersistence } from '../persistence/state-persistence';
-import { ErrorHandler } from './error-handler';
-import { LockManager } from './lock-manager';
-import { validatePlaybookStructure, validateInputs, validateOutputs, applyInputDefaults, coerceInputTypes } from './validators';
-import type { ExecutionOptions, ExecutionResult } from './execution-context';
-import { withResultCode } from './execution-context';
-import { VarAction } from './actions/var-action';
-import { ReturnAction } from './actions/return-action';
-import { CheckpointAction } from './actions/checkpoint-action';
-import type { CheckpointPrompter } from './checkpoint-prompter';
-import { TerminalCheckpointPrompter } from './checkpoint-prompter';
-import { FunctionAction } from './actions/function-action';
-import { FunctionInvocationAction } from './actions/function-invocation-action';
-import { StepExecutorImpl } from './step-executor-impl';
-import { PlaybookProvider } from '../registry/playbook-provider';
+} from '../types/index.js';
+import { CatalystError, ErrorAction } from '@core/errors.js';
+import { LogManager, ConsoleLogger, LogLevel } from '@core/logging/index.js';
+import type { Logger } from '@core/logging/index.js';
+import { TemplateEngine } from '../template/engine.js';
+import { withBuiltin } from '../template/builtins.js';
+import { ACTION_CATALOG } from '../registry/action-catalog.js';
+import { StatePersistence } from '../persistence/state-persistence.js';
+import { ErrorHandler } from './error-handler.js';
+import { LockManager } from './lock-manager.js';
+import { validatePlaybookStructure, validateInputs, validateOutputs, applyInputDefaults, coerceInputTypes } from './validators.js';
+import type { ExecutionOptions, ExecutionResult } from './execution-context.js';
+import { withResultCode } from './execution-context.js';
+import { VarAction } from './actions/var-action.js';
+import { ReturnAction } from './actions/return-action.js';
+import { CheckpointAction } from './actions/checkpoint-action.js';
+import type { CheckpointPrompter } from './checkpoint-prompter.js';
+import { TerminalCheckpointPrompter } from './checkpoint-prompter.js';
+import { FunctionAction } from './actions/function-action.js';
+import { FunctionInvocationAction } from './actions/function-invocation-action.js';
+import { StepExecutorImpl } from './step-executor-impl.js';
+import { PlaybookProvider } from '../registry/playbook-provider.js';
 
 /** Single step entry in the dry-run summary tree */
 interface DryRunStep {

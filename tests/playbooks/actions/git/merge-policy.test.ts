@@ -14,7 +14,7 @@ import {
   repoMatches,
   requiredChecksNotPassing,
   waiverDays,
-} from "@playbooks/actions/git/merge-policy";
+} from "@playbooks/actions/git/merge-policy.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -217,7 +217,7 @@ describe("what a repository runs", () => {
 
   // @req FR:playbook-actions-git/github-pr-gates.tests.no-token
   it("hides the GitHub token from tests in Actions only", async () => {
-    const { run } = await import("@playbooks/actions/git/pr-gates-action");
+    const { run } = await import("@playbooks/actions/git/pr-gates-action.js");
     const show = ["-e", "process.stdout.write(String(process.env.GH_TOKEN || \"none\"))"];
     const saved = { ...process.env };
     try {
@@ -233,7 +233,7 @@ describe("what a repository runs", () => {
 
   // @req FR:playbook-actions-git/github-pr-gates.tests.no-token
   it("hides the check-run token from tests in Actions too", async () => {
-    const { run } = await import("@playbooks/actions/git/pr-gates-action");
+    const { run } = await import("@playbooks/actions/git/pr-gates-action.js");
     const show = ["-e", "process.stdout.write(String(process.env.CATALYST_CHECKS_TOKEN || \"none\"))"];
     const saved = { ...process.env };
     try {
@@ -388,7 +388,7 @@ describe("github-pr-gates action", () => {
   // @req FR:playbook-actions-git/github-pr-gates.input
   it("rejects a bad PR number or a non-boolean Tests", async () => {
     const { GitHubPRGatesAction } =
-      await import("@playbooks/actions/git/pr-gates-action");
+      await import("@playbooks/actions/git/pr-gates-action.js");
     expect((await new GitHubPRGatesAction().execute({ pr: 0 })).code).toBe(
       "GitHubPRGatesConfigInvalid",
     );
@@ -404,7 +404,7 @@ describe("github-pr-gates action", () => {
 
   // @req FR:playbook-actions-git/github-pr-gates.tests.no-shell
   it("reports how a command ended instead of throwing", async () => {
-    const { run } = await import("@playbooks/actions/git/pr-gates-action");
+    const { run } = await import("@playbooks/actions/git/pr-gates-action.js");
     expect(run("node", ["-e", "process.exit(3)"]).status).toBe(3);
     expect(run("node", ["-e", 'console.log("hi")']).stdout.trim()).toBe("hi");
     expect(run("definitely-not-a-command-xyz", []).status).not.toBe(0);
@@ -456,7 +456,7 @@ describe("localCiComment", () => {
 describe('checkSource', () => {
   // @req FR:config-settings/$config-merge
   it('defaults to remote-local and accepts only remote and local besides it', async () => {
-    const { checkSource } = await import('@playbooks/actions/git/merge-policy');
+    const { checkSource } = await import('@playbooks/actions/git/merge-policy.js');
     expect(checkSource(undefined)).toBe('remote-local');
     expect(checkSource('remote-local')).toBe('remote-local');
     expect(checkSource('remote')).toBe('remote');

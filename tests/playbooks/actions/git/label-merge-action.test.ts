@@ -3,17 +3,18 @@
 // @req FR:playbook-actions-git/labels.merge.pace
 // @req FR:playbook-actions-git/common.validation
 
-import { GitHubLabelMergeAction } from '@playbooks/actions/git/label-merge-action';
+import { GitHubLabelMergeAction } from '@playbooks/actions/git/label-merge-action.js';
 import { execFileSync, execSync } from 'child_process';
+import type { MockedFunction } from 'vitest';
 
-jest.mock('child_process', () => ({
-  execSync: jest.fn(),
-  execFileSync: jest.fn(),
+vi.mock('child_process', () => ({
+  execSync: vi.fn(),
+  execFileSync: vi.fn(),
 }));
 
 describe('GitHubLabelMergeAction', () => {
-  const mockExecFile = execFileSync as jest.MockedFunction<typeof execFileSync>;
-  const mockExec = execSync as jest.MockedFunction<typeof execSync>;
+  const mockExecFile = execFileSync as MockedFunction<typeof execFileSync>;
+  const mockExec = execSync as MockedFunction<typeof execSync>;
   let action: GitHubLabelMergeAction;
 
   beforeEach(() => {
@@ -54,17 +55,17 @@ describe('GitHubLabelMergeAction', () => {
   });
 
   it('pauses between writes on a large batch', async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       const items = Array.from({ length: 51 }, (_, i) => i + 1).join('\n');
       mockExecFile.mockImplementation(((_cmd: string, args: string[]) =>
         args[1] === '--paginate' ? items : '') as any);
       const done = action.execute({ name: 'a', into: 'b', repository: 'acme/widgets' });
-      await jest.advanceTimersByTimeAsync(800 * 51);
+      await vi.advanceTimersByTimeAsync(800 * 51);
       const result = await done;
       expect(result.value).toEqual({ name: 'a', into: 'b', moved: 51 });
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 

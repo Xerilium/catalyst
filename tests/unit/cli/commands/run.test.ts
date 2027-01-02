@@ -4,8 +4,8 @@
  * @req FR:errors.InvalidInput
  */
 
-import { parseInputs, validatePlaybookId } from '../../../../src/cli/commands/run';
-import { CatalystError } from '../../../../src/core/errors';
+import { parseInputs, validatePlaybookId } from '../../../../src/cli/commands/run.js';
+import { CatalystError } from '../../../../src/core/errors.js';
 
 describe('run command', () => {
   describe('parseInputs', () => {
@@ -41,7 +41,7 @@ describe('run command', () => {
     it('should throw InvalidInput for missing equals sign', () => {
       try {
         parseInputs(['invalid']);
-        fail('Expected to throw');
+        expect.fail('Expected to throw');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         expect((error as CatalystError).code).toBe('InvalidInput');
@@ -83,7 +83,7 @@ describe('run command', () => {
     it('should throw MissingPlaybookId for empty string', () => {
       try {
         validatePlaybookId('');
-        fail('Expected to throw');
+        expect.fail('Expected to throw');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         expect((error as CatalystError).code).toBe('MissingPlaybookId');
@@ -94,7 +94,7 @@ describe('run command', () => {
     it('should throw MissingPlaybookId for undefined', () => {
       try {
         validatePlaybookId(undefined as unknown as string);
-        fail('Expected to throw');
+        expect.fail('Expected to throw');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         expect((error as CatalystError).code).toBe('MissingPlaybookId');
@@ -105,7 +105,7 @@ describe('run command', () => {
     it('should throw MissingPlaybookId for whitespace-only string', () => {
       try {
         validatePlaybookId('   ');
-        fail('Expected to throw');
+        expect.fail('Expected to throw');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         expect((error as CatalystError).code).toBe('MissingPlaybookId');

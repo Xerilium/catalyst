@@ -5,7 +5,7 @@
  * Prevents secret values from appearing in output or error messages.
  */
 
-import { CatalystError } from '@core/errors';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * Manages secret registration and masking.

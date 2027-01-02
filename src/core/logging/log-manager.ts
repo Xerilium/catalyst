@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { CatalystError } from '../errors';
-import type { Logger } from './types';
+import { CatalystError } from '../errors.js';
+import type { Logger } from './types.js';
 
 class NoOpLogger implements Logger {
   error(): void {}

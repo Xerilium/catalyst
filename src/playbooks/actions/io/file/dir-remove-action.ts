@@ -6,10 +6,10 @@
 
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { CatalystError } from '@core/errors';
-import type { PlaybookAction, PlaybookActionResult } from '../../../types';
-import type { DirRemoveConfig } from '../types';
-import { validatePath } from '../utils/path-validation';
+import { CatalystError } from '@core/errors.js';
+import type { PlaybookAction, PlaybookActionResult } from '../../../types/index.js';
+import type { DirRemoveConfig } from '../types.js';
+import { validatePath } from '../utils/path-validation.js';
 
 /**
  * Directory remove action

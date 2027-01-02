@@ -23,24 +23,24 @@
 /**
  * Action Classes
  */
-export { GitHubIssueCreateAction } from './issue-create-action';
-export { GitHubIssueCommentAction } from './issue-comment-action';
-export { GitHubPRCreateAction } from './pr-create-action';
-export { GitHubPRCommentAction } from './pr-comment-action';
-export { GitHubRepoAction } from './repo-action';
-export { GitignoreEditAction } from './gitignore-edit-action';
-export { GitHubLabelListAction } from './label-list-action';
-export { GitHubLabelCreateAction } from './label-create-action';
-export { GitHubLabelEditAction } from './label-edit-action';
-export { GitHubLabelDeleteAction } from './label-delete-action';
-export { GitHubLabelMergeAction } from './label-merge-action';
-export { GitHubPRGetAction } from './pr-get-action';
-export { GitHubPREditAction } from './pr-edit-action';
-export { GitHubPRMergeAction } from './pr-merge-action';
-export { GitHubPRLocalCIAction } from './pr-local-ci-action';
-export { GitHubPRGatesAction } from './pr-gates-action';
-export { GitHubPRListAction } from './pr-list-action';
-export { GitHubCheckRunAction } from './check-run-action';
+export { GitHubIssueCreateAction } from './issue-create-action.js';
+export { GitHubIssueCommentAction } from './issue-comment-action.js';
+export { GitHubPRCreateAction } from './pr-create-action.js';
+export { GitHubPRCommentAction } from './pr-comment-action.js';
+export { GitHubRepoAction } from './repo-action.js';
+export { GitignoreEditAction } from './gitignore-edit-action.js';
+export { GitHubLabelListAction } from './label-list-action.js';
+export { GitHubLabelCreateAction } from './label-create-action.js';
+export { GitHubLabelEditAction } from './label-edit-action.js';
+export { GitHubLabelDeleteAction } from './label-delete-action.js';
+export { GitHubLabelMergeAction } from './label-merge-action.js';
+export { GitHubPRGetAction } from './pr-get-action.js';
+export { GitHubPREditAction } from './pr-edit-action.js';
+export { GitHubPRMergeAction } from './pr-merge-action.js';
+export { GitHubPRLocalCIAction } from './pr-local-ci-action.js';
+export { GitHubPRGatesAction } from './pr-gates-action.js';
+export { GitHubPRListAction } from './pr-list-action.js';
+export { GitHubCheckRunAction } from './check-run-action.js';
 
 /**
  * Configuration Interfaces
@@ -69,7 +69,7 @@ export type {
   PRMergeResult,
   PRLocalCIResult,
   PRGatesResult,
-} from './types';
+} from './types.js';
 
 /**
  * Result Interfaces
@@ -81,7 +81,7 @@ export type {
   GitignoreEditResult,
   GitHubLabelResult,
   GitHubLabelMergeResult,
-} from './types';
+} from './types.js';
 
 /**
  * Data Type Interfaces
@@ -92,7 +92,7 @@ export type {
   CommentData,
   RepoData,
   LabelData,
-} from './types';
+} from './types.js';
 
 /**
  * Error Classes
@@ -104,9 +104,9 @@ export {
   GitHubPermissionError,
   GitHubRateLimitError,
   GitHubNetworkError,
-} from './errors';
+} from './errors.js';
 
 /**
  * Base Class (for extensibility)
  */
-export { GitHubActionBase } from './base';
+export { GitHubActionBase } from './base.js';

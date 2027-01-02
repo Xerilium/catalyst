@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as nodePath from 'path';
 
-import { PathProtocolResolver, catalystPackageDirs } from '@playbooks/template/path-resolver';
+import { PathProtocolResolver, catalystPackageDirs } from '@playbooks/template/path-resolver.js';
 
 /**
  * @req FR:playbook-template-engine/paths.protocols.xe

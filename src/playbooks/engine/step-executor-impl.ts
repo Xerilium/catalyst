@@ -8,9 +8,9 @@
  * Security: Actions receive only execution capability, not direct Engine access.
  */
 
-import type { StepExecutor } from '../types/action';
-import type { PlaybookStep, PlaybookActionResult } from '../types';
-import type { Engine } from './engine';
+import type { StepExecutor } from '../types/action.js';
+import type { PlaybookStep, PlaybookActionResult } from '../types/index.js';
+import type { Engine } from './engine.js';
 
 /**
  * Isolated StepExecutor implementation that delegates to Engine

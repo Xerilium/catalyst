@@ -2,9 +2,10 @@
  * Tests for OllamaProvider
  */
 
-import { OllamaProvider } from '@ai/providers/ollama-provider';
-import { CatalystError } from '@core/errors';
-import type { AIProviderRequest, AIProviderResponse } from '@ai/types';
+import { OllamaProvider } from '@ai/providers/ollama-provider.js';
+import { CatalystError } from '@core/errors.js';
+import type { AIProviderRequest, AIProviderResponse } from '@ai/types.js';
+import type { Mock } from 'vitest';
 
 // No SDK mock needed — we inject the mock client directly
 
@@ -13,8 +14,8 @@ import type { AIProviderRequest, AIProviderResponse } from '@ai/types';
  */
 describe('OllamaProvider', () => {
   let provider: OllamaProvider;
-  let mockChat: jest.Mock;
-  let mockList: jest.Mock;
+  let mockChat: Mock;
+  let mockList: Mock;
 
   const createRequest = (overrides?: Partial<AIProviderRequest>): AIProviderRequest => ({
     systemPrompt: 'You are a helpful assistant.',
@@ -24,11 +25,11 @@ describe('OllamaProvider', () => {
   });
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
 
     // Create mock functions
-    mockChat = jest.fn();
-    mockList = jest.fn();
+    mockChat = vi.fn();
+    mockList = vi.fn();
 
     // Create mock Ollama client
     const mockClient = {
@@ -168,7 +169,7 @@ describe('OllamaProvider', () => {
 
       try {
         await provider.signIn();
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -466,7 +467,7 @@ describe('OllamaProvider', () => {
   describe('execute - Timeout Handling', () => {
     it('should respect inactivityTimeout parameter', async () => {
       // @req FR:ai-provider-ollama/ollama.execute
-      jest.useFakeTimers();
+      vi.useFakeTimers();
 
       mockChat.mockImplementation(() =>
         new Promise((resolve) => {
@@ -483,16 +484,16 @@ describe('OllamaProvider', () => {
       const executePromise = provider.execute(request);
 
       // Fast-forward time
-      jest.advanceTimersByTime(5000);
+      vi.advanceTimersByTime(5000);
 
       await expect(executePromise).rejects.toThrow();
 
-      jest.useRealTimers();
+      vi.useRealTimers();
     }, 10000);
 
     it('should not timeout when response arrives within timeout', async () => {
       // @req FR:ai-provider-ollama/ollama.execute
-      jest.useFakeTimers();
+      vi.useFakeTimers();
 
       mockChat.mockImplementation(() =>
         new Promise((resolve) => {
@@ -508,11 +509,11 @@ describe('OllamaProvider', () => {
       const request = createRequest({ model: 'llama2', inactivityTimeout: 5000 });
       const executePromise = provider.execute(request);
 
-      jest.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(1000);
 
       await expect(executePromise).resolves.toBeDefined();
 
-      jest.useRealTimers();
+      vi.useRealTimers();
     });
   });
 
@@ -561,7 +562,7 @@ describe('OllamaProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -578,7 +579,7 @@ describe('OllamaProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -611,7 +612,7 @@ describe('OllamaProvider', () => {
 
       try {
         await provider.execute(request);
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -628,7 +629,7 @@ describe('OllamaProvider', () => {
 
       try {
         await provider.execute(request);
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -657,7 +658,7 @@ describe('OllamaProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;

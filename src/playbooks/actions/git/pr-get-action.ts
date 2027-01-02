@@ -3,11 +3,11 @@
  * @module playbooks/actions/git/pr-get-action
  */
 
-import { type CheckSource, type LoopMode, LOCAL_CI_PREFIX, LOOP_PASS_PREFIX, checkSource, localCiComment, loopMode } from './merge-policy';
-import { GitHubActionBase } from './base';
-import type { GitHubPRGetConfig, PRSnapshot } from './types';
-import { CatalystError } from '@core/errors';
-import { createConfig } from '@core/config';
+import { type CheckSource, type LoopMode, LOCAL_CI_PREFIX, LOOP_PASS_PREFIX, checkSource, localCiComment, loopMode } from './merge-policy.js';
+import { GitHubActionBase } from './base.js';
+import type { GitHubPRGetConfig, PRSnapshot } from './types.js';
+import { CatalystError } from '@core/errors.js';
+import { createConfig } from '@core/config/index.js';
 import * as yaml from 'js-yaml';
 
 /** Runs `gh` with an argument list and returns its output */

@@ -8,16 +8,19 @@ import * as fs from "fs";
 import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import * as path from "path";
-import { Engine } from "../../../src/playbooks/engine/engine";
-import { PlaybookProvider } from "../../../src/playbooks/registry/playbook-provider";
-import { StatePersistence } from "../../../src/playbooks/persistence/state-persistence";
-import type { CheckpointPrompter, CheckpointPromptConfig, CheckpointResponse } from "../../../src/playbooks/engine/checkpoint-prompter";
+import { Engine } from "../../../src/playbooks/engine/engine.js";
+import { PlaybookProvider } from "../../../src/playbooks/registry/playbook-provider.js";
+import { StatePersistence } from "../../../src/playbooks/persistence/state-persistence.js";
+import type { CheckpointPrompter, CheckpointPromptConfig, CheckpointResponse } from "../../../src/playbooks/engine/checkpoint-prompter.js";
+import type { MockedFunction } from 'vitest';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-jest.mock("child_process", () => ({ ...jest.requireActual("child_process"), execSync: jest.fn(), execFileSync: jest.fn() }));
-const ghFile = execFileSync as jest.MockedFunction<typeof execFileSync>;
-const ghShell = execSync as jest.MockedFunction<typeof execSync>;
+vi.mock("child_process", async () => ({ ...await vi.importActual<any>("child_process"), execSync: vi.fn(), execFileSync: vi.fn() }));
+const ghFile = execFileSync as MockedFunction<typeof execFileSync>;
+const ghShell = execSync as MockedFunction<typeof execSync>;
 
-const ROOT = path.join(__dirname, "../../..");
+const ROOT = path.join(TEST_DIR, "../../..");
 const SYNC = path.join(ROOT, "src/resources/playbooks/sync-repo-labels.yaml");
 
 let calls: string[];
@@ -76,7 +79,7 @@ afterEach(() => {
 });
 
 async function sync(style: string | undefined = "simple") {
-  const log = jest.spyOn(console, "log").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
   try {
     const playbook = await PlaybookProvider.getInstance().loadPlaybook(SYNC);
     const result = await new Engine(undefined, new StatePersistence(path.join(dir, ".xe/runs")), undefined, undefined, prompter).run(playbook, style ? { style } : {});

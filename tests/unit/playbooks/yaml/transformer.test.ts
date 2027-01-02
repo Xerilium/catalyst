@@ -1,5 +1,5 @@
-import { transformPlaybook } from '@playbooks/yaml/transformer';
-import type { Playbook } from '@playbooks/types';
+import { transformPlaybook } from '@playbooks/yaml/transformer.js';
+import type { Playbook } from '@playbooks/types/index.js';
 
 /**
  * @req NFR:playbook-yaml/reliability.coverage

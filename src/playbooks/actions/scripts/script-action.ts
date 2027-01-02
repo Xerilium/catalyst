@@ -14,9 +14,9 @@
 import * as vm from 'vm';
 import * as fs from 'fs';
 import * as path from 'path';
-import { PlaybookActionWithSteps, type PlaybookActionResult } from '../../types/action';
-import type { ScriptConfig } from './types';
-import { ScriptErrors } from './errors';
+import { PlaybookActionWithSteps, type PlaybookActionResult } from '../../types/action.js';
+import type { ScriptConfig } from './types.js';
+import { ScriptErrors } from './errors.js';
 
 /**
  * Default timeout for script execution (30 seconds)

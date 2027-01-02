@@ -1,7 +1,9 @@
 import fs from "fs";
 import path from "path";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const resources = path.join(__dirname, "../../src/resources");
+const resources = path.join(TEST_DIR, "../../src/resources");
 const read = (rel: string) =>
   fs.readFileSync(path.join(resources, rel), "utf-8");
 

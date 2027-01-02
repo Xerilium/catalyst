@@ -28,3 +28,7 @@ e2e-results
 
 # Catalyst
 .xe/runs/
+
+# Vitest reports
+.vitest
+vitest-results.json

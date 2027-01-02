@@ -1,16 +1,16 @@
-import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fsPromises from 'fs/promises';
 
 // Wrap fs/promises so a test can make one call fail. Other calls use the real functions.
-jest.mock('fs/promises', () => {
-  const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises');
-  return { ...actual, writeFile: jest.fn(actual.writeFile), rename: jest.fn(actual.rename) };
+vi.mock('fs/promises', async () => {
+  const actual = await vi.importActual<typeof import('fs/promises')>('fs/promises');
+  return { ...actual, writeFile: vi.fn(actual.writeFile), rename: vi.fn(actual.rename) };
 });
-const mockedFs = jest.mocked(fsPromises);
+const mockedFs = vi.mocked(fsPromises);
 import { mkdirSync, rmSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { StatePersistence } from '@playbooks/persistence/state-persistence';
-import type { PlaybookState } from '@playbooks/types/state';
+import { StatePersistence } from '@playbooks/persistence/state-persistence.js';
+import type { PlaybookState } from '@playbooks/types/state.js';
 
 describe('StatePersistence', () => {
   let persistence: StatePersistence;
@@ -441,7 +441,7 @@ describe('StatePersistence', () => {
       // archive() copies the run file into history through atomicWrite (temp file,
       // then rename to the history path) and unlinks the source afterward.
       // Fail only the rename that puts the run file at its history path.
-      const realRename = jest.requireActual<typeof import('fs/promises')>('fs/promises').rename;
+      const realRename = (await vi.importActual<typeof import('fs/promises')>('fs/promises')).rename;
       mockedFs.rename.mockImplementation(async (from, to) => {
         if (String(to).endsWith(`run-${runId}.json`)) {
           throw full;

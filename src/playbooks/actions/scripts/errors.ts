@@ -6,7 +6,7 @@
  * guidance messages.
  */
 
-import { CatalystError } from '@core/errors';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * Error codes for script action (JavaScript execution)

@@ -4,9 +4,11 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe('Project Storage (.xe/)', () => {
-  const xePath = path.join(__dirname, '../../../.xe');
+  const xePath = path.join(TEST_DIR, '../../../.xe');
 
   /**
    * @req FR:context-storage/storage.project
