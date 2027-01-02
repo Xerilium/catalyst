@@ -197,6 +197,10 @@ export const approvedByMe = (pr: QueueFacts, user: string): boolean => {
   return last?.state === 'APPROVED' && (!last.commitOid || !pr.headOid || last.commitOid.toLowerCase() === pr.headOid.toLowerCase());
 };
 
+/** The owner approved, and a newer commit is on the head. */
+export const approvedBefore = (pr: QueueFacts, user: string): boolean =>
+  !approvedByMe(pr, user) && pr.reviews.filter((v) => same(v.author, user) && ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(v.state)).pop()?.state === 'APPROVED';
+
 /**
  * One PR's group, or null when it is not the owner's concern.
  * @req FR:reactor/queue/mine.scope

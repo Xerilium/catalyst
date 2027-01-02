@@ -47,6 +47,7 @@ Project Maintainer needs one ordered list of every PR in scope, grouped by what 
 - **FR:list.reason** (P1): Queue MUST give each row a reason of fewer than 10 words
   - **FR:list.reason.once** (P1): Queue MUST render each reason once for every reader
   - **FR:list.reason.words** (P2): Queue MUST omit the words hold, escalate, and blocked from a reason
+  - **FR:list.reason.approve-again** (P1): A PR to approve that the owner approved at an older commit MUST say that new commits came after the approval
 - **FR:list.json** (P1): Command MUST print the queue as JSON when `--json` is set
 - **FR:list.md** (P2): Command MUST print markdown when `--md` is set
   - **FR:list.md.table** (P2): Markdown MUST show one table of rank, linked PR, action, reason, and minutes
