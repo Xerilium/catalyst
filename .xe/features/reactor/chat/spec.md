@@ -68,6 +68,7 @@ Project Maintainer needs the chat to behave as the Code tab of Claude Desktop so
 - **FR:ask.question** (P0): When the agent asks the owner a question with the AskUserQuestion tool, Chat MUST show it in the thread as a card with the options of each question, multi-select, and a free-text answer, MUST wait for the owner, and MUST return the real answer to the agent, in the PR chat, the Tori chat, and the chats Reactor started
   - **FR:ask.decline** (P0): Skip, which shows only with more than one question, MUST answer the agent with an explicit decline, never a silent no-answer, and a stopped turn MUST end the question the same way
   - **FR:ask.card.quick** (P1): A chat question that is the only one and takes one answer MUST send on the click of an option, with no Send or Skip button
+  - **FR:ask.card.buttons** (P1): An approval of Reactor MUST show as a row of buttons, with the wider yes in the menu of the first one, and no radio, Send, or Skip
   - **FR:ask.card.sender** (P1): A question of Reactor itself, such as an approval, MUST show as a message from Reactor, with its text as markdown and no free-text answer
   - **FR:ask.card** (P1): Chat and Focus MUST show every question that waits on the owner in one shared card: a header with the avatar and name of the agent in the chat, one question at a time under a "Question n of m" line, the question as the heading with its context under it, aligned radio or checkbox rows with their descriptions, "Something else" as a collapsed option that opens a text box, Next or Send, and Skip; an answered question MUST fold into a one-line summary that opens it again, and Send MUST turn on once every question has an answer, with the card naming the ones still open
   - **FR:ask.stop** (P1): Stopping the turn or closing the chat MUST end an open question as declined and remove its card
@@ -119,8 +120,10 @@ Project Maintainer needs a chat that never does what the owner forbids, so that 
 - **FR:guard.untrusted** (P0): A chat on an untrusted PR MUST run as `FR:reactor/sweep-driver/switch.untrusted` says for its settings, MCP configuration, and package managers
   - **FR:guard.untrusted.tools** (P0): A chat on an untrusted PR MUST run with the permission mode `default` and MUST only read and report: no file change, no started session, and only the read and comment commands of `FR:reactor/sweep-driver/switch.untrusted.tools`
   > - @req FR:reactor/sweep-driver/switch.untrusted
+  - **FR:guard.untrusted.tools.talk** (P1): A chat on an untrusted PR MUST be able to list the sessions of the owner and send them a message with no approval
   - **FR:guard.untrusted.tools.draft** (P1): A chat on an untrusted PR MUST be able to change a draft review in every way: add, edit, and delete its comments, and discard it
 - **FR:guard.override** (P0): Owner MUST be able to allow any refused step of a chat, once or for the rest of that chat, on a card that shows the step, the reason, and that they accept the risk; no agent MAY answer it
+  - **FR:guard.override.instead** (P1): A message the owner types while the card waits MUST count as a no and reach the agent
 - **FR:guard.ordinary** (P1): Host MUST allow every step that no deny rule refuses, and MUST NOT apply the sweep allow list
 - **FR:guard.push** (P2): Chat MAY push to the branch of the PR, with a lease, and MUST NOT push to the default branch
 - **FR:guard.trailer** (P2): Host MUST tell the agent to end each commit message with the trailer of a sweep run

@@ -373,6 +373,8 @@ describe('permissions and the hard rules', () => {
     expect(checkCommand(del, () => undefined, 0, undefined, undefined, true)).toMatch(/only comment, review/);
     expect(decide('Bash', { command: del }, { untrusted: true })).toBeUndefined();
     expect(decide('Bash', { command: 'gh pr diff 7 | grep -nE x | cut -c1-9 | tr a b | head -6' }, { untrusted: true })).toBeUndefined();
+expect(decide('ListAgents', {}, { untrusted: true })).toBeUndefined();
+    expect(decide('SendMessage', { to: 'lead', message: 'x' }, { untrusted: true })).toBeUndefined();
     const discard = 'gh api graphql -f query=\'mutation{deletePullRequestReview(input:{pullRequestReviewId:"R1"}){clientMutationId}}\'';
     expect(decide('Bash', { command: discard }, { untrusted: true })).toBeUndefined();
     expect(checkCommand(discard, () => undefined, 0, undefined, undefined, true)).toMatch(/only comment, review/);
@@ -394,7 +396,7 @@ describe('permissions and the hard rules', () => {
     const a = ask('gh pr ready 7'), b = ask('sudo ls');
     await click(r, v.chatId, 'Cancel');
     await vi.waitFor(() => expect(lastView(r, v.chatId).ask?.questions[0]?.context).toContain('sudo ls'));
-    await click(r, v.chatId, 'Allow all in this chat');
+    await click(r, v.chatId, 'Allow in this chat');
     expect(await a).toMatch(/^Not allowed: /);
     expect(await b).toBeUndefined();
     expect(await ask('gh pr ready 7')).toBeUndefined();
@@ -407,6 +409,18 @@ describe('permissions and the hard rules', () => {
     const two = again();
     await click(r2, v2.chatId, 'Cancel');
     expect(await two).toMatch(/^Not allowed: /);
+  });
+  // @req FR:reactor/chat/guard.override.instead
+  it('takes a typed message in place of a click as a no, and an empty step shows no block', async () => {
+    const r = rig({ script: stuck, approvals: true });
+    const v = await started(r);
+    const held = r.calls[0]!.o.preToolUse('mcp__other__thing', {});
+    await vi.waitFor(() => expect(lastView(r, v.chatId).ask).toBeDefined());
+    const untouched = lastView(r, v.chatId).ask!.questions[0]!.context!;
+    await r.chat.send(v.chatId, { text: 'no, read the file', typed: true });
+    expect(lastView(r, v.chatId).ask).toBeUndefined();
+    expect(untouched).not.toContain('{}');
+    void held;
   });
   // @req NFR:reactor/chat/no-prompt
   it('runs in Auto mode as a PR run does, with the hook as the one gate, and in Plan mode only when the owner picks it', async () => {

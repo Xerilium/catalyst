@@ -1115,12 +1115,17 @@ describe('a question of the agent', () => {
   it('asks as Reactor, renders markdown, and sends one answer on the click', async () => {
     const user = userEvent.setup();
     answer.mockClear();
-    rig(base({ state: 'turn', ask: { id: 'q3', from: 'reactor', questions: [{ question: 'Allow this step?', context: 'Why.\n\n```\nsudo ls\n```', multiSelect: false, fixed: true, md: true, options: [{ label: 'Allow once' }, { label: 'Cancel' }] }] } }), undefined, undefined, { answer });
+    rig(base({ state: 'turn', ask: { id: 'q3', from: 'reactor', questions: [{ question: 'Allow this step?', context: 'Why.\n\n```\nsudo ls\n```', multiSelect: false, fixed: true, md: true, options: [{ label: 'Allow once' }, { label: 'Allow in this chat' }, { label: 'Cancel' }] }] } }), undefined, undefined, { answer });
     const card = await screen.findByRole('group', { name: 'Question from Reactor' });
     expect(card.textContent).not.toContain('```');
     expect(within(card).queryByRole('button', { name: /Something else|Send|Skip/ })).toBeNull();
+    expect(within(card).queryByRole('radio')).toBeNull();
     await user.click(within(card).getByRole('button', { name: 'Allow once' }));
     expect(answer).toHaveBeenCalledWith('c1', 'q3', { answers: { 'Allow this step?': 'Allow once' } });
+    // @req FR:reactor/chat/ask.card.buttons
+    await user.click(within(card).getByRole('button', { name: 'More ways to allow' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Allow in this chat' }));
+    expect(answer).toHaveBeenLastCalledWith('c1', 'q3', { answers: { 'Allow this step?': 'Allow in this chat' } });
   });
   // @req FR:reactor/chat/ask.decline
   it('skips with an explicit decline', async () => {

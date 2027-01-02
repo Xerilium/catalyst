@@ -9,7 +9,7 @@
  * @req FR:reactor/decisions/use.keys.safe
  */
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Button, Checkbox, Input, Radio, RadioGroup, Textarea } from './genesis';
+import { Button, Checkbox, Checkmark16Regular, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Radio, RadioGroup, SplitButton, Textarea } from './genesis';
 import { S, t } from './strings';
 
 export interface CardQuestion {
@@ -35,6 +35,35 @@ export interface CardAnswer { options: string[]; other: string; note: string }
 
 const blank = (): CardAnswer => ({ options: [], other: '', note: '' });
 const TEXT = (e: KeyboardEvent) => e.target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && !/^(radio|checkbox)$/.test((e.target as HTMLInputElement).type);
+
+const LASTING = 'Allow in this chat';
+
+/**
+ * An approval of Reactor: its text and a row of buttons. The wider yes sits in the menu of the first one, and typing a message says no.
+ * @req FR:reactor/chat/ask.card.buttons
+ */
+export function Approval({ q, pick }: { q: { question: string; options: { label: string }[]; context?: ReactNode }; pick: (label: string) => void }) {
+  const lasting = q.options.some((o) => o.label === LASTING);
+  const [yes, ...rest] = q.options.filter((o) => o.label !== LASTING);
+  return (
+    <div className="rx-qc" data-testid="question-card">
+      <h3 className="rx-qh">{q.question}</h3>
+      {q.context && <div className="rx-qctx" data-testid="chat-ask-context">{q.context}</div>}
+      <div className="rx-qact">
+        {yes && (lasting ? (
+          <Menu positioning="below-end">
+            <MenuTrigger disableButtonEnhancement>
+              {(trigger) => <SplitButton appearance="primary" menuButton={{ ...trigger, 'aria-label': S.chatAllowMore }} primaryActionButton={{ onClick: () => pick(yes.label) }}>{yes.label}</SplitButton>}
+            </MenuTrigger>
+            <MenuPopover><MenuList><MenuItem icon={<Checkmark16Regular />} onClick={() => pick(LASTING)}>{LASTING}</MenuItem></MenuList></MenuPopover>
+          </Menu>
+        ) : <Button appearance="primary" onClick={() => pick(yes.label)}>{yes.label}</Button>)}
+        {rest.map((o) => <Button key={o.label} appearance="secondary" onClick={() => pick(o.label)}>{o.label}</Button>)}
+      </div>
+      {lasting && <p className="rx-qhint">{S.chatAskInstead}</p>}
+    </div>
+  );
+}
 
 /** Sends the card from outside it, as the `Cmd+Enter` of Focus does. */
 export type SendRef = { current: (() => void) | undefined };

@@ -902,6 +902,8 @@ export const EN = {
   chatAskOther: 'Something else',
   chatAskSend: 'Send answers',
   chatAskSendOne: 'Send',
+  chatAllowMore: 'More ways to allow',
+  chatAskInstead: 'Or type what to do instead.',
   chatAskSkip: 'Skip',
   dqChatGone: 'Already answered or skipped',
   qDone: 'Answered questions',

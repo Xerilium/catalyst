@@ -364,15 +364,15 @@ export function createChat(d: ChatDeps): ChatApi {
       const why = c.trusting || c.plan ? undefined : reasonOf(c, tool, input);
       if (!why || /MUST start with|in the command/.test(why)) return;
       const question = 'Allow this step?';
-      const step = String(input.command ?? input.file_path ?? input.notebook_path ?? JSON.stringify(input));
+      const step = String(input.command ?? input.file_path ?? input.notebook_path ?? (Object.keys(input).length ? JSON.stringify(input) : ''));
       // A fence longer than any in the step keeps the text exact.
       const fence = '`'.repeat(Math.max(3, ...[...step.matchAll(/`+/g)].map((m) => m[0].length + 1)));
-      const context = `${c.untrusted ? 'Another person wrote this PR, and this step runs with your logins.' : why}\n\nYou accept the risk.\n\n${fence}\n${step}\n${fence}`;
-      const r = await askOwner(c, { questions: [{ question, context, options: [{ label: 'Allow once' }, { label: 'Allow all in this chat' }, { label: 'Cancel' }] }] }, c.turn?.abort.signal ?? new AbortController().signal, false, 'reactor', true);
+      const context = `${c.untrusted ? 'Another person wrote this PR, and this step runs with your logins.' : why}\n\nYou accept the risk.\n\n${step ? `${fence}\n${step}\n${fence}` : `Tool: \`${tool}\``}`;
+      const r = await askOwner(c, { questions: [{ question, context, options: [{ label: 'Allow once' }, { label: 'Allow in this chat' }, { label: 'Cancel' }] }] }, c.turn?.abort.signal ?? new AbortController().signal, false, 'reactor', true);
       const said = r.behavior === 'allow' ? (r.updatedInput?.answers as Record<string, string> | undefined)?.[question] : undefined;
       log('guard.override', { tool, command: step.slice(0, 300), rule: why, said: said ?? 'skipped' });
       if (said === 'Allow once') (c.once ??= new Set()).add(stepOf(tool, input));
-      if (said === 'Allow all in this chat') c.trusting = true;
+      if (said === 'Allow in this chat') c.trusting = true;
     });
     c.asking = next.catch(() => undefined);
     return next;
@@ -902,6 +902,8 @@ export function createChat(d: ChatDeps): ChatApi {
       if (!text && !input.attachments?.length) return { ok: false, status: 400, message: 'Write a message first.' };
       // Only the owner's own words open a verdict, never an agent or a PR. @req FR:reactor/sweep-driver/switch.never.review
       if (input.typed && VERDICT.test(text)) c.asked = !NOT_VERDICT.test(text);
+      // What the owner types instead of a click is no yes: the card closes and the words go to the agent. @req FR:reactor/chat/guard.override.instead
+      if (input.typed && c.ask?.from === 'reactor') c.ask.done({ declined: true });
       for (const a of input.attachments ?? []) {
         // @req FR:reactor/chat/parity.attach
         if (!IMAGES.has(a.mediaType) || typeof a.data !== 'string' || !a.data) return { ok: false, status: 400, message: 'Attach a PNG, JPEG, GIF, or WebP image.' };
