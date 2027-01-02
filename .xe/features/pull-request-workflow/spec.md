@@ -470,6 +470,12 @@ PR participants need each PR's labels and assignees to show its state and who ac
       > - @req FR:playbook-actions-git/github-pr-get.loop-review
 - **FR:reconcile.assignment** (P1): Playbook MUST assign the PR to whoever acts next
   > - @req FR:playbook-actions-git/github-pr-edit.assignees
+  - **FR:reconcile.assignment.app** (P1): Playbook MUST NOT assign the author of an unblocked PR when an app authored it
+    > - @req FR:playbook-actions-git/github-pr-get.output
+    - Rationale: GitHub can't assign an app.
+    - **FR:reconcile.assignment.app.owners** (P1): Playbook MUST assign every pending code owner to it, whatever else its state
+      > - @req FR:playbook-actions-git/github-pr-get.pending-code-owners
+    - **FR:reconcile.assignment.app.none** (P1): Playbook MUST leave its assignees unchanged when no code owner is pending
   - **FR:reconcile.assignment.author** (P1): Playbook MUST assign only the author to a draft PR or one that needs attention
   - **FR:reconcile.assignment.ready** (P1): Playbook MUST assign the author and every pending code owner to a ready PR
     > - @req FR:playbook-actions-git/github-pr-get.pending-code-owners
