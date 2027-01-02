@@ -191,6 +191,8 @@ export interface ChatDeps {
   trusted?: (key: string) => Promise<boolean>;
   /** The review steps of Reactor's own Catalyst, which no PR can change. */
   reviewGuide?: () => string | undefined;
+  /** True when the owner can allow a refused step on a card. @req FR:reactor/chat/guard.override */
+  approvals?: boolean;
   /** The agents of the owner; absent, the chat opens none. */
   agents?: AgentPort;
   sdk: AgentSdk;

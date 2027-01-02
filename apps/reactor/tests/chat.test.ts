@@ -21,7 +21,7 @@ const say = (text: string, session = 's-new'): SdkMessage[] => [
 ];
 async function* yieldAll(list: SdkMessage[]): AsyncGenerator<SdkMessage> { for (const m of list) yield m; }
 
-function rig(o: { idleMs?: number; act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; activity?: (key: string, since?: string) => import('../src/host/driver/activity').ActivityEvent[]; subscribeActivity?: (fn: () => void) => () => void; notes?: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[]; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; sessions?: { sessionId: string; cwd?: string; at: string }[]; agents?: import('../src/host/chat/types').AgentPort; trusted?: boolean } = {}) {
+function rig(o: { idleMs?: number; act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; activity?: (key: string, since?: string) => import('../src/host/driver/activity').ActivityEvent[]; subscribeActivity?: (fn: () => void) => () => void; notes?: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[]; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; sessions?: { sessionId: string; cwd?: string; at: string }[]; agents?: import('../src/host/chat/types').AgentPort; approvals?: boolean; trusted?: boolean } = {}) {
   const calls: { prompt: string | AsyncIterable<unknown>; o: SdkOptions }[] = [];
   const streamed: { text: string; priority?: string }[] = [];
   const interrupts = { n: 0 };
@@ -61,6 +61,7 @@ function rig(o: { idleMs?: number; act?: import('../src/host/chat/types').ToriAc
     ...(o.terse === false ? { terse: () => false } : {}),
     context: async () => 'Context: the PR fixes login.',
     reviewGuide: () => '/reactor/playbooks/review-pull-request.md',
+    ...(o.approvals ? { approvals: true } : {}),
     repos: () => ['acme/app', 'acme/other', 'acme/nofolder'],
     repoFolder: (r) => (r === 'acme/other' ? '/checkouts/other' : undefined),
     reactorFolder: () => '/home/.xe/reactor',
@@ -375,6 +376,37 @@ describe('permissions and the hard rules', () => {
     const discard = 'gh api graphql -f query=\'mutation{deletePullRequestReview(input:{pullRequestReviewId:"R1"}){clientMutationId}}\'';
     expect(decide('Bash', { command: discard }, { untrusted: true })).toBeUndefined();
     expect(checkCommand(discard, () => undefined, 0, undefined, undefined, true)).toMatch(/only comment, review/);
+  });
+  // @req FR:reactor/chat/guard.override
+  it('asks the owner before a refused step, and runs it only on their yes', async () => {
+    const r = rig({ script: stuck, approvals: true });
+    const v = await started(r);
+    const ask = (command: string) => r.calls[0]!.o.preToolUse('Bash', { command });
+    const merge = 'gh pr merge 7';
+    const no = ask(merge);
+    expect(await click(r, v.chatId, 'Cancel')).toMatch(/You accept the risk[\s\S]*gh pr merge 7/);
+    expect(await no).toMatch(/^Not allowed: /);
+    const once = ask(merge);
+    await click(r, v.chatId, 'Allow once');
+    expect(await once).toBeUndefined();
+    expect((await r.calls[0]!.o.canUseTool('Bash', { command: merge }, { signal: new AbortController().signal })).behavior).toBe('allow');
+    // Two refused steps at once each get their own card.
+    const a = ask('gh pr ready 7'), b = ask('sudo ls');
+    await click(r, v.chatId, 'Cancel');
+    await vi.waitFor(() => expect(lastView(r, v.chatId).ask?.questions[0]?.context).toContain('sudo ls'));
+    await click(r, v.chatId, 'Allow all in this chat');
+    expect(await a).toMatch(/^Not allowed: /);
+    expect(await b).toBeUndefined();
+    expect(await ask('gh pr ready 7')).toBeUndefined();
+    const r2 = rig({ script: stuck, approvals: true });
+    const v2 = await started(r2);
+    const again = () => r2.calls[0]!.o.preToolUse('Bash', { command: merge });
+    const one = again();
+    await click(r2, v2.chatId, 'Allow once');
+    await one;
+    const two = again();
+    await click(r2, v2.chatId, 'Cancel');
+    expect(await two).toMatch(/^Not allowed: /);
   });
   // @req NFR:reactor/chat/no-prompt
   it('runs in Auto mode as a PR run does, with the hook as the one gate, and in Plan mode only when the owner picks it', async () => {

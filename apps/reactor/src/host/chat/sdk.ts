@@ -3,6 +3,7 @@
  * The SDK runs the Claude Code of the owner, so it uses the sign-in of the machine and asks for no key.
  * @req FR:reactor/chat/parity.auth
  */
+import { CHAT_HOOK_WAIT_MS } from '../limits';
 import type { AgentSdk, SdkMessage, SdkOptions, SdkQuery } from './types';
 
 import { z } from 'zod';
@@ -77,7 +78,7 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
             canUseTool: async (tool, input, ctx) => o.canUseTool(tool, input, { signal: ctx.signal }),
             // The hook runs before the prompt, so no answer allows a refused step. @req FR:reactor/chat/guard.hook
             hooks: {
-              PreToolUse: [{ hooks: [async (input) => {
+              PreToolUse: [{ timeout: CHAT_HOOK_WAIT_MS / 1000, hooks: [async (input) => {
                 const i = input as { tool_name?: string; tool_input?: unknown };
                 // A question of the agent waits for the owner here, so a mode that skips canUseTool still shows it. @req FR:reactor/chat/ask.hook
                 if (i.tool_name === 'AskUserQuestion') {

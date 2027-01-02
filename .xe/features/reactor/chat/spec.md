@@ -118,6 +118,7 @@ Project Maintainer needs a chat that never does what the owner forbids, so that 
   - **FR:guard.untrusted.tools** (P0): A chat on an untrusted PR MUST run with the permission mode `default` and MUST only read and report: no file change, no started session, and only the read and comment commands of `FR:reactor/sweep-driver/switch.untrusted.tools`
   > - @req FR:reactor/sweep-driver/switch.untrusted
   - **FR:guard.untrusted.tools.draft** (P1): A chat on an untrusted PR MUST be able to change a draft review in every way: add, edit, and delete its comments, and discard it
+- **FR:guard.override** (P0): Owner MUST be able to allow any refused step of a chat, once or for the rest of that chat, on a card that shows the step, the reason, and that they accept the risk; no agent MAY answer it
 - **FR:guard.ordinary** (P1): Host MUST allow every step that no deny rule refuses, and MUST NOT apply the sweep allow list
 - **FR:guard.push** (P2): Chat MAY push to the branch of the PR, with a lease, and MUST NOT push to the default branch
 - **FR:guard.trailer** (P2): Host MUST tell the agent to end each commit message with the trailer of a sweep run
@@ -353,7 +354,7 @@ Project Maintainer needs plain errors with a next action so that no failure is a
 
 - **NFR:parity** (P1): Chat MUST behave the same on macOS and Windows
 - **NFR:first-token** (P3): Host SHOULD show the first streamed text within 3 seconds of a send when the machine has capacity
-- **NFR:no-prompt** (P0): The chat MUST NOT show a permission prompt or wait on the owner for a tool call; the host MUST decide each call at once: it MUST split a compound command into its subcommands, allow it when no subcommand hits a deny rule, and refuse it with a plain reason and what to try when one does; an unknown command MUST run unless it holds a denied token. The deny rules are the owner hard rules (merge, ready, protected labels, push to the default branch, force push), a delete or a write outside the working folder, sudo, a script piped from the web, and a read of a credential. Every command of Catalyst MUST run. Plan mode MAY refuse a change but MUST NOT ask. The same step refused twice in a turn MUST end the turn with one plain sentence. Sweep runs MUST use the same deny rules
+- **NFR:no-prompt** (P0): The chat MUST NOT show a permission prompt or wait on the owner for an allowed tool call; the host MUST decide each call at once: it MUST split a compound command into its subcommands, allow it when no subcommand hits a deny rule, and refuse it with a plain reason and what to try when one does; an unknown command MUST run unless it holds a denied token. The deny rules are the owner hard rules (merge, ready, protected labels, push to the default branch, force push), a delete or a write outside the working folder, sudo, a script piped from the web, and a read of a credential. Every command of Catalyst MUST run. Plan mode MAY refuse a change but MUST NOT ask. The same step refused twice in a turn MUST end the turn with one plain sentence. Sweep runs MUST use the same deny rules
 - **NFR:copy.colon** (P2): Every sentence that Reactor shows or sends MUST capitalize the first word after a colon, and no sentence MAY carry an action id or the words `Working on it`
 - **NFR:local** (P1): Host MUST serve the chat on the loopback address only
 

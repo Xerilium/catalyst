@@ -314,3 +314,6 @@ export const MERGE_RETRY_MAX_MS = 4 * 60 * 60_000;
 export const RERUN_WAIT_MS = 30 * 60_000;
 /** A rerun refused because the workflow still runs is asked again after this long. @req FR:reactor/sweep-driver/checks.rerun */
 export const RERUN_RETRY_MS = 5 * 60_000;
+
+/** A chat hook waits this long for the owner on a card, A hook that times out blocks nothing. @req FR:reactor/chat/guard.override */
+export const CHAT_HOOK_WAIT_MS = 24 * 60 * 60_000;

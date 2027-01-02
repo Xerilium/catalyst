@@ -475,6 +475,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     owner: () => board?.user,
     trusted: (k: string) => trustedPr(k),
     reviewGuide: () => bundledPlaybook(appDir, 'review-pull-request.md'),
+    approvals: true,
     ownPr: (k: string) => !!board?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k.toLowerCase())?.detail?.mine,
     repoFolder: (repo) => { const root = checkouts(); const dir = root ? join(root, repo.split('/')[1] ?? '') : ''; return dir && existsSync(dir) ? dir : undefined; },
     reactorFolder: () => reactorPath(),
