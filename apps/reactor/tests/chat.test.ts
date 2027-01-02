@@ -371,6 +371,7 @@ describe('permissions and the hard rules', () => {
     expect(checkCommand(del, () => undefined, 0, undefined, undefined, 'chat')).toBeUndefined();
     expect(checkCommand(del, () => undefined, 0, undefined, undefined, true)).toMatch(/only comment, review/);
     expect(decide('Bash', { command: del }, { untrusted: true })).toBeUndefined();
+    expect(decide('Bash', { command: 'gh pr diff 7 | grep -nE x | cut -c1-9 | tr a b | head -6' }, { untrusted: true })).toBeUndefined();
     const discard = 'gh api graphql -f query=\'mutation{deletePullRequestReview(input:{pullRequestReviewId:"R1"}){clientMutationId}}\'';
     expect(decide('Bash', { command: discard }, { untrusted: true })).toBeUndefined();
     expect(checkCommand(discard, () => undefined, 0, undefined, undefined, true)).toMatch(/only comment, review/);

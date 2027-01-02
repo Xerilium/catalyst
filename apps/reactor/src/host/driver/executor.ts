@@ -241,6 +241,8 @@ export interface UiExecutorDeps {
   agent?: (w: Work) => { model?: string; effort?: string; appendSystem?: string; instructions?: string };
   /** True when Reactor may push a rebased branch: the repo allows a push to the PR's own branch. @req FR:reactor/sweep-driver/prep.push */
   canPush?: (w: Work) => boolean;
+  /** The review playbook Reactor ships. @req FR:reactor/sweep-driver/switch.untrusted.tools.guide */
+  reviewGuide?: () => string | undefined;
   /** Whether the owner took over this bot PR. */
   takenOver?: (key: string) => boolean;
   /** The signed-in owner, whom no run mentions. @req FR:reactor/sweep-driver/switch.publish.owner */
@@ -323,7 +325,7 @@ const NO_OWN = "Reactor's own Catalyst is not available. Update or reinstall Rea
  * @req FR:reactor/sweep-driver/switch.never.tools
  * @req FR:reactor/sweep-driver/live.send
  */
-export function createUiExecutor({ names, runners, lists, runtime, settings = () => undefined, worktrees, env = process.env, merge, bundled = () => undefined, declares = declaresCatalyst, log = () => undefined, folderId = stableFolder, takenOver = () => false, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined, agent = () => ({}), canPush = () => false, prepBranch = false, history, owner }: UiExecutorDeps): SweepExecutor {
+export function createUiExecutor({ names, runners, lists, runtime, settings = () => undefined, worktrees, env = process.env, merge, bundled = () => undefined, declares = declaresCatalyst, log = () => undefined, folderId = stableFolder, takenOver = () => false, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined, agent = () => ({}), reviewGuide = () => undefined, canPush = () => false, prepBranch = false, history, owner }: UiExecutorDeps): SweepExecutor {
   // An install that failed is a History entry; each step with no AI reports. @req FR:reactor/sweep-driver/context.history.complete
   const ensure: typeof deps.ensure = async (...a) => {
     const r = await deps.ensure(...a);
@@ -485,7 +487,9 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
           const hook = settings();
           const pick = r.name === 'cli' ? agent(w) : {};
           const rules = untrusted && wt?.dir ? await baseInstructions(w, wt.dir, ctx.signal) : undefined;
-          const told = [pick.instructions, rules].filter(Boolean).join('\n\n');
+          const guide = untrusted ? reviewGuide() : undefined;
+          // @req FR:reactor/sweep-driver/switch.untrusted.tools.guide
+          const told = [pick.instructions, rules, guide ? `To review, read ${guide} and follow it. Skip each step that runs a script, and do not use the review skill: It runs a script.` : undefined].filter(Boolean).join('\n\n');
           spec = { ...pick, ...(told ? { instructions: told } : {}), prompt, cwd: wt?.dir ?? '', ...(ctx.session ? { onSession: ctx.session } : {}), ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: { ...(untrusted ? noHooks(runEnv(env, { untrusted })) : runEnv(env)), ...(defaultBranch(w) ? { REACTOR_DEFAULT_BRANCH: defaultBranch(w)! } : {}), ...(owner?.() ? { REACTOR_OWNER: owner()! } : {}), ...(ownPr && w.key.includes('#') ? { REACTOR_OWN_PR: '1' } : {}), ...(untrusted ? { REACTOR_UNTRUSTED_PR: '1' } : {}) }, ...(untrusted ? { untrusted: true } : {}), work: w, ...(hook ? { settings: hook } : {}), ...(own && !only && !r.ownFolder && wt?.dir && ownPr ? { bypass: true } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
           ctx.phase?.('run');
           handle = await r.launch(spec);

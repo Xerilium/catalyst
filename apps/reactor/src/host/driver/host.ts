@@ -217,6 +217,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       // The model and the effort follow the saved settings at each start. @req FR:reactor/sweep-driver/settings.card.model
       // The third resolve session of a PR runs at the highest effort. @req FR:reactor/sweep-driver/prep.resolve.limit
       agent: (w) => ({ instructions: instructionsFor(w.key.split('#')[0]!), appendSystem: [...(terseOn(values()) ? [TERSE_PROMPT] : []), GUARD_NOTE, BLOCKER_NOTE, WORKERS_NOTE, toneNote(true)].join('\n\n'), ...(w.lean ? { model: briefModel(values()), effort: 'low' } : { ...agentChoice(values(), agentKindOf(w)), ...(doctor.runtime().effort ? { effort: doctor.runtime().effort } : {}), ...(w.resolve && (w.level ?? 1) >= 3 ? { effort: 'max' } : {}) }) }),
+      reviewGuide: () => bundledPlaybook(appDir, 'review-pull-request.md'),
       names: () => values()['queue.names'],
       // A status update runs `npx catalyst pr` with no agent. @req FR:reactor/sweep-driver/status.run
       // A stop, a cancel, or a quit ends the command and what it started. @req FR:reactor/sweep-driver/run.cancel.tool

@@ -90,7 +90,7 @@ const world = (o: { author?: { login: string; is_bot?: boolean }; fork?: boolean
   const ex = createUiExecutor({
     runners: [runner], lists: () => ({ allow: [], deny: [] }), env: { PATH: '/bin' }, exec, worktrees: { prepare: tree('/w/pr'), base: tree('/w/base') },
     deps: createDeps({ exists: (p) => p.endsWith('pnpm-lock.yaml') || p.endsWith('/.bin/catalyst'), platform: 'darwin', version: () => '0.4.1', stamp: () => 's' }),
-    bundled: () => ({ bin: '/reactor/catalyst.js' }), declares: () => true, takenOver: () => !!o.takenOver, sessionKnown: () => true,
+    bundled: () => ({ bin: '/reactor/catalyst.js' }), reviewGuide: () => '/reactor/review-pull-request.md', declares: () => true, takenOver: () => !!o.takenOver, sessionKnown: () => true,
   });
   return { ex, calls, specs, made };
 };
@@ -134,6 +134,15 @@ describe('the Catalyst of a PR the owner did not write', () => {
     const own = world({ author: { login: 'me' } });
     await own.ex.run(work({ id: 'q1', kind: 'review' }), ctx());
     expect(own.specs[0]!.env.GIT_CONFIG_KEY_0).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/switch.untrusted.tools.guide
+  it('tells a run on a PR of another where the review guide is', async () => {
+    const w = world();
+    await w.ex.run(work({ id: 'q1', kind: 'review' }), ctx());
+    expect(w.specs[0]!.instructions).toContain('/reactor/review-pull-request.md');
+    const own = world({ author: { login: 'me' } });
+    await own.ex.run(work({ id: 'q1', kind: 'review' }), ctx());
+    expect(own.specs[0]!.instructions ?? '').not.toContain('review-pull-request.md');
   });
   // @req FR:reactor/sweep-driver/switch.untrusted.bots
   it.each([
