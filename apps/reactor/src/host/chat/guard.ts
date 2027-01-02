@@ -144,7 +144,7 @@ export function subcommands(command: string): string[] {
   return out;
 }
 
-const READ_TOOLS = new Set(['Read', 'Glob', 'Grep', 'LS', 'WebFetch', 'WebSearch', 'TodoWrite', 'Task', 'Skill', 'ExitPlanMode', 'BashOutput', 'KillShell', 'KillBash', 'ListAgents', 'ToolSearch', 'SendMessage']);
+const READ_TOOLS = new Set(['Read', 'Glob', 'Grep', 'LS', 'WebFetch', 'WebSearch', 'TodoWrite', 'Task', 'Skill', 'ExitPlanMode', 'BashOutput', 'KillShell', 'KillBash', 'ListAgents', 'ToolSearch', 'SendMessage', 'mcp__reactor__send_message']);
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
 /** What a denial tells the agent to try instead; the first rule that matches decides. */

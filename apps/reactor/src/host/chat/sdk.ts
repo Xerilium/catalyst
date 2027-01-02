@@ -4,7 +4,7 @@
  * @req FR:reactor/chat/parity.auth
  */
 import { CHAT_HOOK_WAIT_MS } from '../limits';
-import type { AgentSdk, SdkMessage, SdkOptions, SdkQuery } from './types';
+import type { AgentSdk, RelayOptions, SdkMessage, SdkOptions, SdkQuery } from './types';
 
 import { z } from 'zod';
 import { realpath, stat } from 'node:fs/promises';
@@ -48,8 +48,7 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
             permissionMode: o.permissionMode,
             ...(o.maxTurns ? { maxTurns: o.maxTurns } : {}),
             ...(o.maxBudgetUsd ? { maxBudgetUsd: o.maxBudgetUsd } : {}),
-            // Lets an approved send lift the mode for that one message. @req FR:reactor/chat/guard.send
-            allowDangerouslySkipPermissions: true,
+            ...(o.permissionMode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
             includePartialMessages: true,
             abortController: o.abort,
             env: o.env as Record<string, string | undefined>,
@@ -69,6 +68,9 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
                   // Read only: one page of a site the owner listed. @req FR:reactor/chat/tori.web
                   ...(o.readPage ? [m.tool('read_web_page', 'Open one page of a site the owner listed in Settings and return its text. Read only: It cannot click, type, or sign in.', { url: z.string().describe('The https address of the page') },
                     async (a) => ({ content: [{ type: 'text' as const, text: (await o.readPage!(a.url)).message }] }))] : []),
+                  // The only way from a chat to another session. @req FR:reactor/chat/relay
+                  ...(o.send ? [m.tool('send_message', 'Send a message to another Claude session of the owner, by its name or id. Its reply arrives in this chat as a new message, even after your turn ends.', { to: z.string(), message: z.string() },
+                    async (a) => ({ content: [{ type: 'text' as const, text: (await o.send!(a.to, a.message)).message }] }))] : []),
                   // The action tools of Tori, through the host. @req FR:reactor/chat/tori.act
                   ...(o.act ? ACT_TOOLS.map((t) => m.tool(t.name, t.about, t.shape(z) as never, (async (a: Record<string, unknown>) => ({ content: [{ type: 'text' as const, text: (await o.act!(t.name, a)).message }] })) as never) as never) : []),
                   ...(o.fileIssue ? [m.tool('file_catalyst_issue', 'File an issue in the Catalyst repo for something you need and lack. Describe the need and why, with no PR, repo, file, person, or content of the owner.', { title: z.string(), body: z.string() },
@@ -92,7 +94,6 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
                 const why = await o.preToolUse(String(i.tool_name ?? ''), (i.tool_input && typeof i.tool_input === 'object' ? i.tool_input : {}) as Record<string, unknown>);
                 return why ? { decision: 'block', reason: why, hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {};
               }] }],
-              ...(o.postToolUse ? Object.fromEntries(['PostToolUse', 'PostToolUseFailure'].map((k) => [k, [{ hooks: [async (input: unknown) => { await o.postToolUse!(String((input as { tool_name?: string }).tool_name ?? '')); return {}; }] }]])) : {}),
             },
           },
         });
@@ -105,6 +106,35 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
         // A message into the running turn. @req FR:reactor/chat/send.inject
         async streamInput(it) { return (await start()).streamInput(it as never); },
         async supportedCommands() { return (await start()).supportedCommands(); },
+      };
+    },
+    relay(prompt, o: RelayOptions): SdkQuery {
+      let real: ReturnType<Sdk['query']> | undefined;
+      const start = async () => real ??= (await sdk()).query({
+        prompt: prompt as never,
+        options: {
+          cwd: o.cwd, title: 'Reactor relay', model: 'haiku', abortController: o.abort, env: o.env as Record<string, string | undefined> | undefined,
+          // No file of a folder or of the owner loads, and the send is its one tool.
+          settingSources: [], strictMcpConfig: true, tools: ['SendMessage'], permissionMode: o.mode, allowDangerouslySkipPermissions: true,
+          systemPrompt: 'You are a relay. When told to call SendMessage, call it at once with no question. To anything else, answer "ok" and do nothing.',
+          // Claude Code holds a reply from a session in another mode; the relay takes each one, and can do nothing with it but pass it on.
+          settings: { crossSessionInbound: 'accept' },
+          hooks: {
+            UserPromptSubmit: [{ hooks: [async (i: unknown) => { o.heard(String((i as { prompt?: string }).prompt ?? '')); return {}; }] }],
+            PreToolUse: [{ hooks: [async (i: unknown) => {
+              const input = o.gate(String((i as { tool_name?: string }).tool_name ?? ''));
+              return input
+                ? { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, permissionDecision: 'allow' as const, updatedInput: input } }
+                : { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, permissionDecision: 'deny' as const, permissionDecisionReason: 'Nothing waits to be sent.' } };
+            }] }],
+            PostToolUse: [{ hooks: [async (i: unknown) => { o.answered(JSON.stringify((i as { tool_response?: unknown }).tool_response ?? '')); return {}; }] }],
+          },
+        },
+      });
+      return {
+        async *[Symbol.asyncIterator]() { for await (const m of await start()) yield m as unknown as SdkMessage; },
+        async interrupt() { return real?.interrupt(); },
+        async setPermissionMode(mode) { return (await start()).setPermissionMode(mode); },
       };
     },
     async stamp(sessionId, cwd) {

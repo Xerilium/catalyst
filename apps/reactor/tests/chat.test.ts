@@ -374,7 +374,7 @@ describe('permissions and the hard rules', () => {
     expect(decide('Bash', { command: del }, { untrusted: true })).toBeUndefined();
     expect(decide('Bash', { command: 'gh pr diff 7 | grep -nE x | cut -c1-9 | tr a b | head -6' }, { untrusted: true })).toBeUndefined();
 expect(decide('ListAgents', {}, { untrusted: true })).toBeUndefined();
-    expect(decide('SendMessage', { to: 'lead', message: 'x' }, { untrusted: true })).toBeUndefined();
+    expect(decide('mcp__reactor__send_message', { to: 'lead', message: 'x' }, { untrusted: true })).toBeUndefined();
     const discard = 'gh api graphql -f query=\'mutation{deletePullRequestReview(input:{pullRequestReviewId:"R1"}){clientMutationId}}\'';
     expect(decide('Bash', { command: discard }, { untrusted: true })).toBeUndefined();
     expect(checkCommand(discard, () => undefined, 0, undefined, undefined, true)).toMatch(/only comment, review/);
@@ -423,22 +423,17 @@ expect(decide('ListAgents', {}, { untrusted: true })).toBeUndefined();
     void held;
   });
   // @req FR:reactor/chat/guard.send
-  it('shows the text of a message from a chat on a PR of another, and lifts the mode only for the one the owner sends', async () => {
-    const modes: string[] = [];
-    const r = rig({ script: stuck, approvals: true, trusted: false, modes });
+  it('shows the exact text of a message from a chat on a PR of another before it goes', async () => {
+    const r = rig({ script: stuck, approvals: true, trusted: false });
     const v = await started(r);
     const o = r.calls[0]!.o;
     const msg = { to: 'Catalyst lead', message: 'Please fix the assignee bug.' };
-    const no = o.preToolUse('SendMessage', msg);
-    expect(await click(r, v.chatId, 'Cancel')).toBe('Send this message to Catalyst lead?\nPlease fix the assignee bug.');
+    const no = o.preToolUse('mcp__reactor__send_message', msg);
+    expect(await click(r, v.chatId, 'Cancel')).toBe(`Send this message to Catalyst lead?\nFrom the Reactor chat of acme/app#7:\n\nPlease fix the assignee bug.`);
     expect(await no).toMatch(/did not send/);
-    expect(modes).toEqual([]);
-    const yes = o.preToolUse('SendMessage', msg);
+    const yes = o.preToolUse('mcp__reactor__send_message', msg);
     await click(r, v.chatId, 'Send');
     expect(await yes).toBeUndefined();
-    expect(modes).toEqual(['bypassPermissions']);
-    await o.postToolUse!('SendMessage');
-    expect(modes).toEqual(['bypassPermissions', 'default']);
   });
   // @req NFR:reactor/chat/no-prompt
   it('runs in Auto mode as a PR run does, with the hook as the one gate, and in Plan mode only when the owner picks it', async () => {

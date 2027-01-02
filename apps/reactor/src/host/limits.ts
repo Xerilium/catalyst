@@ -317,3 +317,7 @@ export const RERUN_RETRY_MS = 5 * 60_000;
 
 /** A chat hook waits this long for the owner on a card, A hook that times out blocks nothing. @req FR:reactor/chat/guard.override */
 export const CHAT_HOOK_WAIT_MS = 24 * 60 * 60_000;
+/** How long the relay waits for a notice that a message is held before it counts as sent. */
+export const RELAY_HOLD_WAIT_MS = 10_000;
+/** How long the relay has to make the send, its first start included. */
+export const RELAY_CALL_WAIT_MS = 60_000;

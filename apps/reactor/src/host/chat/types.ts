@@ -103,7 +103,7 @@ export interface SdkUserInput { type: 'user'; message: { role: 'user'; content: 
 
 export interface SdkQuery extends AsyncIterable<SdkMessage> {
   interrupt(): Promise<unknown>;
-  /** Changes the permission mode of the running query. @req FR:reactor/chat/guard.send */
+  /** Changes the permission mode of the running query. @req FR:reactor/chat/relay */
   setPermissionMode?(mode: 'default' | 'plan' | 'bypassPermissions'): Promise<unknown>;
   /** Puts messages into the turn that runs; a query that cannot take them leaves this out. @req FR:reactor/chat/send.inject */
   streamInput?(stream: AsyncIterable<SdkUserInput>): Promise<void>;
@@ -149,8 +149,8 @@ export interface SdkOptions {
   /** Decides at once, never waits on the owner. @req NFR:reactor/chat/no-prompt */
   canUseTool: (tool: string, input: Record<string, unknown>, o: { signal: AbortSignal }) => Promise<{ behavior: 'allow'; updatedInput?: Record<string, unknown> } | { behavior: 'deny'; message: string }>;
   preToolUse: (tool: string, input: Record<string, unknown>) => Promise<string | undefined>;
-  /** Runs after a tool, failed or not. */
-  postToolUse?: (tool: string) => Promise<void>;
+  /** Sends a message to another session through the relay; absent, the chat has no send tool. @req FR:reactor/chat/relay */
+  send?: (to: string, text: string) => Promise<{ ok: boolean; message: string }>;
   abort: AbortController;
   env: NodeJS.ProcessEnv;
   appendSystemPrompt: string;
@@ -167,7 +167,23 @@ export interface SdkOptions {
 }
 
 /** The Agent SDK edge. @req FR:reactor/chat/parity.auth */
+export interface RelayOptions {
+  /** The mode it starts in: a change before the first turn does not take. */
+  mode: 'bypassPermissions' | 'default';
+  cwd: string;
+  abort: AbortController;
+  env?: NodeJS.ProcessEnv;
+  /** Each prompt the relay gets: a message of another session, or a notice of Claude Code. */
+  heard: (prompt: string) => void;
+  /** The input a tool call runs with; undefined refuses the call. */
+  gate: (tool: string) => Record<string, unknown> | undefined;
+  /** The answer of the send. */
+  answered: (result: string) => void;
+}
+
 export interface AgentSdk {
+  /** The session that stays on for the chats. @req FR:reactor/chat/relay */
+  relay?(prompt: AsyncIterable<unknown>, o: RelayOptions): SdkQuery;
   query(prompt: string | AsyncIterable<unknown>, o: SdkOptions): SdkQuery;
   /** The saved transcript of a session, oldest first. */
   transcript(sessionId: string, cwd: string): Promise<SdkMessage[]>;
