@@ -122,6 +122,7 @@ Project Maintainer needs a chat that never does what the owner forbids, so that 
   > - @req FR:reactor/sweep-driver/switch.untrusted
   - **FR:guard.untrusted.tools.talk** (P1): A chat on an untrusted PR MUST be able to list the sessions of the owner and send them a message with no approval
   - **FR:guard.untrusted.tools.draft** (P1): A chat on an untrusted PR MUST be able to change a draft review in every way: add, edit, and delete its comments, and discard it
+- **FR:guard.send** (P0): A chat on an untrusted PR MUST show the owner the exact text of a message to another session, and MUST run in Bypass only for the one message the owner sends
 - **FR:guard.override** (P0): Owner MUST be able to allow any refused step of a chat, once or for the rest of that chat, on a card that shows the step, the reason, and that they accept the risk; no agent MAY answer it
   - **FR:guard.override.instead** (P1): A message the owner types while the card waits MUST count as a no and reach the agent
 - **FR:guard.ordinary** (P1): Host MUST allow every step that no deny rule refuses, and MUST NOT apply the sweep allow list

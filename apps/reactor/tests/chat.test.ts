@@ -21,7 +21,7 @@ const say = (text: string, session = 's-new'): SdkMessage[] => [
 ];
 async function* yieldAll(list: SdkMessage[]): AsyncGenerator<SdkMessage> { for (const m of list) yield m; }
 
-function rig(o: { idleMs?: number; act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; activity?: (key: string, since?: string) => import('../src/host/driver/activity').ActivityEvent[]; subscribeActivity?: (fn: () => void) => () => void; notes?: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[]; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; sessions?: { sessionId: string; cwd?: string; at: string }[]; agents?: import('../src/host/chat/types').AgentPort; approvals?: boolean; trusted?: boolean } = {}) {
+function rig(o: { modes?: string[]; idleMs?: number; act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; activity?: (key: string, since?: string) => import('../src/host/driver/activity').ActivityEvent[]; subscribeActivity?: (fn: () => void) => () => void; notes?: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[]; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; sessions?: { sessionId: string; cwd?: string; at: string }[]; agents?: import('../src/host/chat/types').AgentPort; approvals?: boolean; trusted?: boolean } = {}) {
   const calls: { prompt: string | AsyncIterable<unknown>; o: SdkOptions }[] = [];
   const streamed: { text: string; priority?: string }[] = [];
   const interrupts = { n: 0 };
@@ -29,7 +29,7 @@ function rig(o: { idleMs?: number; act?: import('../src/host/chat/types').ToriAc
     query(prompt, opts) {
       calls.push({ prompt, o: opts });
       const gen = (o.script ?? (() => yieldAll(say('Hello'))))(prompt, opts, calls.length);
-      return { [Symbol.asyncIterator]: () => gen, interrupt: vi.fn(async () => { interrupts.n++; if (!o.keepOnInterrupt) opts.abort.abort(); }), streamInput: async (it: AsyncIterable<{ message: { content: unknown }; priority?: string }>) => { for await (const m of it) streamed.push({ text: String(m.message.content), ...(m.priority ? { priority: m.priority } : {}) }); }, supportedCommands: async () => [{ name: 'review' }, { name: 'sweep' }] };
+      return { [Symbol.asyncIterator]: () => gen, interrupt: vi.fn(async () => { interrupts.n++; if (!o.keepOnInterrupt) opts.abort.abort(); }), setPermissionMode: async (m: string) => { o.modes?.push(m); }, streamInput: async (it: AsyncIterable<{ message: { content: unknown }; priority?: string }>) => { for await (const m of it) streamed.push({ text: String(m.message.content), ...(m.priority ? { priority: m.priority } : {}) }); }, supportedCommands: async () => [{ name: 'review' }, { name: 'sweep' }] };
     },
     transcript: async (id) => o.transcript?.[id] ?? [],
   };
@@ -412,7 +412,7 @@ expect(decide('ListAgents', {}, { untrusted: true })).toBeUndefined();
   });
   // @req FR:reactor/chat/guard.override.instead
   it('takes a typed message in place of a click as a no, and an empty step shows no block', async () => {
-    const r = rig({ script: stuck, approvals: true });
+    const r = rig({ script: stuck, approvals: true, trusted: false });
     const v = await started(r);
     const held = r.calls[0]!.o.preToolUse('mcp__other__thing', {});
     await vi.waitFor(() => expect(lastView(r, v.chatId).ask).toBeDefined());
@@ -421,6 +421,24 @@ expect(decide('ListAgents', {}, { untrusted: true })).toBeUndefined();
     expect(lastView(r, v.chatId).ask).toBeUndefined();
     expect(untouched).not.toContain('{}');
     void held;
+  });
+  // @req FR:reactor/chat/guard.send
+  it('shows the text of a message from a chat on a PR of another, and lifts the mode only for the one the owner sends', async () => {
+    const modes: string[] = [];
+    const r = rig({ script: stuck, approvals: true, trusted: false, modes });
+    const v = await started(r);
+    const o = r.calls[0]!.o;
+    const msg = { to: 'Catalyst lead', message: 'Please fix the assignee bug.' };
+    const no = o.preToolUse('SendMessage', msg);
+    expect(await click(r, v.chatId, 'Cancel')).toBe('Send this message to Catalyst lead?\nPlease fix the assignee bug.');
+    expect(await no).toMatch(/did not send/);
+    expect(modes).toEqual([]);
+    const yes = o.preToolUse('SendMessage', msg);
+    await click(r, v.chatId, 'Send');
+    expect(await yes).toBeUndefined();
+    expect(modes).toEqual(['bypassPermissions']);
+    await o.postToolUse!('SendMessage');
+    expect(modes).toEqual(['bypassPermissions', 'default']);
   });
   // @req NFR:reactor/chat/no-prompt
   it('runs in Auto mode as a PR run does, with the hook as the one gate, and in Plan mode only when the owner picks it', async () => {

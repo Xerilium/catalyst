@@ -103,6 +103,8 @@ export interface SdkUserInput { type: 'user'; message: { role: 'user'; content: 
 
 export interface SdkQuery extends AsyncIterable<SdkMessage> {
   interrupt(): Promise<unknown>;
+  /** Changes the permission mode of the running query. @req FR:reactor/chat/guard.send */
+  setPermissionMode?(mode: 'default' | 'plan' | 'bypassPermissions'): Promise<unknown>;
   /** Puts messages into the turn that runs; a query that cannot take them leaves this out. @req FR:reactor/chat/send.inject */
   streamInput?(stream: AsyncIterable<SdkUserInput>): Promise<void>;
   /** The slash commands and skills of the session. */
@@ -147,6 +149,8 @@ export interface SdkOptions {
   /** Decides at once, never waits on the owner. @req NFR:reactor/chat/no-prompt */
   canUseTool: (tool: string, input: Record<string, unknown>, o: { signal: AbortSignal }) => Promise<{ behavior: 'allow'; updatedInput?: Record<string, unknown> } | { behavior: 'deny'; message: string }>;
   preToolUse: (tool: string, input: Record<string, unknown>) => Promise<string | undefined>;
+  /** Runs after a tool, failed or not. */
+  postToolUse?: (tool: string) => Promise<void>;
   abort: AbortController;
   env: NodeJS.ProcessEnv;
   appendSystemPrompt: string;

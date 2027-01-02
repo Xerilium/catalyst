@@ -57,6 +57,8 @@ interface Chat {
   untrusted?: boolean;
   /** The refused step the owner allowed once, or every one in this chat. @req FR:reactor/chat/guard.override */
   once?: Set<string>; trusting?: boolean; asking?: Promise<unknown>;
+  /** The mode is lifted for one approved message. @req FR:reactor/chat/guard.send */
+  lifted?: boolean;
   /** The owner typed an ask to approve or request changes. */
   asked?: boolean;
   busyBy?: { runId: string; action: string };
@@ -378,7 +380,36 @@ export function createChat(d: ChatDeps): ChatApi {
     return next;
   };
 
+  /** Puts the mode of the query back after an approved send. */
+  const lower = async (c: Chat): Promise<void> => {
+    if (!c.lifted) return;
+    delete c.lifted;
+    await c.turn?.query?.setPermissionMode?.(c.plan ? 'plan' : 'default').catch(() => undefined);
+  };
+
+  /**
+   * Another session holds a message of a chat that runs in a stricter mode. The owner reads the exact text, and on Send the chat runs in Bypass for that one message.
+   * @req FR:reactor/chat/guard.send
+   */
+  const post = (c: Chat, input: Record<string, unknown>): Promise<string | undefined> => {
+    const next = (c.asking ?? Promise.resolve()).then(async () => {
+      const to = String(input.to ?? input.recipient ?? 'another session');
+      const raw = input.message ?? input.content ?? '';
+      const text = typeof raw === 'string' ? raw : JSON.stringify(raw, null, 2);
+      const yes = await consent(c, `Send this message to ${to}?`, text, 'Send');
+      log('guard.send', { to, said: yes ? 'Send' : 'no' });
+      if (!yes) return 'Not allowed: The owner did not send it. Do not send it again unless the owner asks.';
+      c.lifted = true;
+      await c.turn?.query?.setPermissionMode?.('bypassPermissions');
+      return undefined;
+    });
+    c.asking = next.catch(() => undefined);
+    return next;
+  };
+
   const guard = async (c: Chat, tool: string, input: Record<string, unknown>): Promise<string | undefined> => {
+    await lower(c);
+    if (d.approvals && c.untrusted && tool === 'SendMessage') return post(c, input);
     if (d.approvals) await override(c, tool, input);
     const j = judge(c, tool, input);
     if (j) return j.message;
@@ -573,7 +604,7 @@ export function createChat(d: ChatDeps): ChatApi {
       ...(c.untrusted ? { untrusted: true } : {}),
       cwd: c.cwd!, ...(c.sessionId ? { resume: c.sessionId } : {}), ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}),
       // @req FR:reactor/chat/parity.settings
-      permissionMode: c.plan ? 'plan' : c.untrusted ? 'default' : 'bypassPermissions', canUseTool: canUse(c), preToolUse: (tool, input) => guard(c, tool, input),
+      permissionMode: c.plan ? 'plan' : c.untrusted ? 'default' : 'bypassPermissions', canUseTool: canUse(c), preToolUse: (tool, input) => guard(c, tool, input), postToolUse: () => lower(c),
       abort: t.abort, env: runEnv(d.env?.() ?? process.env, c.untrusted ? { untrusted: true } : {}), appendSystemPrompt: system(c, fresh), spawn: (repo, prompt) => spawnFrom(c, repo, prompt),
       ...(d.web ? { readPage: (url: string) => d.web!.read(url, { agent: c.kind === 'reactor' ? 'Tori' : 'Chat agent', ...(c.key ? { pr: c.key } : {}) }, t.abort.signal) } : {}),
       ...(c.kind === 'reactor' ? { title: TORI_TITLE, maxTurns: TORI_MAX_TURNS, maxBudgetUsd: TORI_BUDGET_USD } : {}),

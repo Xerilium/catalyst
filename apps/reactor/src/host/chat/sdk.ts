@@ -48,7 +48,8 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
             permissionMode: o.permissionMode,
             ...(o.maxTurns ? { maxTurns: o.maxTurns } : {}),
             ...(o.maxBudgetUsd ? { maxBudgetUsd: o.maxBudgetUsd } : {}),
-            ...(o.permissionMode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
+            // Lets an approved send lift the mode for that one message. @req FR:reactor/chat/guard.send
+            allowDangerouslySkipPermissions: true,
             includePartialMessages: true,
             abortController: o.abort,
             env: o.env as Record<string, string | undefined>,
@@ -91,6 +92,7 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
                 const why = await o.preToolUse(String(i.tool_name ?? ''), (i.tool_input && typeof i.tool_input === 'object' ? i.tool_input : {}) as Record<string, unknown>);
                 return why ? { decision: 'block', reason: why, hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {};
               }] }],
+              ...(o.postToolUse ? Object.fromEntries(['PostToolUse', 'PostToolUseFailure'].map((k) => [k, [{ hooks: [async (input: unknown) => { await o.postToolUse!(String((input as { tool_name?: string }).tool_name ?? '')); return {}; }] }]])) : {}),
             },
           },
         });
@@ -99,6 +101,7 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
       return {
         async *[Symbol.asyncIterator]() { const q = await start(); for await (const m of q) yield m as unknown as SdkMessage; },
         async interrupt() { return real?.interrupt(); },
+        async setPermissionMode(mode) { return (await start()).setPermissionMode(mode); },
         // A message into the running turn. @req FR:reactor/chat/send.inject
         async streamInput(it) { return (await start()).streamInput(it as never); },
         async supportedCommands() { return (await start()).supportedCommands(); },
