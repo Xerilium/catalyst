@@ -14,5 +14,6 @@ export function plainError(e: unknown): ChatError {
   if (/ENOENT|not installed|executable not found/i.test(s)) return { text: 'Claude Code is not installed. Install it, then try again.', next: 'Try again' };
   if (/usage limit/i.test(s)) return { text: 'Your Claude usage limit is reached. It resets later.', next: 'Try again' };
   if (/rate.?limit|overloaded|\b529\b|no capacity/i.test(s)) return { text: 'Claude is busy. Give it a minute.', next: 'Try again' };
+  if (/ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|reach the API|fetch failed/i.test(s)) return { text: 'Claude could not be reached. Check your network.', next: 'Try again' };
   return { text: 'The AI stopped, and Reactor does not know why. Try again.', next: 'Try again' };
 }

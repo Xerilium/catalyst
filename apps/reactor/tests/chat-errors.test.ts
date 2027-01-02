@@ -24,4 +24,8 @@ describe('the chat error, in what happened, why, and what next', () => {
     expect(e).toEqual({ text: 'The AI stopped, and Reactor does not know why. Try again.', next: 'Try again' });
     expect(e.text).not.toMatch(/agent/i);
   });
+  // @req FR:reactor/chat/read.retry
+  it('names a network failure', () => {
+    expect(plainError(new Error("API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)"))).toEqual({ text: 'Claude could not be reached. Check your network.', next: 'Try again' });
+  });
 });
