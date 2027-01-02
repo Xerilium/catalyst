@@ -21,10 +21,10 @@ For the development process, see [`.xe/process/development.md`](process/developm
 
 | Aspect            | Details                     |
 | ----------------- | --------------------------- |
-| Languages         | TypeScript                  |
+| Languages         | TypeScript (ES modules)     |
 | Dev Env           | GitHub, VS Code             |
 | AI Coding         | Claude Code, GitHub Copilot |
-| Test Framework    | Jest with ts-jest           |
+| Test Framework    | Vitest                      |
 | DevOps Automation | NPM scripts, GitHub Actions |
 | Distribution      | NPM, AI agent plugins       |
 
@@ -58,7 +58,7 @@ catalyst/
 │   │   ├── playbooks/       # YAML playbook definitions
 │   │   └── templates/       # Markdown templates
 │   └── traceability/        # Requirement traceability engine
-└── tests/                   # Jest test suites (unit and integration)
+└── tests/                   # Vitest test suites (unit and integration)
 ```
 
 ## Technical Architecture Patterns

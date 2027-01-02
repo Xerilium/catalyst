@@ -29,7 +29,9 @@ Maintainer needs one command to produce the publishable package so that local ru
 - **FR:build.clean** (P1): Build MUST remove the previous output before building
 - **FR:build.generate** (P1): Build MUST regenerate the registries, loader catalog, and playbook schema from source, and validate action conventions, before packing
 - **FR:build.compile** (P1): Build MUST compile TypeScript and resolve path aliases into `dist/`
+  - **FR:build.compile.esm** (P1): Build MUST emit ES modules
 - **FR:build.layout** (P1): Build MUST place resources, launchers, and package metadata at the root of `dist/`
+  - **FR:build.layout.bins** (P1): Build MUST pack package binaries that load under plain Node
 - **FR:build.plugin** (P1): Build MUST add the Claude plugin and portable payloads to `dist/`
   > - @req FR:ai-plugin/skills.generate
 - **FR:build.pack** (P1): Build MUST pack `dist/` into `dist/catalyst-latest.tgz`
