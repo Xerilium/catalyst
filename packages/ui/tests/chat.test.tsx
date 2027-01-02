@@ -318,6 +318,16 @@ describe('chat panel', () => {
     await user.click(await screen.findByRole('button', { name: 'Reset' }));
     expect(r.host.reset).toHaveBeenCalledWith('c1');
   });
+  // @req FR:reactor/board-page/ui.confirm
+  it('hangs a confirm from a menu off the menu button, not the item that closes', async () => {
+    const user = userEvent.setup();
+    rig(base());
+    const menu = await screen.findByRole('button', { name: 'Chat menu' });
+    await user.click(menu);
+    await user.click(await screen.findByRole('menuitem', { name: 'Reset chat' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(menu));
+  });
   // @req FR:reactor/chat/read.markdown
   // @req FR:reactor/chat/read.code
   it('renders headings, tables, and code blocks with the language, a Copy button that says Copied, and a fold for a long block', async () => {

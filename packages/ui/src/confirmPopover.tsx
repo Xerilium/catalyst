@@ -9,7 +9,7 @@ import { Button, Popover, PopoverSurface, PortalMountNodeProvider } from './gene
 /** The control the owner last used, so a confirm that a menu item starts still hangs off a control that is on the page. */
 let last: HTMLElement | null = null;
 if (typeof document !== 'undefined') {
-  const note = (e: Event) => { const el = (e.target as Element | null)?.closest?.('button, [role=menuitem], a, [role=button]'); if (el) last = el as HTMLElement; };
+  const note = (e: Event) => { const el = (e.target as Element | null)?.closest?.('button, [role=menuitem], a, [role=button]'); if (el && !el.closest('.fui-MenuPopover')) last = el as HTMLElement; };
   document.addEventListener('pointerdown', note, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') note(e); }, true);
 }
