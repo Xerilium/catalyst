@@ -1,0 +1,89 @@
+/* Monitoring: the meters with See details under Memory, the details flyout, the Sessions and Servers tables, and GitHub checks. */
+
+/* Two groups of two meters; See details sits directly under the Memory meter, in its column. */
+.rx-mgrid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: var(--gen-space-m); }
+.rx-mgrp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gen-space-m); align-items: start; }
+
+/* The details flyout: generous space between the header and each list; every row has the same height, so the list never moves. */
+.rx-sysl .rx-usew { margin-top: var(--gen-space-l); }
+.rx-sysl .rx-usew + .rx-usew { margin-top: var(--gen-space-xxl, var(--gen-space-xxxl)); }
+.rx-sysl .rx-useh { margin-bottom: var(--gen-space-m); }
+.rx-sysl .rx-ulist { gap: var(--gen-space-xs); margin: 0; }
+.rx-sysl .rx-urow { box-sizing: border-box; height: 56px; justify-content: center; padding: 0 var(--gen-space-s); border-inline-start: 3px solid transparent; border-radius: var(--gen-radius-s); }
+.rx-sysl .rx-urow[data-reactor] { border-inline-start-color: var(--gen-color-brand-50); background: var(--rx-sel); }
+.rx-sysl .rx-urow[data-reactor] .rx-urow-n { color: var(--gen-color-brand-50); }
+.rx-sysl .rx-urow[data-reactor] .rx-ubar-f { background: var(--gen-color-brand-50); }
+.rx-umore { align-items: center; color: var(--gen-color-text-secondary); font-size: var(--gen-type-body1-size); letter-spacing: 2px; }
+
+/* The section header: the summary, then the All, Reactor, and Other toggle at the end. */
+.rx-ssum { display: inline-flex; align-items: center; gap: 0 var(--gen-space-xs); }
+
+/* A row cell that cuts its text at the end. */
+.rx-qopen.rx-cut { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-qopen.rx-cut:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }
+.rx-mtbl th.rx-cmd { font-weight: var(--gen-type-weight-regular); }
+
+.rx-cutc { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.rx-orig { display: inline-block; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.rx-mtbl[data-cloud] { margin-top: var(--gen-space-s); }
+
+/* The status of a session: a dot and a word. */
+.rx-dot { display: inline-block; width: 8px; height: 8px; margin-inline-end: var(--gen-space-xs); border-radius: 50%; background: var(--gen-color-text-secondary); vertical-align: middle; }
+[data-status=active] > .rx-dot { background: var(--gen-color-status-success-fg); }
+.rx-sesst { display: flex; align-items: center; color: var(--gen-color-text-secondary); }
+.rx-seslist { list-style: none; margin: var(--gen-space-xs) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-xs); }
+
+/* Words for assistive technology only. */
+.rx-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* GitHub checks: label and value rows, with no card. @req FR:reactor/sweep-driver/monitor.checks */
+.rx-chk { margin: 0; padding-inline: var(--gen-space-m); }
+
+/* Stop at the row end: a plain control with no border and no box around its icon. @req FR:reactor/sweep-driver/monitor.procs.active */
+.rx-mtbl .rx-end { text-align: end; width: 1%; white-space: nowrap; }
+.rx-stopb.fui-Button { min-width: 0; padding-inline: var(--gen-space-xs); color: var(--gen-color-text-secondary); }
+.rx-stopb.fui-Button:hover { color: var(--gen-color-status-error-fg); }
+
+/* A setting the owner changed: muted, with its key, so it does not read as a run. */
+.rx-cfgl { color: var(--gen-color-text-secondary); }
+.rx-cfgl .rx-hico { color: var(--gen-color-text-secondary); }
+
+/* The title is for screen readers, so the one action sits at the end. @req FR:reactor/sweep-driver/run.cancel */
+.rx-monh { display: flex; align-items: center; justify-content: flex-end; gap: var(--gen-space-s); }
+.rx-danger.fui-Button { color: var(--gen-color-status-error-fg); border-color: var(--gen-color-status-error-fg); }
+
+/* The cards keep one size in every scope. @req FR:reactor/sweep-driver/monitor.scope */
+.rx-meter-v { display: flex; align-items: baseline; gap: var(--gen-space-xs); }
+.rx-meter-x { margin-inline-start: auto; font-size: var(--gen-type-caption1-size); }
+/* The ellipsis row of a top list is smaller than the rows. @req FR:reactor/sweep-driver/monitor.usage.others */
+/* What Reactor uses: its own header, one flat segmented gauge, and one line for each part. @req FR:reactor/sweep-driver/monitor.usage.reactor */
+.rx-rx { margin-top: var(--gen-space-xxl, var(--gen-space-xxxl)); padding-top: var(--gen-space-l); border-top: 1px solid var(--gen-color-surface-stroke); }
+.rx-rxh { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--gen-space-m); }
+.rx-rxt { margin: 0; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); }
+.rx-rxtv { font-variant-numeric: tabular-nums; color: var(--gen-color-text-secondary); }
+.rx-rxbar { display: flex; gap: var(--gen-space-xxs); height: 12px; margin-bottom: var(--gen-space-l); border-radius: var(--gen-radius-s); overflow: hidden; }
+.rx-rxs { min-width: 2px; }
+.rx-rxl, .rx-rxk { list-style: none; margin: 0; padding: 0; }
+.rx-rxl { display: flex; flex-direction: column; gap: var(--gen-space-m); }
+.rx-rxl > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--gen-space-s); align-items: center; }
+.rx-rxk { grid-column: 2 / -1; display: flex; flex-direction: column; gap: var(--gen-space-xs); margin-top: var(--gen-space-s); padding-inline-start: var(--gen-space-m); border-inline-start: 1px solid var(--gen-color-surface-stroke); font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+.rx-rxk li { display: flex; justify-content: space-between; gap: var(--gen-space-s); }
+.rx-rxd { width: 8px; height: 8px; border-radius: var(--gen-radius-pill); }
+.rx-rxv { font-variant-numeric: tabular-nums; }
+.rx-rxs, .rx-rxd { background: var(--gen-color-data-viz-others); }
+.rx-rxs[data-i="0"], .rx-rxd[data-i="0"] { background: var(--gen-color-data-viz-1); }
+.rx-rxs[data-i="1"], .rx-rxd[data-i="1"] { background: var(--gen-color-data-viz-2); }
+.rx-rxs[data-i="2"], .rx-rxd[data-i="2"] { background: var(--gen-color-data-viz-3); }
+.rx-rxs[data-i="3"], .rx-rxd[data-i="3"] { background: var(--gen-color-data-viz-4); }
+.rx-rxs[data-i="4"], .rx-rxd[data-i="4"] { background: var(--gen-color-data-viz-5); }
+.rx-rxs[data-i="5"], .rx-rxd[data-i="5"] { background: var(--gen-color-data-viz-6); }
+.rx-rxs[data-i="6"], .rx-rxd[data-i="6"] { background: var(--gen-color-data-viz-7); }
+.rx-rxs[data-i="7"], .rx-rxd[data-i="7"] { background: var(--gen-color-data-viz-8); }
+/* `See details` sits an extra-small step under its chart. @req FR:reactor/sweep-driver/monitor.meters */
+
+/* The System lists: two columns with room between them, every row the same height, the Reactor row in the brand accent. @req FR:reactor/sweep-driver/monitor.system */
+.rx-sysl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gen-space-xxl, var(--gen-space-xxxl)); align-items: start; }
+.rx-sysl .rx-usew { margin-top: 0; }
+.rx-sysl .rx-urow.rx-umore { height: 56px; letter-spacing: 0; font-size: var(--gen-type-caption1-size); }
+/* The KPI cards of a section sit on one line, and wrap only when the window is narrow. @req FR:reactor/sweep-driver/monitor.tabs */
+.rx-mres { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.rx-montabs { margin-bottom: var(--gen-space-m); }

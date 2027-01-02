@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en" data-gen-mode="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reactor Setup: mockup</title>
+<style>
+/* Fallbacks for the Genesis values (@xerilium/genesis-ui/values.css). The rules below read only these names. */
+:root, [data-gen-mode=dark] {
+  --gen-color-surface-1: #141416; --gen-color-surface-raised: #1e1e22; --gen-color-surface-2: #29292e; --gen-color-surface-stroke: #36363d;
+  --gen-color-text-primary: #f3f3f5; --gen-color-text-secondary: #a4a4ae; --gen-color-text-on-brand: #fff;
+  --gen-color-primary: #3a6aed; --gen-color-primary-hover: #4a77f2; --gen-color-primary-on-surface: #7499ff;
+  --gen-color-status-success-fg: #4cc38a; --gen-color-status-error-fg: #ff7b7b;
+  --gen-color-shadow-cast: #000; --gen-color-focus: #fff;
+  --rx-scrim: color-mix(in srgb, var(--gen-color-shadow-cast) 50%, transparent);
+  --rx-page: #0b0b0c;
+}
+[data-gen-mode=light] {
+  --gen-color-surface-1: #f5f5f7; --gen-color-surface-raised: #ffffff; --gen-color-surface-2: #f0f0f3; --gen-color-surface-stroke: #e0e0e6;
+  --gen-color-text-primary: #1b1b1f; --gen-color-text-secondary: #5c5c66; --gen-color-text-on-brand: #fff;
+  --gen-color-primary: #3a6aed; --gen-color-primary-hover: #2f5ddc; --gen-color-primary-on-surface: #3a6aed;
+  --gen-color-status-success-fg: #1d8656; --gen-color-status-error-fg: #c4314b;
+  --gen-color-shadow-cast: #000; --gen-color-focus: #000;
+  --rx-scrim: color-mix(in srgb, var(--gen-color-shadow-cast) 32%, transparent);
+  --rx-page: #dcdce2;
+}
+:root {
+  --gen-type-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", system-ui, sans-serif;
+  --gen-type-code-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  --gen-type-title2-size: 28px; --gen-type-title2-line-height: 36px;
+  --gen-type-title3-size: 20px; --gen-type-title3-line-height: 28px;
+  --gen-type-body1-size: 14px; --gen-type-body1-line-height: 20px;
+  --gen-type-caption1-size: 12px; --gen-type-caption1-line-height: 16px;
+  --gen-type-code-size: 12px; --gen-type-weight-semibold: 600;
+  --gen-space-xs: 4px; --gen-space-s: 8px; --gen-space-m: 12px; --gen-space-l: 16px; --gen-space-xl: 24px; --gen-space-xxl: 32px;
+  --gen-radius-s: 4px; --gen-radius-m: 6px; --gen-radius-l: 12px;
+  --gen-duration-quick: 120ms; --gen-duration-normal: 200ms; --gen-ease-deliberate: cubic-bezier(0.2, 0, 0, 1);
+  --gen-elevation-shadow28: 0 0 2px rgb(0 0 0 / 0.2), 0 14px 28px rgb(0 0 0 / 0.36);
+  --rx-hh: 48px;
+  --rx-hov: color-mix(in srgb, var(--gen-color-text-primary) 6%, transparent);
+  /* The avatar gradient of Chat: literal light-ramp stops, so the white glyph reads in both modes. */
+  --rx-avbg: linear-gradient(135deg, rgb(0 102 112), rgb(92 50 166));
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { min-height: 100vh; padding: var(--gen-space-xl); background: var(--rx-page); color: var(--gen-color-text-primary); font: var(--gen-type-body1-size)/var(--gen-type-body1-line-height) var(--gen-type-family); -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; cursor: default; }
+:focus-visible { outline: 2px solid var(--gen-color-focus); outline-offset: 2px; }
+
+/* Mockup controls (not part of the design) */
+.mk { display: flex; flex-wrap: wrap; gap: var(--gen-space-s) var(--gen-space-l); max-width: 1200px; margin: 0 auto var(--gen-space-l); font-size: 12px; color: var(--gen-color-text-secondary); }
+.mk div { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; } .mk b { margin-inline-end: 4px; }
+.mk button { height: 24px; padding: 0 8px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 4px; background: none; font-size: 12px; color: inherit; }
+.mk button[aria-pressed=true] { background: var(--gen-color-surface-2); color: var(--gen-color-text-primary); }
+
+/* Window */
+.win { position: relative; width: 1200px; max-width: 100%; height: 720px; margin: 0 auto; border-radius: 12px; overflow: hidden; background: var(--gen-color-surface-1); box-shadow: 0 0 0 1px var(--gen-color-surface-stroke), 0 30px 80px rgb(0 0 0 / 0.35); container-type: inline-size; }
+.win[data-w="600"] { width: 600px; }
+.tl { position: absolute; z-index: 5; top: 18px; left: 18px; display: flex; gap: 8px; } .tl i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; } .tl i:nth-child(2) { background: #febc2e; } .tl i:nth-child(3) { background: #28c840; }
+.board { position: absolute; inset: 0; display: grid; grid-template-rows: var(--rx-hh) 1fr; }
+.board-top { border-bottom: 1px solid var(--gen-color-surface-stroke); background: var(--gen-color-surface-raised); }
+.board-list { padding: 24px 24px 24px 244px; display: grid; align-content: start; gap: 12px; }
+@container (max-width: 700px) { .board-list { padding-left: 24px; } }
+.ph { height: 40px; border-radius: 6px; background: var(--gen-color-surface-2); } .ph.s { height: 12px; width: 22%; }
+.scrim { position: absolute; inset: 0; background: var(--rx-scrim); }
+.win[data-host=window] .board, .win[data-host=window] .scrim { display: none; }
+
+/* Host and sheet */
+.host { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; }
+.sheet { position: relative; display: flex; flex-direction: column; width: 520px; max-width: 100%; height: 460px; padding: var(--gen-space-xxl); overflow: hidden; background: var(--gen-color-surface-raised); border-radius: var(--gen-radius-l); box-shadow: 0 0 0 1px var(--gen-color-surface-stroke), var(--gen-elevation-shadow28); }
+@container (max-width: 700px) { .sheet { padding: var(--gen-space-xl); } .sheet h1 { font-size: var(--gen-type-title3-size); line-height: var(--gen-type-title3-line-height); } }
+.win[data-host=window] .sheet { width: 480px; height: 560px; padding: 0; background: none; box-shadow: none; border-radius: 0; overflow: visible; }
+.win[data-host=window] .close, .win[data-host=window] .skip, .win[data-host=window] .back { display: none !important; }
+.win[data-host=window] .prog { top: auto; bottom: 0; }
+.win[data-host=window] .av { --av: 96px; }
+
+/* Progress line: flush with the top edge */
+.prog { position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--gen-color-surface-stroke); }
+.prog i { display: block; height: 100%; width: 0; background: var(--gen-color-primary-on-surface); transition: width 220ms var(--gen-ease-deliberate); }
+.close { position: absolute; top: 16px; right: 16px; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--gen-radius-s); background: none; color: var(--gen-color-text-secondary); }
+.close:hover { background: var(--rx-hov); color: var(--gen-color-text-primary); }
+
+/* Screen */
+.screen { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 0; }
+.screen[data-swap] { animation: swap var(--gen-duration-normal) var(--gen-ease-deliberate); }
+@keyframes swap { from { opacity: 0; transform: translateX(8px); } }
+
+/* Avatar with the state ring */
+.av { --av: 72px; position: relative; width: calc(var(--av) + 12px); height: calc(var(--av) + 12px); margin-bottom: var(--gen-space-xl); }
+.av .face { position: absolute; inset: 6px; border-radius: 50%; display: grid; place-items: center; background: var(--rx-avbg); color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14); }
+.av .face svg { width: 75%; height: 75%; }
+.ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+.ring circle { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ring .base { stroke: var(--gen-color-surface-stroke); }
+.ring .arc { stroke: var(--gen-color-primary-on-surface); stroke-linecap: round; stroke-dasharray: 0 400; transition: stroke-dasharray var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.av[data-ring=check] .arc { stroke: var(--gen-color-text-secondary); stroke-dasharray: 40 400; }
+.av[data-ring=work] .arc { stroke-dasharray: 70 400; }
+.av[data-ring=check] .ring, .av[data-ring=work] .ring { animation: spin 1.6s linear infinite; }
+.av[data-ring=work] .ring { animation-duration: .9s; }
+.av[data-ring=ready] .arc { stroke-dasharray: 400 0; }
+.av[data-ring=off] .base { stroke-dasharray: 3 5; }
+@keyframes spin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+.badge { position: absolute; right: 2px; bottom: 2px; width: 24px; height: 24px; border-radius: 50%; display: none; place-items: center; background: var(--gen-color-surface-raised); animation: pop var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.win[data-host=window] .badge { background: var(--gen-color-surface-1); }
+.badge svg { width: 20px; height: 20px; }
+.av[data-badge] .badge { display: grid; }
+.av[data-badge=ok] .badge { color: var(--gen-color-status-success-fg); }
+.av[data-badge=err] .badge { color: var(--gen-color-status-error-fg); }
+@keyframes pop { from { opacity: 0; transform: scale(0.8); } }
+
+.state { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
+h1 { margin: var(--gen-space-xs) 0 0; font-size: var(--gen-type-title2-size); line-height: var(--gen-type-title2-line-height); font-weight: var(--gen-type-weight-semibold); letter-spacing: -0.015em; }
+h1:focus { outline: none; }
+.line { margin: var(--gen-space-s) 0 0; max-width: 40ch; color: var(--gen-color-text-secondary); }
+.line:empty { display: none; }
+.extra { margin-top: 20px; display: grid; justify-items: center; gap: 12px; width: 100%; }
+.extra:empty { display: none; }
+.code { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 4px 0 12px; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-2); font: var(--gen-type-code-size)/16px var(--gen-type-code-family); }
+.ib { width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--gen-radius-s); background: none; color: var(--gen-color-text-secondary); }
+.ib:hover { background: var(--rx-hov); color: var(--gen-color-text-primary); }
+.fold { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; border: 0; border-radius: var(--gen-radius-s); background: none; color: var(--gen-color-text-secondary); font-size: 12px; }
+.fold:hover { background: var(--rx-hov); color: var(--gen-color-text-primary); }
+.fold svg { transition: transform var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.fold[aria-expanded=true] svg { transform: rotate(90deg); }
+.term { width: 100%; height: 112px; padding: 10px 12px; overflow: hidden; text-align: start; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-1); box-shadow: inset 0 0 0 1px var(--gen-color-surface-stroke); font: var(--gen-type-code-size)/16px var(--gen-type-code-family); white-space: pre-wrap; animation: swap var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.term[hidden] { display: none; }
+.combo { display: flex; align-items: center; width: 320px; max-width: 100%; height: 32px; padding: 0 12px; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-1); box-shadow: inset 0 0 0 1px var(--gen-color-surface-stroke), inset 0 -1px 0 var(--gen-color-text-secondary); color: var(--gen-color-text-secondary); text-align: start; }
+
+/* Footer */
+.foot { display: flex; align-items: center; gap: var(--gen-space-s); min-height: 32px; }
+.win[data-host=window] .foot { margin-top: 40px; justify-content: center; }
+.foot .grow { flex: 1; } .win[data-host=window] .foot .grow { display: none; }
+.btn { height: 32px; padding: 0 12px; border: 0; border-radius: var(--gen-radius-m); background: none; white-space: nowrap; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.btn:hover { background: var(--rx-hov); }
+.btn.primary { min-width: 120px; padding: 0 16px; background: var(--gen-color-primary); color: var(--gen-color-text-on-brand); font-weight: var(--gen-type-weight-semibold); }
+.btn.primary:hover { background: var(--gen-color-primary-hover); }
+.btn.secondary { min-width: 96px; background: var(--gen-color-surface-2); box-shadow: inset 0 0 0 1px var(--gen-color-surface-stroke); font-weight: var(--gen-type-weight-semibold); }
+.btn[hidden] { display: none; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.note { max-width: 1200px; margin: 16px auto 0; font-size: 12px; color: var(--gen-color-text-secondary); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- The Reactor mark, mono: braces, cusp dots, and the atom (geometry of packages/ui/src/mark.tsx). -->
+  <symbol id="mark" viewBox="5.5 6.75 109 86.5">
+    <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M42 10 H30 Q20 10 20 20 V37 L9 50 L20 63 V80 Q20 90 30 90 H42" stroke-width="6.5"/>
+      <path d="M42 10 H30 Q20 10 20 20 V37 L9 50 L20 63 V80 Q20 90 30 90 H42" stroke-width="6.5" transform="translate(120 0) scale(-1 1)"/>
+      <g stroke-width="3"><ellipse cx="60" cy="50" rx="25" ry="9.5"/><ellipse cx="60" cy="50" rx="25" ry="9.5" transform="rotate(60 60 50)"/><ellipse cx="60" cy="50" rx="25" ry="9.5" transform="rotate(120 60 50)"/></g>
+    </g>
+    <g fill="currentColor"><circle cx="9" cy="50" r="3.2"/><circle cx="111" cy="50" r="3.2"/><circle cx="60" cy="50" r="5.5"/></g>
+  </symbol>
+  <symbol id="ok" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M6 10.2l2.6 2.6L14.2 7.4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="err" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M10 5.5v5.5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="14" r="1.1" fill="#fff"/></symbol>
+  <symbol id="x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
+  <symbol id="copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="7" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M3.5 10.5v-6a2 2 0 012-2h4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
+  <symbol id="chev" viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="mk" role="toolbar" aria-label="Mockup controls">
+  <div id="screens"><b>Screen</b></div>
+  <div id="hosts"><b>Host</b><button data-host="sheet" aria-pressed="true">Sheet</button><button data-host="window">Window (gate)</button></div>
+  <div id="modes"><b>Theme</b><button data-mode="dark" aria-pressed="true">Dark</button><button data-mode="light">Light</button></div>
+  <div id="widths"><b>Width</b><button data-w="1200" aria-pressed="true">1200</button><button data-w="600">600</button></div>
+</div>
+
+<div class="win" id="win" data-host="sheet" data-w="1200">
+  <div class="tl" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="board" aria-hidden="true"><div class="board-top"></div><div class="board-list"><div class="ph s"></div><div class="ph"></div><div class="ph"></div><div class="ph"></div><div class="ph"></div><div class="ph"></div></div></div>
+  <div class="scrim"></div>
+  <div class="host">
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="Set up Reactor" aria-describedby="line" data-rx-modal>
+      <div class="prog" role="progressbar" aria-label="Setup" id="prog" aria-valuemin="0" aria-valuemax="5"><i id="bar"></i></div>
+      <button class="close" aria-label="Close" title="Close"><svg width="16" height="16"><use href="#x"/></svg></button>
+      <div class="screen" id="screen">
+        <div class="av" id="av"><svg class="ring" viewBox="0 0 84 84" aria-hidden="true"><circle class="base" cx="42" cy="42" r="41"/><circle class="arc" cx="42" cy="42" r="41" pathLength="400"/></svg><div class="face"><svg aria-label="Reactor" role="img"><use href="#mark"/></svg></div><span class="badge" aria-hidden="true"><svg><use id="badgeuse" href="#ok"/></svg></span></div>
+        <div class="state" id="state"></div>
+        <h1 id="name" tabindex="-1"></h1>
+        <p class="line" id="line"></p>
+        <div class="extra" id="extra"></div>
+      </div>
+      <div class="foot"><button class="btn back" id="back">Back</button><span class="grow"></span><button class="btn skip" id="skip">Skip for now</button><button class="btn" id="main"></button></div>
+      <span class="sr" role="status" aria-live="polite" id="live"></span>
+    </div>
+  </div>
+</div>
+<p class="note">Static mockup. Colors are fallbacks for the Genesis values. Reduced motion stops every move. Design: <code>design.md</code> in this folder.</p>
+
+<script>
+  const cmd = (c) => `<span class="code"><span>${c}</span><button class="ib" aria-label="Copy command" title="Copy command"><svg width="16" height="16"><use href="#copy"/></svg></button></span>`;
+  const fold = (label, body) => `<button class="fold" aria-expanded="false" onclick="const t=this.nextElementSibling;const o=this.getAttribute('aria-expanded')!=='true';this.setAttribute('aria-expanded',o);t.hidden=!o"><svg width="12" height="12"><use href="#chev"/></svg>${label}</button><div class="term" hidden>${body}</div>`;
+  const S = {
+    checking: { label: 'Checking', ring: 'check', state: 'Checking', name: 'Setting up Reactor', line: 'Reactor checks this computer.', done: 0, back: false, skip: false },
+    install: { label: 'Needs install', ring: 'idle', state: 'Needs install', name: 'Node', line: 'Node is not installed. Reactor installs it from Homebrew.', extra: cmd('brew install node'), main: ['Install Node', 'primary'], done: 1, back: true, skip: false },
+    installing: { label: 'Installing', ring: 'work', state: 'Installing', name: 'Node', line: 'Homebrew installs Node. Type your Mac password in the terminal if asked.', extra: fold('Show terminal', '$ brew install node\n==> Fetching downloads for: node\n==> Downloading ghcr.io/v2/homebrew/core/node…\n######################################## 64.0%'), main: ['Cancel', 'secondary'], done: 1, back: false, skip: false },
+    signin: { label: 'Needs sign-in', ring: 'idle', state: 'Needs sign-in', name: 'Claude Code', line: 'Sign in so Reactor can run AI actions. The board works without it.', main: ['Sign in to Claude', 'primary'], done: 4, back: true, skip: true },
+    signing: { label: 'Signing in', ring: 'work', state: 'Signing in', name: 'Claude Code', line: 'Finish in your browser. Reactor continues by itself.', extra: fold('Show terminal', '$ claude auth login\nOpening your browser to sign in…\nWaiting for the sign-in to finish.'), main: ['Cancel', 'secondary'], done: 4, back: false, skip: false },
+    repos: { label: 'Needs repos', ring: 'idle', state: 'Needs repos', name: 'Choose your repos', line: 'Your GitHub account shows no repos. Add one by name.', extra: '<div class="combo" role="combobox" aria-expanded="false" aria-label="Repos">owner/repo</div>', main: ['Use 1 repo', 'primary'], done: 5, back: true, skip: true },
+    error: { label: 'Error', ring: 'idle', badge: 'err', state: 'Did not finish', name: 'Claude Code', line: 'The install did not finish. Homebrew stopped with an error.', extra: fold('Details', '$ brew install --cask claude-code\nError: Download failed: the server closed the connection.'), main: ['Try again', 'primary'], done: 3, back: true, skip: true },
+    offline: { label: 'Offline', ring: 'off', state: 'Cannot do now', name: 'Claude Code', line: 'Reactor cannot reach the internet. Installs and sign-ins need it.', main: ['Check again', 'primary'], done: 3, back: true, skip: true },
+    ready: { label: 'Ready', ring: 'ready', badge: 'ok', state: 'Ready', name: 'Reactor is ready', line: '', done: 5, back: false, skip: false },
+  };
+  const $ = (id) => document.getElementById(id);
+  const win = $('win');
+  function show(k) {
+    const s = S[k];
+    const av = $('av'); av.dataset.ring = s.ring; if (s.badge) { av.dataset.badge = s.badge; $('badgeuse').setAttribute('href', '#' + s.badge); } else delete av.dataset.badge;
+    $('state').textContent = s.state; $('name').textContent = s.name; $('line').textContent = s.line; $('extra').innerHTML = s.extra || '';
+    const m = $('main'); m.hidden = !s.main; if (s.main) { m.textContent = s.main[0]; m.className = 'btn ' + s.main[1]; }
+    $('back').style.visibility = s.back ? 'visible' : 'hidden'; $('skip').hidden = !s.skip;
+    $('bar').style.width = (s.done / 5 * 100) + '%';
+    $('prog').setAttribute('aria-valuenow', s.done); $('prog').setAttribute('aria-valuetext', `${s.done} of 5 ready`);
+    $('live').textContent = `${s.name}: ${s.state}`;
+    const sc = $('screen'); sc.removeAttribute('data-swap'); void sc.offsetWidth; sc.setAttribute('data-swap', '');
+    $('name').focus();
+  }
+  const group = $('screens');
+  Object.entries(S).forEach(([k, s], i) => { const b = document.createElement('button'); b.textContent = s.label; b.dataset.k = k; b.setAttribute('aria-pressed', String(i === 1)); group.append(b); });
+  const press = (g, b) => g.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  group.onclick = (e) => { const b = e.target.closest('[data-k]'); if (b) { press(group, b); show(b.dataset.k); } };
+  $('hosts').onclick = (e) => { const b = e.target.closest('[data-host]'); if (b) { press(e.currentTarget, b); win.dataset.host = b.dataset.host; } };
+  $('modes').onclick = (e) => { const b = e.target.closest('[data-mode]'); if (b) { press(e.currentTarget, b); document.documentElement.dataset.genMode = b.dataset.mode; } };
+  $('widths').onclick = (e) => { const b = e.target.closest('[data-w]'); if (b) { press(e.currentTarget, b); win.dataset.w = b.dataset.w; } };
+  show('install');
+</script>
+</body>
+</html>

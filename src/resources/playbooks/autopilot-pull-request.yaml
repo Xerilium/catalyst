@@ -40,7 +40,10 @@ steps:
   # @req FR:pull-request-workflow/autopilot.merge.identity
   # @req FR:pull-request-workflow/autopilot.merge.identity.workflow
   # @req FR:pull-request-workflow/autopilot.merge.identity.workflow.label
+  # A bot opens no PR for the user, so the user takes it over: they approved its head and
+  # applied the Autopilot label last. Never with a token that has no user.
   # @req FR:pull-request-workflow/autopilot.merge.identity.workflow.bot
+  # @req FR:pull-request-workflow/autopilot.merge.identity.bot
   - var: autopilot-labeler
     value: "${{ (get('pr').labeledBy[get('labels').autopilot] || '').toLowerCase() }}"
   - var: author-autopilot
@@ -48,6 +51,8 @@ steps:
   - var: merge-identity
     value: >-
       ${{ get('pr').authoredByViewer
+      || (get('pr').botAuthor && get('pr').viewerApprovedHead
+      && get('autopilot-labeler') === get('pr').viewer.toLowerCase())
       || (get('pr').workflowToken && get('pr').sameRepository
       && (get('autopilot-labeler') === get('pr').author.toLowerCase()
       || (get('autopilot-labeler') === 'github-actions[bot]' && !!get('author-autopilot')
@@ -86,6 +91,7 @@ steps:
       && !get('pr-labels').includes(get('labels').blocked)
       && !get('pr-labels').includes(get('labels').wip)
       && !get('pr').isDraft
+      && !get('pr').pendingReview
       && ['CLEAN', 'HAS_HOOKS', 'UNSTABLE'].includes(get('pr').mergeStateStatus)
       && get('pr').checksPassed
       && !get('pr').changesRequested
@@ -129,6 +135,7 @@ steps:
   # refuses the PR when `refused` is true. The first refused gate ends the check.
   # @req FR:pull-request-workflow/autopilot.gates
   # @req FR:pull-request-workflow/autopilot.gates.order
+  # @req FR:pull-request-workflow/autopilot.gates.code-owner.named
   - function: check-merge-gates
     steps:
       - for-each: gate
@@ -160,6 +167,10 @@ steps:
           - refused: ${{ get('pr').isDraft }}
             code: PullRequestNotPublished
             message: PR is still a draft.
+          # @req FR:pull-request-workflow/autopilot.gates.review-pending
+          - refused: ${{ get('pr').pendingReview }}
+            code: PullRequestReviewPending
+            message: PR has your review that isn't published.
           # @req FR:pull-request-workflow/autopilot.gates.merge-state
           - refused: ${{ !['CLEAN', 'HAS_HOOKS', 'UNSTABLE'].includes(get('pr').mergeStateStatus) }}
             code: PullRequestNotMergeable
@@ -183,7 +194,10 @@ steps:
           # @req FR:pull-request-workflow/autopilot.gates.policy.waiver
           - refused: ${{ !get('pr').codeOwnerApproved && !get('policy').waived }}
             code: PullRequestNotCodeOwnerApproved
-            message: PR needs a code owner's approval.
+            message: >-
+              ${{ get('pr').codeOwnerMissing.files.length ? 'PR needs ' + get('pr').codeOwnerMissing.who + ' approval for ' + get('pr').codeOwnerMissing.files[0]
+              + (get('pr').codeOwnerMissing.files.length === 1 ? '.' : ' and ' + (get('pr').codeOwnerMissing.files.length - 1) + (get('pr').codeOwnerMissing.files.length === 2 ? ' more file.' : ' more files.'))
+              : "PR needs a code owner's approval." }}
           # With no review rule, a clean pr-loop on the head commit stands in for human review
           # @req FR:pull-request-workflow/autopilot.gates.loop
           - refused: ${{ get('pr').loopReview && !get('pr').loopPassUrl }}

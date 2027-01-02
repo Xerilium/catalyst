@@ -160,6 +160,12 @@ const sleep = (seconds: number) => new Promise<void>((resolve) => setTimeout(res
 const hasLabel = (labels: string[], wanted: (string | null | undefined)[] = []) =>
   wanted.some((w) => typeof w === 'string' && w.trim() !== '' && labels.some((l) => l.toLowerCase() === w.toLowerCase()));
 
+/** GitHub's answer to an asynchronous merge and to each poll of it */
+interface AsyncMerge { status?: 'pending' | 'merged' | 'enqueued' | 'failed'; details?: { uuid?: string; message?: string } }
+
+/** Polls of a stack merge, which can take a few minutes */
+const POLLS = 60;
+
 /**
  * Action to merge a PR under the standard GitHub merge rules
  */
@@ -280,6 +286,10 @@ export class GitHubPRMergeAction extends GitHubActionBase<GitHubPRMergeConfig, P
         return { merged: true };
       } catch (error: unknown) {
         const failure = mergeFailure(reasonFrom(error, message));
+        // @req FR:playbook-actions-git/github-pr-merge.stack
+        if (/part of a stack/i.test(failure.reason)) {
+          return this.mergeStacked(repository, config.pr, method, snap.headSha, message, delay);
+        }
         if (failure.retry && !last) {
           if (delay) {await sleep(delay);}
           continue;
@@ -299,6 +309,39 @@ export class GitHubPRMergeAction extends GitHubActionBase<GitHubPRMergeConfig, P
           message: `GitHub wouldn't merge the PR: ${failure.reason}`,
         };
       }
+    }
+  }
+
+  /**
+   * An asynchronous stack merge also merges every PR below the one asked for, so it is asked only for the
+   * bottom open PR; a higher one waits, and nothing is merged without its own gates.
+   */
+  // @req FR:playbook-actions-git/github-pr-merge.stack.bottom
+  // @req FR:playbook-actions-git/github-pr-merge.stack.above
+  private async mergeStacked(repository: string, pr: number, method: string, sha: string, message: string, delay: number): Promise<PRMergeResult> {
+    const failed = (why: string): PRMergeResult => ({ merged: false, code: 'PullRequestMergeFailed', message: `GitHub wouldn't merge the PR: ${why}` });
+    const path = `repos/${repository}/pulls/${pr}`;
+    try {
+      const info = JSON.parse(this.executeGh(['api', path])) as { base?: { ref?: string }; stack?: { base?: { ref?: string } } };
+      if (!info.base?.ref || info.base.ref !== info.stack?.base?.ref) {
+        const below = info.base?.ref ? (JSON.parse(this.executeGh(['pr', 'list', '-R', repository, '--head', info.base.ref, '--state', 'open', '--json', 'number'])) as { number: number }[])[0]?.number : undefined;
+        return { merged: false, code: 'PullRequestStacked', message: `PR is stacked. Merge ${below ? `PR ${below}` : 'the PR'} below it first.` };
+      }
+      let got = JSON.parse(this.executeGh([
+        'api', '-X', 'PUT', `${path}/merge-async`, '-f', `sha=${sha}`, '-f', `merge_method=${method}`,
+        ...(message ? ['-f', `commit_message=${message}`] : []),
+      ])) as AsyncMerge;
+      const id = got.details?.uuid;
+      for (let i = 0; got.status === 'pending' && id && i < POLLS; i++) {
+        if (delay) {await sleep(delay);}
+        got = JSON.parse(this.executeGh(['api', `${path}/merge-async/${id}`])) as AsyncMerge;
+      }
+      if (got.status === 'merged') {return { merged: true };}
+      if (got.status === 'pending') {return { merged: false, code: 'PullRequestMergePending', message: 'GitHub is still merging the stacked PR.' };}
+      if (got.status === 'enqueued') {return { merged: false, code: 'PullRequestMergePending', message: 'PR is in the merge queue.' };}
+      return failed(got.details?.message ?? 'no reason given');
+    } catch (error: unknown) {
+      return failed(mergeFailure(reasonFrom(error, message)).reason);
     }
   }
 

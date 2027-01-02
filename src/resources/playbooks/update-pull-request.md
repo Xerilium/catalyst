@@ -85,6 +85,8 @@ If `pr-number` known, go to Phase 1
 
    From thread data, identify threads that need a response. Two kinds count: (1) the latest reply is from a user; (2) a Catalyst review finding (a `⚛️ [Catalyst]` comment with a 🚫/⚠️/💡 label) that no Catalyst response (`✅ Implemented`, `🤔 Needs discussion`, `❓ Question`, `✅ Force-accepted`) has answered. Track: thread preview, `#force-accept` tags, file/line context, comment `databaseId` values.
 
+   A top-level comment or review from a person (in the `comments` and `reviews` of step 1) with no later `⚛️ [Catalyst]` response also needs a response.
+
 3. **Fetch check-run annotations** for the PR's head commit — inline CI findings (e.g. lint/test errors) that GitHub attaches to specific diff lines and surfaces only in the Checks view, not in `gh pr view`/`gh pr diff` or the review-comment API:
 
    ```bash
@@ -102,7 +104,7 @@ If `pr-number` known, go to Phase 1
 
 4. **Check for a pending review** — `reviews.totalCount > 0` means the executing account has an unsubmitted review (GitHub shows pending reviews only to their author), which blocks threaded replies. Execute @node_modules/@xerilium/catalyst/playbooks/actions/auq.md to ask the user to choose: "I'll submit or discard it" (Recommended; re-check once they confirm), "Continue with unthreaded replies" (use the fallback in Error Handling), or "Cancel".
 
-5. **Check for unaddressed feedback** — if there are no unresponded threads and no outstanding annotations, run the Phase 8 title check, summarize PR state, and stop.
+5. **Check for unaddressed feedback** — if there are no unresponded threads or top-level comments and no outstanding annotations, run the Phase 8 title check, summarize PR state, and stop.
 
 6. **Read project context** — `CLAUDE.md` and referenced guidelines, `.xe/features/` specs and `.xe/rollouts/` rollout plans if applicable, linked issues if referenced.
 
@@ -153,7 +155,7 @@ NEVER use cryptic shorthand (e.g., "S1: Refuse `-SkipBuild` for prod") — a rea
    - Review comments: `gh api repos/{owner}/{repo}/pulls/{pr-number}/comments/<comment-id>/replies -f body="<response-body>"`
    - General PR comments: `gh pr comment {pr-number} --body "<comment-body>"`
    - Check-run annotations: no reply call (no thread exists) — fix the code; confirm the fix in the Phase 7 summary comment
-   - Hold: when the author asks to hold the PR or thread for review, add 🧭 to the reply and leave the thread unresolved, so it waits on the author
+   - Hold: when the author asks to hold the PR or thread for review, add 🧭 to the reply and leave the thread unresolved, so it waits on the author. A top-level comment has no thread: when it asks to hold the PR, put `#paused` alone on a line of the reply, so the next reconcile adds the Paused label
    - If the user chose unthreaded replies, or a reply fails with `422` `user_id can only have one pending review per pull request`, use the pending-review fallback in Error Handling. Treat any other `422`/`404` as a normal API error.
 
 ### Phase 6: Validate

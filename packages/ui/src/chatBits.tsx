@@ -1,0 +1,97 @@
+/**
+ * Small parts of the chat: the presence icon, and the model and effort menu.
+ * @req FR:reactor/chat/head.presence
+ * @req FR:reactor/chat/composer.model
+ */
+import { Button, ChatMultiple16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, Tooltip, ChevronDown16Regular } from './genesis';
+import { ReactorMark } from './mark';
+import { PresenceDot } from './presence';
+import { prName, repoName } from './board';
+import type { AgentInfo } from './agents';
+import { roleLabel } from './agentsUi';
+import type { ChatPresence } from './chat';
+import { EFFORTS, MODELS, plain, wordsOf } from './models';
+import { S, t } from './strings';
+
+const STATE: Record<ChatPresence, string> = { working: S.chatPresWorking, available: S.chatPresAvailable, offline: S.chatPresOffline };
+
+/** The presence as a full-size icon: an orb that flows while working, a solid disc when available, a ring when offline. */
+/** The Reactor mark of the About block, in one color on the tile of Tori. One drawing for both. @req FR:reactor/chat/tori.icon */
+export function ToriIcon() {
+  return <ReactorMark mono className="rx-toriico" testId="tori-icon" />;
+}
+
+export function PresenceIcon({ state, step }: { state: ChatPresence; step?: string | undefined }) {
+  const label = step && state === 'working' ? t('chatPresWorkingStep', { step }) : state === 'offline' ? S.chatPresOfflineNo : STATE[state];
+  return (
+    <Tooltip relationship="label" content={label} positioning="below" withArrow>
+      <span className="rx-presicon" data-presence={state} data-testid="presence-icon" role="img" aria-label={t('chatPresAria', { state: label })} tabIndex={0}>
+        <PresenceDot state={state} />
+      </span>
+    </Tooltip>
+  );
+}
+
+/** One PR agent session in the switcher. @req FR:reactor/chat/switch.list */
+export interface SwitchItem { key: string; repo: string; number: number; presence: ChatPresence; status: string }
+
+/**
+ * A popover of the active and recent PR agent sessions, working first; a pick opens that PR on its Chat tab.
+ * @req FR:reactor/chat/switch.list
+ * @req FR:reactor/chat/switch.open
+ */
+export function SessionSwitcher({ items, current, onPick, agents = [], onAgent, currentAgent }: { items: SwitchItem[]; current?: string | undefined; onPick: (key: string) => void; /** The agents of the owner, after the PR sessions. @req FR:reactor/releases/engage.open */ agents?: AgentInfo[]; onAgent?: ((id: string) => void) | undefined; currentAgent?: string | undefined }) {
+  const liveAgents = agents.filter((a) => !a.gone);
+  const sorted = [...items].sort((a, b) => Number(b.presence === 'working') - Number(a.presence === 'working'));
+  return (
+    <Menu positioning={{ position: 'below', align: 'end' }}>
+      <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-tbb" icon={<ChatMultiple16Regular />} aria-label={S.chatSwitch} title={S.chatSwitch} aria-haspopup="menu" data-testid="session-switch" /></MenuTrigger>
+      <MenuPopover>
+        <MenuList aria-label={S.chatSwitch}>
+          {sorted.length === 0 && liveAgents.length === 0 && <MenuItem disabled>{S.chatSwitchNone}</MenuItem>}
+          {sorted.map((x) => (
+            <MenuItem key={x.key} className="rx-swit" disabled={x.key.toLowerCase() === current?.toLowerCase()} onClick={() => onPick(x.key)}
+              icon={<PresenceDot state={x.presence} className="rx-avb rx-swb" />}
+              title={x.presence === 'working' ? S.chatSwitchWorking : S.chatSwitchIdle}>
+              <span className="rx-swref">{prName(x.repo, x.number)}</span> <span className="rx-swst">{x.status}</span>
+            </MenuItem>
+          ))}
+          {liveAgents.length > 0 && <MenuDivider />}
+          {liveAgents.map((a) => (
+            <MenuItem key={a.id} className="rx-swit" data-agent={a.id} disabled={a.id === currentAgent} onClick={() => onAgent?.(a.id)}
+              icon={<PresenceDot state={a.presence ?? 'available'} className="rx-avb rx-swb" />} title={`${roleLabel(a.role, '')} · ${a.presence === 'working' ? S.chatPresWorking : a.presence === 'offline' ? S.chatPresOffline : S.chatPresAvailable}`}>
+              <span className="rx-swref">{a.title}</span>{(a.unread ?? 0) > 0 && <span className="rx-swun" data-level={a.level ?? 'fyi'}> {a.unread}</span>}
+            </MenuItem>
+          ))}
+        </MenuList>
+      </MenuPopover>
+    </Menu>
+  );
+}
+
+const ORDER = ['haiku', 'sonnet', 'opus', 'fable'];
+/** Models from small to capable, as one list. */
+const SORTED = [...MODELS].sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0]));
+const NOTE: Record<string, string> = { haiku: S.chatCapLess, opus: S.chatCapMore, fable: S.chatCapMore };
+
+/** One pill and one menu for the model and the effort, as in Settings and in Claude. */
+export function ModelMenu({ model, effort, defaultModel, defaultEffort, disabled, onPick }: { model?: string | undefined; effort?: string | undefined; defaultModel?: string | undefined; defaultEffort?: string | undefined; disabled: boolean; onPick: (p: { model?: string; effort?: string }) => void }) {
+  const m = model || defaultModel;
+  const e = effort || defaultEffort;
+  const shown = [m ? wordsOf(MODELS, m) : S.chatModelDefault, e ? wordsOf(EFFORTS, e) : ''].filter(Boolean).join(' · ');
+  return (
+    <Menu positioning={{ position: 'above', align: 'end' }} checkedValues={{ model: [model || '_'], effort: [effort || '_'] }} onCheckedValueChange={(_, d) => { const v = d.checkedItems[0] === '_' ? '' : (d.checkedItems[0] ?? ''); onPick(d.name === 'model' ? { model: v } : { effort: v }); }}>
+      <MenuTrigger disableButtonEnhancement>
+        <button type="button" className="rx-modelpill" aria-label={`${S.chatModelEffort}: ${shown}`} title={S.chatModelEffort} disabled={disabled}><span>{shown}</span><ChevronDown16Regular aria-hidden /></button>
+      </MenuTrigger>
+      <MenuPopover><MenuList>
+        <div className="rx-menuh" role="presentation">{S.chatModel}</div>
+        <MenuItemRadio name="model" value="_" title={defaultModel ? wordsOf(MODELS, defaultModel) : undefined}>{S.chatModelDefault}</MenuItemRadio>
+        {SORTED.map(([v, k]) => <MenuItemRadio key={v} name="model" value={v} {...(NOTE[v] ? { title: NOTE[v] } : {})}>{plain(S[k])}</MenuItemRadio>)}
+        <div className="rx-menuh" role="presentation">{S.chatEffort}</div>
+        <MenuItemRadio name="effort" value="_" title={defaultEffort ? wordsOf(EFFORTS, defaultEffort) : undefined}>{S.chatEffortDefault}</MenuItemRadio>
+        {EFFORTS.map(([v, k]) => <MenuItemRadio key={v} name="effort" value={v}>{plain(S[k])}</MenuItemRadio>)}
+      </MenuList></MenuPopover>
+    </Menu>
+  );
+}

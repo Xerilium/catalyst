@@ -54,7 +54,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-workspace --ignore-pnpmfile
 
       # Generates the provider/action/loader catalogs that src/ imports.
       # type-check cannot pass without them: on a bare checkout tsc reports
@@ -83,7 +83,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-workspace --ignore-pnpmfile
 
       - name: Build
         run: pnpm run build --skip-install
@@ -136,7 +136,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-workspace --ignore-pnpmfile
 
       # Deliberately NOT built. `pnpm run build` emits .js/.d.ts next to the
       # sources in src/, and eslint then reports 154 extra parse errors on

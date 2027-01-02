@@ -93,7 +93,7 @@ jobs:
         if: ${{ !inputs.artifact }}
         run: |
           echo "Building and publishing version: $(node -p "require('./package.json').version")"
-          pnpm install --frozen-lockfile
+          pnpm install --frozen-lockfile --ignore-workspace --ignore-pnpmfile
           pnpm run build --skip-install
       # One package: the CLI, the Claude Code plugin, and the portable Agent
       # Plugins payload all ship in dist/. The marketplace entry sources it.

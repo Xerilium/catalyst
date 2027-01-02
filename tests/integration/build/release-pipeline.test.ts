@@ -573,7 +573,8 @@ describe("validated artifact", () => {
   it("fails the check when a needed tool is missing or the API is unreachable", () => {
     const stub = fs.mkdtempSync(path.join(os.tmpdir(), "relchk-"));
     const run = (extraPath: string, curlBody: string) => {
-      fs.writeFileSync(path.join(stub, "curl"), curlBody, { mode: 0o755 });
+      // like real `curl -K -`, read stdin first: exiting early breaks the pipe and fails the script at random
+      fs.writeFileSync(path.join(stub, "curl"), curlBody.replace("#!/bin/sh\n", "#!/bin/sh\n/bin/cat >/dev/null\n"), { mode: 0o755 });
       // absolute bash path: a stripped PATH must not stop the script from starting
       try {
         const out = execFileSync(BASH, [RELEASE_SCRIPT, "check", "v9.9", "Release", "Notes"], {

@@ -32,6 +32,21 @@ Phased implementation priorities guide feature development sequencing and trade-
 - **Accountable: Enforce strategic coherence**
   > Catalyst proactively seeks oversight and approval at predetermined human checkpoints. Catalyst never hides logic or bypasses control. Humans define the guardrails, configure risk thresholds, and can opt in, opt out, or override AI autonomy at every stage.
 
+### Reactor (the owner's PR board)
+
+- **Next move first**: Order everything by what the owner must do next. Show titles and counts only; details open on demand.
+- **Read without leaving**: Open every PR and its context beside the list. Never switch windows or lose the list's place.
+- **Keyboard parity**: Anything reachable by pointer is reachable by keyboard, in the same order.
+- **State is sacred**: Open groups, filters, drafts, and the pane survive refreshes, updates, and restarts. A refresh never changes what the owner arranged.
+- **No silent failure**: A blocked link, a failed action, or an offline page says what happened and gives one next step.
+- **Self-contained asks**: Every row carries what the owner needs to decide. Never "see the thread".
+- **Quiet by default**: Use small muted text for anything that is not a decision. Badges and notifications count only what needs the owner.
+- **Least privilege browsing**: The pane reaches `github.com` only. Anything else is a deliberate, visible choice.
+- **Reversible marks**: Every mark can be cleared and undone before Run.
+- **One limit at a time**: Show the one capacity limit that matters now. Detail is one click away.
+- **Automation stays visible and stoppable**: Every automated run is listed, and the owner can pause or stop it at any time.
+- **Never color alone**: Pair every status color with a glyph or text.
+
 ## Personas
 
 - **Developer**: A software developer using Catalyst to build features with AI assistance, operating within AI coding agents (Claude Code, Cursor, GitHub Copilot, Codex).
@@ -76,6 +91,28 @@ Project Maintainer needs Catalyst to produce code that meets reliability, securi
 ### FR:progressive-rollout: Progressive Feature Implementation
 
 Project Maintainer needs blueprint-based rollout guides so that large programs of work ship feature-by-feature with human oversight instead of as one monolithic change.
+
+## Reactor
+
+**Problem:** One maintainer has many open PRs across many repos. AI agents add more. GitHub does not say which PR needs the owner next, so PRs wait.
+
+**Persona:** Project Maintainer who owns PRs and runs AI agents on them.
+
+**Scenarios:**
+
+- See every open PR, ordered by what the owner must do next.
+- Decide one PR at a time, with the PR in view.
+- Let agents do the work between decisions, and stop them at any time.
+- Answer an agent question where it shows.
+
+**Outcomes:**
+
+- The owner finds the next PR without GitHub notifications.
+- Less time from "needs the owner" to the owner's action.
+- Fewer open PRs older than one week.
+- No merge without the owner's Autopilot choice and green gates.
+
+No baseline exists yet. Measure the two time and age outcomes from the History log and GitHub before the first release.
 
 ## Customer Journey
 

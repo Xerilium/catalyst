@@ -1,0 +1,45 @@
+/**
+ * The follow-ups that wait for the owner, as rows of the board group Needs decision, under the sub-group Follow-ups: the source PR, the repo, and the title.
+ * @req FR:reactor/followups/list.group
+ */
+import { useContext } from 'react';
+import type { Followup } from '@xerilium/catalyst-queue/followups';
+import type { QueueRow } from '@xerilium/catalyst-queue/schema';
+import { FollowupLine, FollowupsContext, prUrl } from './followups';
+import { Button, Link } from './genesis';
+import { followupSet } from './actionSets';
+import { useInterview } from './interview';
+import { linkOpen, type Open } from './links';
+import { S, t } from './strings';
+
+
+/** A board row that stands for one follow-up, so the counts and the filters treat it as any row of Needs decision. */
+export type FollowupRow = QueueRow & { followup: Followup };
+
+export const isFollowupRow = (r: QueueRow): r is FollowupRow => 'followup' in r && !!(r as FollowupRow).followup;
+
+/** The rows of the follow-ups that wait, in the repo and the collection of their source PR. */
+export function followupRows(items: Followup[] | undefined, rows: QueueRow[]): FollowupRow[] {
+  const collection = new Map(rows.map((r) => [r.repo, r.collection] as const));
+  return (items ?? []).filter((f) => f.state === 'waiting').map((f) => {
+    // The task belongs to the repo it changes, not the one that noticed it. @req FR:reactor/focus/card.task
+    const repo = f.repo;
+    return { repo, number: 0, group: 'decision', title: f.title, url: `https://github.com/${repo}`, collection: collection.get(repo) ?? '', detail: { subject: f.title, question: followupSet(f) }, followup: f } as unknown as FollowupRow;
+  });
+}
+
+/** One follow-up as a row of Needs decision. */
+export function FollowupRowItem({ row, open }: { row: FollowupRow; open: Open }) {
+  const api = useContext(FollowupsContext);
+  const interview = useInterview();
+  const f = row.followup;
+  if (!api) return null;
+  const src = f.sources[0];
+  const link = src ? prUrl(src.pr) : undefined;
+  return (
+    <li className="rx-row rx-fur" data-key={src?.pr}>
+      {interview && <Button size="small" appearance="subtle" className="rx-answer" onClick={() => interview.start([`followup:${f.id}`])}>{S.ivTitle}</Button>}
+      <ul className="rx-fus"><FollowupLine f={f} api={api} open={open} from={src && link ? <Link href={link} {...linkOpen(link, open)}>{t('fuFrom', { pr: src.pr })}</Link> : undefined} /></ul>
+    </li>
+  );
+}

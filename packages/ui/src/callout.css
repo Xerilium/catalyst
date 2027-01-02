@@ -1,0 +1,23 @@
+/* The action colors of the shared Callout: the only place that holds them. @req FR:reactor/board-page/look.callout.cta */
+.rx-callout {
+  --rx-cta-fg: var(--gen-color-surface-1); --rx-cta-focus: var(--gen-color-text-primary);
+  --rx-cta-bg: var(--gen-color-brand-50); --rx-cta-line: var(--rx-cta-bg);
+  --rx-cta-hover: color-mix(in srgb, var(--rx-cta-bg) 85%, var(--gen-color-text-primary));
+}
+.rx-callout .rx-callout-cta { flex: none; border: 1px solid var(--rx-cta-line); background: var(--rx-cta-bg); color: var(--rx-cta-fg); }
+.rx-callout .rx-callout-cta:hover, .rx-callout .rx-callout-cta:active { background: var(--rx-cta-hover); color: var(--rx-cta-fg); border-color: var(--rx-cta-line); }
+.rx-callout .rx-callout-cta:focus-visible { outline: 2px solid var(--rx-cta-focus); outline-offset: 2px; }
+.rx-callout[data-tone=warn] { --rx-cta-bg: var(--gen-color-status-warning-fg); }
+.rx-callout[data-tone=critical] { --rx-cta-bg: var(--gen-color-status-error-fg); }
+.rx-callout[data-tone=info] { --rx-cta-bg: var(--gen-color-status-info-fg); }
+.rx-callout[data-tone=success] { --rx-cta-bg: var(--gen-color-status-success-fg); }
+/* The second action is quiet: text in the color of the callout, no fill. */
+.rx-callout .rx-callout-cta2 { flex: none; }
+/* The tile a callout action points at. @req FR:reactor/board-page/look.callout.cta.target */
+[data-hl=on] { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; transition: outline-color var(--gen-duration-quick, 150ms); }
+@media (prefers-reduced-motion: reduce) { [data-hl=on] { transition: none; } }
+.rx-callout > svg { flex: none; }
+.rx-callout[data-tone=critical] > svg { color: var(--gen-color-status-error-fg); }
+.rx-callout[data-tone=warn] > svg { color: var(--gen-color-status-warning-fg); }
+.rx-callout[data-tone=success] > svg { color: var(--gen-color-status-success-fg); }
+.rx-callout[data-tone=info] > svg { color: var(--gen-color-brand-50); }

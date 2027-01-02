@@ -119,10 +119,11 @@ export class DependencyScanner {
         }
 
         // Track current FR context from bold or heading patterns
+        // The FR line is its own description line, so it falls through to the
+        // inline scan below rather than skipping its inline references.
         const boldMatch = line.match(BOLD_REQ_PATTERN);
         if (boldMatch) {
           currentFR = `${boldMatch[1]}:${boldMatch[2]}`;
-          continue;
         }
 
         const headingMatch = line.match(HEADING_REQ_PATTERN);

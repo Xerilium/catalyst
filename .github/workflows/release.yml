@@ -105,7 +105,7 @@ jobs:
         with:
           node-version: '24'
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-workspace --ignore-pnpmfile
       - name: Stamp the release version
         run: npm version ${{ needs.plan.outputs.release }} --no-git-tag-version --allow-same-version
       - run: pnpm run build --skip-install
@@ -226,7 +226,7 @@ jobs:
       - name: Reinstall latest build
         if: steps.bump.outputs.needed == 'true'
         run: |
-          pnpm install --frozen-lockfile
+          pnpm install --frozen-lockfile --ignore-workspace --ignore-pnpmfile
           pnpm run build
       - name: Commit version bump
         if: steps.bump.outputs.needed == 'true'

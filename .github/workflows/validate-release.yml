@@ -87,7 +87,7 @@ jobs:
         with:
           node-version: '24'
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-workspace --ignore-pnpmfile
       - name: Build the tarball
         if: ${{ !inputs.artifact }}
         run: pnpm run build --skip-install

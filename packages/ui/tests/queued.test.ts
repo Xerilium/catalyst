@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { queuedCommand, stillNeeded } from '../src/queued';
+import type { Queued } from '../src/driver';
+import { mk, NOW } from './rig';
+
+const at = (min: number) => new Date(NOW - min * 60_000).toISOString();
+const q = (over: Partial<Queued> = {}): Queued => ({ key: 'acme/app#3', kind: 'review', at: at(30), ...over });
+
+describe('still needed', () => {
+  /** @req FR:reactor/sweep-driver/monitor.queued.needed */
+  it('says a request is not needed when the PR left the board', () => {
+    expect(stillNeeded(q(), undefined, [], NOW)).toEqual({ verdict: 'stale', text: 'app 3 is no longer on the board. Check whether this review is still needed.' });
+  });
+  /** @req FR:reactor/sweep-driver/monitor.queued.needed */
+  it('says a request is not needed when an agent already works on the PR', () => {
+    expect(stillNeeded(q(), mk(3, 'unreviewed'), [{ key: 'acme/app#3', status: 'running' }], NOW).verdict).toBe('stale');
+    expect(stillNeeded(q(), mk(3, 'unreviewed', { agent: 'pr-sweep' }), [], NOW).text).toBe('The AI already works on app 3. Check whether this review is still needed.');
+    // A finished run does not count.
+    expect(stillNeeded(q(), mk(3, 'unreviewed'), [{ key: 'acme/app#3', status: 'done' }], NOW).verdict).toBe('needed');
+  });
+  /** @req FR:reactor/sweep-driver/monitor.queued.needed */
+  it('says a request may not be needed when the PR moved out of the groups its kind serves', () => {
+    expect(stillNeeded(q(), mk(3, 'waiting'), [], NOW)).toEqual({ verdict: 'maybe', text: 'app 3 moved to ⌛ Waiting on others: Approved. Check whether this review is still needed.' });
+    expect(stillNeeded(q({ kind: 'sweep' }), mk(3, 'pending'), [], NOW).verdict).toBe('needed');
+    expect(stillNeeded(q({ kind: 'sweep' }), mk(3, 'approval'), [], NOW).verdict).toBe('maybe');
+    expect(stillNeeded(q({ kind: 'autopilot' }), mk(3, 'autopilot'), [], NOW).verdict).toBe('maybe');
+    // A comment or an assist fits any group.
+    expect(stillNeeded(q({ kind: 'comment' }), mk(3, 'waiting'), [], NOW).verdict).toBe('needed');
+  });
+  /** @req FR:reactor/sweep-driver/monitor.queued.needed */
+  it('says to check a request when the PR changed after it was queued', () => {
+    expect(stillNeeded(q(), mk(3, 'unreviewed', { updatedAt: at(5) }), [], NOW)).toEqual({ verdict: 'maybe', text: 'app 3 changed 5 min ago, after you queued this. Check that it is still needed.' });
+    expect(stillNeeded(q(), mk(3, 'unreviewed', { updatedAt: at(40) }), [], NOW)).toEqual({ verdict: 'needed', text: 'app 3 is still in 👀 Needs review: Waiting for AI review. This review is still needed.' });
+  });
+});
+
+describe('the command of a request', () => {
+  /** @req FR:reactor/sweep-driver/monitor.queued.detail */
+  it('names the command each kind runs, and the comment text', () => {
+    expect(queuedCommand(q())).toBe('/catalyst:pr-review 3');
+    expect(queuedCommand(q({ kind: 'sweep' }))).toBe('/catalyst:pr-sweep 3');
+    expect(queuedCommand(q({ kind: 'assist' }))).toBe('No fixed command: The AI reads the PR and does what it needs next.');
+    expect(queuedCommand(q({ kind: 'autopilot' }))).toBe('Adds the Autopilot label, then a sweep: /catalyst:pr-sweep 3.');
+    expect(queuedCommand(q({ kind: 'comment', text: 'fix the test' }))).toBe('The AI gets this comment as its task.');
+  });
+});

@@ -1,0 +1,479 @@
+/* The chat: three lanes, a quiet feed, a Claude-style composer. Only Genesis tokens; local names carry the tints. @req FR:reactor/chat/read.look */
+.rx-chat {
+  --rx-ag-claude-bg: color-mix(in srgb, var(--gen-color-status-warning-fg) 16%, var(--gen-color-surface-1)); --rx-ag-claude-fg: var(--gen-color-status-warning-fg);
+  --rx-ag-gemini-bg: color-mix(in srgb, var(--gen-color-brand-50) 16%, var(--gen-color-surface-1)); --rx-ag-gemini-fg: var(--gen-color-brand-60);
+  --rx-ag-copilot-bg: color-mix(in srgb, var(--gen-color-accent) 16%, var(--gen-color-surface-1)); --rx-ag-copilot-fg: var(--gen-color-accent-60);
+  --rx-ag-codex-bg: color-mix(in srgb, var(--gen-color-status-success-fg) 16%, var(--gen-color-surface-1)); --rx-ag-codex-fg: var(--gen-color-status-success-fg);
+  --rx-bubble: color-mix(in srgb, var(--gen-color-brand-50) 14%, var(--gen-color-surface-1));
+  --rx-tert: color-mix(in srgb, var(--gen-color-text-secondary) 78%, var(--gen-color-surface-1));
+  --rx-hair: color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent);
+  -webkit-app-region: no-drag; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; box-sizing: border-box; background: var(--gen-color-surface-1); color: var(--gen-color-text-primary);
+  font-size: var(--gen-type-body1-size); line-height: 1.58; container-type: inline-size; position: relative;
+}
+[data-gen-mode='dark'] .rx-chat { --rx-bubble: color-mix(in srgb, var(--gen-color-brand-50) 22%, var(--gen-color-surface-1)); --rx-hair: color-mix(in srgb, var(--gen-color-text-primary) 12%, transparent); }
+.rx-chat button, .rx-chat a, .rx-chat select, .rx-chat textarea { -webkit-app-region: no-drag; }
+
+/* The header: avatar with its presence, the name and the PR, the presence words, and three icon buttons. @req FR:reactor/chat/head.presence @req FR:reactor/chat/tab.header.click */
+.rx-chathead button, .rx-chathead a { -webkit-app-region: no-drag; }
+.rx-chat[data-scrolled] .rx-chathead { border-bottom-color: var(--rx-hair); }
+.rx-chattitle { margin: 0; font-size: var(--gen-type-body1-size); line-height: 18px; font-weight: var(--gen-type-weight-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rx-chatsr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The avatar tile and its presence badge. */
+.rx-av { --rx-d: 24px; position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--rx-d); height: var(--rx-d); border-radius: 50%; background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); }
+.rx-av[data-size='48'] { --rx-d: 48px; }
+.rx-av .rx-avf { box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: inherit; width: 100%; height: 100%; min-width: 0; }
+/* The glyph box is a set part of the circle at every size, so the padding is even on all four sides; no use of the avatar sets its own. */
+.rx-avm { display: flex; align-items: center; justify-content: center; width: calc(var(--rx-d) * 0.66); height: calc(var(--rx-d) * 0.66); }
+/* The mark of Catalyst and of Reactor fills its box, so the box is two thirds of the circle. @req FR:reactor/chat/read.look.avatar.mark.size */
+.rx-av[data-agent='reactor'] .rx-avm, .rx-av[data-agent='catalyst'] .rx-avm, .rx-av[data-agent='claude'] .rx-avm { width: calc(var(--rx-d) * 2 / 3); height: calc(var(--rx-d) * 2 / 3); }
+.rx-avm svg { display: block; width: 100%; height: auto; max-height: 100%; }
+.rx-av[data-agent='reactor'], .rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'], .rx-av[data-agent='agent'] { color: var(--gen-color-text-on-brand); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gen-color-text-on-brand) 14%, transparent); }
+/* The circle is the cyan-to-violet gradient of the mark, from the dark steps of the light ramp (the avatar pins that ramp), so a white glyph reads in both themes. It sits on the Fluent avatar, whose neutral grey would cover anything behind it. */
+/* Literal stops of the light ramp (accent-50 and brand-60): a var would resolve in the dark mode of the page, to pastels, and a plain div has nothing for a component style to override. */
+.rx-av { --rx-avbg: linear-gradient(135deg, rgb(0 102 112), rgb(92 50 166)); }
+.rx-av[data-agent='reactor'] .rx-avf, .rx-av[data-agent='catalyst'] .rx-avf, .rx-av[data-agent='claude'] .rx-avf, .rx-av[data-agent='agent'] .rx-avf { background: var(--rx-avbg); color: var(--gen-color-text-on-brand); }
+.rx-av .rx-toriico { width: 100%; height: 100%; }
+.rx-av[data-agent='gemini'] { background: var(--rx-ag-gemini-bg); color: var(--rx-ag-gemini-fg); }
+.rx-av[data-agent='copilot'] { background: var(--rx-ag-copilot-bg); color: var(--rx-ag-copilot-fg); }
+.rx-av[data-agent='codex'] { background: var(--rx-ag-codex-bg); color: var(--rx-ag-codex-fg); }
+/* The presence dot is 25% of the circle plus its 2px ring, at the corner of the circle box, so it is never clipped. */
+.rx-av .rx-avb { position: absolute; inset-block-end: 0; inset-inline-end: 0; width: calc(var(--rx-d) * 0.25 + 4px); height: calc(var(--rx-d) * 0.25 + 4px); box-sizing: border-box; border-radius: 50%; border: 2px solid var(--gen-color-surface-1); background: var(--gen-color-text-secondary); }
+.rx-av[data-size='24'] .rx-avb { display: none; }
+/* The agent chip has no status dot in its text: its presence is the badge. @req FR:reactor/chat/presence.show */
+.rx-agentchip .rx-av .rx-avb { display: block; }
+.rx-hdav { display: inline-flex; flex: none; border-radius: 50%; }
+.rx-hdav:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
+/* The header icon: a clear badge at its corner with a ring in the header color, never cut off; a working agent pulses the badge only. @req FR:reactor/chat/head.icon */
+.rx-hdav { position: relative; overflow: visible; }
+@keyframes rx-pulsebadge { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes rx-arc { to { transform: rotate(360deg); } }
+
+/* The feed: no box, the page behind it. */
+.rx-chatlogw { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.rx-chatlog { flex: 1 1 auto; overflow-y: auto; overflow-anchor: none; display: flex; flex-direction: column; gap: var(--gen-space-xs); padding: var(--gen-space-l) var(--gen-space-l) var(--gen-space-l); padding-block-end: var(--gen-space-xxxl); box-sizing: border-box; scroll-padding: 16px; }
+/* The feed uses the whole pane: no centered column. @req FR:reactor/chat/read.look.align */
+@container (min-width: 640px) { .rx-chatlog { padding: var(--gen-space-l); } .rx-composer { margin-inline: var(--gen-space-m); } }
+.rx-chatmsg { position: relative; box-sizing: border-box; outline: none; border-radius: 8px; min-width: 0; }
+.rx-chatmsg:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
+.rx-chatmsg[data-head] { margin-block-start: var(--gen-space-m); }
+.rx-chatmsg[data-look='me'] { align-self: flex-end; margin-block-start: var(--gen-space-m); }
+.rx-mebubble { width: fit-content; max-width: 100%; margin-inline-start: auto; padding: var(--gen-space-s) var(--gen-space-m); border-radius: var(--gen-radius-m); background: var(--rx-bubble); box-sizing: border-box; }
+.rx-chatmsg[data-look='me'] p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rx-chatmsg[data-queued] { color: var(--gen-color-text-secondary); }
+.rx-queuednote { display: block; margin-block-start: var(--gen-space-xxs); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); text-align: end; }
+.rx-agenthead { display: flex; align-items: center; height: 24px; margin-block-end: 0; }
+.rx-agentname { font-size: 13px; line-height: var(--gen-type-body1-line-height); font-weight: var(--gen-type-weight-semibold); }
+.rx-fade { position: relative; overflow-wrap: anywhere; }
+.rx-fade[data-folded] { max-height: 20em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 calc(100% - 48px), transparent); mask-image: linear-gradient(#000 calc(100% - 48px), transparent); }
+.rx-chatmore { min-width: 0; padding: 0 var(--gen-space-xs); font-size: 13px; line-height: var(--gen-type-body1-line-height); font-weight: var(--gen-type-weight-medium); color: var(--gen-color-text-secondary); }
+
+/* Markdown in the feed. */
+.rx-chatmsg .rx-md ul, .rx-chatmsg .rx-md ol { padding-inline-start: var(--gen-space-xl); }
+.rx-chatmsg .rx-md li { margin-block-end: var(--gen-space-xs); }
+.rx-chatmsg .rx-md > :last-child { margin-block-end: 0; }
+.rx-chatmsg .rx-md h1, .rx-chatmsg .rx-md h2, .rx-chatmsg .rx-md h3, .rx-chatmsg .rx-md h4 { margin: var(--gen-space-m) 0 var(--gen-space-xs); font-size: 15px; line-height: var(--gen-type-body2-line-height); font-weight: var(--gen-type-weight-semibold); }
+.rx-chatmsg .rx-md h3, .rx-chatmsg .rx-md h4 { font-size: var(--gen-type-body1-size); }
+.rx-chatmsg .rx-md code { font-family: var(--gen-type-code-family); font-size: 12.5px; line-height: var(--gen-type-body1-line-height); padding: 1px var(--gen-space-xs); border-radius: 4px; background: var(--gen-color-surface-2); }
+.rx-chatmsg .rx-md a { color: var(--gen-color-brand-60); text-decoration: none; }
+[data-gen-mode='dark'] .rx-chatmsg .rx-md a { color: var(--gen-color-brand-70); }
+.rx-chatmsg .rx-md a:hover, .rx-chatmsg .rx-md a:focus-visible { text-decoration: underline; }
+.rx-mdcode { margin-block: var(--gen-space-s); border-radius: 12px; border: 1px solid var(--rx-hair); background: var(--gen-color-surface-2); overflow: hidden; }
+.rx-mdcodehead { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 var(--gen-space-xs) 0 var(--gen-space-m); }
+.rx-mdcodelang { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); font-weight: var(--gen-type-weight-medium); color: var(--rx-tert); }
+.rx-mdcode pre { margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-m); overflow-x: auto; font-family: var(--gen-type-code-family); font-size: 12.5px; line-height: var(--gen-type-body1-line-height); white-space: pre; }
+.rx-mdcode pre code { padding: 0; background: transparent; font-size: inherit; line-height: inherit; }
+.rx-mdcodemore { margin: 0 var(--gen-space-xs) var(--gen-space-xs); font-size: var(--gen-type-caption1-size); }
+.rx-mdcode[data-folded] pre { -webkit-mask-image: linear-gradient(#000 calc(100% - 32px), transparent); mask-image: linear-gradient(#000 calc(100% - 32px), transparent); }
+
+/* Automation: a quiet card under the avatar and name of its sender. */
+.rx-chatmsg[data-look='automation'] { padding-inline-start: var(--gen-space-xxxl); color: var(--gen-color-text-secondary); font-size: 13px; line-height: var(--gen-type-body1-line-height); margin-block-start: var(--gen-space-m); }
+.rx-cardbox { padding: var(--gen-space-s) var(--gen-space-m); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-2); border: 1px solid var(--rx-hair); width: fit-content; max-width: 100%; box-sizing: border-box; }
+.rx-cardhead { display: flex; align-items: center; gap: var(--gen-space-s); min-height: 20px; }
+.rx-cardname { font-weight: var(--gen-type-weight-semibold); }
+.rx-cardcmd { font-family: var(--gen-type-code-family); font-size: var(--gen-type-caption1-size); color: var(--rx-tert); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-cardbody { margin: var(--gen-space-xs) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Tool steps: one 28px row each, silent when done. @req FR:reactor/chat/read.steps */
+.rx-chatmsg[data-look='agent'][data-role='step'], .rx-chatmsg[data-look='agent'][data-role='steps'] { min-height: 28px; }
+.rx-step { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--gen-space-s); width: 100%; min-height: 28px; cursor: pointer; font-size: 13px; line-height: var(--gen-type-body1-line-height); color: var(--gen-color-text-secondary); border-radius: 6px; }
+.rx-step:disabled { cursor: default; }
+.rx-step:hover:not(:disabled), .rx-step:focus-visible { background: var(--rx-hov); }
+.rx-stepico { display: inline-flex; flex: none; color: var(--rx-tert); }
+.rx-stepverb { font-weight: var(--gen-type-weight-medium); flex: none; }
+.rx-steptarget { font-family: var(--gen-type-code-family); font-size: var(--gen-type-caption1-size); color: var(--rx-tert); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
+.rx-stepfail { margin-inline-start: auto; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-status-error-fg); }
+.rx-steprun { margin-inline-start: auto; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--gen-color-brand-50) 30%, transparent); border-top-color: var(--gen-color-brand-50); }
+@media (prefers-reduced-motion: no-preference) { .rx-steprun { animation: rx-arc 0.9s linear infinite; } }
+.rx-stepchev { width: 12px; height: 12px; flex: none; color: var(--rx-tert); transition: transform 0.18s; }
+.rx-step[aria-expanded='true'] .rx-stepchev { transform: rotate(90deg); }
+.rx-stepout { margin: var(--gen-space-xs) 0; padding: var(--gen-space-s) var(--gen-space-m); max-height: 320px; overflow: auto; border-radius: 8px; background: var(--gen-color-surface-2); font-family: var(--gen-type-code-family); font-size: 12.5px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rx-stepbox { position: relative; }
+.rx-stepcopy { position: absolute; inset-block-start: 8px; inset-inline-end: 4px; z-index: 1; }
+.rx-stepfull { display: inline-block; margin-block: var(--gen-space-xxs) var(--gen-space-xs); font-size: var(--gen-type-caption1-size); }
+.rx-stepall { max-height: none; }
+.rx-steplist { padding-inline-start: var(--gen-space-s); }
+.rx-stepcard { margin-block: var(--gen-space-xs); padding: var(--gen-space-xs); border: 1px solid var(--rx-hair); border-radius: 10px; background: var(--gen-color-surface-2); }
+.rx-stepcard .rx-steptarget { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-stepgroup { overflow: hidden; }
+
+/* System rows: centered, no card; an error sits where it happened. @req FR:reactor/chat/states.errors */
+.rx-sysrow { align-self: center; display: flex; align-items: center; gap: var(--gen-space-s); margin-block: var(--gen-space-s); padding: var(--gen-space-xxs) var(--gen-space-s); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); text-align: center; }
+.rx-sysrow[data-icon='error'] { color: var(--gen-color-text-primary); font-size: 13px; line-height: var(--gen-type-body1-line-height); }
+.rx-sysrow[data-icon='error'] .rx-sysico { color: var(--gen-color-status-error-fg); }
+.rx-sysico { display: inline-flex; flex: none; }
+
+/* Thinking: a label with a moving highlight, then a caret in the text; never dots. @req FR:reactor/chat/think */
+.rx-think { position: relative; display: flex; align-items: center; min-height: 24px; padding-inline-start: calc(var(--gen-space-xxxl) + 13px); margin-block-start: var(--gen-space-xs); font-size: 13px; line-height: var(--gen-type-body1-line-height); font-weight: var(--gen-type-weight-medium); }
+.rx-chatmsg + .rx-think { margin-block-start: var(--gen-space-s); }
+/* The atom hangs left of the text column, so the label lines up with the steps above. */
+.rx-thinkspark { position: absolute; inset-inline-start: calc(var(--gen-space-xxxl) - 10px); display: inline-flex; color: var(--gen-color-brand-50); }
+.rx-orbit { stroke-width: 1; opacity: 0.4; }
+.rx-electron { stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 1 99; }
+.rx-thinklabel { color: var(--gen-color-text-secondary); }
+@media (prefers-reduced-motion: no-preference) {
+  .rx-thinklabel { background: linear-gradient(90deg, var(--gen-color-text-secondary) 30%, var(--gen-color-brand-50) 50%, var(--gen-color-text-secondary) 70%) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: rx-sweep 2s linear infinite; }
+  .rx-electron { animation: rx-orbit linear infinite; }
+  @keyframes rx-orbit { to { stroke-dashoffset: -100; } }
+  .rx-chatmsg:not([data-queued]) { animation: rx-rise 0.16s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .rx-chatmsg[data-streaming] .rx-md > :last-child::after { animation: none; }
+  .rx-chatmsg[data-streaming] .rx-md > :last-child::after { animation: rx-caret 1.06s steps(1) 0.6s infinite; }
+}
+@keyframes rx-sweep { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@keyframes rx-caret { 50% { opacity: 0; } }
+@keyframes rx-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.rx-chatmsg[data-streaming] .rx-md > :last-child::after { content: ''; display: inline-block; width: 2px; height: 1em; margin-inline-start: var(--gen-space-xxs); vertical-align: text-bottom; border-radius: 1px; background: var(--gen-color-brand-50); }
+
+/* States: skeleton, empty, offline, signed out. @req FR:reactor/chat/states.loading @req FR:reactor/chat/states.empty */
+.rx-skel { display: flex; flex-direction: column; gap: var(--gen-space-l); padding: var(--gen-space-l); }
+.rx-skel span { display: block; height: 12px; border-radius: 6px; background: var(--gen-color-surface-2); width: 60%; }
+.rx-skel span:nth-child(2) { width: 40%; }
+.rx-skel span:nth-child(3) { align-self: flex-end; width: 40%; height: 32px; border-radius: 16px; }
+@media (prefers-reduced-motion: no-preference) { .rx-skel span { animation: rx-shimmer 1.2s ease-in-out infinite; } }
+@keyframes rx-shimmer { 50% { opacity: 0.5; } }
+.rx-chatempty { margin: auto; padding: 0 var(--gen-space-l); display: flex; flex-direction: column; align-items: center; gap: var(--gen-space-xs); text-align: center; max-width: 360px; align-self: center; }
+.rx-chatempty .rx-av { margin-block-end: var(--gen-space-m); }
+.rx-emptytitle { margin: 0; font-size: var(--gen-type-body2-size); line-height: 24px; font-weight: var(--gen-type-weight-semibold); }
+.rx-emptysub { margin: 0; font-size: 13px; line-height: var(--gen-type-body1-line-height); color: var(--gen-color-text-secondary); }
+.rx-emptyico { display: inline-flex; margin-block-end: var(--gen-space-s); color: var(--gen-color-text-secondary); }
+.rx-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gen-space-s); margin: var(--gen-space-xl) 0 0; padding: 0; list-style: none; }
+.rx-chip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; height: 32px; padding: 0 var(--gen-space-m); border-radius: 999px; border: 1px solid var(--rx-hair); font-size: 13px; line-height: var(--gen-type-body1-line-height); cursor: pointer; }
+.rx-chip:hover { background: var(--rx-hov); }
+.rx-chip:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
+.rx-chatjump.fui-Button { position: absolute; inset-block-end: 12px; inset-inline-end: 16px; inset-inline-start: auto; margin: 0; width: fit-content; border-radius: 999px; background: var(--gen-color-surface-1); box-shadow: var(--gen-elevation-shadow8); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-medium); }
+.rx-chatjump.fui-Button:hover { background: var(--gen-color-surface-2); }
+
+/* The composer: one raised card. @req FR:reactor/chat/composer.box */
+.rx-composer { position: relative; flex: none; display: flex; flex-direction: column; gap: var(--gen-space-s); margin: 0 var(--gen-space-m) var(--gen-space-m); padding: var(--gen-space-m) var(--gen-space-m) var(--gen-space-s); box-sizing: border-box; border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-raised); box-shadow: var(--gen-elevation-shadow4); transition: border-color 0.15s, box-shadow 0.15s; }
+[data-gen-mode='dark'] .rx-composer { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gen-color-text-primary) 6%, transparent); }
+.rx-composer:focus-within { border-color: color-mix(in srgb, var(--gen-color-brand-50) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gen-color-brand-50) 16%, transparent); }
+.rx-composerbox { width: 100%; box-sizing: border-box; resize: none; border: 0; outline: 0; padding: 0; background: transparent; color: inherit; font-family: var(--gen-type-family); font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body2-line-height); min-height: 22px; max-height: min(40vh, 264px); field-sizing: content; }
+.rx-composerbox::placeholder { color: var(--rx-tert); }
+.rx-composerrow { display: flex; align-items: center; gap: var(--gen-space-xs); min-height: 32px; }
+.rx-composerfill { flex: 1 1 auto; }
+.rx-chat .rx-composersend svg { width: 16px; height: 16px; }
+.rx-composersend { min-width: 32px; width: 32px; height: 32px; padding: 0; }
+.rx-chat .rx-composersend:disabled { background: var(--gen-color-surface-2); color: var(--rx-tert); border-color: transparent; }
+.rx-chat .rx-composersend[data-stop] { background: var(--gen-color-text-primary); color: var(--gen-color-surface-1); border-color: transparent; }
+.rx-planchip { all: unset; display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: 24px; padding: 0 var(--gen-space-s); border-radius: 999px; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); font-weight: var(--gen-type-weight-medium); color: var(--gen-color-brand-60); background: color-mix(in srgb, var(--gen-color-brand-50) 10%, transparent); cursor: pointer; }
+.rx-planchip svg { width: 12px; height: 12px; }
+.rx-strip { margin: -12px -12px 0; padding: var(--gen-space-s) var(--gen-space-m); border-radius: calc(var(--gen-radius-m) - 1px) calc(var(--gen-radius-m) - 1px) 0 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
+.rx-strip[data-tone='warn'] { background: color-mix(in srgb, var(--gen-color-status-warning-fg) 10%, transparent); }
+.rx-strip[data-tone='quiet'] { background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); }
+.rx-chatfiles { display: flex; flex-wrap: wrap; gap: var(--gen-space-s); margin: 0; padding: 0; list-style: none; }
+.rx-filechip { display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: 28px; padding: 0 var(--gen-space-xs) 0 var(--gen-space-s); border-radius: 8px; background: var(--gen-color-surface-2); font-size: var(--gen-type-caption1-size); }
+.rx-filechip button { all: unset; display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; cursor: pointer; }
+.rx-slash { position: absolute; inset-inline: 0; inset-block-end: calc(100% + 4px); margin: 0; padding: var(--gen-space-xs); list-style: none; border-radius: 12px; background: var(--gen-color-surface-raised); border: 1px solid var(--rx-hair); box-shadow: var(--gen-elevation-shadow16); max-height: 192px; overflow: auto; }
+.rx-slashopt { display: flex; align-items: center; height: 32px; padding: 0 var(--gen-space-m); border-radius: 8px; font-family: var(--gen-type-code-family); font-size: 12.5px; cursor: pointer; }
+.rx-slashopt[aria-selected='true'] { background: var(--rx-sel); }
+
+/* Presence on a card, and the inline talk button. */
+.rx-pres { display: inline-flex; align-items: center; gap: 6px; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
+.rx-agentchip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--gen-space-s); min-height: 32px; padding: var(--gen-space-xxs) var(--gen-space-s) var(--gen-space-xxs) var(--gen-space-xxs); border-radius: var(--gen-radius-m); cursor: default; }
+.rx-agentchip:hover { background: var(--gen-color-surface-2); }
+.rx-agentchip:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
+.rx-chiptext { display: inline-flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.rx-chipname { font-weight: var(--gen-type-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-agcard .fui-Card { min-width: 180px; }
+
+/* Tori has a panel of her own, beside the nav, below the top bar; the pane never covers it. @req FR:reactor/chat/tori.panel */
+.rx-tori { position: fixed; inset-block: var(--rx-tori-top, var(--rx-hh)) 0; inset-inline-start: var(--rx-rail-w, 0px); z-index: 5; width: min(440px, 92vw); display: flex; flex-direction: column; background: var(--gen-color-surface-1); border-inline-end: 1px solid var(--gen-color-surface-stroke); box-shadow: var(--gen-elevation-shadow16); -webkit-app-region: no-drag; }
+.rx-tori .rx-chat { flex: 1 1 auto; }
+
+/* Forced colors keep the shapes: borders say what color said. @req FR:reactor/chat/read.look.theme */
+@media (forced-colors: active) {
+  .rx-mebubble { border: 1px solid CanvasText; }
+  .rx-cardbox { border: 1px solid GrayText; }
+  .rx-av { border: 1px solid CanvasText; }
+  .rx-pd[data-state='working'] { background: Highlight; }
+  .rx-pd[data-state='available'] { background: CanvasText; }
+  .rx-pd[data-state='waiting'] { background: Mark; }
+  .rx-chatmsg:focus-visible { outline-color: Highlight; }
+  .rx-thinklabel { color: CanvasText; -webkit-text-fill-color: CanvasText; animation: none; }
+  .rx-chatmsg[data-streaming] .rx-md > :last-child::after { background: Highlight; }
+  .rx-composersend:not(:disabled) { background: ButtonFace; color: ButtonText; border: 1px solid ButtonText; }
+}
+
+/* The header sits in the row of the address bar, or above the feed in the panel of Tori. @req FR:reactor/chat/tab.pr.top */
+.rx-chathead { -webkit-app-region: no-drag; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--gen-space-xs); }
+.rx-chathead:not([data-in]) { flex: none; height: 48px; padding: 0 var(--gen-space-s) 0 var(--gen-space-m); box-sizing: border-box; border-bottom: 1px solid transparent; }
+.rx-chat[data-scrolled] .rx-chathead:not([data-in]) { border-bottom-color: var(--rx-hair); }
+.rx-chathost { padding-inline-start: var(--gen-space-m); }
+.rx-chatfill { flex: 1 1 auto; }
+.rx-chatbody { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.rx-chatbody .rx-chat { flex: 1 1 auto; }
+.rx-chattitle { padding-inline-start: var(--gen-space-xs); }
+.rx-presicon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; color: var(--gen-color-text-secondary); border-radius: 50%; }
+.rx-presicon:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
+
+/* Each voice has its own container and color, so it is clear who said what. @req FR:reactor/chat/read.look */
+.rx-chat { --rx-agentbg: color-mix(in srgb, var(--gen-color-status-info-fg) 7%, var(--gen-color-surface-1)); --rx-agentln: color-mix(in srgb, var(--gen-color-status-info-fg) 24%, transparent); }
+.rx-chat[data-agent='tori'] { --rx-agentbg: color-mix(in srgb, var(--gen-color-accent) 8%, var(--gen-color-surface-1)); --rx-agentln: color-mix(in srgb, var(--gen-color-accent) 28%, transparent); }
+.rx-avslot { position: absolute; inset-inline-start: 0; inset-block-start: 0; }
+.rx-chatmsg[data-look='agent'] { padding-inline-start: var(--gen-space-xxxl); }
+.rx-bubble { padding: var(--gen-space-s) var(--gen-space-m); border-radius: var(--gen-radius-m); background: var(--rx-agentbg); border: 1px solid var(--rx-agentln); }
+.rx-intro { display: flex; flex-direction: column; align-items: center; gap: var(--gen-space-s); text-align: center; }
+.rx-agenthead { margin-block-end: var(--gen-space-xs); }
+.rx-bubble { width: fit-content; max-width: 100%; box-sizing: border-box; }
+.rx-chatmsg[data-look='automation'] { padding-inline-start: var(--gen-space-xxxl); }
+.rx-chatmsg .rx-md p, .rx-chatmsg .rx-md ul, .rx-chatmsg .rx-md ol { margin: 0 0 0.75em; }
+.rx-chatmsg .rx-md li { margin-block-end: 0.25em; }
+.rx-chatmsg .rx-md > :last-child { margin-block-end: 0; }
+.rx-fade { max-width: none; }
+
+/* A table keeps its headers on one line and scrolls sideways inside the message. @req FR:reactor/chat/read.tables */
+.rx-mdtable { max-width: 100%; overflow-x: auto; margin-block: var(--gen-space-xs) 0.75em; border-radius: var(--gen-radius-s); border: 1px solid var(--rx-hair); }
+.rx-mdtable:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
+.rx-mdtable table { border-collapse: collapse; width: max-content; min-width: 100%; font-size: 13px; line-height: var(--gen-type-body1-line-height); }
+.rx-mdtable th, .rx-mdtable td { padding: 6px var(--gen-space-m); text-align: start; white-space: nowrap; border-bottom: 1px solid var(--rx-hair); }
+.rx-mdtable tbody tr:last-child td { border-bottom: 0; }
+.rx-mdtable th { white-space: nowrap; font-weight: var(--gen-type-weight-semibold); background: var(--gen-color-surface-2); color: var(--gen-color-text-primary); }
+.rx-mdtable td { white-space: normal; min-width: 8ch; }
+.rx-mdtable .rx-num { text-align: end; font-variant-numeric: tabular-nums; }
+
+/* One pill for the model and the effort. @req FR:reactor/chat/composer.model */
+.rx-modelpill { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: 28px; padding: 0 var(--gen-space-s); border-radius: var(--gen-radius-m); color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); font-weight: var(--gen-type-weight-medium); cursor: pointer; max-width: 200px; }
+.rx-modelpill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-modelpill:hover:not(:disabled) { background: var(--rx-hov); color: var(--gen-color-text-primary); }
+.rx-modelpill:focus-visible { outline: 2px solid var(--gen-color-brand-50); }
+.rx-modelpill svg { width: 12px; height: 12px; flex: none; }
+.rx-menuh { padding: 6px var(--gen-space-m) var(--gen-space-xxs); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
+
+.rx-posttime { margin-inline-start: var(--gen-space-s); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); font-weight: var(--gen-type-weight-regular); color: var(--gen-color-text-secondary); }
+.rx-mehead { justify-content: flex-end; height: 18px; }
+.rx-mehead .rx-posttime { margin-inline-start: 0; }
+.rx-kindpill { flex: none; padding: 0 var(--gen-space-s); border-radius: 999px; height: 18px; line-height: 18px; font-size: 11px; font-weight: var(--gen-type-weight-medium); color: var(--gen-color-text-secondary); background: var(--gen-color-surface-2); border: 1px solid var(--rx-hair); white-space: nowrap; }
+
+.rx-toriico { display: block; width: 20px; height: 20px; color: currentColor; }
+.rx-tori[data-docked] { box-shadow: none; }
+html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92vw); }
+.rx-tori[data-docked] { inset-block-start: 0; }
+
+/* Tori's watch: the offer, the Auto-sweep action, the cap line, and the log as folded rows. @req FR:reactor/chat/tori.activity */
+.rx-trl { display: grid; gap: var(--gen-space-s); padding: 0 var(--gen-space-xs); }
+.rx-trl-card { padding: var(--gen-space-s) var(--gen-space-m); border-radius: var(--gen-radius-l); background: var(--rx-agentbg); border: 1px solid var(--rx-agentln); }
+.rx-trl-card p { margin: 0 0 var(--gen-space-s); }
+.rx-trl-row { display: flex; gap: var(--gen-space-s); }
+.rx-trl-cap { margin: 0; font-size: 13px; color: var(--gen-color-text-secondary); }
+.rx-newdiv { display: flex; align-items: center; gap: var(--gen-space-s); margin: var(--gen-space-xs) 0; color: var(--gen-color-status-error-fg); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); }
+.rx-newdiv::before, .rx-newdiv::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: .5; }
+.rx-desktopw { display: inline-flex; }
+/* A rule across the feed with the day centered on it; the label has the pane background, so the line stops at the text. @req FR:reactor/chat/read.dateline */
+.rx-dateline { position: relative; display: flex; justify-content: center; align-items: center; margin: var(--gen-space-m) 0 var(--gen-space-s); }
+.rx-dateline::before { content: ''; position: absolute; inset-inline: 0; inset-block-start: 50%; border-block-start: 1px solid var(--rx-hair); }
+.rx-dateline span { position: relative; padding: 0 var(--gen-space-m); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); background: var(--gen-color-surface-1); }
+.rx-trl-group { display: grid; gap: var(--gen-space-xxs); }
+.rx-swb { position: static; display: inline-block; flex: none; }
+.rx-swref { font-weight: var(--gen-type-weight-semibold); }
+.rx-swst { color: var(--gen-color-text-secondary); display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.rx-swit { white-space: nowrap; }
+.rx-agentbar { display: flex; align-items: center; gap: var(--gen-space-s); padding: var(--gen-space-xs) var(--gen-space-l) var(--gen-space-s); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); min-width: 0; }
+.rx-modepill { flex: none; padding: 1px var(--gen-space-s); border-radius: var(--gen-radius-pill); border: 1px solid var(--rx-hair); font-weight: var(--gen-type-weight-medium); }
+.rx-agentstatus { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-swun { font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
+.rx-swun[data-level='needs-you'] { color: var(--gen-color-brand-50); }
+.rx-tc[data-level='fyi'] { background: var(--gen-color-neutral-40); }
+.rx-tc[data-level='needs-you'] { background: var(--gen-color-brand-50); color: var(--rx-on-brand); }
+.rx-tile[aria-pressed=true] .rx-tc[data-level] { background: var(--rx-seg-fill); }
+.rx-swask { padding: 6px var(--gen-space-m) var(--gen-space-xxs); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
+.rx-slashopt { gap: var(--gen-space-m); }
+.rx-slashname { flex: none; }
+.rx-slashdesc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--gen-type-family); font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+.rx-says { align-self: center; white-space: pre-line; max-width: 100%; }
+.rx-emptytitle, .rx-emptysub { text-wrap: balance; max-width: 34ch; margin-inline: auto; }
+.rx-chatempty { text-align: center; }
+.rx-composerbox::placeholder { text-wrap: balance; }
+
+/* A question of the agent, as a card in the thread. @req FR:reactor/chat/ask.question */
+.rx-qcard { display: flex; flex-direction: column; gap: var(--gen-space-m); align-self: flex-start; max-width: min(72%, 560px); min-width: min(100%, 260px); box-sizing: border-box; padding: var(--gen-space-m) 14px; border-radius: 12px; background: var(--gen-color-surface-2); border: 1px solid var(--rx-hair); text-align: start; }
+.rx-askchip { padding: 1px var(--gen-space-s); border-radius: var(--gen-radius-pill); border: 1px solid var(--rx-hair); font-size: 11px; line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
+.rx-qcancel { margin-inline-start: var(--gen-space-xs); vertical-align: middle; }
+
+/* Every block is pinned to its side, with one max width: the owner and Reactor on the right, the rest on the left. @req FR:reactor/chat/read.side */
+.rx-chat { --rx-blockmax: 90%; }
+.rx-chatmsg { text-align: start; }
+.rx-chatmsg[data-look='me'] { align-self: flex-end; max-width: var(--rx-blockmax); min-width: 0; }
+.rx-chatmsg[data-look='agent'] { align-self: flex-start; max-width: var(--rx-blockmax); }
+.rx-chatmsg[data-look='agent'][data-role='steps'] { width: calc(var(--rx-blockmax) - 32px); max-width: calc(100% - 32px); }
+.rx-chatmsg[data-look='automation'] { align-self: flex-start; max-width: var(--rx-blockmax); }
+.rx-think { align-self: flex-start; }
+.rx-chatmsg pre { max-width: 100%; overflow-x: auto; }
+
+/* The presence badge on the Chat tab, and the note of a reply anchored to it. @req FR:reactor/chat/presence.toggle @req FR:reactor/chat/notify.reply */
+/* The dot sits snug to the label: the gap of the segment button (the xs space token) is the only space. @req FR:reactor/chat/presence.toggle */
+.rx-segpres { display: inline-flex; align-items: center; }
+/* The shared presence dot, with the colors of the avatar badge: working is the brand color, never red. @req FR:reactor/chat/presence.toggle */
+.rx-replynote { padding: 0; max-width: 280px; }
+.rx-replybtn { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--gen-space-xxs); padding: var(--gen-space-s) var(--gen-space-m); cursor: pointer; width: 100%; font-size: 13px; line-height: 18px; }
+.rx-replybtn span { color: var(--gen-color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-replybtn:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }
+.rx-asknone { padding-block: 6px; }
+.rx-asknone svg { flex: none; }
+/* A code block scrolls inside its block and never wraps; the page rule for `.rx-md pre` would wrap it. @req FR:reactor/chat/read.side */
+.rx-chatmsg .rx-mdcode pre { white-space: pre; overflow-x: auto; }
+/* The composer shows one focus ring, on its frame, not a second one on the box inside. @req FR:reactor/chat/composer.focus */
+.rx-composer .rx-composerbox:focus-visible { outline: none; box-shadow: none; }
+/* A long group label shrinks with an ellipsis, so its chevron stays in view. @req FR:reactor/chat/read.steps.group */
+.rx-stepgroup .rx-stepverb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A message never shrinks below its content: a step group has a min-height, so in the column of the feed it would shrink to it and an open group would draw over the next message. @req FR:reactor/chat/read.steps.group */
+.rx-chatmsg { flex-shrink: 0; }
+/* The one presence dot: its color comes from its state, on every surface. Red is never a presence color. @req FR:reactor/chat/presence.map */
+.rx-pd { display: inline-block; flex: none; width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; background: var(--gen-color-text-secondary); }
+.rx-pd[data-state='available'] { background: var(--gen-color-status-success-fg); }
+.rx-pd[data-state='working'] { background: var(--gen-color-brand-50); }
+.rx-pd[data-state='waiting'] { background: var(--gen-color-status-warning-fg); }
+.rx-pd[data-state='offline'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--gen-color-text-secondary); }
+.rx-avb[data-state='offline'] { background: var(--gen-color-surface-1); box-shadow: inset 0 0 0 2px var(--gen-color-text-secondary); }
+@media (prefers-reduced-motion: no-preference) { .rx-pd[data-state='working'] { animation: rx-pulsebadge 1.6s ease-in-out infinite; } }
+.rx-chipstatus { display: inline-flex; align-items: center; gap: 6px; }
+.rx-replydot { vertical-align: middle; }
+/* A notice with an action wraps the action under the text, and its label is never cut. @req FR:reactor/chat/read.empty.none */
+.rx-sysrow { flex-wrap: wrap; justify-content: center; }
+.rx-sysrow .fui-Button { flex: none; min-width: max-content; }
+/* The copy button sits at the top end of the bubble and shows on hover or focus. @req FR:reactor/chat/read.copy */
+.rx-bubble { position: relative; }
+.rx-msgcopy { position: absolute; inset-block-start: 4px; inset-inline-end: 4px; opacity: 0; min-width: 0; }
+.rx-bubble:hover .rx-msgcopy, .rx-msgcopy:focus-visible, .rx-chatmsg:focus-within .rx-msgcopy { opacity: 1; }
+/* Markdown edges: long links and code wrap inside the block, a quote has a rule, a task item has its box. @req FR:reactor/chat/read.markdown.edges */
+.rx-chatmsg .rx-md a, .rx-chatmsg .rx-md code { overflow-wrap: anywhere; }
+.rx-chatmsg .rx-md blockquote { margin: 6px 0; padding-inline-start: 10px; border-inline-start: 3px solid var(--rx-hair); color: var(--gen-color-text-secondary); }
+.rx-chatmsg .rx-md blockquote > p { margin: 0; }
+.rx-chatmsg .rx-md hr { border: 0; border-top: 1px solid var(--rx-hair); margin-block: 10px; }
+.rx-chatmsg .rx-md del { color: var(--gen-color-text-secondary); }
+.rx-chatmsg .rx-md li.rx-task { list-style: none; margin-inline-start: -20px; }
+.rx-chatmsg .rx-md li.rx-task > input { margin-inline: 0 6px; vertical-align: -1px; }
+/* The feed anchors its older pages by hand, so the browser does not move it twice. @req FR:reactor/chat/read.history.anchor */
+.rx-chatlog { overflow-anchor: none; }
+/* A row outside the viewport skips its layout and paint, so a long history stays cheap to add to. @req FR:reactor/chat/read.perf */
+.rx-chatlog > .rx-chatmsg:not(:focus-within):not([data-streaming]) { content-visibility: auto; contain-intrinsic-size: auto 64px; }
+
+/* The context of a chat of Tori: the PR she helps with, and the prompts above the composer. @req FR:reactor/chat/tori.context */
+.rx-toricx { display: flex; flex-direction: column; gap: var(--gen-space-s); }
+.rx-toricx .rx-chips { margin: 0; justify-content: flex-start; }
+.rx-cx { display: flex; align-items: center; gap: var(--gen-space-xs); min-width: 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
+.rx-cx .rx-si { display: inline-flex; flex: none; }
+.rx-cx .rx-si svg { width: 16px; height: 16px; }
+.rx-cxname { display: inline-flex; gap: var(--gen-space-xs); min-width: 0; }
+.rx-cxname:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
+.rx-cxlabel { flex: none; color: var(--gen-color-text-secondary); }
+.rx-cxvalue { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-cxcard { display: flex; flex-direction: column; gap: var(--gen-space-xs); }
+.rx-thinkhead { position: relative; padding-inline-start: var(--gen-space-xxxl); margin-block-start: var(--gen-space-m); }
+/* The shared question card. @req FR:reactor/chat/ask.card */
+.rx-askmsg .rx-bubble { width: 100%; max-width: 640px; }
+.rx-askmsg .rx-qc .rx-qh { font: inherit; font-weight: var(--gen-type-weight-semibold); margin: 0; }
+.rx-qc .rx-qpicks > .fui-Button { align-self: stretch; justify-content: flex-start; text-align: start; max-width: none; font-weight: var(--gen-type-weight-regular); }
+.rx-qplain { white-space: pre-wrap; }
+.rx-qhint { margin: 0; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+.rx-qown { display: flex; gap: var(--gen-space-s); align-items: flex-start; }
+.rx-qown > :first-child { flex: 1; }
+.rx-qc { display: flex; flex-direction: column; gap: var(--gen-space-s); min-width: 0; }
+.rx-qprogress { margin: 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
+.rx-qh { margin: 0; font-size: 15px; line-height: var(--gen-type-body2-line-height); font-weight: var(--gen-type-weight-semibold); overflow-wrap: anywhere; }
+.rx-qctx { font-size: 13px; line-height: var(--gen-type-body1-line-height); color: var(--gen-color-text-secondary); overflow-wrap: anywhere; }
+.rx-qc .rx-askchip { align-self: flex-start; }
+.rx-qopts { display: flex; flex-direction: column; gap: var(--gen-space-xs); }
+/* One bordered row for each option, and the picked one tinted. @req FR:reactor/decisions/card.layout */
+.rx-qc { max-width: 760px; }
+.rx-qc .rx-qopts > :is(.fui-Radio, .fui-Checkbox) { align-self: stretch; margin: 0; border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); }
+.rx-qc .rx-qopts > :is(.fui-Radio, .fui-Checkbox):hover { background: var(--rx-hov); }
+.rx-qc .rx-qopts > :is(.fui-Radio, .fui-Checkbox):has(input:checked) { border-color: var(--gen-color-brand-50); background: var(--rx-sel); }
+.rx-qc .rx-qopts label, .rx-qc .rx-qopts .rx-qname { color: var(--gen-color-text-primary); }
+.rx-qc + * { margin-block-start: var(--gen-space-m); }
+/* The tag over a question is a quiet label on the left edge of the text, not a chip. */
+.rx-qc .rx-askchip { padding: 0; border: 0; border-radius: 0; font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); text-transform: uppercase; letter-spacing: 0.04em; }
+.rx-qsteps { display: flex; align-items: center; gap: var(--gen-space-xs); }
+.rx-qstep { width: 28px; height: 12px; padding: 0; border: 0; background: linear-gradient(var(--gen-color-surface-stroke) 0 0) center / 100% 4px no-repeat; cursor: pointer; }
+.rx-qstep[data-done] { background-image: linear-gradient(var(--gen-color-brand-50) 0 0); }
+.rx-qstep[aria-current] { background-image: linear-gradient(var(--gen-color-text-primary) 0 0); }
+.rx-qstep:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
+.rx-qsteps .rx-qprogress { margin-inline-start: var(--gen-space-s); }
+/* More context starts on the text edge, and what it holds is nested under its label. */
+.rx-qc .rx-disc-b.fui-Button { min-width: 0; padding-inline: 0; justify-content: flex-start; }
+.rx-qc .rx-disc-r { padding-inline-start: var(--gen-space-xl); }
+/* What belongs to the picked option continues its block. */
+.rx-qc .rx-qopts > :is(.fui-Radio, .fui-Checkbox):has(+ .rx-qsub) { border-end-start-radius: 0; border-end-end-radius: 0; border-block-end: 0; }
+.rx-qc .rx-qsub { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; margin-block-start: calc(-1 * var(--gen-space-xs)); padding: 0 var(--gen-space-m) var(--gen-space-s) var(--gen-space-xxl); border: 1px solid var(--gen-color-brand-50); border-block-start: 0; border-radius: 0 0 var(--gen-radius-m) var(--gen-radius-m); background: var(--rx-sel); }
+.rx-qc .rx-qsub .rx-qnote { padding-inline: 0; }
+.rx-qc .rx-qsub .rx-qelse { align-self: stretch; margin: 0; }
+/* In the row details, the question has its own surface, apart from the facts of the PR. */
+.rx-dt .rx-qc { padding: var(--gen-space-l); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-l); background: var(--gen-color-surface-1); margin-block-end: var(--gen-space-m); }
+.rx-qrec { margin-inline-start: var(--gen-space-xs); padding: 0 var(--gen-space-s); border-radius: var(--gen-radius-pill); border: 1px solid var(--gen-color-brand-50); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); white-space: nowrap; }
+.rx-qlabel { display: flex; flex-direction: column; min-width: 0; }
+.rx-qname { line-height: var(--gen-type-body1-line-height); }
+.rx-qdesc { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
+.rx-qelse { width: 100%; }
+/* The note link sits under the options, never stretched across the card. */
+.rx-qc .rx-qnote { align-self: flex-start; padding-inline: var(--gen-space-s); }
+.rx-qc .rx-qopts > .rx-qnote, .rx-qc .rx-qopts > [data-note] { margin-inline-start: var(--gen-space-xxl); }
+.rx-qact { display: flex; flex-wrap: wrap; gap: var(--gen-space-s); }
+.rx-qmissing { margin: 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
+.rx-qsums { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-xxs); }
+.rx-qsum { display: flex; gap: var(--gen-space-s); width: 100%; padding: var(--gen-space-xxs) 0; border: 0; background: none; color: inherit; font: inherit; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); text-align: start; cursor: pointer; }
+.rx-qsumq { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gen-color-text-secondary); }
+.rx-qsuma { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--gen-type-weight-semibold); }
+.rx-qsum:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
+.rx-qc:focus { outline: none; }
+.rx-qnow { min-width: 0; padding-inline: 6px; }
+
+/* A run of commands lines up with the text in the message box: its border and padding. @req FR:reactor/chat/read.look */
+/* The row keeps the 32px of every sender, so its name lines up; only the commands move in by the border and padding of the box. */
+.rx-chatmsg[data-look='agent'][data-role='step'], .rx-chatmsg[data-look='agent'][data-role='steps'] { padding-inline: var(--gen-space-xxxl) 0; }
+.rx-chatmsg[data-look='agent'][data-role='step'] > :not(.rx-avslot):not(.rx-agenthead), .rx-chatmsg[data-look='agent'][data-role='steps'] > :not(.rx-avslot):not(.rx-agenthead) { margin-inline: 13px; }
+
+/* The folded sections of a report: one quiet line that opens in place. @req FR:reactor/chat/read.report */
+.rx-repsum { all: unset; box-sizing: border-box; display: block; margin-block-start: var(--gen-space-s); padding: var(--gen-space-xs) var(--gen-space-s); border-radius: var(--gen-radius-s); cursor: pointer; font-size: 13px; line-height: var(--gen-type-body1-line-height); color: var(--gen-color-text-secondary); }
+.rx-repsum:hover, .rx-repsum:focus-visible { background: var(--rx-hov); }
+.rx-repsum::before { content: '\25B8'; display: inline-block; margin-inline-end: 6px; transition: transform 0.18s; }
+.rx-repsum[aria-expanded=true]::before { transform: rotate(90deg); }
+
+/* A blocked call is calm: a warn tint on the box, no red. @req FR:reactor/chat/states.blocked */
+.rx-chatmsg[data-tone=warn] .rx-cardbox { background: color-mix(in srgb, var(--gen-color-status-warning-fg) 10%, var(--gen-color-surface-1)); border-color: color-mix(in srgb, var(--gen-color-status-warning-fg) 35%, transparent); }
+
+/* The muted line under a message to the agent: where it stands. @req FR:reactor/chat/read.delivery */
+.rx-delivery { align-self: flex-end; margin-block-start: var(--gen-space-xxs); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
+
+/* The activity rows of a PR: one compact line each, under the header of the sender. @req FR:reactor/chat/read.activity */
+.rx-chatmsg[data-look='activity'] { align-self: flex-start; max-width: var(--rx-blockmax); position: relative; padding-inline-start: var(--gen-space-xxxl); }
+.rx-actrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gen-space-xs) var(--gen-space-s); font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); min-height: 24px; }
+.rx-acticon { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; flex: none; }
+.rx-acttext { min-width: 0; overflow-wrap: anywhere; }
+.rx-actchip { padding: 0 6px; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-2); font-size: var(--gen-type-caption2-size); white-space: nowrap; }
+.rx-actchip[data-state='failed'] { color: var(--gen-color-status-error-fg); }
+.rx-actchip[data-state='held'] { color: var(--gen-color-status-warning-fg); }
+.rx-actreason { flex-basis: 100%; padding-inline-start: var(--gen-space-xxl); color: var(--gen-color-text-secondary); }
+.rx-actdet { flex-basis: 100%; padding-inline-start: var(--gen-space-xxl); display: flex; flex-direction: column; align-items: flex-start; gap: var(--gen-space-xxs); }
+.rx-actdet ul { margin: 0; padding-inline-start: var(--gen-space-l); }
+.rx-actdet dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: var(--gen-space-xxs) var(--gen-space-m); }
+.rx-actdet dl > div { display: contents; }
+.rx-actdet dt { color: var(--gen-color-text-secondary); }
+.rx-actdet dd { margin: 0; overflow-wrap: anywhere; }
+
+/* The confirmation popover: a small surface beside the command that asked. @req FR:reactor/board-page/ui.confirm */
+.rx-confirm { display: flex; flex-direction: column; gap: var(--gen-space-s); width: max-content; max-width: min(360px, calc(100vw - 24px)); padding: var(--gen-space-m) var(--gen-space-l); box-sizing: border-box; }
+.rx-cf-t { font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); font-weight: var(--gen-type-weight-semibold); }
+.rx-cf-b { font-size: 13px; line-height: var(--gen-type-body1-line-height); display: flex; flex-direction: column; gap: var(--gen-space-s); }
+.rx-cf-b p { margin: 0; }
+.rx-cf-a { display: flex; flex-wrap: wrap; gap: var(--gen-space-s); justify-content: flex-end; }
+/* Where the work changes place. @req FR:reactor/chat/activity.place */
+.rx-actsep { justify-content: center; border-top: 1px solid var(--rx-hair); padding-top: var(--gen-space-s); }

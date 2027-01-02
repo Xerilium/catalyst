@@ -1,0 +1,16 @@
+/* Follow-ups: the details field, the board group, and the Comment box option. Genesis values only. */
+.rx-fus { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gen-space-s); }
+.rx-fu { display: grid; gap: var(--gen-space-xxs); }
+.rx-fu-head { display: flex; flex-wrap: wrap; gap: var(--gen-space-s); align-items: baseline; }
+.rx-fu-title { font-weight: var(--gen-type-weight-semibold, 600); overflow-wrap: anywhere; }
+.rx-fu-meta { color: var(--gen-color-text-secondary, inherit); font-size: var(--gen-type-body1-size); }
+.rx-fu-st { font-weight: var(--gen-type-weight-semibold, 600); }
+.rx-fu-brief { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--gen-type-body1-size); }
+.rx-fu-why { overflow-wrap: anywhere; }
+.rx-fu-acts { display: flex; flex-wrap: wrap; gap: var(--gen-space-s); }
+.rx-fu-edit { display: grid; gap: var(--gen-space-s); }
+.rx-fu-edit textarea { width: 100%; min-height: 4.5em; }
+.rx-fur { display: block; padding: var(--gen-space-xs) var(--gen-space-s) var(--gen-space-xs) 2.2rem; }
+.rx-fuo { display: grid; gap: var(--gen-space-s); padding-top: var(--gen-space-s); }
+.rx-fuo-pick { display: flex; flex-wrap: wrap; gap: var(--gen-space-s); align-items: center; }
+.rx-fuo-note { font-size: var(--gen-type-body1-size); overflow-wrap: anywhere; }
