@@ -575,6 +575,44 @@ describe("pr command (reconcile)", () => {
     });
   });
 
+  describe("a PR an app authored", () => {
+    const app = { author: "app/github-actions", assignees: ["someone"] };
+    const states: [string, Partial<Fake>][] = [
+      ["needing review", {}],
+      ["that is a draft", { isDraft: true }],
+      ["needing attention", { threads: [unresolved("rev")] }],
+      ["that needs a live test", { labels: [LIVE_TEST] }],
+    ];
+    const adds = () => edits().filter((e) => /--add-assignee \S*app\//.test(e));
+
+    // @req FR:pull-request-workflow/reconcile.assignment.app
+    // @req FR:pull-request-workflow/reconcile.assignment.app.owners
+    it.each([...states, ["that is ready", { reviews: [approval] }] as [string, Partial<Fake>]])(
+      "assigns the pending code owners, never the app, when %s",
+      async (_, over) => {
+        const pr = await reconcile({ ...app, codeowners: "* @owner @boss", ...over });
+        expect(pr.assignees).toEqual("reviews" in over ? ["boss"] : ["owner", "boss"]);
+        expect(adds()).toEqual([]);
+      },
+    );
+
+    // @req FR:pull-request-workflow/reconcile.assignment.app.none
+    it.each([...states, ["that is ready", { codeowners: "* @owner", reviews: [approval] }] as [string, Partial<Fake>]])(
+      "keeps its assignees when no code owner is pending and it is %s",
+      async (_, over) => {
+        const pr = await reconcile({ ...app, ...over });
+        expect(pr.assignees).toEqual(["someone"]);
+        expect(adds()).toEqual([]);
+      },
+    );
+
+    // @req FR:pull-request-workflow/reconcile.assignment.app
+    // @req FR:pull-request-workflow/reconcile.assignment.blocked
+    it("keeps a blocked PR's assignees", async () => {
+      expect((await reconcile({ ...app, codeowners: "* @owner", labels: [BLOCKED] })).assignees).toEqual(["someone"]);
+    });
+  });
+
   describe("autopilot", () => {
     const ready = { labels: [AUTOPILOT], reviews: [approval] };
 

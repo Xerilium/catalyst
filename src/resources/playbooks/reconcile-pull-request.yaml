@@ -161,6 +161,10 @@ steps:
       # @req FR:pull-request-workflow/reconcile.sync
       # @req FR:pull-request-workflow/reconcile.idempotent
       # @req FR:pull-request-workflow/reconcile.assignment
+      # GitHub can't assign an app, whose login starts with `app/`
+      # @req FR:pull-request-workflow/reconcile.assignment.app
+      # @req FR:pull-request-workflow/reconcile.assignment.app.owners
+      # @req FR:pull-request-workflow/reconcile.assignment.app.none
       # @req FR:pull-request-workflow/reconcile.assignment.author
       # @req FR:pull-request-workflow/reconcile.assignment.ready
       # @req FR:pull-request-workflow/reconcile.assignment.live-test
@@ -178,7 +182,7 @@ steps:
           - "${{ get('ready') ? '' : get('labels').ready }}"
           - "${{ get('info-needed') ? get('labels').needsTriage : '' }}"
           - "${{ get('on-autopilot') ? '' : get('labels').finalized }}"
-        assignees: "${{ get('pr').labels.concat(get('tagged-labels')).includes(get('labels').blocked) ? null : get('pr').isDraft || get('attention') ? [get('pr').author] : get('ready') || get('live-test') ? [get('pr').author].concat(get('pr').pendingCodeOwners) : get('pr').pendingCodeOwners }}"
+        assignees: "${{ get('pr').labels.concat(get('tagged-labels')).includes(get('labels').blocked) ? null : get('pr').author.startsWith('app/') ? (get('pr').pendingCodeOwners.length ? get('pr').pendingCodeOwners : null) : get('pr').isDraft || get('attention') ? [get('pr').author] : get('ready') || get('live-test') ? [get('pr').author].concat(get('pr').pendingCodeOwners) : get('pr').pendingCodeOwners }}"
 
       # What changed, from the PR as it was read and as the edit left it
       # @req FR:pull-request-workflow/reconcile.dry-run
