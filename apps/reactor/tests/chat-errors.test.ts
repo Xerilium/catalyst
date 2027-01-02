@@ -14,10 +14,10 @@ describe('the chat error, in what happened, why, and what next', () => {
     expect(plainError(new Error('binary exists but failed to launch. The spawn failed (ENOENT) because its working directory does not exist: /x'))).toEqual({ text: 'The working folder of this chat is missing. Try again.', next: 'Try again' });
   });
   it('names a usage limit alone', () => {
-    expect(plainError(new Error('Claude AI usage limit reached'))).toEqual({ text: 'Your Claude usage limit is reached. Try again after it resets.', next: 'Try again' });
+    expect(plainError(new Error('Claude AI usage limit reached'))).toEqual({ text: 'Your Claude usage limit is reached. It resets later.', next: 'Try again' });
   });
   it.each(['overloaded_error', 'HTTP 529', 'rate limit exceeded', 'no capacity'])('names a busy Claude alone: %s', (m) => {
-    expect(plainError(new Error(m))).toEqual({ text: 'Claude is busy. Try again in a minute.', next: 'Try again' });
+    expect(plainError(new Error(m))).toEqual({ text: 'Claude is busy. Give it a minute.', next: 'Try again' });
   });
   it('says it does not know the cause when it does not, and never says agent', () => {
     const e = plainError(new Error('boom'));

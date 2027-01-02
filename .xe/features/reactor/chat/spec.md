@@ -311,6 +311,7 @@ Project Maintainer needs every state of the chat to look finished.
   - **FR:a11y.focus** (P2): When Esc closes the chat panel from inside it, focus MUST return to the Chat toggle
   - **FR:read.history.anchor** (P2): When an older page loads above the viewport, the message the owner reads MUST stay where it is
   - **FR:read.retry** (P2): When a chat fails to open and names no next action, the chat MUST offer Try again
+    - **FR:read.retry.once** (P2): A chat error with a Try again action MUST NOT also say to try again in its text
   - **FR:read.history.step** (P2): An older page MUST hold fewer rows than the first page, so the frame that draws it stays short
   - **FR:a11y.ask** (P2): An open ask MUST be announced once in the polite status region, and each free-text box of the card MUST name its question
   - **FR:read.markdown.edges** (P2): A message MUST render a blockquote, a rule, strikethrough, task items as read-only checkboxes, nested and loose lists, and long links and code inside its block; an image MUST show as a link and never load

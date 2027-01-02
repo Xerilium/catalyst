@@ -12,7 +12,7 @@ export function plainError(e: unknown): ChatError {
   // The SDK reports a missing folder as ENOENT too, which is not a missing install.
   if (/working directory does not exist/i.test(s)) return { text: 'The working folder of this chat is missing. Try again.', next: 'Try again' };
   if (/ENOENT|not installed|executable not found/i.test(s)) return { text: 'Claude Code is not installed. Install it, then try again.', next: 'Try again' };
-  if (/usage limit/i.test(s)) return { text: 'Your Claude usage limit is reached. Try again after it resets.', next: 'Try again' };
-  if (/rate.?limit|overloaded|\b529\b|no capacity/i.test(s)) return { text: 'Claude is busy. Try again in a minute.', next: 'Try again' };
+  if (/usage limit/i.test(s)) return { text: 'Your Claude usage limit is reached. It resets later.', next: 'Try again' };
+  if (/rate.?limit|overloaded|\b529\b|no capacity/i.test(s)) return { text: 'Claude is busy. Give it a minute.', next: 'Try again' };
   return { text: 'The AI stopped, and Reactor does not know why. Try again.', next: 'Try again' };
 }

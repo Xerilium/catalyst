@@ -143,7 +143,8 @@ function SysRow({ text, icon, action, alert }: { text: string; icon: 'info' | 'e
   return (
     <div className="rx-sysrow" data-icon={icon} role={alert ? 'alert' : undefined}>
       <span className="rx-sysico" aria-hidden>{icon === 'error' ? <ErrorCircle16Regular /> : icon === 'lock' ? <LockClosed16Regular /> : <Chat16Regular />}</span>
-      <span>{text}</span>
+      {/* The button says it, so the words do not. @req FR:reactor/chat/read.retry.once */}
+      <span>{action?.label === S.retryNow ? text.replace(/, then try again\.$/, '.').replace(/ Try again\.$/, '') : text}</span>
       {action && <Button size="small" appearance="transparent" onClick={action.run}>{action.label}</Button>}
     </div>
   );

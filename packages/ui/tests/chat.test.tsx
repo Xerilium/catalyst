@@ -328,6 +328,16 @@ describe('chat panel', () => {
     await user.click(await screen.findByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(document.activeElement).toBe(menu));
   });
+  // @req FR:reactor/chat/read.retry.once
+  it.each([
+    ['The AI stopped, and Reactor does not know why. Try again.', 'The AI stopped, and Reactor does not know why.'],
+    ['Claude Code is not installed. Install it, then try again.', 'Claude Code is not installed. Install it.'],
+  ])('says "try again" only on the button: %s', async (text, shown) => {
+    rig(base({ error: { text, next: 'Try again' } }));
+    const row = (await screen.findByRole('button', { name: 'Try again' })).closest('.rx-sysrow')!;
+    expect(row).toHaveTextContent(`${shown}Try again`, { normalizeWhitespace: true });
+    expect(row.textContent).toBe(`${shown}Try again`);
+  });
   // @req FR:reactor/chat/read.markdown
   // @req FR:reactor/chat/read.code
   it('renders headings, tables, and code blocks with the language, a Copy button that says Copied, and a fold for a long block', async () => {
