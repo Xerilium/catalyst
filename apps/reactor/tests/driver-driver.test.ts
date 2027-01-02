@@ -4437,6 +4437,21 @@ describe('a ready Autopilot PR', () => {
   };
   const settle = async (r: ReturnType<typeof rig>) => { await r.driver.tick(); await flush(); await r.driver.tick(); await flush(); };
 
+  // @req FR:reactor/sweep-driver/merge.read.keep
+  it('sweeps once more for a comment marked as swept with no record that a sweep read it', async () => {
+    const first = rig();
+    writeFileSync(join(first.dir, 'driver.json'), JSON.stringify({ paused: false, tries: {}, installFixes: { 'read:o/r#8': '500' } }));
+    const m = merger(() => ({ merged: false, unread: 500 }));
+    const r = rig({ dir: first.dir, board: () => rows(), executors: [m.ex] });
+    await settle(r);
+    await settle(r);
+    expect(m.started).toHaveLength(1);
+    m.started[0]!.finish({ status: 'done', report: 'Read.' });
+    await flush();
+    await settle(r);
+    await settle(r);
+    expect(m.started).toHaveLength(1);
+  });
   // @req FR:reactor/sweep-driver/run.threads
   it('queues one more pass for each head while threads stay open after a run', async () => {
     const m = merger(() => ({ merged: false }));

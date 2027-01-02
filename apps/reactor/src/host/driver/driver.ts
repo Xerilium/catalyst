@@ -1111,12 +1111,13 @@ export function createDriver(d: DriverDeps): Driver {
   const readRan = (k: string, read: string, failed: boolean) => {
     const [before] = (installFixes.get(`readfail:${k}`) ?? '').split(':');
     if (failed && before !== read) installFixes.set(`readfail:${k}`, `${read}:${clock.now()}`);
-    else { installFixes.set(`read:${k}`, read); installFixes.delete(`readfail:${k}`); }
+    else { installFixes.set(`read:${k}`, read); installFixes.delete(`readfail:${k}`); if (!installFixes.has(`swept:${k}`)) installFixes.set(`swept:${k}`, '0'); }
     // The run record is pruned, so the comment a sweep read well is kept here. @req FR:reactor/sweep-driver/merge.read.keep
     if (!failed && Number(read) > Number(installFixes.get(`swept:${k}`) ?? 0)) installFixes.set(`swept:${k}`, read);
   };
   const readDue = (k: string, unread: string) => {
-    if (installFixes.get(`read:${k}`) === unread) return false;
+    // A mark saved with no swept mark beside it, from before that one was kept, would hold the merge for good: its comment gets one more sweep. @req FR:reactor/sweep-driver/merge.read.keep
+    if (installFixes.get(`read:${k}`) === unread && installFixes.has(`swept:${k}`)) return false;
     const [failedFor, at] = (installFixes.get(`readfail:${k}`) ?? '').split(':');
     return failedFor !== unread || clock.now() - Number(at) >= READ_RETRY_MS;
   };
