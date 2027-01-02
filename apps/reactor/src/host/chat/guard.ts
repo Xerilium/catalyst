@@ -40,7 +40,7 @@ const FILE_TOOLS = new Set(['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'
  * @req FR:reactor/chat/guard.hook
  */
 export function hardRule(tool: string, input: Record<string, unknown>, scripts: (name: string) => string | undefined = () => undefined, untrusted = false): string | undefined {
-  if (tool === 'Bash' && typeof input.command === 'string') return checkCommand(input.command, scripts, 0, undefined, undefined, untrusted)?.replace(/^A run MUST/, 'A chat MUST') ?? secretCommand(input.command);
+  if (tool === 'Bash' && typeof input.command === 'string') return checkCommand(input.command, scripts, 0, undefined, undefined, untrusted && 'chat')?.replace(/^A run MUST/, 'A chat MUST') ?? secretCommand(input.command);
   if (FILE_TOOLS.has(tool)) {
     const f = input.file_path ?? input.notebook_path;
     if (typeof f === 'string' && secretPath(f)) return 'A chat MUST NOT read, print, or write a secret.';
@@ -199,7 +199,7 @@ export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: 
   if (o.untrusted && tool !== 'Bash' && tool !== 'AskUserQuestion' && tool !== 'mcp__reactor__read_web_page' && !READ_TOOLS.has(tool)) return ONLY_REPORTS;
   if (tool === 'Bash' && typeof input.command === 'string') {
     // The one check of a PR of another: every command is on the list. @req FR:reactor/chat/guard.untrusted.tools
-    if (o.untrusted) return checkCommand(input.command, scripts, 0, undefined, undefined, true)?.replace(/^A run( MUST)?/, 'A chat$1') ?? secretCommand(input.command);
+    if (o.untrusted) return checkCommand(input.command, scripts, 0, undefined, undefined, 'chat')?.replace(/^A run( MUST)?/, 'A chat$1') ?? secretCommand(input.command);
     // The data of Reactor stays as it is, whatever command writes. @req FR:reactor/sweep-driver/switch.never.hook.writes
     if (o.cwd) {
       const kept = checkWrites(input.command, o.cwd, { home: homedir(), data: reactorDir(), temp: [tmpdir(), '/tmp', '/private/tmp'], real: (p) => resolveReal(p, fs), inside: (f, root) => checkPath(f, root) });

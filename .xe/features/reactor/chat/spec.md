@@ -117,6 +117,7 @@ Project Maintainer needs a chat that never does what the owner forbids, so that 
 - **FR:guard.untrusted** (P0): A chat on an untrusted PR MUST run as `FR:reactor/sweep-driver/switch.untrusted` says for its settings, MCP configuration, and package managers
   - **FR:guard.untrusted.tools** (P0): A chat on an untrusted PR MUST run with the permission mode `default` and MUST only read and report: no file change, no started session, and only the read and comment commands of `FR:reactor/sweep-driver/switch.untrusted.tools`
   > - @req FR:reactor/sweep-driver/switch.untrusted
+  - **FR:guard.untrusted.tools.comment-delete** (P1): A chat on an untrusted PR MUST be able to delete a review comment, so a pending comment can move, and MUST NOT delete a review
 - **FR:guard.ordinary** (P1): Host MUST allow every step that no deny rule refuses, and MUST NOT apply the sweep allow list
 - **FR:guard.push** (P2): Chat MAY push to the branch of the PR, with a lease, and MUST NOT push to the default branch
 - **FR:guard.trailer** (P2): Host MUST tell the agent to end each commit message with the trailer of a sweep run

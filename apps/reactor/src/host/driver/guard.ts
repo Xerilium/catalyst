@@ -15,7 +15,7 @@ import { checkPublish } from './publish';
  * @req FR:reactor/sweep-driver/merge
  * @req FR:reactor/sweep-driver/switch.never
  */
-export function checkCommand(input: string, script: (name: string) => string | undefined, depth = 0, branches: string[] = ['main', 'master'], syntax?: string, untrusted = false): string | undefined {
+export function checkCommand(input: string, script: (name: string) => string | undefined, depth = 0, branches: string[] = ['main', 'master'], syntax?: string, untrusted: boolean | 'chat' = false): string | undefined {
   // The body of a quoted heredoc is data for a program that is no shell. @req FR:reactor/sweep-driver/switch.never.hook.heredoc
   // `command` is what every rule reads; `shell` is what the shell syntax rules read.
   const split = (text: string): [string, string] => {
@@ -169,7 +169,7 @@ export function checkCommand(input: string, script: (name: string) => string | u
     if (/\/(?:actions|dependabot|codespaces)\/secrets|\/collaborators|\/hooks\b|\/keys\b|\/rulesets|\/branches\/[^\s\/]+\/protection|\/(?:actions\/)?permissions\b|\/environments\b/i.test(m[1]!) || /(?:-X|--method)[\s=]*DELETE[^\n]*\brepos\/[^\s\/]+\/[^\s\/]+(?:\s|$)/i.test(m[1]!)) return 'A run MUST NOT change secrets, settings, permissions, or delete a repo with gh api.';
   }
   // Every command of the text is on the list, whatever the rules above let through. @req FR:reactor/sweep-driver/switch.untrusted.tools
-  if (untrusted && syntax === undefined && depth === 0) { const why = checkReadOnly(input); if (why) return why; }
+  if (untrusted && syntax === undefined && depth === 0) { const why = checkReadOnly(input, untrusted === 'chat'); if (why) return why; }
   if (depth >= 3) return undefined;
   // A script runs what its package says, so check that too.
   // Every word after the package manager that names a script counts, so flags such as `--filter x` hide none.
@@ -340,7 +340,7 @@ export function lexShell(text: string): { commands: ShellCommand[]; comments: [n
  * @req FR:reactor/chat/guard.untrusted.tools
  * @req FR:reactor/sweep-driver/switch.untrusted.tools
  */
-export function checkReadOnly(input: string): string | undefined {
+export function checkReadOnly(input: string, chat = false): string | undefined {
   const NO = 'This PR is by another person, so AI must not run scripts or the code of the PR. Reading, commenting, reviewing, approving, and publishing your pending review are allowed.';
   const GIT = 'A run on a PR the owner did not write MUST only read with git and find.';
   const API = 'A run on a PR the owner did not write MUST only comment, review, reply, or react with gh api.';
@@ -392,7 +392,7 @@ export function checkReadOnly(input: string): string | undefined {
         // A comment or a comma may stand between a name and its input.
         const bare = query.replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"/g, '""').replace(/#[^\n\r]*/g, ' ').replace(/,/g, ' ');
         const names = [...bare.matchAll(/(\w+)\s*\(\s*input\s*:/g)].map((x) => x[1]!);
-        if (!names.length || names.some((n) => !/^(?:addPullRequestReview\w*|submitPullRequestReview|updatePullRequestReview\w*|addComment|updateIssueComment|addReaction|resolveReviewThread|unresolveReviewThread|minimizeComment)$/.test(n))) return API;
+        if (!names.length || names.some((n) => !/^(?:addPullRequestReview\w*|submitPullRequestReview|updatePullRequestReview\w*|addComment|updateIssueComment|addReaction|resolveReviewThread|unresolveReviewThread|minimizeComment)$/.test(n) && !(chat && n === 'deletePullRequestReviewComment'))) return API;
       }
       return undefined;
     }
