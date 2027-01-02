@@ -6,8 +6,8 @@
 // @req FR:playbook-actions-git/repository.info
 // @req FR:playbook-actions-git/common.result-structure
 
-import { GitHubActionBase } from './base';
-import type { GitHubRepoConfig, GitHubRepoResult, RepoData } from './types';
+import { GitHubActionBase } from './base.js';
+import type { GitHubRepoConfig, GitHubRepoResult, RepoData } from './types.js';
 
 /**
  * Action to get GitHub repository information

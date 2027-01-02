@@ -4,21 +4,21 @@
 
 import { EventEmitter } from 'events';
 import { PassThrough } from 'stream';
-import { AcpProvider } from '@ai/providers/acp-provider';
-import { CatalystError } from '@core/errors';
-import type { AIProviderRequest } from '@ai/types';
+import { AcpProvider } from '@ai/providers/acp-provider.js';
+import { CatalystError } from '@core/errors.js';
+import type { AIProviderRequest } from '@ai/types.js';
 
 type Msg = Record<string, any>;
 
 /** Fake agent process; `onMessage` scripts replies to each client message */
 function fakeSpawn(onMessage: (m: Msg, send: (m: Msg) => void, proc: any) => void) {
   const spawned: { cmd?: string; args?: string[]; proc?: any; received: Msg[] } = { received: [] };
-  const spawn = jest.fn((cmd: string, args: string[]) => {
+  const spawn = vi.fn((cmd: string, args: string[]) => {
     const proc: any = new EventEmitter();
     proc.stdin = new PassThrough();
     proc.stdout = new PassThrough();
     proc.stderr = new PassThrough();
-    proc.kill = jest.fn(() => { proc.emit('exit', null, 'SIGTERM'); return true; });
+    proc.kill = vi.fn(() => { proc.emit('exit', null, 'SIGTERM'); return true; });
     const send = (m: Msg) => proc.stdout.write(JSON.stringify(m) + '\n');
     let buf = '';
     proc.stdin.on('data', (d: Buffer) => {
@@ -119,7 +119,7 @@ describe('AcpProvider', () => {
   /** @req FR:ai-provider/acp.provider @req FR:ai-provider/acp.provider */
   it('throws AIProviderUnavailable when command unset', async () => {
     delete process.env.CATALYST_ACP_COMMAND;
-    const p = new AcpProvider(jest.fn() as any);
+    const p = new AcpProvider(vi.fn() as any);
     await expect(p.execute(req())).rejects.toMatchObject({ code: 'AIProviderUnavailable' });
     await expect(p.signIn()).rejects.toMatchObject({ code: 'AIProviderUnavailable' });
     expect(await p.isAvailable()).toBe(false);
@@ -138,10 +138,10 @@ describe('AcpProvider', () => {
 
   /** @req FR:ai-provider/acp.execute */
   it('throws AIProviderUnavailable on spawn error', async () => {
-    const spawn = jest.fn(() => {
+    const spawn = vi.fn(() => {
       const proc: any = new EventEmitter();
       proc.stdin = new PassThrough(); proc.stdout = new PassThrough(); proc.stderr = new PassThrough();
-      proc.kill = jest.fn();
+      proc.kill = vi.fn();
       setImmediate(() => proc.emit('error', Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' })));
       return proc;
     });
@@ -195,7 +195,7 @@ describe('AcpProvider', () => {
 
   /** @req NFR:ai-provider/performance.instantiation */
   it('does not spawn in constructor', () => {
-    const spawn = jest.fn();
+    const spawn = vi.fn();
     new AcpProvider(spawn as any);
     expect(spawn).not.toHaveBeenCalled();
   });

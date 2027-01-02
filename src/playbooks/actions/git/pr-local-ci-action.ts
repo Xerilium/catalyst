@@ -13,12 +13,12 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { GitHubActionBase } from './base';
-import { LOCAL_CI_CHECK, OWN_WORKFLOW, OWN_WORKFLOW_PATH, readPullRequest, workflowRunsOnPR } from './pr-get-action';
-import { LOCAL_CI_PREFIX } from './merge-policy';
-import type { GitHubPRLocalCIConfig, PRLocalCIResult, PRSnapshot } from './types';
-import { CatalystError } from '@core/errors';
-import { MAX_OUTPUT_BYTES } from '@core/limits';
+import { GitHubActionBase } from './base.js';
+import { LOCAL_CI_CHECK, OWN_WORKFLOW, OWN_WORKFLOW_PATH, readPullRequest, workflowRunsOnPR } from './pr-get-action.js';
+import { LOCAL_CI_PREFIX } from './merge-policy.js';
+import type { GitHubPRLocalCIConfig, PRLocalCIResult, PRSnapshot } from './types.js';
+import { CatalystError } from '@core/errors.js';
+import { MAX_OUTPUT_BYTES } from '@core/limits.js';
 
 /** Time limit for one step (30 minutes) */
 const STEP_TIMEOUT = 30 * 60 * 1000;

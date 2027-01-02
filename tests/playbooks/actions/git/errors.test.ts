@@ -9,7 +9,7 @@ import {
   GitHubPermissionError,
   GitHubRateLimitError,
   GitHubNetworkError,
-} from '@playbooks/actions/git/errors';
+} from '@playbooks/actions/git/errors.js';
 
 describe('GitHubError', () => {
   it('should construct with code, message, guidance, and cause', () => {

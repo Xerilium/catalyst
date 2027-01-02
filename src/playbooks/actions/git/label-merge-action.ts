@@ -3,10 +3,10 @@
  * @module playbooks/actions/git/label-merge-action
  */
 
-import { GitHubActionBase } from './base';
-import type { GitHubLabelMergeConfig, GitHubLabelMergeResult } from './types';
-import { requireName } from './label-utils';
-import { CatalystError } from '@core/errors';
+import { GitHubActionBase } from './base.js';
+import type { GitHubLabelMergeConfig, GitHubLabelMergeResult } from './types.js';
+import { requireName } from './label-utils.js';
+import { CatalystError } from '@core/errors.js';
 
 const INVALID = 'GitHubLabelMergeConfigInvalid';
 const PACE_THRESHOLD = 50;

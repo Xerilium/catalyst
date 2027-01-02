@@ -4,20 +4,20 @@
  * @req FR:run.output
  */
 
-import type { RunOptions } from '../types';
+import type { RunOptions } from '../types.js';
 import {
   createInvalidInputError,
   createMissingPlaybookIdError,
   createPlaybookNotFoundError,
   createPlaybookExecutionFailedError
-} from '../utils/errors';
-import { formatSuccess } from '../utils/output';
-import { CatalystError } from '../../core/errors';
-import { PlaybookProvider } from '../../playbooks/registry/playbook-provider';
-import { Engine } from '../../playbooks/engine/engine';
-import type { ExecutionOptions } from '../../playbooks/engine/execution-context';
-import { LogManager } from '../../core/logging';
-import type { Logger } from '../../core/logging';
+} from '../utils/errors.js';
+import { formatSuccess } from '../utils/output.js';
+import { CatalystError } from '../../core/errors.js';
+import { PlaybookProvider } from '../../playbooks/registry/playbook-provider.js';
+import { Engine } from '../../playbooks/engine/engine.js';
+import type { ExecutionOptions } from '../../playbooks/engine/execution-context.js';
+import { LogManager } from '../../core/logging/index.js';
+import type { Logger } from '../../core/logging/index.js';
 
 /** Playbook input parameter from the dry-run output */
 export interface DryRunInput {

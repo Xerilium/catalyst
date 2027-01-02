@@ -1,7 +1,9 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const actionsDir = path.join(__dirname, '../../../src/resources/playbooks/actions');
+const actionsDir = path.join(TEST_DIR, '../../../src/resources/playbooks/actions');
 
 describe('init-interview.md action validation', () => {
   const actionPath = path.join(actionsDir, 'init-interview.md');

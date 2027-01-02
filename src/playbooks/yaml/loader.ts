@@ -1,12 +1,12 @@
 import * as fs from 'fs';
 import * as fsPromises from 'fs/promises';
 import * as yaml from 'js-yaml';
-import type { Playbook } from '../types/playbook';
-import type { PlaybookLoader } from '../types/playbook-loader';
-import { PlaybookProvider } from '../registry/playbook-provider';
-import { transformPlaybook } from './transformer';
-import { LogManager } from '@core/logging';
-import { CatalystError } from '@core/errors';
+import type { Playbook } from '../types/playbook.js';
+import type { PlaybookLoader } from '../types/playbook-loader.js';
+import { PlaybookProvider } from '../registry/playbook-provider.js';
+import { transformPlaybook } from './transformer.js';
+import { LogManager } from '@core/logging/index.js';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * Playbook loader for loading YAML files

@@ -1,10 +1,17 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { CatalystError } from '@core/errors';
-import type { Playbook } from '../types/playbook';
-import type { PlaybookLoader } from '../types/playbook-loader';
-import type { PlaybookAction, StepExecutor } from '../types/action';
-import type { ActionMetadata } from '../types/action-metadata';
+import { CatalystError } from '@core/errors.js';
+import type { Playbook } from '../types/playbook.js';
+import type { PlaybookLoader } from '../types/playbook-loader.js';
+import type { PlaybookAction, StepExecutor } from '../types/action.js';
+import type { ActionMetadata } from '../types/action-metadata.js';
+import { fileURLToPath } from 'url';
+// The catalogs import classes that import this module back. Their entries are
+// getters, so nothing reads a class before its module finishes loading.
+import { ACTION_CATALOG } from './action-catalog.js';
+import { LOADER_CLASSES } from './loader-catalog.js';
+
+const MODULE_DIR = fileURLToPath(new URL('.', import.meta.url));
 
 /**
  * Action constructor type
@@ -17,7 +24,7 @@ export type ActionConstructor<TConfig = unknown> = new (...args: unknown[]) => P
  *
  * @req FR:playbook-definition/provider.search-path
  */
-export function builtInPlaybookDirs(moduleDir: string = __dirname): string[] {
+export function builtInPlaybookDirs(moduleDir: string = MODULE_DIR): string[] {
   return [
     path.resolve(moduleDir, '..'), // dist: playbooks/registry/ -> playbooks/
     path.resolve(moduleDir, '..', '..', 'resources', 'playbooks') // src: playbooks/registry/ -> resources/playbooks/
@@ -212,17 +219,11 @@ export class PlaybookProvider {
     }
 
     // Import and register loaders from generated catalog
-    // Using require to avoid circular dependency issues
-    try {
-      const { LOADER_CLASSES } = require('./loader-catalog');
-      for (const [, LoaderClass] of Object.entries(LOADER_CLASSES)) {
-        const loader = new (LoaderClass as new () => PlaybookLoader)();
-        if (!this.loaders.has(loader.name)) {
-          this.registerLoader(loader);
-        }
+    for (const [, LoaderClass] of Object.entries(LOADER_CLASSES)) {
+      const loader = new (LoaderClass as new () => PlaybookLoader)();
+      if (!this.loaders.has(loader.name)) {
+        this.registerLoader(loader);
       }
-    } catch {
-      // Loader catalog not generated yet - that's OK for testing
     }
 
     this.loadersInitialized = true;
@@ -423,20 +424,14 @@ export class PlaybookProvider {
     }
 
     // Import from generated catalog
-    try {
-      const { ACTION_CATALOG } = require('./action-catalog');
-
-      for (const [actionType, entry] of Object.entries(ACTION_CATALOG)) {
-        const catalogEntry = entry as { classType: ActionConstructor } & ActionMetadata;
-        if (catalogEntry.classType) {
-          this.actionCatalog.set(actionType, {
-            metadata: catalogEntry,
-            ActionClass: catalogEntry.classType
-          });
-        }
+    for (const [actionType, entry] of Object.entries(ACTION_CATALOG)) {
+      const catalogEntry = entry as { classType: ActionConstructor } & ActionMetadata;
+      if (catalogEntry.classType) {
+        this.actionCatalog.set(actionType, {
+          metadata: catalogEntry,
+          ActionClass: catalogEntry.classType
+        });
       }
-    } catch {
-      // Catalog not generated yet - that's OK for testing
     }
   }
 

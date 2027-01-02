@@ -11,9 +11,11 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as yaml from "js-yaml";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const ROOT = path.join(__dirname, "../../..");
-const WORKFLOWS = path.join(__dirname, "../../../.github/workflows");
+const ROOT = path.join(TEST_DIR, "../../..");
+const WORKFLOWS = path.join(TEST_DIR, "../../../.github/workflows");
 const RELEASE_SCRIPT = path.join(ROOT, ".github/scripts/github-release.sh");
 const BASH = ["/bin/bash", "/usr/bin/bash"].find((p) => fs.existsSync(p)) ?? "bash";
 const VALIDATE_PATH = "./.github/workflows/validate-release.yml";

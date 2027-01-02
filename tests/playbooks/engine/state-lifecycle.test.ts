@@ -1,10 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import type { Playbook } from '@playbooks/types';
-import { PlaybookProvider } from '@playbooks/registry/playbook-provider';
-import { Engine } from '@playbooks/engine/engine';
-import { StatePersistence } from '@playbooks/persistence/state-persistence';
+import type { Playbook } from '@playbooks/types/index.js';
+import { PlaybookProvider } from '@playbooks/registry/playbook-provider.js';
+import { Engine } from '@playbooks/engine/engine.js';
+import { StatePersistence } from '@playbooks/persistence/state-persistence.js';
 
 /**
  * Tests for playbook run state lifecycle management

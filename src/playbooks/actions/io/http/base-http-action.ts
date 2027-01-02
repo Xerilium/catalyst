@@ -12,14 +12,14 @@
 // @req NFR:playbook-actions-io/maintainability.single-responsibility
 // @req NFR:playbook-actions-io/maintainability.shared-logic
 
-import type { PlaybookAction, PlaybookActionResult } from '../../../types';
-import { CatalystError } from '@core/errors';
-import { LogManager } from '@core/logging';
-import type { HttpBaseConfig, HttpBodyConfig, HttpResponse } from '../types';
-import { executeWithRetry, isRetryableHttpError } from '../utils/retry';
-import { withTimeout } from '../utils/timeout';
-import { maskSensitiveHeaders, maskSensitiveUrlParams } from '../utils/masking';
-import { validateResponseStatus, defaultStatusValidator } from '../utils/validation';
+import type { PlaybookAction, PlaybookActionResult } from '../../../types/index.js';
+import { CatalystError } from '@core/errors.js';
+import { LogManager } from '@core/logging/index.js';
+import type { HttpBaseConfig, HttpBodyConfig, HttpResponse } from '../types.js';
+import { executeWithRetry, isRetryableHttpError } from '../utils/retry.js';
+import { withTimeout } from '../utils/timeout.js';
+import { maskSensitiveHeaders, maskSensitiveUrlParams } from '../utils/masking.js';
+import { validateResponseStatus, defaultStatusValidator } from '../utils/validation.js';
 
 /**
  * Abstract base class for all HTTP actions

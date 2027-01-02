@@ -5,11 +5,11 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
-import { AIPromptAction } from '@playbooks/actions/ai/ai-prompt-action';
-import { MockAIProvider } from '@ai/providers/mock-provider';
-import { getMockProvider, resetMockProvider } from '@ai/providers/factory';
-import { CatalystError } from '@core/errors';
-import type { AIPromptConfig } from '@playbooks/actions/ai/types';
+import { AIPromptAction } from '@playbooks/actions/ai/ai-prompt-action.js';
+import { MockAIProvider } from '@ai/providers/mock-provider.js';
+import { getMockProvider, resetMockProvider } from '@ai/providers/factory.js';
+import { CatalystError } from '@core/errors.js';
+import type { AIPromptConfig } from '@playbooks/actions/ai/types.js';
 
 /** Read the temp file path for a context entry from the prompt the provider got. */
 function contextFilePath(prompt: string, name: string): string {
@@ -73,7 +73,7 @@ describe('AIPromptAction', () => {
 
         try {
           await action.execute(config);
-          fail('Should have thrown');
+          expect.fail('Should have thrown');
         } catch (err) {
           expect(err).toBeInstanceOf(CatalystError);
           expect((err as CatalystError).code).toBe('AIPromptMissing');
@@ -85,7 +85,7 @@ describe('AIPromptAction', () => {
 
         try {
           await action.execute(config);
-          fail('Should have thrown');
+          expect.fail('Should have thrown');
         } catch (err) {
           expect(err).toBeInstanceOf(CatalystError);
           expect((err as CatalystError).code).toBe('AIPromptEmpty');
@@ -97,7 +97,7 @@ describe('AIPromptAction', () => {
 
         try {
           await action.execute(config);
-          fail('Should have thrown');
+          expect.fail('Should have thrown');
         } catch (err) {
           expect(err).toBeInstanceOf(CatalystError);
           expect((err as CatalystError).code).toBe('AIPromptEmpty');
@@ -116,7 +116,7 @@ describe('AIPromptAction', () => {
 
         try {
           await action.execute(config);
-          fail('Should have thrown');
+          expect.fail('Should have thrown');
         } catch (err) {
           expect(err).toBeInstanceOf(CatalystError);
           expect((err as CatalystError).code).toBe('InvalidAITimeout');
@@ -147,7 +147,7 @@ describe('AIPromptAction', () => {
 
         try {
           await action.execute(config);
-          fail('Should have thrown');
+          expect.fail('Should have thrown');
         } catch (err) {
           expect(err).toBeInstanceOf(CatalystError);
           expect((err as CatalystError).code).toBe('AIProviderNotFound');
@@ -325,7 +325,7 @@ describe('AIPromptAction', () => {
       const capabilities = mockProvider.capabilities;
       Object.defineProperty(mockProvider, 'capabilities', { value: [], configurable: true });
       let outputFile = '';
-      const execute = jest.spyOn(mockProvider, 'execute').mockImplementation(async (request) => {
+      const execute = vi.spyOn(mockProvider, 'execute').mockImplementation(async (request) => {
         outputFile = request.prompt.match(/Write your output to: (.+)$/m)![1].trim();
         await fs.writeFile(outputFile, 'Generated output content');
         return { content: 'Chat reply', model: 'mock-model' };

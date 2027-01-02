@@ -16,11 +16,11 @@
 import { exec } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { PlaybookAction, PlaybookActionResult } from '../../types/action';
-import type { ShellResult } from './types';
-import type { CatalystError } from '@core/errors';
-import { LogManager } from '@core/logging';
-import { MAX_OUTPUT_BYTES } from '@core/limits';
+import type { PlaybookAction, PlaybookActionResult } from '../../types/action.js';
+import type { ShellResult } from './types.js';
+import type { CatalystError } from '@core/errors.js';
+import { LogManager } from '@core/logging/index.js';
+import { MAX_OUTPUT_BYTES } from '@core/limits.js';
 
 /**
  * Configuration interface for shell actions

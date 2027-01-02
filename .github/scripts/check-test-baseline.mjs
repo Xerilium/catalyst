@@ -1,18 +1,18 @@
 // Decides the CI test job.
 //
-// `pnpm test` is red on main (see .github/known-test-failures.json), so "jest
-// exit code 0" is not a gate anybody could turn on today. This gates on which
+// `pnpm test` is red on main (see .github/known-test-failures.json), so "test
+// run exit code 0" is not a gate anybody could turn on today. This gates on which
 // tests fail instead: a failure already on the known list is tolerated, any
 // other failure fails the build. That blocks new breakage without demanding
 // the existing backlog be fixed first.
 //
-// Usage: node .github/scripts/check-test-baseline.mjs <jest --json outputFile>
+// Usage: node .github/scripts/check-test-baseline.mjs <Vitest JSON reporter outputFile>
 
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 const KNOWN_FILE = '.github/known-test-failures.json';
-const resultsFile = process.argv[2] ?? 'jest-results.json';
+const resultsFile = process.argv[2] ?? 'vitest-results.json';
 
 const fail = msg => {
   console.error(`::error title=Test baseline::${msg}`);
@@ -23,9 +23,9 @@ const readJson = file => {
   try {
     return JSON.parse(readFileSync(file, 'utf8'));
   } catch (err) {
-    // A missing or truncated results file means jest never finished — a crash,
+    // A missing or truncated results file means the run never finished — a crash,
     // an OOM, a config error. Never let that read as "no new failures".
-    fail(`Could not read ${file}: ${err.message}. Jest did not produce usable results.`);
+    fail(`Could not read ${file}: ${err.message}. Vitest did not produce usable results.`);
   }
 };
 
@@ -58,9 +58,14 @@ for (const suite of results.testResults ?? []) {
   if (suite.status === 'failed' && !hasFailingAssertion) {
     const rel = path.relative(process.cwd(), suite.name);
     const where = rel.startsWith('..') ? suite.name : rel;
-    const reason = (suite.failureMessage ?? '').split('\n')[0].trim();
+    const reason = (suite.message ?? '').split('\n')[0].trim();
     failing.add(`SUITE FAILED WITH NO FAILING TEST: ${where}${reason ? ` — ${reason}` : ''}`);
   }
+}
+
+// A failed run with no failing test or suite: an unhandled error, for example.
+if (process.env.TEST_OUTCOME === 'failure' && failing.size === 0) {
+  failing.add('TEST RUN FAILED WITH NO FAILING TEST — see the Vitest step log');
 }
 
 const added = [...failing].filter(name => !known.has(name)).sort();

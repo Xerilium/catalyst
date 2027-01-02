@@ -1,7 +1,7 @@
 // @req FR:playbook-actions-io/display.implementation
-import { PlaybookActionWithSteps, type PlaybookActionResult, type StepExecutor } from '../../../types';
-import { CatalystError } from '@core/errors';
-import type { DisplayConfig } from '../types';
+import { PlaybookActionWithSteps, type PlaybookActionResult, type StepExecutor } from '../../../types/index.js';
+import { CatalystError } from '@core/errors.js';
+import type { DisplayConfig } from '../types.js';
 
 /**
  * Display action — writes plain text to console with no diagnostic prefix.

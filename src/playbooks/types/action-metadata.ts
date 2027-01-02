@@ -5,7 +5,7 @@
  * YAML shorthand configuration, and JSON schemas for validation.
  */
 
-import type { PlaybookActionDependencies } from './dependencies';
+import type { PlaybookActionDependencies } from './dependencies.js';
 
 /**
  * JSON Schema object (draft-07 compatible)

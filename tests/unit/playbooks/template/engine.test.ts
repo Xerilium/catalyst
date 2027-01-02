@@ -6,7 +6,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { TemplateEngine } from '@playbooks/template/engine';
+import { TemplateEngine } from '@playbooks/template/engine.js';
 
 /**
  * @req FR:playbook-template-engine/syntax.dual
@@ -505,7 +505,7 @@ describe('TemplateEngine Core Functionality', () => {
 
       try {
         await engine.interpolate(template, context);
-        fail('Should have thrown error');
+        expect.fail('Should have thrown error');
       } catch (error: any) {
         expect(error.constructor.name).toBe('CatalystError');
       }
@@ -517,7 +517,7 @@ describe('TemplateEngine Core Functionality', () => {
 
       try {
         await engine.interpolate(template, context);
-        fail('Should have thrown error');
+        expect.fail('Should have thrown error');
       } catch (error: any) {
         expect(error.message).toContain('missing');
       }

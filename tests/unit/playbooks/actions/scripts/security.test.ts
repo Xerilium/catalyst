@@ -4,23 +4,24 @@
  * Verifies that script actions properly isolate execution and block dangerous operations.
  */
 
-import { ScriptAction } from '@playbooks/actions/scripts/script-action';
-import type { StepExecutor } from '@playbooks/types';
+import { ScriptAction } from '@playbooks/actions/scripts/script-action.js';
+import type { StepExecutor } from '@playbooks/types/index.js';
 import * as fs from 'fs';
+import type { MockInstance, Mocked } from 'vitest';
 
 // Mock fs for cwd validation
-jest.mock('fs');
-const mockFs = fs as jest.Mocked<typeof fs>;
+vi.mock('fs');
+const mockFs = fs as Mocked<typeof fs>;
 
 /**
  * Create a mock StepExecutor with optional variable values
  */
 function createMockStepExecutor(variables: Record<string, unknown> = {}): StepExecutor {
   return {
-    executeSteps: jest.fn().mockResolvedValue([]),
-    getCallStack: jest.fn().mockReturnValue([]),
-    getVariable: jest.fn((name: string) => variables[name]),
-    setVariable: jest.fn((name: string, value: unknown) => { variables[name] = value; })
+    executeSteps: vi.fn().mockResolvedValue([]),
+    getCallStack: vi.fn().mockReturnValue([]),
+    getVariable: vi.fn((name: string) => variables[name]),
+    setVariable: vi.fn((name: string, value: unknown) => { variables[name] = value; })
   };
 }
 
@@ -34,13 +35,13 @@ describe('Script Action Security', () => {
   const repoRoot = '/test/repo';
   let action: ScriptAction;
   let mockStepExecutor: StepExecutor;
-  let cwdSpy: jest.SpyInstance;
+  let cwdSpy: MockInstance;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
 
     // Mock process.cwd() to return test repo root
-    cwdSpy = jest.spyOn(process, 'cwd').mockReturnValue(repoRoot);
+    cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(repoRoot);
 
     mockStepExecutor = createMockStepExecutor();
     action = new ScriptAction(mockStepExecutor);
@@ -120,7 +121,7 @@ describe('Script Action Security', () => {
 
   describe('Allowed Capabilities', () => {
     it('should allow console access for logging', async () => {
-      const consoleSpy = jest.spyOn(console, 'log').mockImplementation();
+      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
       const result = await action.execute({
         code: 'console.log("test"); return "success";'

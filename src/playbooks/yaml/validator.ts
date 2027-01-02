@@ -1,5 +1,6 @@
-import Ajv, { ValidateFunction, ErrorObject } from 'ajv';
+import { Ajv, type ValidateFunction, type ErrorObject } from 'ajv';
 import * as fs from 'fs';
+import { createRequire } from 'module';
 
 /**
  * Validation result from schema validation
@@ -69,7 +70,7 @@ class SchemaValidator {
     }
 
     // Always load from node_modules (build copies dist → node_modules)
-    const schemaPath = require.resolve('@xerilium/catalyst/playbooks/schema.json');
+    const schemaPath = createRequire(import.meta.url).resolve('@xerilium/catalyst/playbooks/schema.json');
 
     const schemaContent = fs.readFileSync(schemaPath, 'utf-8');
     const schema = JSON.parse(schemaContent);

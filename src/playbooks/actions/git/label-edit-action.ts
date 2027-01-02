@@ -3,10 +3,10 @@
  * @module playbooks/actions/git/label-edit-action
  */
 
-import { GitHubActionBase } from './base';
-import type { GitHubLabelEditConfig, GitHubLabelResult } from './types';
-import { normalizeColor, requireName, styleArgs } from './label-utils';
-import { CatalystError } from '@core/errors';
+import { GitHubActionBase } from './base.js';
+import type { GitHubLabelEditConfig, GitHubLabelResult } from './types.js';
+import { normalizeColor, requireName, styleArgs } from './label-utils.js';
+import { CatalystError } from '@core/errors.js';
 
 const INVALID = 'GitHubLabelEditConfigInvalid';
 

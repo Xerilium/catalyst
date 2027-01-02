@@ -3,9 +3,9 @@
  * @module playbooks/actions/git/label-list-action
  */
 
-import { GitHubActionBase } from './base';
-import type { GitHubLabelListConfig, LabelData } from './types';
-import { CatalystError } from '@core/errors';
+import { GitHubActionBase } from './base.js';
+import type { GitHubLabelListConfig, LabelData } from './types.js';
+import { CatalystError } from '@core/errors.js';
 
 const QUERY = `query($owner: String!, $name: String!, $endCursor: String) {
   repository(owner: $owner, name: $name) {

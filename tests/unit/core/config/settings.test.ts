@@ -5,13 +5,15 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { CatalystError } from "../../../../src/core/errors";
+import { CatalystError } from "../../../../src/core/errors.js";
 import {
   CONFIG_PATH,
   Config,
   createConfig,
   loadConfig,
-} from "../../../../src/core/config";
+} from "../../../../src/core/config/index.js";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 const codeOf = (fn: () => unknown): string | undefined => {
   try {
@@ -95,40 +97,34 @@ describe("startup config", () => {
   });
 
   // @req FR:config-settings/config.startup
-  it("loads the working directory config once, on first use", () => {
-    jest.isolateModules(() => {
-      fs.mkdirSync(path.join(root, ".xe", "config"), { recursive: true });
-      fs.writeFileSync(
-        path.join(root, CONFIG_PATH),
-        '{ "labels": { "style": "simple" } }',
-      );
-      process.chdir(root);
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const fresh =
-        require("../../../../src/core/config") as typeof import("../../../../src/core/config");
-      expect(fresh.Config.labels.style).toBe("simple");
-      fs.writeFileSync(
-        path.join(root, CONFIG_PATH),
-        '{ "labels": { "style": "custom" } }',
-      );
-      expect(fresh.Config.labels.style).toBe("simple");
-    });
+  it("loads the working directory config once, on first use", async () => {
+    vi.resetModules();
+    fs.mkdirSync(path.join(root, ".xe", "config"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, CONFIG_PATH),
+      '{ "labels": { "style": "simple" } }',
+    );
+    process.chdir(root);
+    const fresh = await import("../../../../src/core/config/index.js");
+    expect(fresh.Config.labels.style).toBe("simple");
+    fs.writeFileSync(
+      path.join(root, CONFIG_PATH),
+      '{ "labels": { "style": "custom" } }',
+    );
+    expect(fresh.Config.labels.style).toBe("simple");
   });
 
   // @req FR:config-settings/config.startup.env
-  it("reads Config.env without loading the config file", () => {
-    jest.isolateModules(() => {
-      fs.mkdirSync(path.join(root, ".xe", "config"), { recursive: true });
-      fs.writeFileSync(path.join(root, CONFIG_PATH), "{ nope");
-      process.chdir(root);
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const fresh =
-        require("../../../../src/core/config") as typeof import("../../../../src/core/config");
-      expect(fresh.Config.env.CATALYST_DIAGNOSTICS).toBe(false);
-      expect(() => fresh.Config.labels).toThrow(
-        expect.objectContaining({ code: "ConfigInvalid" }),
-      );
-    });
+  it("reads Config.env without loading the config file", async () => {
+    vi.resetModules();
+    fs.mkdirSync(path.join(root, ".xe", "config"), { recursive: true });
+    fs.writeFileSync(path.join(root, CONFIG_PATH), "{ nope");
+    process.chdir(root);
+    const fresh = await import("../../../../src/core/config/index.js");
+    expect(fresh.Config.env.CATALYST_DIAGNOSTICS).toBe(false);
+    expect(() => fresh.Config.labels).toThrow(
+      expect.objectContaining({ code: "ConfigInvalid" }),
+    );
   });
 });
 
@@ -353,7 +349,7 @@ describe("config object definition", () => {
 
   // @req FR:config-settings/$config-env
   it("covers every CATALYST_* variable that source code reads", () => {
-    const src = path.join(__dirname, "../../../../src");
+    const src = path.join(TEST_DIR, "../../../../src");
     const found = new Set<string>();
     const walk = (dir: string) => {
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -384,7 +380,7 @@ describe("config object definition", () => {
   it("leaves GitHub repository settings to the PR workflow", () => {
     const workflow = fs.readFileSync(
       path.join(
-        __dirname,
+        TEST_DIR,
         "../../../../src/resources/templates/workflows/catalyst-pr.yml",
       ),
       "utf-8",

@@ -2,7 +2,7 @@
  * Tests for the dry-run input cell rendering in `catalyst run --dry-run`.
  */
 
-import { formatDryRunInput } from '../../../src/cli/commands/run';
+import { formatDryRunInput } from '../../../src/cli/commands/run.js';
 
 describe('formatDryRunInput', () => {
   /** @req FR:cli-engine/run.dry-run.input-value */

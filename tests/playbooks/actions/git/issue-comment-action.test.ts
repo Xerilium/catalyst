@@ -3,17 +3,18 @@
 // @req FR:playbook-actions-git/common.result-structure
 // @req FR:playbook-actions-git/errors.graceful-failure
 
-import { GitHubIssueCommentAction } from '@playbooks/actions/git/issue-comment-action';
-import type { GitHubIssueCommentConfig } from '@playbooks/actions/git/types';
+import { GitHubIssueCommentAction } from '@playbooks/actions/git/issue-comment-action.js';
+import type { GitHubIssueCommentConfig } from '@playbooks/actions/git/types.js';
 import { execSync } from 'child_process';
+import type { MockedFunction } from 'vitest';
 
-jest.mock('child_process', () => ({
-  execSync: jest.fn(),
+vi.mock('child_process', () => ({
+  execSync: vi.fn(),
 }));
 
 describe('GitHubIssueCommentAction', () => {
   let action: GitHubIssueCommentAction;
-  const mockExecSync = execSync as jest.MockedFunction<typeof execSync>;
+  const mockExecSync = execSync as MockedFunction<typeof execSync>;
 
   beforeEach(() => {
     action = new GitHubIssueCommentAction();

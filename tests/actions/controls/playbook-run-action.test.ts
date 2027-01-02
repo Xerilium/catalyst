@@ -4,11 +4,12 @@
  * These tests MUST fail initially (no implementation yet) following TDD principles.
  */
 
-import { PlaybookRunAction } from '@playbooks/actions/controls/playbook-run-action';
-import type { StepExecutor } from '@playbooks/types/action';
-import type { PlaybookActionResult, PlaybookStep } from '@playbooks/types';
-import type { PlaybookRunConfig } from '@playbooks/actions/controls/types';
-import type { Playbook } from '@playbooks/types/playbook';
+import { PlaybookRunAction } from '@playbooks/actions/controls/playbook-run-action.js';
+import type { StepExecutor } from '@playbooks/types/action.js';
+import type { PlaybookActionResult, PlaybookStep } from '@playbooks/types/index.js';
+import type { PlaybookRunConfig } from '@playbooks/actions/controls/types.js';
+import type { Playbook } from '@playbooks/types/playbook.js';
+import type { Mock, Mocked } from 'vitest';
 
 /**
  * @req FR:playbook-actions-controls/composition.playbook-action
@@ -23,18 +24,18 @@ import type { Playbook } from '@playbooks/types/playbook';
  * @req NFR:playbook-actions-controls/testability.isolation
  */
 describe('PlaybookRunAction', () => {
-  let mockStepExecutor: jest.Mocked<StepExecutor>;
-  let mockLoadPlaybook: jest.Mock<Promise<Playbook | undefined>, [string]>;
+  let mockStepExecutor: Mocked<StepExecutor>;
+  let mockLoadPlaybook: Mock<(...args: [string]) => Promise<Playbook | undefined>>;
 
   beforeEach(() => {
     mockStepExecutor = {
-      executeSteps: jest.fn(),
-      getCallStack: jest.fn(),
-      getVariable: jest.fn(),
-      setVariable: jest.fn()
+      executeSteps: vi.fn(),
+      getCallStack: vi.fn(),
+      getVariable: vi.fn(),
+      setVariable: vi.fn()
     };
 
-    mockLoadPlaybook = jest.fn();
+    mockLoadPlaybook = vi.fn();
   });
 
   describe('configuration validation', () => {

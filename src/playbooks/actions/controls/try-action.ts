@@ -1,10 +1,10 @@
-import { PlaybookActionWithSteps } from "../../types/action";
-import type { PlaybookActionResult } from "../../types";
-import type { TryConfig, TryResult } from "./types";
-import { TryErrors } from "./errors";
-import { CatalystError } from "@core/errors";
-import { validateStepArray } from "./validation";
-import { LogManager } from "@core/logging";
+import { PlaybookActionWithSteps } from "../../types/action.js";
+import type { PlaybookActionResult } from "../../types/index.js";
+import type { TryConfig, TryResult } from "./types.js";
+import { TryErrors } from "./errors.js";
+import { CatalystError } from "@core/errors.js";
+import { validateStepArray } from "./validation.js";
+import { LogManager } from "@core/logging/index.js";
 
 /**
  * Try action - scoped error handling with catch and finally blocks

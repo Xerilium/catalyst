@@ -3,16 +3,17 @@
 // @req FR:playbook-actions-git/common.validation
 // @req FR:playbook-actions-git/errors.graceful-failure
 
-import { GitHubLabelEditAction } from '@playbooks/actions/git/label-edit-action';
+import { GitHubLabelEditAction } from '@playbooks/actions/git/label-edit-action.js';
 import { execFileSync } from 'child_process';
+import type { MockedFunction } from 'vitest';
 
-jest.mock('child_process', () => ({
-  execSync: jest.fn(),
-  execFileSync: jest.fn(),
+vi.mock('child_process', () => ({
+  execSync: vi.fn(),
+  execFileSync: vi.fn(),
 }));
 
 describe('GitHubLabelEditAction', () => {
-  const mockExecFile = execFileSync as jest.MockedFunction<typeof execFileSync>;
+  const mockExecFile = execFileSync as MockedFunction<typeof execFileSync>;
   let action: GitHubLabelEditAction;
 
   beforeEach(() => {

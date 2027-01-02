@@ -1,11 +1,12 @@
 import { exec } from 'child_process';
-import type { CliDependency, EnvDependency, CheckResult } from '@playbooks/types';
-import { DependencyChecker } from '@playbooks/services/dependency-checker';
+import type { CliDependency, EnvDependency, CheckResult } from '@playbooks/types/index.js';
+import { DependencyChecker } from '@playbooks/services/dependency-checker.js';
+import type { MockedFunction } from 'vitest';
 
 // Mock child_process.exec
-jest.mock('child_process');
+vi.mock('child_process');
 
-const mockedExec = exec as jest.MockedFunction<typeof exec>;
+const mockedExec = exec as MockedFunction<typeof exec>;
 
 describe('DependencyChecker', () => {
   let checker: DependencyChecker;
@@ -16,7 +17,7 @@ describe('DependencyChecker', () => {
     checker = new DependencyChecker();
     originalPlatform = process.platform;
     originalEnv = { ...process.env };
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   afterEach(() => {
@@ -199,7 +200,7 @@ describe('DependencyChecker', () => {
         mockedExec.mockImplementation(() => {
           // Return child process with kill method
           return {
-            kill: jest.fn()
+            kill: vi.fn()
           } as any;
         });
 

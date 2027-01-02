@@ -1,10 +1,10 @@
-import { ValidatorFactory } from '@playbooks/types/validation';
+import { ValidatorFactory } from '@playbooks/types/validation.js';
 import type {
   RegexValidationRule,
   StringLengthValidationRule,
   NumberRangeValidationRule,
   CustomValidationRule,
-} from '@playbooks/types/validation';
+} from '@playbooks/types/validation.js';
 
 describe('ValidatorFactory', () => {
   let factory: ValidatorFactory;

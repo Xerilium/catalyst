@@ -9,7 +9,8 @@ import {
   assembleReturnInstruction,
   cleanupTempFiles,
   readOutputFile
-} from '@playbooks/actions/ai/context';
+} from '@playbooks/actions/ai/context.js';
+import * as os from 'os';
 
 /**
  * @req FR:playbook-actions-ai/ai-prompt.context
@@ -169,7 +170,7 @@ describe('assembleContext', () => {
 
     beforeEach(async () => {
       // Create a real temp file to test path detection
-      tempFile = path.join(require('os').tmpdir(), `test-context-file-${Date.now()}.txt`);
+      tempFile = path.join(os.tmpdir(), `test-context-file-${Date.now()}.txt`);
       await fs.writeFile(tempFile, 'file content from disk');
     });
 
@@ -401,7 +402,7 @@ describe('assembleReturnInstruction', () => {
 describe('cleanupTempFiles', () => {
   it('should delete existing files', async () => {
     // Create a temp file
-    const tempFile = path.join(require('os').tmpdir(), `test-cleanup-${Date.now()}.txt`);
+    const tempFile = path.join(os.tmpdir(), `test-cleanup-${Date.now()}.txt`);
     await fs.writeFile(tempFile, 'test content');
 
     // Verify it exists
@@ -431,7 +432,7 @@ describe('cleanupTempFiles', () => {
 describe('readOutputFile', () => {
   it('should read existing file contents', async () => {
     // Create a temp file
-    const tempFile = path.join(require('os').tmpdir(), `test-read-${Date.now()}.txt`);
+    const tempFile = path.join(os.tmpdir(), `test-read-${Date.now()}.txt`);
     await fs.writeFile(tempFile, 'test output content');
 
     try {

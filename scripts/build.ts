@@ -18,6 +18,10 @@ for (const dir of ['dist']) {
 }
 
 // @req FR:devops-build/build.generate
+// Action and loader classes import the provider, which imports the catalogs, so
+// the generators need catalogs to exist before they can load those classes.
+fs.writeFileSync('src/playbooks/registry/action-catalog.ts', 'export const ACTION_CATALOG = {};\n');
+fs.writeFileSync('src/playbooks/registry/loader-catalog.ts', 'export const LOADER_CLASSES = {};\n');
 console.log('🤖 Generating AI provider registry...');
 execSync('tsx scripts/generate-provider-registry.ts', { stdio: 'inherit' });
 
@@ -31,6 +35,7 @@ console.log('✅ Validating action conventions...');
 execSync('tsx scripts/validate-action-conventions.ts', { stdio: 'inherit' });
 
 // @req FR:devops-build/build.compile
+// @req FR:devops-build/build.compile.esm (package.json "type" and tsconfig NodeNext)
 console.log('🔨 Compiling TypeScript...');
 execSync('./node_modules/.bin/tsc', { stdio: 'inherit' });
 
@@ -90,6 +95,7 @@ console.log('🔌 Generating AI plugin payloads...');
 execSync('tsx scripts/generate-plugin.ts', { stdio: 'inherit' });
 
 // Copy launchers directory to dist
+// @req FR:devops-build/build.layout.bins
 console.log('Copying launchers directory...');
 execSync('cp -r launchers dist/', { stdio: 'inherit' });
 
@@ -119,9 +125,9 @@ if (!skipInstall) {
   // `"@xerilium/catalyst": "file:dist/catalyst-latest.tgz"` into package.json,
   // making the package depend on itself and breaking the frozen-lockfile
   // install on every fresh checkout (`dist/` is build output no clone has).
-  // pnpm has no `--no-save` install, so install-local.cjs unpacks the tarball
+  // pnpm has no `--no-save` install, so install-local.js unpacks the tarball
   // and leaves package.json and pnpm-lock.yaml alone.
-  execSync('node scripts/install-local.cjs', { stdio: 'inherit' });
+  execSync('node scripts/install-local.js', { stdio: 'inherit' });
 
   console.log('🔧 Running catalyst init...');
   try {

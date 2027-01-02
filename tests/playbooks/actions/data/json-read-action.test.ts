@@ -8,10 +8,10 @@
  * Unit tests for JsonReadAction
  */
 
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { JsonReadAction } from '@playbooks/actions/data/json-read-action';
+import { JsonReadAction } from '@playbooks/actions/data/json-read-action.js';
 
 describe('JsonReadAction', () => {
   const testDir = path.join(process.cwd(), '.tmp-test-json-read');

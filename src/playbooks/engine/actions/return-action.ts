@@ -24,9 +24,9 @@
  * ```
  */
 
-import type { PlaybookAction, PlaybookActionResult } from '../../types';
-import type { PlaybookContext } from '../../types/state';
-import { CatalystError } from '@core/errors';
+import type { PlaybookAction, PlaybookActionResult } from '../../types/index.js';
+import type { PlaybookContext } from '../../types/state.js';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * Configuration for return action - any value is accepted
@@ -48,7 +48,7 @@ export interface EarlyReturnData {
  * Extend PlaybookContext to include earlyReturn property
  * (This augmentation allows TypeScript to recognize the property)
  */
-declare module '../../types/state' {
+declare module '../../types/state.js' {
   interface PlaybookContext {
     earlyReturn?: EarlyReturnData;
   }

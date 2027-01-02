@@ -7,24 +7,24 @@
  * @module engine
  */
 
-export { Engine } from './engine';
-export { ErrorHandler } from './error-handler';
-export { LockManager } from './lock-manager';
-export type { ExecutionOptions, ExecutionResult } from './execution-context';
-export type { RunLock, ResourceLock } from './lock-manager';
+export { Engine } from './engine.js';
+export { ErrorHandler } from './error-handler.js';
+export { LockManager } from './lock-manager.js';
+export type { ExecutionOptions, ExecutionResult } from './execution-context.js';
+export type { RunLock, ResourceLock } from './lock-manager.js';
 export {
   validatePlaybookStructure,
   validateInputs,
   validateOutputs,
   applyInputDefaults,
   coerceInputTypes
-} from './validators';
+} from './validators.js';
 
 // Re-export PlaybookProvider for action/playbook management
-export { PlaybookProvider } from '../registry/playbook-provider';
-export type { ActionConstructor } from '../registry/playbook-provider';
+export { PlaybookProvider } from '../registry/playbook-provider.js';
+export type { ActionConstructor } from '../registry/playbook-provider.js';
 
 // Export built-in actions
-export { VarAction } from './actions/var-action';
-export { ReturnAction } from './actions/return-action';
-export { CheckpointAction } from './actions/checkpoint-action';
+export { VarAction } from './actions/var-action.js';
+export { ReturnAction } from './actions/return-action.js';
+export { CheckpointAction } from './actions/checkpoint-action.js';

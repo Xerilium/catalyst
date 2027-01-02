@@ -6,9 +6,9 @@
  * Unit tests for timeout utility
  */
 
-import { describe, it, expect } from '@jest/globals';
-import { withTimeout } from '@playbooks/actions/io/utils/timeout';
-import { CatalystError } from '@core/errors';
+import { describe, it, expect } from 'vitest';
+import { withTimeout } from '@playbooks/actions/io/utils/timeout.js';
+import { CatalystError } from '@core/errors.js';
 
 describe('Timeout Utility', () => {
   describe('withTimeout', () => {
@@ -86,7 +86,7 @@ describe('Timeout Utility', () => {
 
       try {
         await withTimeout(promise, 300);
-        fail('Should have thrown timeout error');
+        expect.fail('Should have thrown timeout error');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         const catalystError = error as CatalystError;
@@ -102,7 +102,7 @@ describe('Timeout Utility', () => {
 
       try {
         await withTimeout(promise, 250);
-        fail('Should have thrown timeout error');
+        expect.fail('Should have thrown timeout error');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         const catalystError = error as CatalystError;

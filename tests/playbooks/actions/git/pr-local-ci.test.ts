@@ -10,18 +10,19 @@
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { GitHubPRLocalCIAction } from '@playbooks/actions/git/pr-local-ci-action';
-import { readPullRequest } from '@playbooks/actions/git/pr-get-action';
-import type { PRSnapshot } from '@playbooks/actions/git/types';
+import { GitHubPRLocalCIAction } from '@playbooks/actions/git/pr-local-ci-action.js';
+import { readPullRequest } from '@playbooks/actions/git/pr-get-action.js';
+import type { PRSnapshot } from '@playbooks/actions/git/types.js';
+import type { MockedFunction } from 'vitest';
 
-jest.mock('child_process', () => ({ execSync: jest.fn(), execFileSync: jest.fn() }));
-jest.mock('@playbooks/actions/git/pr-get-action', () => ({
-  ...jest.requireActual('@playbooks/actions/git/pr-get-action'),
-  readPullRequest: jest.fn(),
+vi.mock('child_process', () => ({ execSync: vi.fn(), execFileSync: vi.fn() }));
+vi.mock('@playbooks/actions/git/pr-get-action.js', async () => ({
+  ...await vi.importActual<any>('@playbooks/actions/git/pr-get-action.js'),
+  readPullRequest: vi.fn(),
 }));
 
-const exec = execFileSync as jest.MockedFunction<typeof execFileSync>;
-const read = readPullRequest as jest.MockedFunction<typeof readPullRequest>;
+const exec = execFileSync as MockedFunction<typeof execFileSync>;
+const read = readPullRequest as MockedFunction<typeof readPullRequest>;
 
 const SHA = 'abcdef0123456789abcdef0123456789abcdef01';
 

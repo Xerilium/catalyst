@@ -1,4 +1,4 @@
-import { validatePlaybook } from '@playbooks/yaml/validator';
+import { validatePlaybook } from '@playbooks/yaml/validator.js';
 
 describe('Schema Validator', () => {
   describe('Valid playbooks', () => {

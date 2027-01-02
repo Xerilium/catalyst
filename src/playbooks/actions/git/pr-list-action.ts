@@ -3,9 +3,9 @@
  * @module playbooks/actions/git/pr-list-action
  */
 
-import { GitHubActionBase } from './base';
-import type { GitHubPRListConfig, PRListItem } from './types';
-import { CatalystError } from '@core/errors';
+import { GitHubActionBase } from './base.js';
+import type { GitHubPRListConfig, PRListItem } from './types.js';
+import { CatalystError } from '@core/errors.js';
 
 const STATES = ['open', 'closed', 'all'];
 

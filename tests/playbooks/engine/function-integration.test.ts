@@ -8,18 +8,18 @@
  * @req FR:playbook-engine/actions.builtin.function.scoping - Isolation and scope boundaries
  */
 
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs/promises';
 import type {
   Playbook,
   PlaybookAction,
   PlaybookActionResult
-} from '@playbooks/types';
-import { PlaybookProvider } from '@playbooks/registry/playbook-provider';
-import { Engine } from '@playbooks/engine/engine';
-import { LockManager } from '@playbooks/engine/lock-manager';
-import { StatePersistence } from '@playbooks/persistence/state-persistence';
-import { FunctionAction } from '@playbooks/engine/actions/function-action';
+} from '@playbooks/types/index.js';
+import { PlaybookProvider } from '@playbooks/registry/playbook-provider.js';
+import { Engine } from '@playbooks/engine/engine.js';
+import { LockManager } from '@playbooks/engine/lock-manager.js';
+import { StatePersistence } from '@playbooks/persistence/state-persistence.js';
+import { FunctionAction } from '@playbooks/engine/actions/function-action.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Mock Actions

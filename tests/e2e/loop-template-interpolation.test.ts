@@ -7,15 +7,17 @@
  * @group e2e
  */
 
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 
 const execAsync = promisify(exec);
+const launcher = path.resolve('dist/launchers/catalyst.js');
 
 describe('Loop Variable Template Interpolation', () => {
+  // Also the working directory: other suites delete run files from the repo's shared .xe/runs
   const testDir = '/tmp/catalyst-loop-tests';
   
   beforeAll(() => {
@@ -49,7 +51,7 @@ describe('Loop Variable Template Interpolation', () => {
     
     fs.writeFileSync(playbookPath, playbookContent);
     
-    const { stdout } = await execAsync('node dist/launchers/catalyst.js run -v ' + playbookPath);
+    const { stdout } = await execAsync(`node ${launcher} run -v ${playbookPath}`, { cwd: testDir });
     
     expect(stdout).toContain('Fruit at 0: apple');
     expect(stdout).toContain('Fruit at 1: banana');
@@ -75,7 +77,7 @@ describe('Loop Variable Template Interpolation', () => {
     
     fs.writeFileSync(playbookPath, playbookContent);
     
-    const { stdout } = await execAsync('node dist/launchers/catalyst.js run -v ' + playbookPath);
+    const { stdout } = await execAsync(`node ${launcher} run -v ${playbookPath}`, { cwd: testDir });
     
     expect(stdout).toContain('Found: match');
     expect(stdout).not.toContain('Found: skip');

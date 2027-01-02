@@ -1,8 +1,8 @@
 // @req FR:playbook-actions-git/errors.output-too-large
 // @req FR:playbook-actions-git/github-pr-get.large-pr
 
-import { GitHubActionBase } from '@playbooks/actions/git/base';
-import { GitHubOutputTooLargeError, GitHubNetworkError } from '@playbooks/actions/git/errors';
+import { GitHubActionBase } from '@playbooks/actions/git/base.js';
+import { GitHubOutputTooLargeError, GitHubNetworkError } from '@playbooks/actions/git/errors.js';
 
 /** Exposes the protected command runners; `fail` makes the operation throw a given error */
 class Probe extends GitHubActionBase<{ command: string }, string> {

@@ -1,4 +1,4 @@
-// Jest setup file for template validation tests
+// Vitest setup file, run before each test file
 
 // Disable colors for deterministic test output. Picocolors caches
 // isColorSupported at module load, so this must happen before any test

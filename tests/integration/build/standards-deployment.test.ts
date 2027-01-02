@@ -5,9 +5,11 @@
 import * as fs from "fs";
 import * as path from "path";
 import { execSync } from "child_process";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe("Standards Deployment", () => {
-  const distPath = path.join(__dirname, "../../../dist");
+  const distPath = path.join(TEST_DIR, "../../../dist");
   const standardsPath = path.join(distPath, "standards");
 
   beforeAll(() => {
@@ -16,7 +18,7 @@ describe("Standards Deployment", () => {
     if (!fs.existsSync(standardsPath)) {
       execSync("pnpm run build", {
         stdio: "inherit",
-        cwd: path.join(__dirname, "../../.."),
+        cwd: path.join(TEST_DIR, "../../.."),
       });
     }
   });
@@ -67,7 +69,7 @@ describe("Standards Deployment", () => {
 
   // @req FR:context-storage/storage.framework.runtime
   it("should include standards in package.json files array", () => {
-    const packageJsonPath = path.join(__dirname, "../../../package.json");
+    const packageJsonPath = path.join(TEST_DIR, "../../../package.json");
     const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf-8"));
 
     expect(packageJson.files).toContain("standards");

@@ -1,18 +1,19 @@
-import { TryAction } from '@playbooks/actions/controls/try-action';
-import type { StepExecutor } from '@playbooks/types/action';
-import type { PlaybookStep } from '@playbooks/types';
-import type { TryConfig } from '@playbooks/actions/controls/types';
-import { CatalystError } from '@core/errors';
+import { TryAction } from '@playbooks/actions/controls/try-action.js';
+import type { StepExecutor } from '@playbooks/types/action.js';
+import type { PlaybookStep } from '@playbooks/types/index.js';
+import type { TryConfig } from '@playbooks/actions/controls/types.js';
+import { CatalystError } from '@core/errors.js';
+import type { Mocked } from 'vitest';
 
 describe('TryAction', () => {
-  let mockStepExecutor: jest.Mocked<StepExecutor>;
+  let mockStepExecutor: Mocked<StepExecutor>;
 
   beforeEach(() => {
     mockStepExecutor = {
-      executeSteps: jest.fn(),
-      getCallStack: jest.fn(),
-      getVariable: jest.fn(),
-      setVariable: jest.fn()
+      executeSteps: vi.fn(),
+      getCallStack: vi.fn(),
+      getVariable: vi.fn(),
+      setVariable: vi.fn()
     };
   });
 
@@ -429,7 +430,7 @@ describe('TryAction', () => {
 
       try {
         await action.execute(config);
-        fail('Expected error to be thrown');
+        expect.fail('Expected error to be thrown');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         expect((error as CatalystError).code).toBe('RethrowError');

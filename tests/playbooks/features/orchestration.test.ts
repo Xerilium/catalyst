@@ -1,13 +1,15 @@
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect } from 'vitest';
 import { existsSync } from 'fs';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 /**
  * Tests for work-type routing and orchestration behavior
  */
 describe('Playbook Orchestration', () => {
-  const PLAYBOOKS_DIR = join(__dirname, '../../../src/resources/playbooks');
+  const PLAYBOOKS_DIR = join(TEST_DIR, '../../../src/resources/playbooks');
 
   describe('Work-Type Orchestrators', () => {
     const workTypes = [
@@ -598,7 +600,7 @@ describe('Playbook Orchestration', () => {
   });
 
   describe('Downstream Impact and Plan Mode Gate', () => {
-    const ACTIONS_DIR = join(__dirname, '../../../src/resources/playbooks/actions');
+    const ACTIONS_DIR = join(TEST_DIR, '../../../src/resources/playbooks/actions');
 
     // @req FR:feature-workflow/workflow.scope.dependency-impact
 
@@ -707,7 +709,7 @@ describe('Playbook Orchestration', () => {
   });
 
   describe('Unattended Planning Pass', () => {
-    const ACTIONS_DIR = join(__dirname, '../../../src/resources/playbooks/actions');
+    const ACTIONS_DIR = join(TEST_DIR, '../../../src/resources/playbooks/actions');
     const readPlan = () => readFile(join(ACTIONS_DIR, 'feature-plan.md'), 'utf-8');
     const lineMatching = (content: string, pattern: RegExp) =>
       content.split('\n').find((line) => pattern.test(line)) ?? '';
@@ -785,7 +787,7 @@ describe('Playbook Orchestration', () => {
   });
 
   describe('Execution Quality Gates', () => {
-    const ACTIONS_DIR = join(__dirname, '../../../src/resources/playbooks/actions');
+    const ACTIONS_DIR = join(TEST_DIR, '../../../src/resources/playbooks/actions');
 
     // @req FR:feature-workflow/workflow.plain-language
     // @req NFR:workflow-context/authoring.plain-language
@@ -823,7 +825,7 @@ describe('Playbook Orchestration', () => {
 
     // @req FR:engineering-context/eng.principles — Plain Language definition
     it('engineering principles should define Plain Language', async () => {
-      const path = join(__dirname, '../../../.xe/engineering.md');
+      const path = join(TEST_DIR, '../../../.xe/engineering.md');
       const content = await readFile(path, 'utf-8');
       expect(content).toMatch(/\*\*Plain Language\*\*/);
     });
@@ -832,7 +834,7 @@ describe('Playbook Orchestration', () => {
     // @req FR:engineering-context/eng.principles.plain-language.length
     it('Plain Language principle should name Simplified Technical English and stay short', async () => {
       for (const rel of ['../../../src/resources/templates/specs/engineering.md', '../../../.xe/engineering.md']) {
-        const content = await readFile(join(__dirname, rel), 'utf-8');
+        const content = await readFile(join(TEST_DIR, rel), 'utf-8');
         const line = content.split('\n').find(l => l.startsWith('- **Plain Language**')) ?? '';
         expect(line).toMatch(/Simplified Technical English \(ASD-STE100\)/);
         expect(line.length).toBeLessThan(300);
@@ -878,7 +880,7 @@ describe('Playbook Orchestration', () => {
   });
 
   describe('Active State (Context Continuity)', () => {
-    const TEMPLATES_DIR = join(__dirname, '../../../src/resources/templates/specs');
+    const TEMPLATES_DIR = join(TEST_DIR, '../../../src/resources/templates/specs');
 
     // @req FR:feature-context/rollout.active-state
 

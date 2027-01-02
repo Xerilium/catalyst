@@ -2,17 +2,18 @@
  * Tests for CursorProvider
  */
 
-import { CursorProvider } from '@ai/providers/cursor-provider';
-import { CatalystError } from '@core/errors';
-import type { AIProviderRequest, AIProviderResponse } from '@ai/types';
+import { CursorProvider } from '@ai/providers/cursor-provider.js';
+import { CatalystError } from '@core/errors.js';
+import type { AIProviderRequest, AIProviderResponse } from '@ai/types.js';
 import { spawn } from 'child_process';
 import { EventEmitter } from 'events';
+import type { MockedFunction } from 'vitest';
 
 // Mock child_process
 // @req FR:ai-provider-cursor/cursor.cli
-jest.mock('child_process');
+vi.mock('child_process');
 
-const mockSpawn = spawn as jest.MockedFunction<typeof spawn>;
+const mockSpawn = spawn as MockedFunction<typeof spawn>;
 
 /**
  * @req FR:ai-provider-cursor/cursor
@@ -44,7 +45,7 @@ describe('CursorProvider', () => {
     const mockProcess = new EventEmitter() as any;
     mockProcess.stdout = new EventEmitter();
     mockProcess.stderr = new EventEmitter();
-    mockProcess.kill = jest.fn();
+    mockProcess.kill = vi.fn();
     mockProcess.pid = 12345;
 
     // Simulate process execution
@@ -67,7 +68,7 @@ describe('CursorProvider', () => {
 
   beforeEach(() => {
     provider = new CursorProvider();
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   /**
@@ -257,7 +258,7 @@ describe('CursorProvider', () => {
      * @req FR:ai-provider-cursor/cursor.auth.signin
      */
     it('should provide guidance for Cursor IDE authentication', async () => {
-      const consoleSpy = jest.spyOn(console, 'log').mockImplementation();
+      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
       await expect(provider.signIn()).rejects.toThrow();
 
@@ -272,11 +273,11 @@ describe('CursorProvider', () => {
      * @req FR:ai-provider-cursor/cursor.auth.signin
      */
     it('should throw AIProviderUnavailable error', async () => {
-      jest.spyOn(console, 'log').mockImplementation();
+      vi.spyOn(console, 'log').mockImplementation(() => {});
 
       try {
         await provider.signIn();
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -301,7 +302,7 @@ describe('CursorProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -321,7 +322,7 @@ describe('CursorProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         const catalystErr = err as CatalystError;
         expect(catalystErr.guidance).toContain('Install Cursor IDE');
@@ -345,7 +346,7 @@ describe('CursorProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -365,7 +366,7 @@ describe('CursorProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         const catalystErr = err as CatalystError;
         expect(catalystErr.guidance).toContain('Sign in');
@@ -389,7 +390,7 @@ describe('CursorProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -409,7 +410,7 @@ describe('CursorProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         const catalystErr = err as CatalystError;
         expect(catalystErr.guidance).toContain('subscription');

@@ -7,12 +7,12 @@
  * Unit tests for masking utility
  */
 
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect } from 'vitest';
 import {
   isSensitiveHeader,
   maskSensitiveHeaders,
   maskSensitiveUrlParams
-} from '@playbooks/actions/io/utils/masking';
+} from '@playbooks/actions/io/utils/masking.js';
 
 describe('Masking Utility', () => {
   describe('isSensitiveHeader', () => {

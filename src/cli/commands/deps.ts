@@ -4,8 +4,8 @@
  * @req FR:cli-engine/deps.output
  */
 
-import type { DepsOptions } from '../types';
-import { LogManager } from '../../core/logging';
+import type { DepsOptions } from '../types.js';
+import { LogManager } from '../../core/logging/index.js';
 import { runDependencyAnalysis } from '../../traceability/runner.js';
 import {
   generateDependencyTextReport,

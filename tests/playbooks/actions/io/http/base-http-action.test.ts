@@ -6,19 +6,20 @@
  * Unit tests for HttpActionBase
  */
 
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
-import { HttpGetAction } from '@playbooks/actions/io/http/get-action';
-import { HttpPostAction } from '@playbooks/actions/io/http/post-action';
-import { HttpPutAction } from '@playbooks/actions/io/http/put-action';
-import { HttpPatchAction } from '@playbooks/actions/io/http/patch-action';
-import { HttpDeleteAction } from '@playbooks/actions/io/http/delete-action';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { HttpGetAction } from '@playbooks/actions/io/http/get-action.js';
+import { HttpPostAction } from '@playbooks/actions/io/http/post-action.js';
+import { HttpPutAction } from '@playbooks/actions/io/http/put-action.js';
+import { HttpPatchAction } from '@playbooks/actions/io/http/patch-action.js';
+import { HttpDeleteAction } from '@playbooks/actions/io/http/delete-action.js';
 import * as http from 'http';
 
 describe('HttpActionBase', () => {
   let server: http.Server;
   let serverUrl: string;
 
-  beforeEach((done) => {
+  beforeEach(async () => {
+    const listening = new Promise<void>((done) => {
     // Create test HTTP server
     server = http.createServer((req, res) => {
       const url = new URL(req.url || '', `http://localhost`);
@@ -67,10 +68,12 @@ describe('HttpActionBase', () => {
         done();
       }
     });
+    });
+    await listening;
   });
 
-  afterEach((done) => {
-    server.close(() => done());
+  afterEach(async () => {
+    await new Promise((done) => server.close(done));
   }, 10000); // 10 second timeout for server cleanup
 
   describe('execute with GET', () => {

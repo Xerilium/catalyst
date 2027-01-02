@@ -6,15 +6,15 @@
  */
 
 import Anthropic from '@anthropic-ai/sdk';
-import { CatalystError } from '@core/errors';
-import { AIProviderErrors } from '../errors';
+import { CatalystError } from '@core/errors.js';
+import { AIProviderErrors } from '../errors.js';
 import type {
   AIProvider,
   AIProviderCapability,
   AIProviderRequest,
   AIProviderResponse,
   AIUsageStats
-} from '../types';
+} from '../types.js';
 
 /**
  * Claude AI provider
@@ -195,7 +195,7 @@ export class ClaudeProvider implements AIProvider {
     }
 
     // Handle HTTP status-based errors via duck typing for testability
-    // (instanceof checks on Anthropic SDK classes can fail in Jest due to module isolation)
+    // (instanceof checks on Anthropic SDK classes can fail under test runner module isolation)
     const err = error as { status?: number; message?: string };
 
     /** @req FR:ai-provider-claude/claude.errors.auth */

@@ -1,8 +1,10 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe('feedback.md template validation', () => {
-  const templatePath = path.join(__dirname, '../../src/resources/templates/specs/feedback.md');
+  const templatePath = path.join(TEST_DIR, '../../src/resources/templates/specs/feedback.md');
 
   // @req FR:feature-context/feedback.template
   it('should exist at the conventional template path', () => {
@@ -18,7 +20,7 @@ describe('feedback.md template validation', () => {
 });
 
 describe('feedback.md instance validation', () => {
-  const featuresDir = path.join(__dirname, '../../.xe/features');
+  const featuresDir = path.join(TEST_DIR, '../../.xe/features');
   const getFeedbackFiles = () => {
     const features = fs.readdirSync(featuresDir, { withFileTypes: true })
       .filter(d => d.isDirectory())

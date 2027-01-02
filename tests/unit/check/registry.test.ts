@@ -2,8 +2,8 @@
  * Tests for the check rule registry.
  */
 
-import { RULES, getRule, selectRules, validateRules } from '../../../src/check/registry';
-import type { Rule } from '../../../src/check/types';
+import { RULES, getRule, selectRules, validateRules } from '../../../src/check/registry.js';
+import type { Rule } from '../../../src/check/types.js';
 
 const rule = (id: string): Rule => ({ id, description: 'x', documents: 'spec', check: () => [] });
 

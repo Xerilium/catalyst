@@ -2,9 +2,10 @@
  * Tests for ClaudeProvider
  */
 
-import { ClaudeProvider } from '@ai/providers/claude-provider';
-import { CatalystError } from '@core/errors';
-import type { AIProviderRequest, AIProviderResponse } from '@ai/types';
+import { ClaudeProvider } from '@ai/providers/claude-provider.js';
+import { CatalystError } from '@core/errors.js';
+import type { AIProviderRequest, AIProviderResponse } from '@ai/types.js';
+import type { Mock } from 'vitest';
 
 // No SDK mock needed — we inject the mock client directly and use status-code duck typing
 
@@ -13,7 +14,7 @@ import type { AIProviderRequest, AIProviderResponse } from '@ai/types';
  */
 describe('ClaudeProvider', () => {
   let provider: ClaudeProvider;
-  let mockCreate: jest.Mock;
+  let mockCreate: Mock;
 
   const createRequest = (overrides?: Partial<AIProviderRequest>): AIProviderRequest => ({
     systemPrompt: 'You are a helpful AI assistant.',
@@ -23,10 +24,10 @@ describe('ClaudeProvider', () => {
   });
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
 
     // Create mock create function
-    mockCreate = jest.fn();
+    mockCreate = vi.fn();
 
     // Create mock client
     const mockAnthropicClient = {
@@ -39,7 +40,7 @@ describe('ClaudeProvider', () => {
     provider = new ClaudeProvider();
 
     // Inject mock client directly to bypass SDK constructor
-    // (Stainless SDKs use a non-standard module.exports that breaks jest.mock)
+    // (Stainless SDKs use a non-standard module.exports that breaks module mocks)
     (provider as any).client = mockAnthropicClient;
   });
 
@@ -398,7 +399,7 @@ describe('ClaudeProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -417,7 +418,7 @@ describe('ClaudeProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -438,7 +439,7 @@ describe('ClaudeProvider', () => {
 
       try {
         await provider.execute(request);
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -470,7 +471,7 @@ describe('ClaudeProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;
@@ -487,7 +488,7 @@ describe('ClaudeProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;

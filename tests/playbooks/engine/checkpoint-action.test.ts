@@ -1,16 +1,16 @@
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { rm, readdir } from 'fs/promises';
 import { join } from 'path';
-import type { Playbook } from '../../../src/playbooks/types';
-import { Engine } from '../../../src/playbooks/engine/engine';
-import { PlaybookProvider } from '../../../src/playbooks/registry/playbook-provider';
+import type { Playbook } from '../../../src/playbooks/types/index.js';
+import { Engine } from '../../../src/playbooks/engine/engine.js';
+import { PlaybookProvider } from '../../../src/playbooks/registry/playbook-provider.js';
 import {
   resolveColor,
   type CheckpointPrompter,
   type CheckpointPromptConfig,
   type CheckpointResponse,
-} from '../../../src/playbooks/engine/checkpoint-prompter';
-import { splitDefaultKeys } from '../../../src/playbooks/engine/checkpoint-prompter';
+} from '../../../src/playbooks/engine/checkpoint-prompter.js';
+import { splitDefaultKeys } from '../../../src/playbooks/engine/checkpoint-prompter.js';
 
 /**
  * Mock CheckpointPrompter that returns predetermined responses.

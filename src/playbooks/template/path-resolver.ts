@@ -9,7 +9,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { findUp, isCatalystPackage } from './catalyst-package';
+import { findUp, isCatalystPackage } from './catalyst-package.js';
+import { fileURLToPath } from 'url';
+
+const MODULE_DIR = fileURLToPath(new URL('.', import.meta.url));
 
 /** Package location never changes during a process, so it is cached per module folder. */
 const packageDirsCache = new Map<string, string[]>();
@@ -23,7 +26,7 @@ const packageDirsCache = new Map<string, string[]>();
  *
  * @req FR:playbook-template-engine/paths.protocols.catalyst
  */
-export function catalystPackageDirs(moduleDir: string = __dirname): string[] {
+export function catalystPackageDirs(moduleDir: string = MODULE_DIR): string[] {
   const cached = packageDirsCache.get(moduleDir);
   if (cached) {return cached;}
 
@@ -66,7 +69,7 @@ export function catalystPackageDirs(moduleDir: string = __dirname): string[] {
 export class PathProtocolResolver {
   private readonly protocolMap: Map<string, string>;
 
-  constructor(private readonly moduleDir: string = __dirname) {
+  constructor(private readonly moduleDir: string = MODULE_DIR) {
     this.protocolMap = new Map([
       ['xe', '.xe'],
       ['catalyst', 'node_modules/@xerilium/catalyst'],

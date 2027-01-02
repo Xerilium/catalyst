@@ -8,10 +8,10 @@
  * Unit tests for JsonWriteAction
  */
 
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { JsonWriteAction } from '@playbooks/actions/data/json-write-action';
+import { JsonWriteAction } from '@playbooks/actions/data/json-write-action.js';
 
 describe('JsonWriteAction', () => {
   const testDir = path.join(process.cwd(), '.tmp-test-json-write');

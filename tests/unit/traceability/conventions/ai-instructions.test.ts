@@ -7,6 +7,8 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 /**
  * @req FR:req-traceability/id.immutable
@@ -14,7 +16,7 @@ import * as path from 'path';
  * @req FR:req-traceability/standards
  */
 describe('AI Instructions for Requirements', () => {
-  const standardsPath = path.join(__dirname, '../../../../src/resources/standards/catalyst-traceability.md');
+  const standardsPath = path.join(TEST_DIR, '../../../../src/resources/standards/catalyst-traceability.md');
   let standardsContent: string;
 
   beforeAll(() => {

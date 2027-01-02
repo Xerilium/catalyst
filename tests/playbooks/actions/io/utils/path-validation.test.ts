@@ -6,13 +6,13 @@
  * Unit tests for path validation utility
  */
 
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect } from 'vitest';
 import * as path from 'path';
 import {
   validatePath,
   isSafePath
-} from '@playbooks/actions/io/utils/path-validation';
-import { CatalystError } from '@core/errors';
+} from '@playbooks/actions/io/utils/path-validation.js';
+import { CatalystError } from '@core/errors.js';
 
 describe('Path Validation Utility', () => {
   describe('validatePath', () => {
@@ -67,7 +67,7 @@ describe('Path Validation Utility', () => {
     it('should include error code in exception', () => {
       try {
         validatePath('../secret.txt');
-        fail('Should have thrown error');
+        expect.fail('Should have thrown error');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         const catalystError = error as CatalystError;
@@ -78,7 +78,7 @@ describe('Path Validation Utility', () => {
     it('should use custom error code when provided', () => {
       try {
         validatePath('../secret.txt', 'CustomPathError');
-        fail('Should have thrown error');
+        expect.fail('Should have thrown error');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         const catalystError = error as CatalystError;
@@ -89,7 +89,7 @@ describe('Path Validation Utility', () => {
     it('should provide helpful guidance in error', () => {
       try {
         validatePath('../../etc/passwd');
-        fail('Should have thrown error');
+        expect.fail('Should have thrown error');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         const catalystError = error as CatalystError;

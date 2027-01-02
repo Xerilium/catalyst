@@ -4,9 +4,9 @@
  * @req FR:cli-check/severity.input
  */
 
-import { CatalystError } from '../core/errors';
-import { loadConfig, type CatalystConfig } from '../core/config';
-import type { Severity } from './types';
+import { CatalystError } from '../core/errors.js';
+import { loadConfig, type CatalystConfig } from '../core/config/index.js';
+import type { Severity } from './types.js';
 
 export type SeverityConfig = Record<string, Severity>;
 

@@ -1,9 +1,9 @@
 // @req FR:playbook-engine/execution.validation.structure - Validate playbook structure
 // @req FR:playbook-engine/execution.validation.inputs - Validate inputs
 
-import type { Playbook, InputParameter } from '../types';
-import { CatalystError } from '@core/errors';
-import { ValidatorFactory } from '../types/validation';
+import type { Playbook, InputParameter } from '../types/index.js';
+import { CatalystError } from '@core/errors.js';
+import { ValidatorFactory } from '../types/validation.js';
 
 /**
  * Validates playbook structure

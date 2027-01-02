@@ -5,8 +5,10 @@
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const ROOT = path.resolve(__dirname, '../../..');
+const ROOT = path.resolve(TEST_DIR, '../../..');
 
 /** Files that may name the deprecated alias, deprecated FR IDs, or PowerShell's `-WhatIf` */
 const ALLOWED = new Set([

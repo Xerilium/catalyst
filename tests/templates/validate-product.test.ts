@@ -1,9 +1,11 @@
 import fs from "fs";
 import path from "path";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe("product.md template validation", () => {
   const templatePath = path.join(
-    __dirname,
+    TEST_DIR,
     "../../src/resources/templates/specs/product.md",
   );
   let content: string;
@@ -181,11 +183,11 @@ describe("product.md template validation", () => {
     team.split(new RegExp("^\\s*\\*\\*" + label + "\\s*:?\\s*\\*\\*:?", "m"));
   const agentNames = (): string[] =>
     fs
-      .readdirSync(path.join(__dirname, "../../src/resources/ai-plugin/agents"))
+      .readdirSync(path.join(TEST_DIR, "../../src/resources/ai-plugin/agents"))
       .filter((f) => f.endsWith(".md"))
       .map((f) => f.replace(/\.md$/, ""));
   const readRendered = (): string =>
-    fs.readFileSync(path.join(__dirname, "../../.xe/product.md"), "utf-8");
+    fs.readFileSync(path.join(TEST_DIR, "../../.xe/product.md"), "utf-8");
 
   // @req FR:product-context/product.team
   describe("FR:product.team: Team blocks", () => {

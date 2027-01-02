@@ -11,10 +11,12 @@
 
 import * as fs from "fs";
 import * as path from "path";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe("blueprint-format action", () => {
   const actionPath = path.join(
-    __dirname,
+    TEST_DIR,
     "../../../src/resources/playbooks/actions/blueprint-format.md",
   );
   let content: string;

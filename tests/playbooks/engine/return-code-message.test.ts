@@ -5,20 +5,20 @@
  * @req FR:playbook-engine/actions.builtin.function.return - Function result exposes code and message
  */
 
-import { describe, it, expect, jest } from '@jest/globals';
-import type { PlaybookActionResult, StepExecutor } from '@playbooks/types';
-import { FunctionInvocationAction } from '@playbooks/engine/actions/function-invocation-action';
-import { Engine } from '@playbooks/engine/engine';
-import { withResultCode } from '@playbooks/engine/execution-context';
-import { CatalystError } from '@core/errors';
-import type { Playbook } from '@playbooks/types';
+import { describe, it, expect, vi } from 'vitest';
+import type { PlaybookActionResult, StepExecutor } from '@playbooks/types/index.js';
+import { FunctionInvocationAction } from '@playbooks/engine/actions/function-invocation-action.js';
+import { Engine } from '@playbooks/engine/engine.js';
+import { withResultCode } from '@playbooks/engine/execution-context.js';
+import { CatalystError } from '@core/errors.js';
+import type { Playbook } from '@playbooks/types/index.js';
 
 function executorReturning(results: PlaybookActionResult[]): StepExecutor {
   return {
-    executeSteps: jest.fn<StepExecutor['executeSteps']>().mockResolvedValue(results),
-    getCallStack: jest.fn<StepExecutor['getCallStack']>().mockReturnValue([]),
-    getVariable: jest.fn<StepExecutor['getVariable']>().mockReturnValue(undefined),
-    setVariable: jest.fn<StepExecutor['setVariable']>()
+    executeSteps: vi.fn<StepExecutor['executeSteps']>().mockResolvedValue(results),
+    getCallStack: vi.fn<StepExecutor['getCallStack']>().mockReturnValue([]),
+    getVariable: vi.fn<StepExecutor['getVariable']>().mockReturnValue(undefined),
+    setVariable: vi.fn<StepExecutor['setVariable']>()
   };
 }
 

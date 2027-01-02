@@ -1,9 +1,9 @@
-import { PlaybookActionWithSteps } from '../../types/action';
-import type { PlaybookActionResult } from '../../types';
-import type { ForEachConfig, ForEachResult } from './types';
-import { ForEachErrors } from './errors';
-import { validateStepArray } from './validation';
-import { LogManager } from '@core/logging';
+import { PlaybookActionWithSteps } from '../../types/action.js';
+import type { PlaybookActionResult } from '../../types/index.js';
+import type { ForEachConfig, ForEachResult } from './types.js';
+import { ForEachErrors } from './errors.js';
+import { validateStepArray } from './validation.js';
+import { LogManager } from '@core/logging/index.js';
 
 /**
  * Array iteration action

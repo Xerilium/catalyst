@@ -1,6 +1,6 @@
 // @req FR:playbook-actions-io/log.info-action
 
-import { LogActionBase, type LogLevel } from './base-log-action';
+import { LogActionBase, type LogLevel } from './base-log-action.js';
 
 /**
  * Log info action

@@ -17,7 +17,7 @@
 // @req NFR:playbook-actions-git/reliability.no-token-leakage
 
 import { execFileSync, execSync } from 'child_process';
-import type { PlaybookAction, PlaybookActionResult } from '../../types/action';
+import type { PlaybookAction, PlaybookActionResult } from '../../types/action.js';
 import {
   GitHubError,
   GitHubAuthError,
@@ -26,10 +26,10 @@ import {
   GitHubRateLimitError,
   GitHubNetworkError,
   GitHubOutputTooLargeError,
-} from './errors';
-import { CatalystError } from '@core/errors';
-import { LogManager } from '@core/logging';
-import { MAX_OUTPUT_BYTES } from '@core/limits';
+} from './errors.js';
+import { CatalystError } from '@core/errors.js';
+import { LogManager } from '@core/logging/index.js';
+import { MAX_OUTPUT_BYTES } from '@core/limits.js';
 
 /**
  * Time limit for a command that reads one response (15 seconds)

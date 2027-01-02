@@ -10,16 +10,18 @@ import * as fs from "fs";
 import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import * as path from "path";
-import { Engine } from "../../src/playbooks/engine/engine";
-import { PlaybookProvider } from "../../src/playbooks/registry/playbook-provider";
-import { StatePersistence } from "../../src/playbooks/persistence/state-persistence";
+import { Engine } from "../../src/playbooks/engine/engine.js";
+import { PlaybookProvider } from "../../src/playbooks/registry/playbook-provider.js";
+import { StatePersistence } from "../../src/playbooks/persistence/state-persistence.js";
 import type {
   CheckpointPrompter,
   CheckpointPromptConfig,
   CheckpointResponse,
-} from "../../src/playbooks/engine/checkpoint-prompter";
+} from "../../src/playbooks/engine/checkpoint-prompter.js";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const ROOT = path.resolve(__dirname, "../..");
+const ROOT = path.resolve(TEST_DIR, "../..");
 const INIT = path.join(ROOT, "src/resources/cli-commands/init.yaml");
 const source = fs.readFileSync(path.join(ROOT, "scripts/build.ts"), "utf8");
 const initCall = source.slice(
@@ -86,7 +88,7 @@ describe("build runs catalyst init unattended", () => {
     expect(Object.keys(inputs).length).toBeGreaterThan(0);
 
     const prompter = new RecordingPrompter();
-    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
       const playbook = await PlaybookProvider.getInstance().loadPlaybook(INIT);
       await new Engine(

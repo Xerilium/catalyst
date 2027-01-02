@@ -8,11 +8,11 @@
 // @req NFR:playbook-actions-io/reliability.error-guidance
 
 import * as fs from 'fs/promises';
-import type { PlaybookAction, PlaybookActionResult } from '../../../types';
-import { CatalystError } from '@core/errors';
-import { LogManager } from '@core/logging';
-import type { FileReadConfig } from '../types';
-import { validatePath } from '../utils/path-validation';
+import type { PlaybookAction, PlaybookActionResult } from '../../../types/index.js';
+import { CatalystError } from '@core/errors.js';
+import { LogManager } from '@core/logging/index.js';
+import type { FileReadConfig } from '../types.js';
+import { validatePath } from '../utils/path-validation.js';
 
 /**
  * File read action

@@ -7,10 +7,10 @@
 // @req FR:playbook-actions-git/gitignore-edit.errors
 // @req FR:playbook-actions-git/gitignore-edit.output
 
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { GitignoreEditAction } from '@playbooks/actions/git/gitignore-edit-action';
+import { GitignoreEditAction } from '@playbooks/actions/git/gitignore-edit-action.js';
 
 describe('GitignoreEditAction', () => {
   const testDir = path.join(process.cwd(), '.tmp-test-gitignore-edit');

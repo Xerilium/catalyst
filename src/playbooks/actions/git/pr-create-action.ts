@@ -7,9 +7,9 @@
 // @req FR:playbook-actions-git/common.validation
 // @req FR:playbook-actions-git/common.result-structure
 
-import { GitHubActionBase } from './base';
-import type { GitHubPRCreateConfig, GitHubPRResult, PRData } from './types';
-import { CatalystError } from '@core/errors';
+import { GitHubActionBase } from './base.js';
+import type { GitHubPRCreateConfig, GitHubPRResult, PRData } from './types.js';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * Action to create a new GitHub pull request

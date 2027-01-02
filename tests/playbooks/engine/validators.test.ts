@@ -1,13 +1,13 @@
-import { describe, it, expect } from '@jest/globals';
-import type { Playbook, InputParameter } from '@playbooks/types';
-import { CatalystError } from '@core/errors';
+import { describe, it, expect } from 'vitest';
+import type { Playbook, InputParameter } from '@playbooks/types/index.js';
+import { CatalystError } from '@core/errors.js';
 import {
   validatePlaybookStructure,
   validateInputs,
   validateOutputs,
   coerceInputTypes,
   applyInputDefaults
-} from '@playbooks/engine/validators';
+} from '@playbooks/engine/validators.js';
 
 // Helper to assert CatalystError
 function expectCatalystError(fn: () => void, expectedCode: string, expectedMessagePart?: string) {

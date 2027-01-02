@@ -2,7 +2,7 @@
  * Type definitions for control flow actions
  */
 
-import type { PlaybookStep, CatchBlock } from '../../types';
+import type { PlaybookStep, CatchBlock } from '../../types/index.js';
 
 /**
  * Configuration for if action

@@ -1,8 +1,8 @@
 // @req FR:playbook-actions-io/http.post-action.implementation
 // @req NFR:playbook-actions-io/maintainability.single-responsibility
 
-import { HttpActionBase } from './base-http-action';
-import type { HttpPostConfig } from '../types';
+import { HttpActionBase } from './base-http-action.js';
+import type { HttpPostConfig } from '../types.js';
 
 /**
  * HTTP POST action

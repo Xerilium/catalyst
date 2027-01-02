@@ -1,11 +1,11 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as nodePath from 'path';
-import { PlaybookProvider, builtInPlaybookDirs } from '@playbooks/registry/playbook-provider';
-import { YamlPlaybookLoader } from '@playbooks/yaml/loader';
-import type { PlaybookLoader } from '@playbooks/types/playbook-loader';
-import type { Playbook } from '@playbooks/types/playbook';
-import { CatalystError } from '@core/errors';
+import { PlaybookProvider, builtInPlaybookDirs } from '@playbooks/registry/playbook-provider.js';
+import { YamlPlaybookLoader } from '@playbooks/yaml/loader.js';
+import type { PlaybookLoader } from '@playbooks/types/playbook-loader.js';
+import type { Playbook } from '@playbooks/types/playbook.js';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * @req NFR:playbook-definition/testability.coverage
@@ -76,7 +76,7 @@ describe('PlaybookProvider', () => {
 
       try {
         providerInstance.register(loader2);
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (error) {
         expect(error).toBeInstanceOf(CatalystError);
         expect((error as CatalystError).code).toBe('DuplicateLoaderName');

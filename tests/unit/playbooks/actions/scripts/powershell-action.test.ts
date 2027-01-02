@@ -5,17 +5,18 @@
  * and working directory management.
  */
 
-import { PowerShellAction } from '@playbooks/actions/scripts/powershell-action';
-import { PowerShellErrorCodes } from '@playbooks/actions/scripts/errors';
+import { PowerShellAction } from '@playbooks/actions/scripts/powershell-action.js';
+import { PowerShellErrorCodes } from '@playbooks/actions/scripts/errors.js';
 import { exec } from 'child_process';
 import * as fs from 'fs';
+import type { MockInstance, Mocked, MockedFunction } from 'vitest';
 
 // Mock child_process and fs
-jest.mock('child_process');
-jest.mock('fs');
+vi.mock('child_process');
+vi.mock('fs');
 
-const mockExec = exec as jest.MockedFunction<typeof exec>;
-const mockFs = fs as jest.Mocked<typeof fs>;
+const mockExec = exec as MockedFunction<typeof exec>;
+const mockFs = fs as Mocked<typeof fs>;
 
 /**
  * @req FR:playbook-actions-scripts/shell.powershell
@@ -30,13 +31,13 @@ const mockFs = fs as jest.Mocked<typeof fs>;
 describe('PowerShellAction', () => {
   const repoRoot = '/test/repo';
   let action: PowerShellAction;
-  let cwdSpy: jest.SpyInstance;
+  let cwdSpy: MockInstance;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
 
     // Mock process.cwd() to return test repo root
-    cwdSpy = jest.spyOn(process, 'cwd').mockReturnValue(repoRoot);
+    cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(repoRoot);
 
     action = new PowerShellAction();
 

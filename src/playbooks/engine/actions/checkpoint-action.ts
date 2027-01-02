@@ -31,11 +31,11 @@
  * ```
  */
 
-import type { PlaybookAction, PlaybookActionResult } from '../../types';
-import type { PlaybookContext } from '../../types/state';
-import type { CheckpointPrompter, CheckpointResponse, CheckpointDisplayOption } from '../checkpoint-prompter';
-import { splitDefaultKeys } from '../checkpoint-prompter';
-import { CatalystError } from '@core/errors';
+import type { PlaybookAction, PlaybookActionResult } from '../../types/index.js';
+import type { PlaybookContext } from '../../types/state.js';
+import type { CheckpointPrompter, CheckpointResponse, CheckpointDisplayOption } from '../checkpoint-prompter.js';
+import { splitDefaultKeys } from '../checkpoint-prompter.js';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * A single checkpoint option as defined in YAML config.

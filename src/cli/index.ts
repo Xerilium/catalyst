@@ -12,21 +12,24 @@
 import { Command, Option } from 'commander';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { RunOptions, TraceabilityOptions, DepsOptions, IndexOptions, CheckOptions } from './types';
-import { runCommand } from './commands/run';
-import { traceabilityCommand } from './commands/traceability';
-import { depsCommand } from './commands/deps';
-import { indexCommand } from './commands/index';
-import { checkCommand } from './commands/check';
-import { registerDynamicCommands } from './commands/dynamic';
-import { formatError, getExitCode } from './utils/errors';
-import { generateBanner } from './utils/output';
-import { getStalePluginWarning } from './utils/plugin-version';
-import { checkPluginPin, resolveProjectRoot, resolveStartDir } from '../ai/plugin/bootstrap';
-import { CatalystError } from '../core/errors';
-import { Config } from '../core/config';
-import { LogLevel, LogManager, ConsoleLogger } from '../core/logging';
-import type { Logger } from '../core/logging';
+import type { RunOptions, TraceabilityOptions, DepsOptions, IndexOptions, CheckOptions } from './types.js';
+import { runCommand } from './commands/run.js';
+import { traceabilityCommand } from './commands/traceability.js';
+import { depsCommand } from './commands/deps.js';
+import { indexCommand } from './commands/index.js';
+import { checkCommand } from './commands/check.js';
+import { registerDynamicCommands } from './commands/dynamic.js';
+import { formatError, getExitCode } from './utils/errors.js';
+import { generateBanner } from './utils/output.js';
+import { getStalePluginWarning } from './utils/plugin-version.js';
+import { checkPluginPin, resolveProjectRoot, resolveStartDir } from '../ai/plugin/bootstrap.js';
+import { CatalystError } from '../core/errors.js';
+import { Config } from '../core/config/index.js';
+import { LogLevel, LogManager, ConsoleLogger } from '../core/logging/index.js';
+import type { Logger } from '../core/logging/index.js';
+import { fileURLToPath } from 'url';
+
+const MODULE_DIR = fileURLToPath(new URL('.', import.meta.url));
 
 /**
  * Get package version from package.json
@@ -38,9 +41,9 @@ function getVersion(): string {
     // - `../../package.json` — dist/cli/ during local build
     // - `../../../package.json` — src/cli/ during dev (tsconfig outDir=./src)
     const locations = [
-      path.join(__dirname, '..', 'package.json'),
-      path.join(__dirname, '..', '..', 'package.json'),
-      path.join(__dirname, '..', '..', '..', 'package.json'),
+      path.join(MODULE_DIR, '..', 'package.json'),
+      path.join(MODULE_DIR, '..', '..', 'package.json'),
+      path.join(MODULE_DIR, '..', '..', '..', 'package.json'),
     ];
 
     for (const loc of locations) {

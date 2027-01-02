@@ -10,26 +10,27 @@ import {
   readInputs,
   registerDynamicCommands,
   resolveCommandsDir,
-} from '../../../../src/cli/commands/dynamic';
+} from '../../../../src/cli/commands/dynamic.js';
 
-import { runCommand } from '../../../../src/cli/commands/run';
+import { runCommand } from '../../../../src/cli/commands/run.js';
+import type { Mock } from 'vitest';
 
-jest.mock('../../../../src/cli/commands/run');
-const { resolveDryRun: realResolveDryRun } = jest.requireActual('../../../../src/cli/commands/run');
+vi.mock('../../../../src/cli/commands/run.js');
+const { resolveDryRun: realResolveDryRun } = await vi.importActual<any>('../../../../src/cli/commands/run.js');
 // Mock fs module
-jest.mock('fs');
-const mockFs = jest.mocked(fs);
+vi.mock('fs');
+const mockFs = vi.mocked(fs);
 
 describe('dynamic commands', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('discoverCommands', () => {
     // @req FR:cli.dynamic
     it('should discover .yaml files in commands directory', () => {
       mockFs.existsSync.mockReturnValue(true);
-      (mockFs.readdirSync as jest.Mock).mockReturnValue([
+      (mockFs.readdirSync as Mock).mockReturnValue([
         'init.yaml',
         'blueprint.yaml',
         'change.yaml'
@@ -55,7 +56,7 @@ describe('dynamic commands', () => {
     // @req FR:cli.dynamic
     it('should discover .yml files in commands directory', () => {
       mockFs.existsSync.mockReturnValue(true);
-      (mockFs.readdirSync as jest.Mock).mockReturnValue([
+      (mockFs.readdirSync as Mock).mockReturnValue([
         'init.yml',
         'blueprint.yml'
       ]);
@@ -76,7 +77,7 @@ describe('dynamic commands', () => {
     // @req FR:cli.dynamic
     it('should derive command name from filename without extension', () => {
       mockFs.existsSync.mockReturnValue(true);
-      (mockFs.readdirSync as jest.Mock).mockReturnValue([
+      (mockFs.readdirSync as Mock).mockReturnValue([
         'start-project.yaml',
         'my-command.yml'
       ]);
@@ -96,7 +97,7 @@ describe('dynamic commands', () => {
     // @req FR:cli.dynamic
     it('should ignore non-yaml files', () => {
       mockFs.existsSync.mockReturnValue(true);
-      (mockFs.readdirSync as jest.Mock).mockReturnValue([
+      (mockFs.readdirSync as Mock).mockReturnValue([
         'init.yaml',
         'readme.md',
         '.gitkeep',
@@ -112,7 +113,7 @@ describe('dynamic commands', () => {
     // @req FR:cli.dynamic
     it('should return empty array for empty directory', () => {
       mockFs.existsSync.mockReturnValue(true);
-      (mockFs.readdirSync as jest.Mock).mockReturnValue([]);
+      (mockFs.readdirSync as Mock).mockReturnValue([]);
 
       const commands = discoverCommands('/test/cli-commands');
 
@@ -190,7 +191,7 @@ steps: []
     /** Register one playbook whose declared inputs come from `yaml`. */
     const register = (yaml: string): Command => {
       mockFs.existsSync.mockReturnValue(true);
-      (mockFs.readdirSync as jest.Mock).mockReturnValue(['init.yaml']);
+      (mockFs.readdirSync as Mock).mockReturnValue(['init.yaml']);
       mockFs.readFileSync.mockReturnValue(yaml);
       const program = new Command();
       program.exitOverride();
@@ -245,13 +246,13 @@ steps: []
   describe('positional argument', () => {
     const run = async (yaml: string, argv: string[]) => {
       mockFs.existsSync.mockReturnValue(true);
-      (mockFs.readdirSync as jest.Mock).mockReturnValue(['pr.yaml']);
+      (mockFs.readdirSync as Mock).mockReturnValue(['pr.yaml']);
       mockFs.readFileSync.mockReturnValue(yaml);
       const program = new Command();
       program.exitOverride();
       registerDynamicCommands(program);
       await program.parseAsync(['node', 'catalyst', 'pr', ...argv]);
-      const calls = (runCommand as jest.Mock).mock.calls;
+      const calls = (runCommand as Mock).mock.calls;
       return calls[calls.length - 1][1].input as string[];
     };
     const REQUIRED = 'inputs:\n  - number: pr-number\n    required: true\n  - string: other\n';
@@ -287,13 +288,13 @@ steps: []
   describe('dry-run flag', () => {
     const parse = async (yaml: string, argv: string[]) => {
       mockFs.existsSync.mockReturnValue(true);
-      (mockFs.readdirSync as jest.Mock).mockReturnValue(['demo.yaml']);
+      (mockFs.readdirSync as Mock).mockReturnValue(['demo.yaml']);
       mockFs.readFileSync.mockReturnValue(yaml);
       const program = new Command();
       program.exitOverride();
       registerDynamicCommands(program);
       await program.parseAsync(['node', 'catalyst', 'demo', ...argv]);
-      const calls = (runCommand as jest.Mock).mock.calls;
+      const calls = (runCommand as Mock).mock.calls;
       return {
         command: program.commands.find((c) => c.name() === 'demo') as Command,
         options: calls[calls.length - 1][1],
@@ -330,7 +331,7 @@ steps: []
   describe('resolveDryRun', () => {
     // @req FR:cli-engine/run.dry-run
     it('is on for --dry-run and quiet about it', () => {
-      const warn = jest.fn();
+      const warn = vi.fn();
 
       expect(realResolveDryRun({ dryRun: true }, warn)).toBe(true);
       expect(warn).not.toHaveBeenCalled();
@@ -338,7 +339,7 @@ steps: []
 
     // @req FR:cli-engine/run.dry-run.alias
     it('is on for --what-if and warns that it is deprecated', () => {
-      const warn = jest.fn();
+      const warn = vi.fn();
 
       expect(realResolveDryRun({ whatIf: true }, warn)).toBe(true);
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('--dry-run'));
@@ -346,7 +347,7 @@ steps: []
 
     // @req FR:cli-engine/run.dry-run
     it('is off without either flag', () => {
-      expect(realResolveDryRun({}, jest.fn())).toBe(false);
+      expect(realResolveDryRun({}, vi.fn())).toBe(false);
     });
   });
 

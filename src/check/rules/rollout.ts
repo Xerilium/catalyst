@@ -3,7 +3,7 @@
  * The loader hands rules only git-tracked rollouts, never `rollout-blueprint.md`, with the pull request state and today's date attached.
  */
 
-import type { RawFinding, Rule } from '../types';
+import type { RawFinding, Rule } from '../types.js';
 
 const MESSAGE = 'Remove the rollout file before merging';
 

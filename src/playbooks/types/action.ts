@@ -1,6 +1,6 @@
-import type { CatalystError } from '@core/errors';
-import type { PlaybookActionDependencies } from './dependencies';
-import type { PlaybookStep } from './playbook';
+import type { CatalystError } from '@core/errors.js';
+import type { PlaybookActionDependencies } from './dependencies.js';
+import type { PlaybookStep } from './playbook.js';
 
 /**
  * Base interface for all playbook actions

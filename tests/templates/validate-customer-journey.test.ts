@@ -1,8 +1,10 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe('customer-journey.md template validation', () => {
-  const templatePath = path.join(__dirname, '../../src/resources/templates/specs/customer-journey.md');
+  const templatePath = path.join(TEST_DIR, '../../src/resources/templates/specs/customer-journey.md');
   let content: string;
 
   beforeAll(() => {
@@ -16,7 +18,7 @@ describe('customer-journey.md template validation', () => {
 
   // @req FR:product-context/journey.location
   it('should be referenced from product.md template at the expected project-root location', () => {
-    const productTemplatePath = path.join(__dirname, '../../src/resources/templates/specs/product.md');
+    const productTemplatePath = path.join(TEST_DIR, '../../src/resources/templates/specs/product.md');
     const productContent = fs.readFileSync(productTemplatePath, 'utf-8');
     expect(productContent).toMatch(/customer-journey\.md/);
   });

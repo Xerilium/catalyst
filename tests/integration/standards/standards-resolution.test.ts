@@ -4,6 +4,8 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe('Standards Resolution', () => {
   /**
@@ -13,7 +15,7 @@ describe('Standards Resolution', () => {
     // Every assertion here checks `dist/`, the build output that becomes the
     // published package — not node_modules. An installed consumer sees these
     // same files under node_modules/@xerilium/catalyst/standards/.
-    const distStandardsPath = path.join(__dirname, '../../../dist/standards');
+    const distStandardsPath = path.join(TEST_DIR, '../../../dist/standards');
 
     expect(fs.existsSync(distStandardsPath)).toBe(true);
   });
@@ -23,7 +25,7 @@ describe('Standards Resolution', () => {
    * @req FR:context-storage/standards.auq
    */
   it('should have auq.md accessible', () => {
-    const distAuqPath = path.join(__dirname, '../../../dist/standards/auq.md');
+    const distAuqPath = path.join(TEST_DIR, '../../../dist/standards/auq.md');
 
     expect(fs.existsSync(distAuqPath)).toBe(true);
 
@@ -36,7 +38,7 @@ describe('Standards Resolution', () => {
    * @req FR:context-storage/standards.catalyst-templates
    */
   it('should have catalyst-templates.md accessible', () => {
-    const distPath = path.join(__dirname, '../../../dist/standards/catalyst-templates.md');
+    const distPath = path.join(TEST_DIR, '../../../dist/standards/catalyst-templates.md');
 
     expect(fs.existsSync(distPath)).toBe(true);
 
@@ -49,7 +51,7 @@ describe('Standards Resolution', () => {
    * @req FR:req-traceability/standards
    */
   it('should have catalyst-traceability.md accessible with traceability conventions', () => {
-    const distPath = path.join(__dirname, '../../../dist/standards/catalyst-traceability.md');
+    const distPath = path.join(TEST_DIR, '../../../dist/standards/catalyst-traceability.md');
 
     expect(fs.existsSync(distPath)).toBe(true);
 
@@ -64,7 +66,7 @@ describe('Standards Resolution', () => {
    * @req FR:context-storage/standards.auq.function
    */
   it('should have AUQ action file accessible at the canonical invocation path', () => {
-    const distAuqActionPath = path.join(__dirname, '../../../dist/playbooks/actions/auq.md');
+    const distAuqActionPath = path.join(TEST_DIR, '../../../dist/playbooks/actions/auq.md');
 
     expect(fs.existsSync(distAuqActionPath)).toBe(true);
 

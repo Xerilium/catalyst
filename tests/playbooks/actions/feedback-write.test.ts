@@ -6,10 +6,12 @@
 
 import * as fs from "fs";
 import * as path from "path";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe("feedback-write action", () => {
   const actionPath = path.join(
-    __dirname,
+    TEST_DIR,
     "../../../src/resources/playbooks/actions/feedback-write.md",
   );
   let content: string;

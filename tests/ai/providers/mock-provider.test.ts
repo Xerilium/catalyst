@@ -2,9 +2,9 @@
  * Tests for MockAIProvider
  */
 
-import { MockAIProvider } from '@ai/providers/mock-provider';
-import { CatalystError } from '@core/errors';
-import type { AIProviderRequest, AIProviderResponse } from '@ai/types';
+import { MockAIProvider } from '@ai/providers/mock-provider.js';
+import { CatalystError } from '@core/errors.js';
+import type { AIProviderRequest, AIProviderResponse } from '@ai/types.js';
 
 /**
  * @req FR:ai-provider/mock.provider
@@ -128,7 +128,7 @@ describe('MockAIProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         const catalystErr = err as CatalystError;

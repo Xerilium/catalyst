@@ -1,4 +1,4 @@
-import { parseYAML } from '@playbooks/yaml/parser';
+import { parseYAML } from '@playbooks/yaml/parser.js';
 
 describe('YAML Parser', () => {
   describe('Valid YAML parsing', () => {

@@ -9,10 +9,10 @@
  * variables replaced.
  */
 
-import type { BashConfig } from './types';
-import type { PlaybookActionDependencies } from '../../types';
-import { ShellActionBase } from './shell-action-base';
-import { BashErrors } from './errors';
+import type { BashConfig } from './types.js';
+import type { PlaybookActionDependencies } from '../../types/index.js';
+import { ShellActionBase } from './shell-action-base.js';
+import { BashErrors } from './errors.js';
 
 /**
  * Bash script execution action

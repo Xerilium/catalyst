@@ -1,15 +1,16 @@
-import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
-import { DisplayAction } from '@playbooks/actions/io/console';
-import type { StepExecutor } from '@playbooks/types/action';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { DisplayAction } from '@playbooks/actions/io/console/index.js';
+import type { StepExecutor } from '@playbooks/types/action.js';
+import type { Mock, MockInstance } from 'vitest';
 
 /**
  * Create a mock StepExecutor for testing
  */
 function createMockStepExecutor(playbookName?: string): StepExecutor {
   return {
-    executeSteps: jest.fn<StepExecutor['executeSteps']>().mockResolvedValue([]),
-    getCallStack: jest.fn<StepExecutor['getCallStack']>().mockReturnValue([]),
-    getVariable: jest.fn<StepExecutor['getVariable']>().mockImplementation((name: string) => {
+    executeSteps: vi.fn<StepExecutor['executeSteps']>().mockResolvedValue([]),
+    getCallStack: vi.fn<StepExecutor['getCallStack']>().mockReturnValue([]),
+    getVariable: vi.fn<StepExecutor['getVariable']>().mockImplementation((name: string) => {
       if (name === 'playbook.name') {
         return playbookName;
       }
@@ -18,17 +19,17 @@ function createMockStepExecutor(playbookName?: string): StepExecutor {
       }
       return undefined;
     }),
-    setVariable: jest.fn<StepExecutor['setVariable']>()
+    setVariable: vi.fn<StepExecutor['setVariable']>()
   };
 }
 
 describe('DisplayAction', () => {
   const originalConsoleLog = console.log;
-  let mockLog: jest.Mock;
+  let mockLog: Mock;
   let mockStepExecutor: StepExecutor;
 
   beforeEach(() => {
-    mockLog = jest.fn();
+    mockLog = vi.fn();
     console.log = mockLog;
     mockStepExecutor = createMockStepExecutor('test-playbook');
   });
@@ -158,13 +159,13 @@ describe('DisplayAction', () => {
 
   describe('progress', () => {
     const tty = process.stdout.isTTY;
-    let write: jest.SpiedFunction<typeof process.stdout.write>;
+    let write: MockInstance<typeof process.stdout.write>;
     const setTty = (v: boolean) =>
       Object.defineProperty(process.stdout, 'isTTY', { value: v, configurable: true });
     const run = async (config: object) => new DisplayAction(mockStepExecutor).execute(config as any);
 
     beforeEach(() => {
-      write = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+      write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     });
     afterEach(() => {
       write.mockRestore();

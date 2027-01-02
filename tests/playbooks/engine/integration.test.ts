@@ -1,15 +1,15 @@
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs/promises';
 import type {
   Playbook,
   PlaybookAction,
   PlaybookActionResult
-} from '@playbooks/types';
-import { PlaybookProvider } from '@playbooks/registry/playbook-provider';
-import { Engine } from '@playbooks/engine/engine';
-import { LockManager } from '@playbooks/engine/lock-manager';
-import { StatePersistence } from '@playbooks/persistence/state-persistence';
-import { CatalystError } from '@core/errors';
+} from '@playbooks/types/index.js';
+import { PlaybookProvider } from '@playbooks/registry/playbook-provider.js';
+import { Engine } from '@playbooks/engine/engine.js';
+import { LockManager } from '@playbooks/engine/lock-manager.js';
+import { StatePersistence } from '@playbooks/persistence/state-persistence.js';
+import { CatalystError } from '@core/errors.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Mock Actions for Integration Tests
@@ -816,7 +816,7 @@ describe('Playbook Engine Integration', () => {
     /** @req FR:playbook-engine/step-executor.interface */
     it('should execute nested steps via control flow action with StepExecutor', async () => {
       // Register a mock control-flow action that uses StepExecutor
-      const { PlaybookActionWithSteps } = await import('@playbooks/types');
+      const { PlaybookActionWithSteps } = await import('@playbooks/types/index.js');
 
       interface NestedConfig {
         nestedSteps: Array<{ action: string; name?: string; config: unknown }>;
@@ -864,7 +864,7 @@ describe('Playbook Engine Integration', () => {
 
     /** @req FR:playbook-engine/step-executor.overrides */
     it('should scope variable overrides in nested execution', async () => {
-      const { PlaybookActionWithSteps } = await import('@playbooks/types');
+      const { PlaybookActionWithSteps } = await import('@playbooks/types/index.js');
 
       interface ScopedConfig {
         nestedSteps: Array<{ action: string; name?: string; config: unknown }>;

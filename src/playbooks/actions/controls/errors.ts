@@ -2,7 +2,7 @@
  * Error factory functions for control flow actions
  */
 
-import { CatalystError } from '@core/errors';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * Error factories for IfAction

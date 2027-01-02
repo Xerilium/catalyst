@@ -4,5 +4,5 @@
  * This module exports state persistence functionality for playbook execution.
  */
 
-export { StatePersistence } from './state-persistence';
-export { atomicWrite } from './atomic-write';
+export { StatePersistence } from './state-persistence.js';
+export { atomicWrite } from './atomic-write.js';

@@ -5,7 +5,7 @@
  * Ported from allytehq/finops-hubs PR 893 (infra/scripts/spec-shape.mjs).
  */
 
-import type { Document, RawFinding, Rule } from '../types';
+import type { Document, RawFinding, Rule } from '../types.js';
 
 /** @req FR:cli-check/spec.sections */
 export const REQUIRED_SECTIONS = [

@@ -5,7 +5,7 @@
 
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { CatalystError } from '@core/errors';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * Atomic write utility

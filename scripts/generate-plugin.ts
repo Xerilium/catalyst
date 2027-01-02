@@ -28,7 +28,9 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { fileURLToPath } from 'url';
 
+const MODULE_DIR = fileURLToPath(new URL('.', import.meta.url));
 export const PLUGIN_NAME = 'catalyst';
 /** Build output, relative to the repository root. The package root is the plugin root. */
 export const CLAUDE_PLUGIN_DIR = 'dist';
@@ -580,8 +582,8 @@ export function selfHost(options: { pluginDir: string; targetDir: string }): voi
   fs.writeFileSync(path.join(targetDir, '.gitignore'), '*\n');
 }
 
-if (require.main === module) {
-  const root = path.resolve(__dirname, '..');
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const root = path.resolve(MODULE_DIR, '..');
   const sourceDir = path.join(root, 'src', 'resources', 'ai-plugin');
   const meta = readPackageMeta(path.join(root, 'package.json'));
   const pluginDir = path.join(root, CLAUDE_PLUGIN_DIR);

@@ -1,13 +1,13 @@
 /**
  * @req FR:playbook-engine/execution.playbook-output
  */
-import { describe, it, expect, beforeEach } from '@jest/globals';
-import type { Playbook, PlaybookAction, PlaybookActionResult } from '@playbooks/types';
-import { PlaybookProvider } from '@playbooks/registry/playbook-provider';
-import { Engine } from '@playbooks/engine/engine';
-import type { CheckpointPrompter, CheckpointPromptConfig, CheckpointResponse } from '@playbooks/engine/checkpoint-prompter';
-import { LogManager } from '@core/logging';
-import type { Logger } from '@core/logging';
+import { describe, it, expect, beforeEach } from 'vitest';
+import type { Playbook, PlaybookAction, PlaybookActionResult } from '@playbooks/types/index.js';
+import { PlaybookProvider } from '@playbooks/registry/playbook-provider.js';
+import { Engine } from '@playbooks/engine/engine.js';
+import type { CheckpointPrompter, CheckpointPromptConfig, CheckpointResponse } from '@playbooks/engine/checkpoint-prompter.js';
+import { LogManager } from '@core/logging/index.js';
+import type { Logger } from '@core/logging/index.js';
 
 class NoopPrompter implements CheckpointPrompter {
   async prompt(_config: CheckpointPromptConfig): Promise<CheckpointResponse> {
@@ -17,12 +17,12 @@ class NoopPrompter implements CheckpointPrompter {
 
 function mockLogger(): Logger {
   return {
-    error: jest.fn(),
-    warning: jest.fn(),
-    info: jest.fn(),
-    verbose: jest.fn(),
-    debug: jest.fn(),
-    trace: jest.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    info: vi.fn(),
+    verbose: vi.fn(),
+    debug: vi.fn(),
+    trace: vi.fn(),
   };
 }
 

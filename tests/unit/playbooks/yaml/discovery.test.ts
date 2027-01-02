@@ -1,4 +1,4 @@
-import { PlaybookDiscovery } from '@playbooks/yaml/discovery';
+import { PlaybookDiscovery } from '@playbooks/yaml/discovery.js';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 

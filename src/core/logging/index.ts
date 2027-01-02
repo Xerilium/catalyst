@@ -3,7 +3,7 @@
  *
  * @example
  * ```typescript
- * import { LogManager, ConsoleLogger, LogLevel } from '@core/logging';
+ * import { LogManager, ConsoleLogger, LogLevel } from '@core/logging/index.js';
  *
  * // Configure the framework default at application startup
  * LogManager.setFramework(new ConsoleLogger(LogLevel.debug));
@@ -18,18 +18,17 @@
  * ```
  */
 
-export { LogLevel, Logger } from './types';
-export { LogManager } from './log-manager';
-export { ConsoleLogger } from './console-logger';
+export { LogLevel } from './types.js';
+export type { Logger } from './types.js';
+export { LogManager } from './log-manager.js';
+export { ConsoleLogger } from './console-logger.js';
 export {
   LOG_LEVEL_CONFIG,
   LOG_OUTPUT_CONFIG,
-  LogLevelConfig,
-  LogOutputConfig,
   ANSI_COLORS,
-  ColorName,
   buildLogPrefix,
   getColorCode,
   getMaxTextLength,
   getLogPrefixWidth,
-} from './config';
+} from './config.js';
+export type { LogLevelConfig, LogOutputConfig, ColorName } from './config.js';

@@ -7,13 +7,13 @@
 // @req FR:playbook-actions-git/common.validation
 // @req FR:playbook-actions-git/common.result-structure
 
-import { GitHubActionBase } from './base';
+import { GitHubActionBase } from './base.js';
 import type {
   GitHubIssueCreateConfig,
   GitHubIssueResult,
   IssueData,
-} from './types';
-import { CatalystError } from '@core/errors';
+} from './types.js';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * Action to create a new GitHub issue

@@ -5,7 +5,7 @@
  * to execute nested steps with engine semantics.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type {
   Playbook,
   PlaybookAction,
@@ -13,13 +13,13 @@ import type {
   PlaybookState,
   StepExecutor,
   PlaybookStep
-} from '@playbooks/types';
-import { PlaybookActionWithSteps } from '@playbooks/types';
-import { PlaybookProvider } from '@playbooks/registry/playbook-provider';
-import { Engine } from '@playbooks/engine/engine';
-import { TemplateEngine } from '@playbooks/template/engine';
-import { StatePersistence } from '@playbooks/persistence/state-persistence';
-import { CatalystError } from '@core/errors';
+} from '@playbooks/types/index.js';
+import { PlaybookActionWithSteps } from '@playbooks/types/index.js';
+import { PlaybookProvider } from '@playbooks/registry/playbook-provider.js';
+import { Engine } from '@playbooks/engine/engine.js';
+import { TemplateEngine } from '@playbooks/template/engine.js';
+import { StatePersistence } from '@playbooks/persistence/state-persistence.js';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * Mock action configuration for testing

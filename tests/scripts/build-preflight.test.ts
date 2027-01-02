@@ -7,8 +7,10 @@ import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const script = path.resolve(__dirname, '../../scripts/build-preflight.cjs');
+const script = path.resolve(TEST_DIR, '../../scripts/build-preflight.js');
 
 function run(cwd: string) {
   return spawnSync(process.execPath, [script], { cwd, encoding: 'utf8' });
@@ -34,14 +36,14 @@ describe('build preflight (runs before tsx, dependency-free)', () => {
   });
 
   it('is wired as the prebuild hook so it runs before tsx', () => {
-    const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8'));
-    expect(pkg.scripts.prebuild).toBe('node scripts/build-preflight.cjs');
+    const pkg = JSON.parse(fs.readFileSync(path.resolve(TEST_DIR, '../../package.json'), 'utf8'));
+    expect(pkg.scripts.prebuild).toBe('node scripts/build-preflight.js');
   });
 });
 
 describe('non-interactive install', () => {
   it('lets pnpm purge a stale node_modules without a TTY', () => {
-    const ws = fs.readFileSync(path.resolve(__dirname, '../../pnpm-workspace.yaml'), 'utf8');
+    const ws = fs.readFileSync(path.resolve(TEST_DIR, '../../pnpm-workspace.yaml'), 'utf8');
     expect(ws).toMatch(/^confirmModulesPurge: false$/m);
   });
 });

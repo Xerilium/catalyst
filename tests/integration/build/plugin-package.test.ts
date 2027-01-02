@@ -13,8 +13,10 @@ import { execFileSync, spawnSync } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const ROOT = path.join(__dirname, "../../..");
+const ROOT = path.join(TEST_DIR, "../../..");
 const DIST = path.join(ROOT, "dist");
 const PACKAGE_JSON = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
 const built = fs.existsSync(path.join(DIST, ".claude-plugin", "plugin.json"));

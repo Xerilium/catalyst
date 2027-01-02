@@ -2,9 +2,10 @@
  * Tests for GeminiProvider
  */
 
-import { GeminiProvider } from '@ai/providers/gemini-provider';
-import { CatalystError } from '@core/errors';
-import type { AIProviderRequest, AIProviderResponse } from '@ai/types';
+import { GeminiProvider } from '@ai/providers/gemini-provider.js';
+import { CatalystError } from '@core/errors.js';
+import type { AIProviderRequest, AIProviderResponse } from '@ai/types.js';
+import type { Mock } from 'vitest';
 
 // No SDK mock needed — we inject the mock client directly
 
@@ -13,8 +14,8 @@ import type { AIProviderRequest, AIProviderResponse } from '@ai/types';
  */
 describe('GeminiProvider', () => {
   let provider: GeminiProvider;
-  let mockGenerateContent: jest.Mock;
-  let mockGetGenerativeModel: jest.Mock;
+  let mockGenerateContent: Mock;
+  let mockGetGenerativeModel: Mock;
 
   const createRequest = (overrides?: Partial<AIProviderRequest>): AIProviderRequest => ({
     systemPrompt: 'You are a test AI.',
@@ -40,8 +41,8 @@ describe('GeminiProvider', () => {
     delete process.env.GEMINI_API_KEY;
 
     // Create mock functions
-    mockGenerateContent = jest.fn();
-    mockGetGenerativeModel = jest.fn().mockReturnValue({
+    mockGenerateContent = vi.fn();
+    mockGetGenerativeModel = vi.fn().mockReturnValue({
       generateContent: mockGenerateContent
     });
 
@@ -60,7 +61,7 @@ describe('GeminiProvider', () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('Provider Interface Conformance', () => {
@@ -157,7 +158,7 @@ describe('GeminiProvider', () => {
     it('should throw AIProviderUnavailable error', async () => {
       try {
         await provider.signIn();
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         expect((err as CatalystError).code).toBe('AIProviderUnavailable');
@@ -170,7 +171,7 @@ describe('GeminiProvider', () => {
     it('should include guidance on obtaining API key', async () => {
       try {
         await provider.signIn();
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         const error = err as CatalystError;
         expect(error.guidance).toMatch(/API key/i);
@@ -184,7 +185,7 @@ describe('GeminiProvider', () => {
     it('should reference both environment variable options', async () => {
       try {
         await provider.signIn();
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         const error = err as CatalystError;
         expect(error.guidance).toMatch(/GOOGLE_API_KEY/);
@@ -461,7 +462,7 @@ describe('GeminiProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(CatalystError);
         expect((err as CatalystError).code).toBe('AIProviderUnavailable');
@@ -477,7 +478,7 @@ describe('GeminiProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         const error = err as CatalystError;
         // Check either the message or guidance contains the env var names
@@ -495,7 +496,7 @@ describe('GeminiProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         const error = err as CatalystError;
         // Check either the message or guidance contains the env var names
@@ -514,7 +515,7 @@ describe('GeminiProvider', () => {
 
       try {
         await provider.execute(createRequest());
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         const error = err as CatalystError;
         expect(error.guidance).toMatch(/retry|rate limit|quota/i);
@@ -530,7 +531,7 @@ describe('GeminiProvider', () => {
 
       try {
         await provider.execute(createRequest({ model: 'invalid-model' }));
-        fail('Should have thrown');
+        expect.fail('Should have thrown');
       } catch (err) {
         const error = err as CatalystError;
         expect(error.message).toMatch(/model|invalid/i);
@@ -576,7 +577,7 @@ describe('GeminiProvider', () => {
       abortController.abort();
 
       const request = createRequest({ abortSignal: abortController.signal });
-      const clearSpy = jest.spyOn(global, 'clearTimeout');
+      const clearSpy = vi.spyOn(global, 'clearTimeout');
 
       try {
         await expect(provider.execute(request)).rejects.toThrow('cancelled');

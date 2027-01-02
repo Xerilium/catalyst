@@ -1,8 +1,10 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe('workflow-context spec.md validation', () => {
-  const specPath = path.join(__dirname, '../../.xe/features/workflow-context/spec.md');
+  const specPath = path.join(TEST_DIR, '../../.xe/features/workflow-context/spec.md');
   let content: string;
 
   beforeAll(() => {

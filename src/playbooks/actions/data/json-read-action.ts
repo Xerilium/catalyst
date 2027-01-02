@@ -4,10 +4,10 @@
 // @req FR:playbook-actions-data/json-read.errors
 // @req FR:playbook-actions-data/json-read.output
 
-import { CatalystError } from '@core/errors';
-import type { PlaybookAction, PlaybookActionResult } from '../../types';
-import { FileReadAction } from '../io/file/read-action';
-import type { JsonReadConfig } from './types';
+import { CatalystError } from '@core/errors.js';
+import type { PlaybookAction, PlaybookActionResult } from '../../types/index.js';
+import { FileReadAction } from '../io/file/read-action.js';
+import type { JsonReadConfig } from './types.js';
 
 /**
  * JSON read action

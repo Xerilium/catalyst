@@ -1,5 +1,5 @@
-import type { ErrorPolicy, ErrorAction } from '@core/errors';
-import type { InputValidationRule } from './validation';
+import type { ErrorPolicy, ErrorAction } from '@core/errors.js';
+import type { InputValidationRule } from './validation.js';
 
 /**
  * Playbook definition interface

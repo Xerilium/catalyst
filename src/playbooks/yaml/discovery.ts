@@ -1,7 +1,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { glob } from 'glob';
-import { LogManager } from '@core/logging';
+import { LogManager } from '@core/logging/index.js';
 
 /**
  * Playbook discovery service

@@ -18,7 +18,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { indexCommand } from '../../../src/cli/commands/index';
+import { indexCommand } from '../../../src/cli/commands/index.js';
 
 function makeFeature(
   root: string,

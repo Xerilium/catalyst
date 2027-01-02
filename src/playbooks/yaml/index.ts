@@ -14,7 +14,7 @@
  * @req FR:playbook-yaml/discovery
  * @req FR:playbook-yaml/provider
  */
-export { PlaybookDiscovery } from './discovery';
-export { ValidationError } from './validator';
-export type { ValidationResult, ValidationErrorDetail } from './validator';
-export { YamlPlaybookLoader, registerYamlLoader as registerYamlLoader } from './loader';
+export { PlaybookDiscovery } from './discovery.js';
+export { ValidationError } from './validator.js';
+export type { ValidationResult, ValidationErrorDetail } from './validator.js';
+export { YamlPlaybookLoader, registerYamlLoader as registerYamlLoader } from './loader.js';

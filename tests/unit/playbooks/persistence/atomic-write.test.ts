@@ -1,15 +1,15 @@
-import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fsPromises from 'fs/promises';
 
 // Wrap fs/promises so a test can make one call fail. Other calls use the real functions.
-jest.mock('fs/promises', () => {
-  const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises');
-  return { ...actual, writeFile: jest.fn(actual.writeFile), rename: jest.fn(actual.rename) };
+vi.mock('fs/promises', async () => {
+  const actual = await vi.importActual<typeof import('fs/promises')>('fs/promises');
+  return { ...actual, writeFile: vi.fn(actual.writeFile), rename: vi.fn(actual.rename) };
 });
-const mockedFs = jest.mocked(fsPromises);
+const mockedFs = vi.mocked(fsPromises);
 import { existsSync, mkdirSync, rmSync, readFileSync, readdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { atomicWrite } from '@playbooks/persistence/atomic-write';
+import { atomicWrite } from '@playbooks/persistence/atomic-write.js';
 
 describe('atomicWrite', () => {
   const testDir = '.xe/test-atomic-write';
@@ -91,7 +91,7 @@ describe('atomicWrite', () => {
     writeFileSync(filePath, 'original');
     const denied = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
     // Write part of the temp file, then fail, so cleanup has a file to remove.
-    const realWriteFile = jest.requireActual<typeof import('fs/promises')>('fs/promises').writeFile;
+    const realWriteFile = (await vi.importActual<typeof import('fs/promises')>('fs/promises')).writeFile;
     mockedFs.writeFile.mockImplementationOnce(async (file) => {
       await realWriteFile(file as string, 'partial');
       throw denied;

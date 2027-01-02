@@ -1,5 +1,5 @@
-import { ConsoleLogger } from '@core/logging/console-logger';
-import { LogLevel } from '@core/logging/types';
+import { ConsoleLogger } from '@core/logging/console-logger.js';
+import { LogLevel } from '@core/logging/types.js';
 
 describe('ConsoleLogger', () => {
   let originalStdoutWrite: typeof process.stdout.write;
@@ -13,14 +13,14 @@ describe('ConsoleLogger', () => {
 
     // Mock stdout.write
     originalStdoutWrite = process.stdout.write;
-    process.stdout.write = jest.fn((chunk: string | Uint8Array) => {
+    process.stdout.write = vi.fn((chunk: string | Uint8Array) => {
       stdoutOutput.push(chunk.toString());
       return true;
     }) as typeof process.stdout.write;
 
     // Mock stderr.write
     originalStderrWrite = process.stderr.write;
-    process.stderr.write = jest.fn((chunk: string | Uint8Array) => {
+    process.stderr.write = vi.fn((chunk: string | Uint8Array) => {
       stderrOutput.push(chunk.toString());
       return true;
     }) as typeof process.stderr.write;
@@ -311,7 +311,7 @@ describe('ConsoleLogger', () => {
 
   describe('FR:secrets - Secret masking integration', () => {
     const createMockSecretManager = () => ({
-      mask: jest.fn((text: string) =>
+      mask: vi.fn((text: string) =>
         text.replace(/secret123/g, '***MASKED***')
       ),
     });

@@ -1,8 +1,8 @@
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync, mkdirSync, rmSync, readFileSync, writeFileSync, statSync } from 'fs';
 import { join } from 'path';
-import { StatePersistence } from '@playbooks/persistence/state-persistence';
-import type { PlaybookState } from '@playbooks/types/state';
+import { StatePersistence } from '@playbooks/persistence/state-persistence.js';
+import type { PlaybookState } from '@playbooks/types/state.js';
 
 describe('State Lifecycle Integration Tests', () => {
   let persistence: StatePersistence;

@@ -7,8 +7,8 @@ import { execFileSync } from "child_process";
 import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { GitHubActionBase } from "./base";
-import { readPullRequest } from "./pr-get-action";
+import { GitHubActionBase } from "./base.js";
+import { readPullRequest } from "./pr-get-action.js";
 import {
   type ActivityView,
   type PackageJson,
@@ -25,10 +25,10 @@ import {
   playwrightCommand,
   requiredChecksNotPassing,
   waiverDays,
-} from "./merge-policy";
-import type { GitHubPRGatesConfig, PRGatesResult, PRSnapshot } from "./types";
-import { CatalystError } from "@core/errors";
-import { MAX_OUTPUT_BYTES } from "@core/limits";
+} from "./merge-policy.js";
+import type { GitHubPRGatesConfig, PRGatesResult, PRSnapshot } from "./types.js";
+import { CatalystError } from "@core/errors.js";
+import { MAX_OUTPUT_BYTES } from "@core/limits.js";
 
 /** Test runs install dependencies and drive a browser; give them 20 minutes */
 const TEST_TIMEOUT = 20 * 60 * 1000;

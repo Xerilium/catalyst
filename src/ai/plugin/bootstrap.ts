@@ -16,6 +16,9 @@ import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { fileURLToPath } from 'url';
+
+const MODULE_DIR = fileURLToPath(new URL('.', import.meta.url));
 
 export const PACKAGE_NAME = '@xerilium/catalyst';
 
@@ -607,12 +610,18 @@ export function bootstrap(options: {
  */
 export function main(argv: string[], env: NodeJS.ProcessEnv = process.env, runner?: Runner): number {
   const flag = argv.indexOf('--min-version');
-  const minVersion = flag === -1 ? declaredMinVersion(__dirname) : argv[flag + 1];
-  const result = bootstrap({ start: resolveStartDir(env, process.cwd()), minVersion, runner, scriptDir: __dirname, env });
+  const minVersion = flag === -1 ? declaredMinVersion(MODULE_DIR) : argv[flag + 1];
+  const result = bootstrap({ start: resolveStartDir(env, process.cwd()), minVersion, runner, scriptDir: MODULE_DIR, env });
   if (result.message) { console.log(result.message); }
   return result.exitCode;
 }
 
-if (require.main === module) {
+/** True when Node runs this file itself, through symlinks or not. */
+function isEntryPoint(): boolean {
+  const entry = process.argv[1];
+  return entry !== undefined && fs.existsSync(entry) && fs.realpathSync(entry) === fileURLToPath(import.meta.url);
+}
+
+if (isEntryPoint()) {
   process.exitCode = main(process.argv.slice(2));
 }

@@ -4,10 +4,11 @@
  * These tests MUST fail initially (no implementation yet) following TDD principles.
  */
 
-import { IfAction } from '@playbooks/actions/controls/if-action';
-import type { StepExecutor } from '@playbooks/types/action';
-import type { PlaybookActionResult, PlaybookStep } from '@playbooks/types';
-import type { IfConfig } from '@playbooks/actions/controls/types';
+import { IfAction } from '@playbooks/actions/controls/if-action.js';
+import type { StepExecutor } from '@playbooks/types/action.js';
+import type { PlaybookActionResult, PlaybookStep } from '@playbooks/types/index.js';
+import type { IfConfig } from '@playbooks/actions/controls/types.js';
+import type { Mocked } from 'vitest';
 
 /**
  * @req FR:playbook-actions-controls/conditional.if-action
@@ -19,14 +20,14 @@ import type { IfConfig } from '@playbooks/actions/controls/types';
  * @req NFR:playbook-actions-controls/testability.isolation
  */
 describe('IfAction', () => {
-  let mockStepExecutor: jest.Mocked<StepExecutor>;
+  let mockStepExecutor: Mocked<StepExecutor>;
 
   beforeEach(() => {
     mockStepExecutor = {
-      executeSteps: jest.fn(),
-      getCallStack: jest.fn(),
-      getVariable: jest.fn(),
-      setVariable: jest.fn()
+      executeSteps: vi.fn(),
+      getCallStack: vi.fn(),
+      getVariable: vi.fn(),
+      setVariable: vi.fn()
     };
   });
 

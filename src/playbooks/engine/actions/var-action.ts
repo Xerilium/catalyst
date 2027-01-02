@@ -19,9 +19,9 @@
  * ```
  */
 
-import type { PlaybookAction, PlaybookActionResult } from '../../types';
-import type { PlaybookContext } from '../../types/state';
-import { CatalystError } from '@core/errors';
+import type { PlaybookAction, PlaybookActionResult } from '../../types/index.js';
+import type { PlaybookContext } from '../../types/state.js';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * Configuration for var action

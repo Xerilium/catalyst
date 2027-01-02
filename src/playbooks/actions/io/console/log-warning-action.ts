@@ -1,6 +1,6 @@
 // @req FR:playbook-actions-io/log.warning-action
 
-import { LogActionBase, type LogLevel } from './base-log-action';
+import { LogActionBase, type LogLevel } from './base-log-action.js';
 
 /**
  * Log warning action

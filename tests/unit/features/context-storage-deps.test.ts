@@ -5,9 +5,11 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe('Context Storage Dependencies', () => {
-  const featuresPath = path.join(__dirname, '../../../.xe/features');
+  const featuresPath = path.join(TEST_DIR, '../../../.xe/features');
 
   const expectedDependentFeatures = [
     'product-context',

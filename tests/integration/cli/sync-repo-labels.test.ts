@@ -9,8 +9,10 @@ import { execSync } from "child_process";
 import * as path from "path";
 import * as fs from "fs";
 import * as os from "os";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-const ROOT_DIR = path.join(__dirname, "../../..");
+const ROOT_DIR = path.join(TEST_DIR, "../../..");
 const DIST_DIR = path.join(ROOT_DIR, "dist");
 const CLI_PATH = path.join(DIST_DIR, "launchers", "catalyst.js");
 const conditionalDescribe = fs.existsSync(DIST_DIR) ? describe : describe.skip;

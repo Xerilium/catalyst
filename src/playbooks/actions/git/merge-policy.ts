@@ -4,8 +4,8 @@
  * @module playbooks/actions/git/merge-policy
  */
 
-import { CatalystError } from "@core/errors";
-import { createConfig, type CatalystConfig } from "@core/config";
+import { CatalystError } from "@core/errors.js";
+import { createConfig, type CatalystConfig } from "@core/config/index.js";
 
 /** `pullRequests.merge` in `.xe/config/catalyst.json` */
 // @req FR:playbook-actions-git/github-pr-gates.config.keys

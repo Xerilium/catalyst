@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
-import type { Playbook, PlaybookAction, PlaybookActionResult } from '@playbooks/types';
-import { PlaybookProvider } from '@playbooks/registry/playbook-provider';
-import { Engine } from '@playbooks/engine/engine';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import type { Playbook, PlaybookAction, PlaybookActionResult } from '@playbooks/types/index.js';
+import { PlaybookProvider } from '@playbooks/registry/playbook-provider.js';
+import { Engine } from '@playbooks/engine/engine.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Mock action that throws if actually invoked

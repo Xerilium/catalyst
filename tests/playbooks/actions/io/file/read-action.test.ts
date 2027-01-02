@@ -9,10 +9,10 @@
  * Unit tests for FileReadAction
  */
 
-import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { FileReadAction } from '@playbooks/actions/io/file/read-action';
+import { FileReadAction } from '@playbooks/actions/io/file/read-action.js';
 
 /**
  * Whether a chmod 0o000 file is actually unreadable by this process. Windows

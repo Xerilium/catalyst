@@ -8,10 +8,10 @@
 // @req FR:playbook-actions-git/gitignore-edit.output
 
 import * as fs from 'fs/promises';
-import { CatalystError } from '@core/errors';
-import type { PlaybookAction, PlaybookActionResult } from '../../types';
-import { FileWriteAction } from '../io/file/write-action';
-import type { GitignoreEditConfig, GitignoreEditResult } from './types';
+import { CatalystError } from '@core/errors.js';
+import type { PlaybookAction, PlaybookActionResult } from '../../types/index.js';
+import { FileWriteAction } from '../io/file/write-action.js';
+import type { GitignoreEditConfig, GitignoreEditResult } from './types.js';
 
 /**
  * Gitignore-edit action

@@ -1,9 +1,9 @@
-import { PlaybookActionWithSteps } from '../../types/action';
-import type { PlaybookActionResult } from '../../types';
-import type { IfConfig, IfResult } from './types';
-import { IfErrors } from './errors';
-import { validateStepArray } from './validation';
-import { LogManager } from '@core/logging';
+import { PlaybookActionWithSteps } from '../../types/action.js';
+import type { PlaybookActionResult } from '../../types/index.js';
+import type { IfConfig, IfResult } from './types.js';
+import { IfErrors } from './errors.js';
+import { validateStepArray } from './validation.js';
+import { LogManager } from '@core/logging/index.js';
 
 /**
  * Conditional execution action

@@ -4,7 +4,7 @@
 // @req NFR:playbook-actions-io/maintainability.shared-logic
 
 import * as path from 'path';
-import { CatalystError } from '@core/errors';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * Path validation utility

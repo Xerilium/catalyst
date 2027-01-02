@@ -3,14 +3,15 @@
  * dry runs, the PR list, and check runs
  */
 import { execFileSync } from 'child_process';
-import { GitHubPRGetAction } from '@playbooks/actions/git/pr-get-action';
-import { GitHubPREditAction } from '@playbooks/actions/git/pr-edit-action';
-import { GitHubPRMergeAction, mergeFailure } from '@playbooks/actions/git/pr-merge-action';
-import { GitHubPRListAction } from '@playbooks/actions/git/pr-list-action';
-import { GitHubCheckRunAction } from '@playbooks/actions/git/check-run-action';
+import { GitHubPRGetAction } from '@playbooks/actions/git/pr-get-action.js';
+import { GitHubPREditAction } from '@playbooks/actions/git/pr-edit-action.js';
+import { GitHubPRMergeAction, mergeFailure } from '@playbooks/actions/git/pr-merge-action.js';
+import { GitHubPRListAction } from '@playbooks/actions/git/pr-list-action.js';
+import { GitHubCheckRunAction } from '@playbooks/actions/git/check-run-action.js';
+import type { MockedFunction } from 'vitest';
 
-jest.mock('child_process', () => ({ execSync: jest.fn(), execFileSync: jest.fn() }));
-const gh = execFileSync as jest.MockedFunction<typeof execFileSync>;
+vi.mock('child_process', () => ({ execSync: vi.fn(), execFileSync: vi.fn() }));
+const gh = execFileSync as MockedFunction<typeof execFileSync>;
 const calls = () => gh.mock.calls.map((c) => (c[1] as string[]).join(' '));
 const merges = () => calls().filter((c) => c.startsWith('pr merge'));
 
@@ -85,7 +86,7 @@ const github = (fake: Fake = {}) => {
   }) as never);
 };
 
-beforeEach(() => gh.mockReset().mockReturnValue('' as never));
+beforeEach(() => { gh.mockReset().mockReturnValue('' as never); });
 
 const read = async (config: Record<string, unknown> = {}) => {
   const result = await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r', ...config });

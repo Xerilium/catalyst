@@ -26,10 +26,10 @@
  * @req FR:playbook-engine/actions.builtin.function.interface
  */
 
-import type { PlaybookAction, PlaybookActionResult, PlaybookStep, InputParameter } from '../../types';
-import type { PlaybookContext } from '../../types/state';
-import { PlaybookProvider } from '../../registry/playbook-provider';
-import { CatalystError } from '@core/errors';
+import type { PlaybookAction, PlaybookActionResult, PlaybookStep, InputParameter } from '../../types/index.js';
+import type { PlaybookContext } from '../../types/state.js';
+import { PlaybookProvider } from '../../registry/playbook-provider.js';
+import { CatalystError } from '@core/errors.js';
 
 /**
  * Definition of a registered function (stored in PlaybookContext.functions)
@@ -63,7 +63,7 @@ export interface FunctionConfig {
 /**
  * Extend PlaybookContext to include functions registry
  */
-declare module '../../types/state' {
+declare module '../../types/state.js' {
   interface PlaybookContext {
     /** Registry of inline function definitions (scoped to current playbook) */
     functions?: Record<string, FunctionDefinition>;

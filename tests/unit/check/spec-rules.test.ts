@@ -2,7 +2,7 @@
  * Tests for the spec.* check rules.
  */
 
-import { getRule } from '../../../src/check/registry';
+import { getRule } from '../../../src/check/registry.js';
 
 const SECTIONS = [
   '## Purpose',

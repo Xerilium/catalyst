@@ -7,10 +7,13 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Command, Option } from 'commander';
 import * as yaml from 'js-yaml';
-import type { RunOptions } from '../types';
-import type { InputParameter } from '../../playbooks/types/playbook';
-import { runCommand } from './run';
-import { LogLevel, type Logger } from '../../core/logging';
+import type { RunOptions } from '../types.js';
+import type { InputParameter } from '../../playbooks/types/playbook.js';
+import { runCommand } from './run.js';
+import { LogLevel, type Logger } from '../../core/logging/index.js';
+import { fileURLToPath } from 'url';
+
+const MODULE_DIR = fileURLToPath(new URL('.', import.meta.url));
 
 /**
  * Command definition discovered from cli-commands directory
@@ -28,8 +31,8 @@ export interface DynamicCommand {
 export function resolveCommandsDir(): string {
   // Try multiple locations
   const locations = [
-    path.join(__dirname, '..', '..', 'resources', 'cli-commands'),      // From dist/cli/commands/
-    path.join(__dirname, '..', '..', '..', 'src', 'resources', 'cli-commands') // From src/cli/commands/
+    path.join(MODULE_DIR, '..', '..', 'resources', 'cli-commands'),      // From dist/cli/commands/
+    path.join(MODULE_DIR, '..', '..', '..', 'src', 'resources', 'cli-commands') // From src/cli/commands/
   ];
 
   for (const loc of locations) {

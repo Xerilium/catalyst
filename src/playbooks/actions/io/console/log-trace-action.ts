@@ -1,6 +1,6 @@
 // @req FR:playbook-actions-io/log.trace-action
 
-import { LogActionBase, type LogLevel } from './base-log-action';
+import { LogActionBase, type LogLevel } from './base-log-action.js';
 
 /**
  * Log trace action

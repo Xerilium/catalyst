@@ -3,7 +3,7 @@
  * One rule per comment family, so a repo can fail on the reliable one and only warn on the looser one.
  */
 
-import type { Document, RawFinding, Rule } from '../types';
+import type { Document, RawFinding, Rule } from '../types.js';
 
 const REQ_TAG = /@req\b/;
 

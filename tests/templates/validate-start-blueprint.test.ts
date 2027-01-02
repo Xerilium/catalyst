@@ -1,8 +1,10 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 describe('start-blueprint.md playbook validation', () => {
-  const playbookPath = path.join(__dirname, '../../src/resources/playbooks/start-blueprint.md');
+  const playbookPath = path.join(TEST_DIR, '../../src/resources/playbooks/start-blueprint.md');
   let content: string;
 
   beforeAll(() => {

@@ -5,13 +5,13 @@
  * for testing playbooks without real AI credentials.
  */
 
-import { CatalystError } from '@core/errors';
+import { CatalystError } from '@core/errors.js';
 import type {
   AIProvider,
   AIProviderCapability,
   AIProviderRequest,
   AIProviderResponse
-} from '../types';
+} from '../types.js';
 
 /**
  * Mock AI provider for testing

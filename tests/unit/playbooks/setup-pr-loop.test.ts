@@ -8,15 +8,18 @@ import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import * as path from "path";
 import { execSync } from "child_process";
-import { Engine } from "../../../src/playbooks/engine/engine";
-import { PlaybookProvider } from "../../../src/playbooks/registry/playbook-provider";
-import { StatePersistence } from "../../../src/playbooks/persistence/state-persistence";
-import type { CheckpointPrompter, CheckpointPromptConfig, CheckpointResponse } from "../../../src/playbooks/engine/checkpoint-prompter";
+import { Engine } from "../../../src/playbooks/engine/engine.js";
+import { PlaybookProvider } from "../../../src/playbooks/registry/playbook-provider.js";
+import { StatePersistence } from "../../../src/playbooks/persistence/state-persistence.js";
+import type { CheckpointPrompter, CheckpointPromptConfig, CheckpointResponse } from "../../../src/playbooks/engine/checkpoint-prompter.js";
+import type { MockedFunction } from 'vitest';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-jest.mock("child_process", () => ({ ...jest.requireActual("child_process"), execSync: jest.fn(), execFileSync: jest.fn() }));
-const shell = execSync as jest.MockedFunction<typeof execSync>;
+vi.mock("child_process", async () => ({ ...await vi.importActual<any>("child_process"), execSync: vi.fn(), execFileSync: vi.fn() }));
+const shell = execSync as MockedFunction<typeof execSync>;
 
-const ROOT = path.resolve(__dirname, "../../..");
+const ROOT = path.resolve(TEST_DIR, "../../..");
 const INIT = path.join(ROOT, "src/resources/cli-commands/init.yaml");
 const SETUP = path.join(ROOT, "src/resources/playbooks/setup-pr-loop.yaml");
 const QUESTION = "Let a clean pr-loop stand in for human review?";
@@ -49,7 +52,7 @@ const github = (rules: object[] | Error, branch: object = { protected: false }) 
 
 const run = async (file: string, answer?: string, inputs: Record<string, unknown> = {}) => {
   const prompter = new Prompter(answer);
-  const log = jest.spyOn(console, "log").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
   try {
     const playbook = await PlaybookProvider.getInstance().loadPlaybook(file);
     await new Engine(undefined, new StatePersistence(path.join(dir, ".xe/runs")), undefined, undefined, prompter).run(playbook, inputs);

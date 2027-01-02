@@ -9,15 +9,18 @@ import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import * as path from "path";
 import * as yaml from "js-yaml";
-import { Engine } from "../../../src/playbooks/engine/engine";
-import { PlaybookProvider } from "../../../src/playbooks/registry/playbook-provider";
-import { StatePersistence } from "../../../src/playbooks/persistence/state-persistence";
+import { Engine } from "../../../src/playbooks/engine/engine.js";
+import { PlaybookProvider } from "../../../src/playbooks/registry/playbook-provider.js";
+import { StatePersistence } from "../../../src/playbooks/persistence/state-persistence.js";
+import type { MockInstance, MockedFunction } from 'vitest';
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
-jest.mock("child_process", () => ({ ...jest.requireActual("child_process"), execSync: jest.fn(), execFileSync: jest.fn() }));
-const ghFile = execFileSync as jest.MockedFunction<typeof execFileSync>;
-const ghShell = execSync as jest.MockedFunction<typeof execSync>;
+vi.mock("child_process", async () => ({ ...await vi.importActual<any>("child_process"), execSync: vi.fn(), execFileSync: vi.fn() }));
+const ghFile = execFileSync as MockedFunction<typeof execFileSync>;
+const ghShell = execSync as MockedFunction<typeof execSync>;
 
-const ROOT = path.join(__dirname, "../../..");
+const ROOT = path.join(TEST_DIR, "../../..");
 const PR_COMMAND = path.join(ROOT, "src/resources/cli-commands/pr.yaml");
 const RECONCILE = path.join(ROOT, "src/resources/playbooks/reconcile-pull-request.yaml");
 const AUTOPILOT_PLAYBOOK = path.join(ROOT, "src/resources/playbooks/autopilot-pull-request.yaml");
@@ -386,7 +389,7 @@ describe("pr command (reconcile)", () => {
     // @req FR:pull-request-workflow/reconcile.autopilot
     // @req FR:pull-request-workflow/autopilot.merge.hold
     it("still runs Autopilot on an open PR without the label, which says why it holds", async () => {
-      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
       await reconcile();
       const said = log.mock.calls.map((c) => String(c[0]));
       log.mockRestore();
@@ -654,7 +657,7 @@ describe("pr command (reconcile)", () => {
       ["PR has 2 unresolved review threads.", { threads: [unresolved("rev", "me"), unresolved("rev", "me")] }],
       ["PR is waiting on its author (me).", { labels: [AUTOPILOT, ATTENTION] }],
     ])("says %s", async (message, over) => {
-      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
       github({ ...ready, ...over } as Partial<Fake>);
       const result = await run(AUTOPILOT_PLAYBOOK);
       log.mockRestore();
@@ -664,7 +667,7 @@ describe("pr command (reconcile)", () => {
     // @req FR:pull-request-workflow/autopilot.gates.order
     // @req FR:pull-request-workflow/autopilot.merge.hold
     it("names the first gate the PR fails", async () => {
-      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
       await reconcile({ ...ready, labels: [AUTOPILOT, BLOCKED], isDraft: false, threads: [unresolved("rev", "me")] });
       expect(log).toHaveBeenCalledWith("PR 5 isn't merging. PR is blocked.");
       await reconcile({ ...ready, labels: [AUTOPILOT, LIVE_TEST, WIP] });
@@ -676,7 +679,7 @@ describe("pr command (reconcile)", () => {
 
     // @req FR:pull-request-workflow/autopilot.merge.hold
     it("says whose PR it is when someone else opened it", async () => {
-      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
       await reconcile({ ...ready, author: "other" });
       expect(log).toHaveBeenCalledWith("PR 5 isn't merging. Autopilot merges only PRs you opened. other opened this one; you're signed in as me.");
       log.mockRestore();
@@ -705,7 +708,7 @@ describe("pr command (reconcile)", () => {
       ["NotPullRequestAuthor", { author: "other" }],
       ["PullRequestMerged", {}],
     ])("returns %s", async (code, over) => {
-      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
       github({ ...ready, ...over } as Partial<Fake>);
       const result = await run(AUTOPILOT_PLAYBOOK);
       log.mockRestore();
@@ -786,7 +789,7 @@ describe("pr command (reconcile)", () => {
     // @req FR:pull-request-workflow/reconcile.hash-commands.autopilot
     // @req FR:pull-request-workflow/reconcile.hash-commands.report
     it("applies Autopilot when the author asks, shows the comment, and merges in the same run", async () => {
-      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
       const pr = await reconcile(asked);
       expect(pr.labels).toContain(AUTOPILOT);
       expect(log).toHaveBeenCalledWith("PR 5: Turned on Autopilot, as asked in https://github.com/o/r/pull/5#issuecomment-0.");
@@ -823,7 +826,7 @@ describe("pr command (reconcile)", () => {
       // @req FR:pull-request-workflow/reconcile.sync.needs-attention
       // @req FR:pull-request-workflow/reconcile.hash-commands.report
       it.each(["needs-info", "Needs-Attn", "needs-attention"])("asks the author for information when a reviewer writes #%s", async (tag) => {
-        const log = jest.spyOn(console, "log").mockImplementation(() => {});
+        const log = vi.spyOn(console, "log").mockImplementation(() => {});
         const pr = await reconcile({ labels: [REVIEW, TRIAGE], comments: asks(tag) });
         expect(pr.labels).toEqual([ATTENTION]);
         expect(pr.assignees).toEqual(["me"]);
@@ -870,7 +873,7 @@ describe("pr command (reconcile)", () => {
       // @req FR:pull-request-workflow/labels.hashtags
       // @req FR:pull-request-workflow/reconcile.hash-commands.report
       it("adds the label for #needs-live-test from anyone and shows the comment", async () => {
-        const log = jest.spyOn(console, "log").mockImplementation(() => {});
+        const log = vi.spyOn(console, "log").mockImplementation(() => {});
         const pr = await reconcile({ comments: said("Needs a real run.\n#Needs-Live-Test") });
         expect(pr.labels).toContain(LIVE_TEST);
         expect(log).toHaveBeenCalledWith(`PR 5: Added ${LIVE_TEST}, as asked in ${url}.`);
@@ -1011,7 +1014,7 @@ describe("pr command (reconcile)", () => {
     const pkg = (deps: object) => JSON.stringify({ devDependencies: deps });
     const commands = () => gh.filter((c) => /^(npm|npx|pnpm|yarn) /.test(c));
     const hold = async (over: Partial<Fake>) => {
-      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
       try {
         const pr = await reconcile({ ...ready, ...over });
         return { pr, said: log.mock.calls.map((c) => String(c[0])).find((m) => m.includes("isn't merging")) };
@@ -1379,12 +1382,12 @@ describe("merge-pull-request", () => {
   });
 });
 
-const said = (log: jest.SpyInstance) => log.mock.calls.map((c) => String(c[0]));
+const said = (log: MockInstance) => log.mock.calls.map((c) => String(c[0]));
 const checkWrites = () => gh.filter((c) => /-X (POST|PATCH) repos\/o\/r\/check-runs/.test(c));
 const prLog = () => fs.readFileSync(path.join(runsDir, ".xe/runs/pr-5.md"), "utf8");
 const reconcileWith = async (inputs: Record<string, unknown>, over: Partial<Fake> = {}) => {
   github(over);
-  const log = jest.spyOn(console, "log").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const result = await run(PR_COMMAND, inputs);
   const out = said(log);
   log.mockRestore();
@@ -1476,7 +1479,7 @@ describe("pr command: finops-hubs parity", () => {
         if (args.join(" ").includes("repos/o/r/check-runs")) { throw new Error("HTTP 403: Resource not accessible by integration"); }
         return inner(file, args);
       }) as never);
-      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
       const result = await run(PR_COMMAND);
       const out = said(log);
       log.mockRestore();
@@ -1516,7 +1519,7 @@ describe("pr command: finops-hubs parity", () => {
     // @req FR:pull-request-workflow/merge.skip-checks
     it("merges an Autopilot PR whose only failed check is skipped", async () => {
       github({ rollup: flaky, labels: [AUTOPILOT], reviews: [approval] });
-      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
       const result = await run(PR_COMMAND, { "pr-number": 5, "skip-checks": "flaky" });
       log.mockRestore();
       expect(result.status).toBe("completed");
@@ -1578,7 +1581,7 @@ describe("pr command: finops-hubs parity", () => {
     // @req FR:pull-request-workflow/merge.dry-run
     it("says whether the merge playbook would merge, and merges nothing", async () => {
       github({ reviews: [approval] });
-      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
       const result = await run(MERGE, { "pr-number": 5, "dry-run": true });
       const out = said(log);
       log.mockRestore();
@@ -1716,7 +1719,7 @@ describe("pr command: finops-hubs parity", () => {
     // @req FR:pull-request-workflow/reconcile.diagnostics.partial
     it("writes the log even when a step fails", async () => {
       github({ threadsFail: true });
-      const log = jest.spyOn(console, "log").mockImplementation(() => {});
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
       const result = await run(PR_COMMAND);
       log.mockRestore();
       expect(result.status).toBe("failed");
@@ -1794,7 +1797,7 @@ describe("pr-retarget command", () => {
   const RETARGET = path.join(ROOT, "src/resources/cli-commands/pr-retarget.yaml");
   const retarget = async (over: Partial<Fake>, inputs: Record<string, unknown> = { "pr-number": 5 }) => {
     github(over);
-    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const result = await run(RETARGET, inputs);
     const out = said(log);
     log.mockRestore();
@@ -1935,7 +1938,7 @@ describe("pr command: loop review", () => {
 
   // @req FR:pull-request-workflow/autopilot.gates.loop
   it("holds an Autopilot PR until a pr-loop pass comment names its head", async () => {
-    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
     github({ config: LOOP, labels: [AUTOPILOT] });
     const result = await run(AUTOPILOT_PLAYBOOK);
     expect(result.outputs).toMatchObject({ code: "PullRequestNotLooped" });
@@ -1948,7 +1951,7 @@ describe("pr command: loop review", () => {
 
   // @req FR:pull-request-workflow/autopilot.gates.loop
   it("doesn't ask for a pr-loop pass when loop is off", async () => {
-    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
     github({ labels: [AUTOPILOT] });
     expect((await run(AUTOPILOT_PLAYBOOK)).outputs).toMatchObject({ code: "PullRequestMerged" });
     log.mockRestore();

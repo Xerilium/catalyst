@@ -1,17 +1,19 @@
-import { describe, it, expect } from "@jest/globals";
+import { describe, it, expect } from 'vitest';
 import { existsSync } from "fs";
 import { readFile } from "fs/promises";
 import { join } from "path";
+import { fileURLToPath as toFilePath } from 'url';
+const TEST_DIR = toFilePath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
 
 /**
  * Tests for command routing and workflow integrity
  */
 describe("Backward Compatibility", () => {
-  const PLAYBOOKS_DIR = join(__dirname, "../../../src/resources/playbooks");
+  const PLAYBOOKS_DIR = join(TEST_DIR, "../../../src/resources/playbooks");
 
   describe("Command Compatibility", () => {
     const COMMANDS_DIR = join(
-      __dirname,
+      TEST_DIR,
       "../../../src/resources/ai-plugin/skills",
     );
 
@@ -99,7 +101,7 @@ describe("Backward Compatibility", () => {
     // @req FR:feature-workflow/workflow.@ai-skill.rollout
     it("All work-types should have commands", () => {
       const COMMANDS_DIR = join(
-        __dirname,
+        TEST_DIR,
         "../../../src/resources/ai-plugin/skills",
       );
 

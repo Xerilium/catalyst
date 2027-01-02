@@ -2,8 +2,8 @@
  * Shared validation utilities for control flow actions
  */
 
-import { CatalystError } from '@core/errors';
-import type { PlaybookStep } from '../../types';
+import { CatalystError } from '@core/errors.js';
+import type { PlaybookStep } from '../../types/index.js';
 
 /**
  * Validates an array of steps

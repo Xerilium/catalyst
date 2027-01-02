@@ -4,10 +4,10 @@
 // @req FR:playbook-actions-data/json-write.errors
 // @req FR:playbook-actions-data/json-write.output
 
-import { CatalystError } from '@core/errors';
-import type { PlaybookAction, PlaybookActionResult } from '../../types';
-import { FileWriteAction } from '../io/file/write-action';
-import type { JsonWriteConfig } from './types';
+import { CatalystError } from '@core/errors.js';
+import type { PlaybookAction, PlaybookActionResult } from '../../types/index.js';
+import { FileWriteAction } from '../io/file/write-action.js';
+import type { JsonWriteConfig } from './types.js';
 
 /**
  * JSON write action

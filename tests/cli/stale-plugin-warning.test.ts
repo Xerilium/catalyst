@@ -4,26 +4,27 @@
  * @req FR:cli.plugin-stale
  */
 
-import { main } from '../../src/cli/index';
-import { getStalePluginWarning } from '../../src/cli/utils/plugin-version';
+import { main } from '../../src/cli/index.js';
+import { getStalePluginWarning } from '../../src/cli/utils/plugin-version.js';
+import type { Mock } from 'vitest';
 
-jest.mock('../../src/cli/utils/plugin-version');
+vi.mock('../../src/cli/utils/plugin-version.js');
 
 describe('stale plugin warning in main()', () => {
   let stderr: string;
   beforeEach(() => {
     stderr = '';
-    (getStalePluginWarning as jest.Mock).mockReturnValue('plugin is stale');
-    jest.spyOn(process.stderr, 'write').mockImplementation(((chunk: string | Uint8Array) => {
+    (getStalePluginWarning as Mock).mockReturnValue('plugin is stale');
+    vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string | Uint8Array) => {
       stderr += String(chunk);
       return true;
     }) as never);
-    jest.spyOn(process.stdout, 'write').mockImplementation((() => true) as never);
-    jest.spyOn(process, 'exit').mockImplementation((() => {
+    vi.spyOn(process.stdout, 'write').mockImplementation((() => true) as never);
+    vi.spyOn(process, 'exit').mockImplementation((() => {
       throw new Error('exit');
     }) as never);
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it('writes the warning to stderr on a normal invocation', async () => {
     await main(['no-such-command']).catch(() => undefined);
