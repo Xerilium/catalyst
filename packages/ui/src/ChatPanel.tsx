@@ -740,7 +740,7 @@ export function ChatPanel({ question, aboutPr, activity, host, target, title: fi
             {other?.held && <SysRow text={t('chatAgentHeld', { role: roleLabel(other.role, view!.title) })} icon="lock" {...(view.canDesktop ? { action: { label: S.chatDesktop, run: () => { host.desktop(view.chatId).catch(() => undefined); } } } : {})} />}
             {spawnedRows(view, (id, repo) => setStack((st) => [...st, { target: { kind: 'chat', chatId: id, title: repoName(repo) }, title: repoName(repo) }]))}
             {/* A question of the agent waits for the owner. @req FR:reactor/chat/ask.question */}
-            {view.ask && <AskCard key={view.ask.id} ask={view.ask} who={agentName} from={agent} send={(r) => { void host.answer?.(view.chatId, view.ask!.id, r); }} />}
+            {view.ask && <AskCard key={view.ask.id} ask={view.ask} who={agentName} from={agent} open={open} send={(r) => { void host.answer?.(view.chatId, view.ask!.id, r); }} />}
             {/* The question of the PR, unless the agent asks its own here. @req FR:reactor/decisions/card.where */}
             {!view.ask && here.target.kind === 'pr' && stack.length === 1 && question && question.source !== 'chat' && (question.state === 'open' || question.state === 'stale') && <DecisionSet set={question} prKey={`${here.target.repo}#${here.target.prNumber}`} open={open} />}
             {/* @req FR:reactor/chat/think */}
@@ -748,7 +748,7 @@ export function ChatPanel({ question, aboutPr, activity, host, target, title: fi
               <>
               {(!rows.length || who(rows.at(-1)!) !== agentName) && <div className="rx-thinkhead" data-testid="think-head"><span className="rx-avslot"><Avatar from={agent} size={24} /></span><div className="rx-agenthead"><span className="rx-agentname">{agentName}</span></div></div>}
               <div className="rx-think" data-testid="thinking" aria-hidden>
-                <span className="rx-thinkspark" aria-hidden><svg viewBox="0 0 16 16" width="12" height="12"><path d="M8 1.5C8.6 5.2 10.8 7.4 14.5 8 10.8 8.6 8.6 10.8 8 14.5 7.4 10.8 5.2 8.6 1.5 8 5.2 7.4 7.4 5.2 8 1.5z" fill="currentColor" /></svg></span>
+                <span className="rx-thinkspark" aria-hidden><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor"><circle cx="8" cy="8" r="1.6" fill="currentColor" stroke="none" /><g transform="rotate(0 8 8)"><ellipse className="rx-orbit" cx="8" cy="8" rx="7" ry="2.7" /><ellipse className="rx-electron" cx="8" cy="8" rx="7" ry="2.7" pathLength="100" style={{ animationDuration: '1.1s' }} /></g><g transform="rotate(60 8 8)"><ellipse className="rx-orbit" cx="8" cy="8" rx="7" ry="2.7" /><ellipse className="rx-electron" cx="8" cy="8" rx="7" ry="2.7" pathLength="100" style={{ animationDuration: '1.5s' }} /></g><g transform="rotate(120 8 8)"><ellipse className="rx-orbit" cx="8" cy="8" rx="7" ry="2.7" /><ellipse className="rx-electron" cx="8" cy="8" rx="7" ry="2.7" pathLength="100" style={{ animationDuration: '1.9s' }} /></g></svg></span>
                 <span className="rx-thinklabel">{liveStep}</span>
               </div>
               </>

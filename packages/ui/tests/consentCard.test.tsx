@@ -7,7 +7,7 @@ const context = 'Repo: o/r\nTask: **do not** format <b>this</b>\n\n[link](https:
 // @req FR:reactor/chat/tori.consent
 describe('a consent card', () => {
   it('shows the whole text the owner approves, as plain text with its line breaks', () => {
-    render(<AskCard who="Tori" send={() => undefined} ask={{ id: 'a1', questions: [{ question: 'Start this session?', context, multiSelect: false, options: [{ label: 'Start' }, { label: 'Cancel' }] }] }} />);
+    render(<AskCard who="Tori" open={() => undefined} send={() => undefined} ask={{ id: 'a1', from: 'reactor', questions: [{ question: 'Start this session?', context, multiSelect: false, fixed: true, options: [{ label: 'Start' }, { label: 'Cancel' }] }] }} />);
     const shown = screen.getByTestId('chat-ask-context');
     expect(shown.textContent).toBe(context);
     expect(shown.children).toHaveLength(1);

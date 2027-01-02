@@ -48,7 +48,16 @@ export function hardRule(tool: string, input: Record<string, unknown>, scripts: 
   return undefined;
 }
 
-/** True for a step that changes the PR or its branch, so the turn takes the WIP label. @req FR:reactor/chat/work.wip.read */
+/** True for a step that updates the code or the text of the PR, so the turn takes the WIP label. A comment or a review is no update. @req FR:reactor/chat/work.wip.read */
+export function updatesPr(tool: string, input: Record<string, unknown>): boolean {
+  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(tool)) return !/^(?:\/private)?\/tmp\//.test(String(input.file_path ?? input.notebook_path ?? ''));
+  if (tool !== 'Bash' || typeof input.command !== 'string') return false;
+  // The words of a comment are data, not a command.
+  const bare = dropHeredocs(input.command).replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '""');
+  return /\bgit\s+(commit|push|rebase|merge(?!-)|cherry-pick|reset|am|apply|revert|checkout\s+-b)\b|\bgh\s+pr\s+edit\b/i.test(bare);
+}
+
+/** True for a step that writes to the PR or its branch, which Plan mode refuses. */
 export function changesPr(tool: string, input: Record<string, unknown>): boolean {
   if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(tool)) return true;
   if (tool !== 'Bash' || typeof input.command !== 'string') return false;

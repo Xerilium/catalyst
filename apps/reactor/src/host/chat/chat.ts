@@ -18,7 +18,7 @@ import { fileIssue, anonymize, cleanIssue } from './issue';
 import { TORI_BUDGET_USD, TORI_MAX_TURNS, TORI_TITLE } from './persona';
 import { blockedOf, contextBlock, contextRefusal, summaryOf, type Attached, type ContextRef } from './context';
 import { TORI_PERSONA } from './persona';
-import { changesPr, decide, denial, startedSessions } from './guard';
+import { updatesPr, decide, denial, startedSessions } from './guard';
 import { absorb, fromTranscript, targetOf } from './history';
 import { mergeSessions, type SessionMessages } from './merge';
 import type { ToriResult, AskQuestion, ChatSender, ChatPresence, ChatDeps, ChatError, ChatEvent, ChatMessage, ChatView, SdkMessage, SdkOptions, SdkQuery, SdkUserInput } from './types';
@@ -42,7 +42,7 @@ interface Chat {
   /** The PR the owner attached to Tori. @req FR:reactor/chat/tori.context */
   context?: Attached;
   /** The question of the agent that waits for the owner. */
-  ask?: { id: string; questions: AskQuestion[]; done: (r: { answers: Record<string, string> } | { declined: true }) => void };
+  ask?: { id: string; questions: AskQuestion[]; from?: 'reactor'; done: (r: { answers: Record<string, string> } | { declined: true }) => void };
   id: string; kind: 'pr' | 'reactor' | 'repo' | 'agent'; key: string; agentId?: string; title?: string; agent?: ChatView['agent']; presence?: ChatPresence; repo: string; prNumber?: number;
   spawned: { chatId: string; repo: string }[];
   sessionId?: string; cwd?: string;
@@ -198,7 +198,7 @@ export function createChat(d: ChatDeps): ChatApi {
     ...(() => { const x = (d.defaults ?? defaults)(); return { ...(x.model ? { defaultModel: x.model } : {}), ...(x.effort ? { defaultEffort: x.effort } : {}) }; })(), plan: c.plan, commands: [...c.commands], spawned: c.spawned.map((x) => ({ ...x })), canDesktop: c.kind === 'agent' ? !!d.agents?.openDesktop : !!c.sessionId && !!d.desktop,
     ...(c.notice ? { notice: c.notice } : {}), ...(c.error ? { error: c.error } : {}),
     ...(c.agent ? { agent: c.agent } : {}),
-    ...(c.ask ? { ask: { id: c.ask.id, questions: c.ask.questions } } : {}),
+    ...(c.ask ? { ask: { id: c.ask.id, questions: c.ask.questions, ...(c.ask.from ? { from: c.ask.from } : {}) } } : {}),
     ...(c.context ? { context: { repo: c.context.repo, number: c.context.number, ...(c.context.sessionId ? { sessionId: c.context.sessionId } : {}) } } : {}),
   });
   /**
@@ -363,10 +363,12 @@ export function createChat(d: ChatDeps): ChatApi {
       c.once?.delete(stepOf(tool, input));
       const why = c.trusting || c.plan ? undefined : reasonOf(c, tool, input);
       if (!why || /MUST start with|in the command/.test(why)) return;
-      const question = 'Allow this step? You accept the risk.';
-      const step = String(input.command ?? input.file_path ?? input.notebook_path ?? JSON.stringify(input)).replaceAll('```', "'''");
-      const context = `${why}${c.untrusted ? ' Another person wrote this PR, and this step runs with your logins.' : ''}\n\n\`\`\`\n${step}\n\`\`\``;
-      const r = await askOwner(c, { questions: [{ question, context, options: [{ label: 'Allow once' }, { label: 'Allow all in this chat' }, { label: 'Cancel' }] }] }, c.turn?.abort.signal ?? new AbortController().signal, false);
+      const question = 'Allow this step?';
+      const step = String(input.command ?? input.file_path ?? input.notebook_path ?? JSON.stringify(input));
+      // A fence longer than any in the step keeps the text exact.
+      const fence = '`'.repeat(Math.max(3, ...[...step.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+      const context = `${c.untrusted ? 'Another person wrote this PR, and this step runs with your logins.' : why}\n\nYou accept the risk.\n\n${fence}\n${step}\n${fence}`;
+      const r = await askOwner(c, { questions: [{ question, context, options: [{ label: 'Allow once' }, { label: 'Allow all in this chat' }, { label: 'Cancel' }] }] }, c.turn?.abort.signal ?? new AbortController().signal, false, 'reactor', true);
       const said = r.behavior === 'allow' ? (r.updatedInput?.answers as Record<string, string> | undefined)?.[question] : undefined;
       log('guard.override', { tool, command: step.slice(0, 300), rule: why, said: said ?? 'skipped' });
       if (said === 'Allow once') (c.once ??= new Set()).add(stepOf(tool, input));
@@ -381,7 +383,7 @@ export function createChat(d: ChatDeps): ChatApi {
     const j = judge(c, tool, input);
     if (j) return j.message;
     const t = c.turn;
-    if (t && !t.changed && changesPr(tool, input)) {
+    if (t && !t.changed && updatesPr(tool, input)) {
       // The WIP label goes on once, for a turn that changes the PR. @req FR:reactor/chat/work.wip
       if (!(await d.driver.changed(t.runId))) {
         const text = 'The PR has the WIP label of someone else, so a chat turn cannot change it.';
@@ -399,10 +401,10 @@ export function createChat(d: ChatDeps): ChatApi {
    * @req FR:reactor/chat/ask.question
    * @req FR:reactor/chat/ask.decline
    */
-  const askOwner = async (c: Chat, input: Record<string, unknown>, signal: AbortSignal, decision = true): ReturnType<SdkOptions['canUseTool']> => {
+  const askOwner = async (c: Chat, input: Record<string, unknown>, signal: AbortSignal, decision = true, from?: 'reactor', md?: boolean): ReturnType<SdkOptions['canUseTool']> => {
     // The question already holds its answers, so it passes through.
     if (input.answers && typeof input.answers === 'object') return { behavior: 'allow', updatedInput: input };
-    const questions = askQuestions(input);
+    const questions = askQuestions(input).map((q) => (from ? { ...q, fixed: true, ...(md ? { md: true } : {}) } : q));
     const declined = { behavior: 'deny' as const, message: 'The owner chose to skip this question. Do not ask it again; go on with your best judgment or say what you need.' };
     if (!questions.length) return declined;
     // A PR chat, and Tori with a PR attached, raise the question as a decision of that PR.
@@ -410,7 +412,7 @@ export function createChat(d: ChatDeps): ChatApi {
     const r = await new Promise<{ answers: Record<string, string> } | { declined: true }>((ok) => {
       const done = (x: { answers: Record<string, string> } | { declined: true }) => { signal.removeEventListener('abort', off); if (c.ask?.done === done) { const askId = c.ask.id; delete c.ask; if (pr) d.onAsk?.({ type: 'close', chatId: c.id, askId, answered: 'answers' in x }); emit(c); } ok(x); };
       const off = () => done({ declined: true });
-      c.ask = { id: newId(), questions, done };
+      c.ask = { id: newId(), questions, ...(from ? { from } : {}), done };
       if (pr) d.onAsk?.({ type: 'open', chatId: c.id, askId: c.ask.id, key: pr, questions });
       if (signal.aborted) return off();
       signal.addEventListener('abort', off, { once: true });
@@ -426,7 +428,7 @@ export function createChat(d: ChatDeps): ChatApi {
    */
   const consent = async (c: Chat, question: string, context: string, yes: string): Promise<boolean> => {
     if (c.ask) return false;
-    const r = await askOwner(c, { questions: [{ question, context, options: [{ label: yes }, { label: 'Cancel' }] }] }, c.turn?.abort.signal ?? new AbortController().signal, false);
+    const r = await askOwner(c, { questions: [{ question, context, options: [{ label: yes }, { label: 'Cancel' }] }] }, c.turn?.abort.signal ?? new AbortController().signal, false, 'reactor');
     return r.behavior === 'allow' && (r.updatedInput?.answers as Record<string, string> | undefined)?.[question] === yes;
   };
 

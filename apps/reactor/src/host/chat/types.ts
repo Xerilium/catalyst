@@ -43,10 +43,10 @@ export interface ChatMessage {
 export interface ChatError { text: string; next: ChatNext }
 
 /** @req FR:reactor/chat/$chat-view */
-export interface AskQuestion { /** The text under the question, such as what a click sends. */ context?: string; question: string; header?: string; multiSelect: boolean; options: { label: string; description?: string }[] }
+export interface AskQuestion { /** The text under the question, such as what a click sends. */ context?: string; question: string; header?: string; multiSelect: boolean; options: { label: string; description?: string }[]; /** Only the options answer it: a question of Reactor itself. */ fixed?: boolean; /** A question of Reactor whose text is markdown that Reactor wrote; else its text shows as it is. */ md?: boolean }
 /** What the host hears of the question of a chat: it opens, and it ends answered or not. @req FR:reactor/chat/ask.decision */
 export type AskEvent = { type: 'open'; chatId: string; askId: string; key: string; questions: AskQuestion[] } | { type: 'close'; chatId: string; askId: string; answered: boolean };
-export interface AskView { id: string; questions: AskQuestion[] }
+export interface AskView { id: string; questions: AskQuestion[]; /** Set when Reactor asks, not the agent. @req FR:reactor/chat/ask.card.sender */ from?: 'reactor' }
 
 export interface ChatView {
   chatId: string;

@@ -145,7 +145,9 @@ describe("one header for each run of one sender", () => {
   });
   it("keeps the commands, the text, and the name at one left edge", () => {
     expect(css).toContain(".rx-chatmsg[data-look='agent'] { padding-inline-start: var(--gen-space-xxxl);");
-    expect(css).toContain(".rx-think { padding-inline-start: var(--gen-space-xxxl); }");
+    // The label of the live step shares the column of the step text. @req FR:reactor/chat/think.mark
+    expect(css).toContain("> :not(.rx-avslot):not(.rx-agenthead) { margin-inline: 13px; }");
+    expect(css).toContain("padding-inline-start: calc(var(--gen-space-xxxl) + 13px);");
     expect(css).toContain(".rx-thinkhead { position: relative; padding-inline-start: var(--gen-space-xxxl);");
     expect(css).not.toMatch(/\[data-role='steps?'\][^{]*\{[^}]*margin-inline-start/);
   });

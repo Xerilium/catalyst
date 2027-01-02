@@ -55,7 +55,7 @@ export interface ChatView {
   /** The PR Tori helps with, while the context is attached. @req FR:reactor/chat/tori.context */
   context?: { repo: string; number: number; sessionId?: string };
   /** A question of the agent that waits for the owner. @req FR:reactor/chat/ask.question */
-  ask?: { id: string; questions: { /** The text the owner reads before they answer, such as what a click sends. */ context?: string; question: string; header?: string; multiSelect: boolean; options: { label: string; description?: string }[] }[] };
+  ask?: { id: string; from?: 'reactor'; questions: { fixed?: boolean; md?: boolean; /** The text the owner reads before they answer, such as what a click sends. */ context?: string; question: string; header?: string; multiSelect: boolean; options: { label: string; description?: string }[] }[] };
 }
 
 /** The agents of the owner, and the unread count of their messages. */

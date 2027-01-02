@@ -453,7 +453,7 @@ export function checkReadOnly(input: string, chat = false): string | undefined {
     // A variable prints the environment.
     if (loose.includes(-1) || words.some((w) => /\$[A-Za-z_{0-9@*=~^+]/.test(w))) return NO;
     let why: string | undefined = NO;
-    if (/^(?:cd|ls|cat|head|tail|wc|grep|cut|tr|nl|echo|true)$/.test(name)) why = undefined;
+    if (/^(?:cd|ls|cat|head|tail|wc|grep|cut|tr|nl|which|echo|true)$/.test(name)) why = undefined;
     else if (name === 'find') why = loose.length || words.some((w) => unknown.test(w) || /^-(?:delete|exec|execdir|ok|okdir|fls|fprint\w*)$/.test(w)) ? GIT : undefined;
     else if (name === 'jq') why = jq(words, loose);
     else if (name === 'catalyst') why = a === 'pr' && b === 'report' ? undefined : NO;

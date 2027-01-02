@@ -901,6 +901,7 @@ export const EN = {
   chatAskTitle: 'Question from',
   chatAskOther: 'Something else',
   chatAskSend: 'Send answers',
+  chatAskSendOne: 'Send',
   chatAskSkip: 'Skip',
   dqChatGone: 'Already answered or skipped',
   qDone: 'Answered questions',

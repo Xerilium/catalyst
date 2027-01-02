@@ -39,7 +39,7 @@ const TEXT = (e: KeyboardEvent) => e.target instanceof HTMLElement && /^(INPUT|T
 /** Sends the card from outside it, as the `Cmd+Enter` of Focus does. */
 export type SendRef = { current: (() => void) | undefined };
 
-export function QuestionCard({ questions, sendRef, onSend, onSkip, sendLabel, textLabel, testIds, onOpen, value, initial, onChange, busy, error, skipLabel, actions, notice, otherLabel = S.chatAskOther, onEscape }: {
+export function QuestionCard({ questions, sendRef, onSend, onSkip, sendLabel, textLabel, testIds, onOpen, value, initial, onChange, busy, error, quick, skipLabel, actions, notice, otherLabel = S.chatAskOther, onEscape }: {
   questions: CardQuestion[];
   /** When set, a key send takes the recommended option for a question with no answer. */
   sendRef?: SendRef;
@@ -59,6 +59,8 @@ export function QuestionCard({ questions, sendRef, onSend, onSkip, sendLabel, te
   initial?: Partial<CardAnswer>[];
   /** Runs when an answer changes, so a draft can be saved. */
   onChange?: (parts: CardAnswer[]) => void;
+  /** One question with one answer goes out on the click of its option, with no Send. @req FR:reactor/chat/ask.card.quick */
+  quick?: boolean;
   /** A send is under way. */
   busy?: boolean;
   /** The reason the last send failed. */
@@ -157,6 +159,22 @@ export function QuestionCard({ questions, sendRef, onSend, onSkip, sendLabel, te
       if (i >= 0) { e.preventDefault(); boxes[(i + (e.key === 'ArrowDown' ? 1 : -1) + boxes.length) % boxes.length]?.focus(); }
     }
   };
+  // A button, not a radio, so an arrow key never sends. @req FR:reactor/decisions/use.keys.safe
+  if (quick && !many && !q.multi && real.length) {
+    const pick = (label: string) => onSend([label], [{ options: [label], other: '', note: '' }]);
+    return (
+      <div ref={root} tabIndex={-1} className="rx-qc" data-testid={testIds?.question ?? 'question-card'} onKeyDown={keys}>
+        {q.header && <span className="rx-askchip">{q.header}</span>}
+        <h3 className="rx-qh" title={q.question}>{q.question}</h3>
+        {q.context && <div className="rx-qctx" data-testid={testIds?.context}>{q.context}</div>}
+        <div role="group" aria-label={S.focusActions} className="rx-qopts rx-qpicks">
+          {real.map((o) => <Button key={o.label} appearance="secondary" onClick={() => pick(o.label)}>{rowLabel(o)}</Button>)}
+          {q.allowText && <Button appearance="secondary" aria-expanded={elseHere} onClick={() => pickElse(true)}>{rowLabel({ label: otherLabel })}</Button>}
+        </div>
+        {elseHere && <form className="rx-qown" onSubmit={(e) => { e.preventDefault(); send(); }}>{typedBox}<Button type="submit" appearance="primary" disabled={!ready}>{sendLabel(1)}</Button></form>}
+      </div>
+    );
+  }
   const shown = questions.map((_, i) => i).filter((i) => i !== step && (i < step || done[i]));
   return (
     <div ref={root} tabIndex={-1} className="rx-qc" data-testid={testIds?.question ?? 'question-card'} onKeyDown={keys}>

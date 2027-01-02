@@ -1,5 +1,5 @@
 import { checkCommand } from '../src/host/driver/guard';
-import { decide } from '../src/host/chat/guard';
+import { decide, updatesPr } from '../src/host/chat/guard';
 import { toneNote } from '../src/host/driver/guard';
 import { describe, expect, it, vi } from 'vitest';
 import { contextRefusal } from '../src/host/chat/context';
@@ -547,6 +547,14 @@ describe('work of a chat turn', () => {
     await settle(r2, v2.chatId);
     expect(r2.driver.changed).toHaveBeenCalledTimes(1);
     expect(r2.ended[0]).toMatchObject({ ok: true, changed: true, summary: 'Done fixing', commits: ['fix: login redirect'] });
+  });
+  // @req FR:reactor/chat/work.wip.read
+  it('counts only an update of the PR as work for the label, not a comment or a review', () => {
+    const bash = (command: string) => updatesPr('Bash', { command });
+    for (const c of ['gh pr comment 7 -b x', 'gh pr review 7 --approve -b "then git push"', 'gh api -X POST repos/o/r/pulls/7/reviews -f event=APPROVE', 'git merge-base a b', 'git log']) expect(bash(c), c).toBe(false);
+    for (const c of ['git commit -m x', 'cd a && git push', 'gh pr edit 7 --title x']) expect(bash(c), c).toBe(true);
+    expect(updatesPr('Write', { file_path: '/tmp/review.md' })).toBe(false);
+    expect(updatesPr('Edit', { file_path: '/work/new/a.ts' })).toBe(true);
   });
   // @req FR:reactor/chat/work.wip.read
   it('does not take the label for a turn that only reads', async () => {

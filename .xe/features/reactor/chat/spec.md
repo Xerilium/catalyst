@@ -66,7 +66,9 @@ Project Maintainer needs the chat to behave as the Code tab of Claude Desktop so
   - **FR:composer.dupe** (P1): The composer MUST silently drop, with no note or banner, a send whose text equals the previous send inside `SEND_AGAIN_MS` (3 seconds), MUST ignore Enter auto-repeat, and MUST NOT queue a message equal to the last one still queued, keeping the text in the box each time, and MUST say `Already sent` briefly at the composer for each send it ignores
     - **FR:composer.dupe.clear** (P0): The composer MUST clear its box at once when a message is sent, so a slow host never leaves the text there to be sent again, and MUST put the text back when the send fails
 - **FR:ask.question** (P0): When the agent asks the owner a question with the AskUserQuestion tool, Chat MUST show it in the thread as a card with the options of each question, multi-select, and a free-text answer, MUST wait for the owner, and MUST return the real answer to the agent, in the PR chat, the Tori chat, and the chats Reactor started
-  - **FR:ask.decline** (P0): Skip MUST answer the agent with an explicit decline, never a silent no-answer, and a stopped turn MUST end the question the same way
+  - **FR:ask.decline** (P0): Skip, which shows only with more than one question, MUST answer the agent with an explicit decline, never a silent no-answer, and a stopped turn MUST end the question the same way
+  - **FR:ask.card.quick** (P1): A chat question that is the only one and takes one answer MUST send on the click of an option, with no Send or Skip button
+  - **FR:ask.card.sender** (P1): A question of Reactor itself, such as an approval, MUST show as a message from Reactor, with its text as markdown and no free-text answer
   - **FR:ask.card** (P1): Chat and Focus MUST show every question that waits on the owner in one shared card: a header with the avatar and name of the agent in the chat, one question at a time under a "Question n of m" line, the question as the heading with its context under it, aligned radio or checkbox rows with their descriptions, "Something else" as a collapsed option that opens a text box, Next or Send, and Skip; an answered question MUST fold into a one-line summary that opens it again, and Send MUST turn on once every question has an answer, with the card naming the ones still open
   - **FR:ask.stop** (P1): Stopping the turn or closing the chat MUST end an open question as declined and remove its card
   - **FR:ask.decision** (P1): A question of an agent that waits for the owner in a PR chat, or in a Tori chat with a PR attached, MUST show as a decision of that PR with the source `chat`, in the shape of `REACTOR-QUESTION` (questions, context, options, free text), so the PR is in Needs decision and Focus; a question with no options MUST take free text; answering in Focus or in the chat MUST deliver the answer once to the waiting tool call, post no comment, and clear the decision in both places; a skip, a stop, the end of the run, and a restart of Reactor MUST clear it; Skip and Dismiss in Focus or on the board MUST decline the question in the chat; and an answer the chat no longer holds MUST show "Already answered or skipped" and read the board again.
@@ -218,7 +220,8 @@ Project Maintainer needs a long chat to stay readable.
 - **FR:read.steps** (P1): A tool step MUST be one row with an icon for its kind, a verb, and its target; three or more steps in a row MUST fold into one row that names the count
 - **FR:read.code** (P2): A code block MUST show its language and a Copy button that says Copied for a moment, and MUST fold a block of more than 20 lines to 12 with Show all
 - **FR:think** (P1): While the agent works, Chat MUST show in the agent lane a label that names the step with a moving highlight, then a caret after the streamed text, with no dots
-  - **FR:think.still** (P1): Under reduced motion, the label MUST be still and the caret MUST be solid
+  - **FR:think.mark** (P2): The label MUST line up with the text of the steps above it, with an atom whose electrons orbit left of that column
+  - **FR:think.still** (P1): Under reduced motion, the atom and the label MUST be still and the caret MUST be solid
   - **FR:think.status** (P2): Chat MUST announce once that the agent is thinking, and the finished message, in one polite status region outside the feed; the feed MUST NOT be a live region
 - **FR:read.layout** (P2): Messages MUST use compact spacing and a width cap; the list MUST keep the bottom in view while new text arrives, and MUST show Jump to latest when the owner scrolled up
   - **FR:read.jump** (P1): One shared Jump to latest control MUST serve every chat: it MUST show only when the feed is scrolled more than a short way from its bottom, MUST never show at the bottom, MUST be solid, and MUST sit at the end of the line; a message of the owner MUST always land at the bottom
@@ -338,7 +341,7 @@ Project Maintainer needs chat work to show in Monitoring and History so that not
   - **FR:work.count.over** (P1): Host MUST start a chat at once even when the cap is full, MUST start no automated run while the count is at or over the cap, and MUST keep the slot of the chat so the count settles back to the cap as automated runs end
 - **FR:work.wip** (P1): Host MUST own the WIP label while a chat turn changes the PR, and MUST remove it when the turn ends only if Reactor added it
   > - @req FR:reactor/sweep-driver/wip
-  - **FR:work.wip.read** (P2): Host MUST NOT add the label for a turn that only reads
+  - **FR:work.wip.read** (P2): Host MUST NOT add the label for a turn that only reads, comments, or reviews
 - **FR:work.history** (P1): Host MUST add one History note for each turn that changed the PR, with a one-line summary and the commits it made
   > - @req FR:reactor/sweep-driver/$note
 - **FR:work.monitor** (P2): Monitoring MUST list a chat turn that goes, with the PR and the action `Chat`
